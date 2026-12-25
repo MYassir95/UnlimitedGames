@@ -4,14 +4,17 @@ import { createInput } from "../../template/src/core/input.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createSceneManager } from "../../template/src/core/scene-manager.js";
-import { createRenderer } from "../../template/src/graphics/index.js";
+import { createCharacterMotion, createRenderer } from "../../template/src/graphics/index.js";
 import { createRng } from "../../template/src/procgen/index.js";
+import { findPath, createFlowField } from "../../template/src/ai/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement } from "../../template/src/genres/arpg/index.js";
+import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { TILE_SIZE, blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { treeView } from "./tree-view.mjs";
 import { drawVault } from "./visuals.mjs";
 
@@ -32,18 +35,27 @@ const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 })
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
 const renderer = createRenderer(canvas);
-const camera = createArpgCamera({ yaw: 0, distance: 18, smoothing: 8 });
+const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
 const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => renderer.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => renderer.resize(size) });
 let run;
 let runtime;
 let data;
 let floor;
-let room;
+let path = [];
+let flow;
+let flowKey = "";
+let mouseTarget = null;
+let dragging = false;
+let cursor = null;
+let aim = { x: 0, z: 1 };
+let velocity = { x: 0, z: 0 };
+let animations = new Map();
+let deathTimer = 0;
 let attackTimer = 0;
 let saveTimer = 0;
 let hudTimer = 0;
-let emberTimer = 0;
+let lastHudKey = "";
 let lastMessage = "";
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
 let visualTime = 0;
@@ -270,7 +282,7 @@ function startRun() {
     itemPool: ITEMS.filter((item) => !item.unlock || meta.isUnlocked(item.unlock)).map((item) => item.id),
     floorNumber: 0,
     player: { x: 0, z: 0, hp: hero.health, level: 1, xp: 0, points: 0, nodes: [], items: [], gold: 0 },
-    rooms: {}, current: "0,0",
+    zone: null,
   };
   data = initial;
   initial.player.hp = stats().health;
@@ -282,43 +294,26 @@ function makeRun(maxFloors = 2) {
     floorGenerator: generateFloor, maxFloors, metaCurrency: "embers", metaRewardPerFloor: 0 });
 }
 
-function newRoomState(definition) {
-  const rng = createRng(`${run.state.seed}:${run.state.floor}:${definition.id}`);
+function newZoneState() {
+  const rng = createRng(`${run.state.seed}:${run.state.floor}:contents`);
   const multiplier = stats().enemyMultiplier;
   const level = run.state.floor;
-  let enemies = [];
-  if (definition.type === "combat") {
-    enemies = Array.from({ length: 2 + level }, (_, index) => ({
-      id: `enemy-${index}`, x: rng.int(-4, 4), z: rng.int(-4, 4),
-      hp: (25 + level * 8) * multiplier, maxHp: (25 + level * 8) * multiplier,
-      damage: (5 + level * 2) * multiplier, speed: 1.15 + level * 0.1, xp: 12, timer: 0.8, color: "#b9574a",
-    }));
-  } else if (definition.type === "boss") {
-    const boss = BOSSES[level - 1];
-    enemies = [{ id: boss.id, x: 0, z: -3, hp: boss.health * multiplier, maxHp: boss.health * multiplier,
-      damage: boss.damage * multiplier, speed: boss.speed, xp: boss.xp, timer: 1, color: boss.color }];
-  }
+  const enemies = floor.encounters.flatMap((pack) => pack.cells.map((cell, index) => {
+    const elite = pack.elite && index === 0;
+    const hp = (25 + level * 8) * multiplier * (elite ? 1.6 : 1);
+    return { id: `${pack.id}-${index}`, ...worldAt(cell), hp, maxHp: hp,
+      damage: (5 + level * 2) * multiplier * (elite ? 1.3 : 1), speed: 1.15 + level * 0.1,
+      xp: elite ? 20 : 12, timer: 0.8, elite };
+  }));
+  const definition = BOSSES[level - 1];
+  const boss = { id: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
+    maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
+    speed: definition.speed, xp: definition.xp, timer: 1, boss: true };
   const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
-  return { visited: true, enemies, item: ["treasure", "shop"].includes(definition.type) ? pickItem(eligible, rng)?.id ?? "" : "", claimed: false };
-}
-
-function enterRoom(id) {
-  data.current = id;
-  data.player.x = 0;
-  data.player.z = 3;
-  room = floor.rooms.find((entry) => entry.id === id);
-  data.rooms[id] ??= newRoomState(room);
-  data.rooms[id].visited = true;
-  registerRoom();
-  lastMessage = `${room.type.toUpperCase()} chamber. ${room.type === "boss" ? "Defeat the guardian." : "Clear enemies to travel."}`;
-  checkpoint();
-  updateHud();
-}
-
-function registerRoom() {
-  for (const enemy of data.rooms[data.current].enemies) {
-    runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
-  }
+  const treasure = pickItem(eligible, rng);
+  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng);
+  return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
+    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
 }
 
 scenes.add("run", {
@@ -326,28 +321,60 @@ scenes.add("run", {
     floor = context.floor;
     data = context.state.data;
     const isNewFloor = data.floorNumber !== context.state.floor;
+    if (!isNewFloor && data.zone && (data.zone.layoutVersion ?? 1) === 1) {
+      floor = generateClassicZone({ seed: `${context.state.seed}:floor:${context.state.floor}`, floor: context.state.floor });
+      data.zone.layoutVersion = 1;
+    }
     if (isNewFloor) {
       data.floorNumber = context.state.floor;
-      data.rooms = {};
-      data.current = "0,0";
-      data.player.x = 0;
-      data.player.z = 3;
+      data.zone = null;
+      Object.assign(data.player, worldAt(floor.entrance));
     }
+    if (!data.zone) {
+      data.zone = newZoneState();
+      if (!isNewFloor && data.rooms) {
+        const seed = `${context.state.seed}:floor:${context.state.floor}`;
+        migrateLegacyZone(data, data.zone, floor, generateLegacyFloor({ seed, floor: context.state.floor }));
+        lastMessage = "Your old run was restored at the zone entrance.";
+      } else lastMessage = "Find the guardian's arena.";
+      delete data.rooms;
+      delete data.current;
+    }
+    for (const actor of [data.player, ...data.zone.enemies, data.zone.boss]) {
+      if (!canStand(actor.x, actor.z, Boolean(actor.boss && data.zone.arenaLocked))) {
+        const cells = [];
+        for (let y = 0; y < floor.height; y++) for (let x = 0; x < floor.width; x++) {
+          const point = worldAt({ x, y });
+          if (canStand(point.x, point.z, Boolean(actor.boss && data.zone.arenaLocked))) cells.push(point);
+        }
+        cells.sort((a, b) => Math.hypot(a.x - actor.x, a.z - actor.z) - Math.hypot(b.x - actor.x, b.z - actor.z));
+        if (!cells.length) throw new Error("Zone contains no safe position for a restored actor");
+        Object.assign(actor, cells[0]);
+      }
+    }
+    path = [];
+    flow = null;
+    flowKey = "";
+    mouseTarget = null;
+    velocity = { x: 0, z: 0 };
+    animations = new Map();
+    deathTimer = 0;
+    aim = { x: 0, z: 1 };
+    lastHudKey = "";
     runtime?.dispose();
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
       level: data.player.level, xp: data.player.xp, curve: { baseXp: 24, growth: 1.1 },
     } });
     runtime.health.register({ id: "hero", maxHealth: stats().health, health: data.player.hp });
+    for (const enemy of [...data.zone.enemies, data.zone.boss]) {
+      runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
+    }
     camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z });
     hud.hidden = false;
     overlay.replaceChildren();
-    if (isNewFloor || !data.rooms[data.current]) enterRoom(data.current);
-    else {
-      room = floor.rooms.find((entry) => entry.id === data.current);
-      registerRoom();
-      lastMessage = "Run restored.";
-      updateHud();
-    }
+    revealMap();
+    checkpoint();
+    updateHud();
   },
 });
 scenes.add("gameOver", { enter(context) { showOutcome(false, context.state.floor); } });
@@ -357,20 +384,22 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
   if (!data) return;
   if (targetId === "hero") data.player.hp = health;
   else {
-    const enemy = data.rooms[data.current]?.enemies.find((entry) => entry.id === targetId);
+    const enemy = [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
     if (enemy) enemy.hp = health;
   }
 });
 bus.on("rpg:combat:on-hit", ({ targetId, amount }) => {
-  if (!data || !room || !preferences.highEffects) return;
-  const target = targetId === "hero" ? data.player : data.rooms[data.current].enemies.find((entry) => entry.id === targetId);
+  if (!data?.zone) return;
+  animations.get(targetId)?.trigger("hit");
+  if (!preferences.highEffects) return;
+  const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
   flashes.set(targetId, visualTime + 0.16);
   bus.emit("vfx:emit", { preset: "burst", x: target.x, y: 1, z: target.z, color: targetId === "hero" ? "#d16d43" : "#9c302a", count: 10 });
   bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1, duration: 0.2 });
   if (!(renderer.size.width > 0 && renderer.size.height > 0)) return;
   const matrix = camera.getViewProjection(renderer.size.width / renderer.size.height);
-  const x = target.x, y = room.type === "boss" && targetId !== "hero" ? 3 : 1.8, z = target.z;
+  const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
   const w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
   if (w <= 0) return;
   const element = document.createElement("span");
@@ -388,16 +417,19 @@ bus.on("rpg:level:up", ({ ownerId, level }) => {
 });
 bus.on("rpg:health:depleted", ({ targetId }) => {
   if (targetId === "hero") return;
-  const enemy = data.rooms[data.current].enemies.find((entry) => entry.id === targetId);
+  const enemy = [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!enemy) return;
   const result = runtime.progression.gain(enemy.xp, targetId);
   data.player.level = result.level;
   data.player.xp = result.xp;
-  data.player.gold += room.type === "boss" ? 6 : 2;
-  const cleared = data.rooms[data.current].enemies.every((entry) => entry.hp <= 0);
-  if (cleared) runtime.health.heal("hero", stats().health * 0.25, "room-clear");
-  if (room.type === "boss") unlock("boss", { boss: enemy.id });
-  else lastMessage = cleared ? "Room cleared. Restored 25% health." : `Enemy defeated. +${enemy.xp} XP, +2 gold.`;
+  data.player.gold += enemy.boss ? 6 : 2;
+  if (enemy.boss) {
+    data.zone.bossDefeated = true;
+    data.zone.arenaLocked = false;
+    runtime.health.heal("hero", stats().health * 0.25, "guardian-defeated");
+    unlock("boss", { boss: enemy.id });
+    lastMessage = "The guardian has fallen. Enter the portal.";
+  } else lastMessage = `Enemy defeated. +${enemy.xp} XP, +2 gold.`;
   checkpoint();
   updateHud();
 });
@@ -413,16 +445,18 @@ function finishRun(victory) {
 }
 
 function nextFloor() {
+  if (!canUsePortal(data.zone, data.player, floor)) return;
   unlock("floor", { floor: run.state.floor });
   checkpoint();
   if (run.state.floor >= run.state.maxFloors) finishRun(true);
   else run.advanceFloor();
 }
 
-function takeItem() {
-  const state = data.rooms[data.current];
+function takeItem(kind) {
+  const state = data.zone[kind];
+  if (Math.hypot(data.player.x - floor[kind].x * TILE_SIZE, data.player.z - floor[kind].y * TILE_SIZE) > 3) return;
   if (state.claimed) return;
-  const price = room.type === "shop" ? 5 : 0;
+  const price = kind === "shop" ? 5 : 0;
   if (data.player.gold < price) return;
   const previousHealth = stats().health;
   data.player.gold -= price;
@@ -438,37 +472,46 @@ function takeItem() {
 }
 
 function updateHud() {
-  if (!data || !room || run.state.status !== "active") return;
+  if (!data?.zone || run.state.status !== "active") return;
   const p = data.player;
-  const state = data.rooms[data.current];
   updateStatus();
+  const cell = cellAt(p.x, p.z);
+  const near = (point) => Math.hypot(p.x - point.x * TILE_SIZE, p.z - point.y * TILE_SIZE) < 3;
+  const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, data.zone.treasure.claimed,
+    data.zone.shop.claimed, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
+  if (hudKey === lastHudKey) return;
+  lastHudKey = hudKey;
   map.replaceChildren();
-  const visible = floor.rooms.filter((entry) => data.rooms[entry.id]?.visited || room.neighbors.includes(entry.id));
-  const minX = Math.min(...visible.map((entry) => entry.x));
-  const minY = Math.min(...visible.map((entry) => entry.y));
-  for (const entry of visible) {
-    const cell = document.createElement("span");
-    cell.className = `map-cell${entry.id === room.id ? " current" : ""}`;
-    cell.style.gridColumn = entry.x - minX + 1;
-    cell.style.gridRow = entry.y - minY + 1;
-    cell.textContent = data.rooms[entry.id]?.visited ? ({ start: "S", combat: "·", treasure: "T", shop: "$", boss: "B" }[entry.type]) : "?";
-    cell.title = data.rooms[entry.id]?.visited ? entry.type : "Unexplored";
-    map.append(cell);
+  const image = document.createElement("canvas");
+  image.width = floor.width;
+  image.height = floor.height;
+  image.className = "minimap";
+  const ctx = image.getContext("2d");
+  const explored = new Set(data.zone.explored);
+  for (const index of explored) {
+    ctx.fillStyle = floor.layers[0].data[index] === 1 ? "#8c7c69" : "#332b2a";
+    ctx.fillRect(index % floor.width, Math.floor(index / floor.width), 1, 1);
   }
+  for (const [kind, color] of [["treasure", "#f5d276"], ["shop", "#76c19a"], ["arena", data.zone.bossDefeated ? "#7edcf2" : "#e67d59"]]) {
+    const point = kind === "arena" ? floor.arena.center : floor[kind];
+    if (explored.has(point.y * floor.width + point.x)) {
+      ctx.fillStyle = color;
+      ctx.fillRect(point.x - 1, point.y - 1, 3, 3);
+    }
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(cell.x - 1, cell.y - 1, 3, 3);
+  map.append(image);
   actions.replaceChildren();
   button(actions, `Passives (${p.points})`, showRunTree);
-  const cleared = state.enemies.every((enemy) => enemy.hp <= 0);
-  if (!cleared) return;
-  if ((room.type === "treasure" || room.type === "shop") && !state.claimed && state.item) {
-    const item = ITEMS.find((entry) => entry.id === state.item);
-    button(actions, `${room.type === "shop" ? "Buy" : "Take"} ${item.name} [${item.rarity ?? "common"}]: ${item.description}${room.type === "shop" ? " (5 gold)" : ""}`, takeItem, room.type === "shop" && p.gold < 5);
+  for (const kind of ["treasure", "shop"]) {
+    const state = data.zone[kind];
+    if (!state.claimed && state.item && Math.hypot(p.x - floor[kind].x * TILE_SIZE, p.z - floor[kind].y * TILE_SIZE) < 3) {
+      const item = ITEMS.find((entry) => entry.id === state.item);
+      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? " (5 gold)" : ""}`, () => takeItem(kind), kind === "shop" && p.gold < 5);
+    }
   }
-  if (room.type === "boss") button(actions, run.state.floor === run.state.maxFloors ? "Finish run" : "Descend", nextFloor);
-  for (const id of room.neighbors) {
-    const next = floor.rooms.find((entry) => entry.id === id);
-    const direction = next.x > room.x ? "East" : next.x < room.x ? "West" : next.y > room.y ? "South" : "North";
-    button(actions, direction, () => enterRoom(id));
-  }
+  if (canUsePortal(data.zone, p, floor)) button(actions, run.state.floor === run.state.maxFloors ? "Complete descent" : "Enter portal", nextFloor);
 }
 
 function updateStatus() {
@@ -480,10 +523,90 @@ function updateStatus() {
   orb.style.setProperty("--fill", `${Math.max(0, p.hp / maxHealth) * 100}%`);
   orb.textContent = Math.ceil(p.hp);
   const details = document.createElement("span");
-  details.textContent = `Floor ${run.state.floor}/${run.state.maxFloors} · ${room.type} · HP ${Math.ceil(p.hp)}/${maxHealth} · Lv ${p.level} (${p.xp}/${runtime.progression.nextLevelXp} XP) · Gold ${p.gold}`;
+  details.textContent = `Zone ${run.state.floor}/${run.state.maxFloors} · HP ${Math.ceil(p.hp)}/${maxHealth} · Lv ${p.level} (${p.xp}/${runtime.progression.nextLevelXp} XP) · Gold ${p.gold}`;
   status.append(orb, details);
   message.textContent = lastMessage;
 }
+
+function revealMap() {
+  const found = new Set(data.zone.explored);
+  const cell = cellAt(data.player.x, data.player.z);
+  for (let y = Math.max(0, cell.y - 4); y <= Math.min(floor.height - 1, cell.y + 4); y++) {
+    for (let x = Math.max(0, cell.x - 4); x <= Math.min(floor.width - 1, cell.x + 4); x++) {
+      if (Math.hypot(x - cell.x, y - cell.y) <= 4) found.add(y * floor.width + x);
+    }
+  }
+  data.zone.explored = [...found];
+}
+
+function canStand(x, z, arenaBound = false) {
+  for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
+    if (floorField(floor, x + dx, z + dz) < 0.5) return false;
+  }
+  return !arenaBound || insideArena(floor, { x, z });
+}
+
+function moveActor(actor, dx, dz, arenaBound = false) {
+  if (canStand(actor.x + dx, actor.z, arenaBound)) actor.x += dx;
+  if (canStand(actor.x, actor.z + dz, arenaBound)) actor.z += dz;
+}
+
+function routeTo(point) {
+  const start = cellAt(data.player.x, data.player.z);
+  const goal = cellAt(point.x, point.z);
+  const result = findPath(floor, start, goal, { isBlocked: (x, y) => blocked(floor, x, y), smooth: false });
+  path = result ? result.slice(1).map(worldAt) : [];
+  if (result && canStand(point.x, point.z, data.zone.arenaLocked)) path.push({ x: point.x, z: point.z });
+}
+
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+canvas.addEventListener("pointerdown", (event) => {
+  if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
+  const rect = canvas.getBoundingClientRect();
+  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  if (event.button === 1 || event.button === 2) {
+    dragging = true;
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    return;
+  }
+  if (event.button !== 0) return;
+  const ray = createPointerRay({ x: event.clientX - rect.left, y: event.clientY - rect.top,
+    width: rect.width, height: rect.height, camera });
+  const enemies = [...data.zone.enemies, data.zone.boss].filter((enemy) => enemy.hp > 0)
+    .map((enemy) => {
+      const radius = enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7;
+      return { ...enemy, bounds: { min: { x: enemy.x - radius, y: 0, z: enemy.z - radius },
+        max: { x: enemy.x + radius, y: enemy.boss ? 3.8 : 2.2, z: enemy.z + radius } } };
+    });
+  const hit = pickEntity(ray, enemies);
+  const point = hit?.entity ?? pickGround(ray);
+  if (point) {
+    mouseTarget = hit?.entity.id ?? null;
+    routeTo(point);
+  }
+});
+window.addEventListener("pointermove", (event) => {
+  const rect = canvas.getBoundingClientRect();
+  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  if (!dragging) return;
+  camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
+  camera.pitch = Math.max(0.45, Math.min(1.35, camera.pitch));
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  canvas.addEventListener(name, () => { dragging = false; });
+}
+canvas.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  camera.distance = Math.max(10, Math.min(26, camera.distance + Math.sign(event.deltaY) * 1.5));
+}, { passive: false });
+window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyR" && !overlay.children.length) {
+    camera.yaw = 0;
+    camera.pitch = 0.9;
+    camera.distance = 18;
+  }
+});
 
 function update(dt) {
   visualTime += dt;
@@ -491,46 +614,116 @@ function update(dt) {
   shake.update(dt);
   for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
   if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
-  emberTimer += dt;
-  if (preferences.highEffects && emberTimer >= 0.6) {
-    emberTimer = 0;
-    for (const x of [-4, 4]) bus.emit("vfx:emit", { preset: "pickupSparkle", x, y: 1, z: -4, color: "#e89543", count: 2 });
-  }
   const p = data.player;
   const attributes = stats();
-  const { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
+  const enemies = [...data.zone.enemies, data.zone.boss];
+  const motionFor = (id, actor) => {
+    if (!animations.has(id)) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
+    return animations.get(id);
+  };
+  const heroMotion = motionFor("hero", p);
+  for (const enemy of enemies) motionFor(enemy.id, enemy);
+  if (p.hp <= 0) {
+    heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(aim.x, aim.z), dead: true }, dt);
+    for (const enemy of enemies) motionFor(enemy.id, enemy).update({ x: enemy.x, z: enemy.z,
+      yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+    deathTimer -= dt;
+    if (deathTimer <= 0) finishRun(false);
+    input.endFrame();
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const point = cursor ?? { x: rect.width / 2, y: rect.height * 0.35 };
+  if (rect.width > 0 && rect.height > 0) {
+    const ground = pickGround(createPointerRay({ ...point, width: rect.width, height: rect.height, camera }));
+    if (ground) aim = aimDirection(p, ground, aim);
+  }
+  let { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
   const previousX = p.x;
   const previousZ = p.z;
-  p.x = Math.max(-6, Math.min(6, p.x + dx * attributes.speed * dt));
-  p.z = Math.max(-6, Math.min(6, p.z + dz * attributes.speed * dt));
+  if (dx || dz) { path = []; mouseTarget = null; }
+  else if (path.length) {
+    const target = path[0];
+    const distance = Math.hypot(target.x - p.x, target.z - p.z);
+    if (distance < 0.15) path.shift();
+    else { dx = (target.x - p.x) / distance; dz = (target.z - p.z) / distance; }
+  }
+  const response = 1 - Math.exp(-12 * dt);
+  velocity.x += (dx * attributes.speed - velocity.x) * response;
+  velocity.z += (dz * attributes.speed - velocity.z) * response;
+  let stepX = velocity.x * dt, stepZ = velocity.z * dt;
+  if (path.length) {
+    const distance = Math.hypot(path[0].x - p.x, path[0].z - p.z);
+    const step = Math.hypot(stepX, stepZ);
+    if (step > distance && step > 0) { stepX *= distance / step; stepZ *= distance / step; }
+  }
+  moveActor(p, stepX, stepZ, data.zone.arenaLocked);
+  if (!data.zone.bossDefeated && !data.zone.arenaLocked && insideArena(floor, p)) {
+    data.zone.arenaLocked = true;
+    path = [];
+    lastMessage = "The arena seals. Defeat the guardian!";
+  }
   attackTimer -= dt;
-  const enemies = data.rooms[data.current].enemies;
-  if (input.isActionDown("attack") && attackTimer <= 0) {
-    const target = enemies.filter((enemy) => enemy.hp > 0)
-      .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    if (target && Math.hypot(target.x - p.x, target.z - p.z) <= attributes.range) {
+  if ((input.isActionDown("attack") || mouseTarget) && attackTimer <= 0) {
+    const selected = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : null;
+    const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
+    if (target || !mouseTarget) {
       attackTimer = 0.4;
-      bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage });
+      heroMotion.trigger("attack");
+      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage });
+    } else if (selected && !path.length) {
+      routeTo(selected);
     }
+    if (mouseTarget && !selected) mouseTarget = null;
+  }
+  const playerCell = cellAt(p.x, p.z);
+  const key = `${playerCell.x},${playerCell.y}`;
+  if (key !== flowKey) {
+    flowKey = key;
+    flow = createFlowField(floor, playerCell, { isBlocked: (x, y) => blocked(floor, x, y) });
   }
   for (const enemy of enemies) {
-    if (enemy.hp <= 0) continue;
-    const x = p.x - enemy.x;
-    const z = p.z - enemy.z;
+    const enemyMotion = motionFor(enemy.id, enemy);
+    if (enemy.hp <= 0 || (enemy.boss && !data.zone.arenaLocked)) {
+      enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+      continue;
+    }
+    let x = p.x - enemy.x;
+    let z = p.z - enemy.z;
     const distance = Math.hypot(x, z);
+    if (distance > 16) {
+      enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(x, z) }, dt);
+      continue;
+    }
     if (distance > 1 && distance > 0) {
+      const current = cellAt(enemy.x, enemy.z);
+      if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
+      if (!enemy.waypoint) {
+        const next = flow.nextStep(current.x, current.y);
+        if (next) enemy.waypoint = worldAt(next);
+      }
+      if (enemy.waypoint) {
+        const waypoint = enemy.waypoint;
+        x = waypoint.x - enemy.x;
+        z = waypoint.z - enemy.z;
+      }
+      const length = Math.hypot(x, z);
       const step = Math.min(enemy.speed * dt, distance - 1);
-      enemy.x += x / distance * step;
-      enemy.z += z / distance * step;
+      if (length > 0) moveActor(enemy, x / length * step, z / length * step, Boolean(enemy.boss));
     }
     enemy.timer -= dt;
     if (distance <= 1.2 && enemy.timer <= 0) {
       enemy.timer = 1;
+      enemyMotion.trigger("attack");
       bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage });
-      if (p.hp <= 0) { finishRun(false); input.endFrame(); return; }
+      if (p.hp <= 0) deathTimer = 0.75;
     }
+    enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+    if (p.hp <= 0) break;
   }
+  heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(aim.x, aim.z) }, dt);
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
+  if (moved) revealMap();
   camera.follow({
     x: p.x + (moved ? (p.x - previousX) / moved * 0.5 : 0),
     y: 0,
@@ -540,17 +733,17 @@ function update(dt) {
   saveTimer += dt;
   hudTimer += dt;
   if (saveTimer >= 1) { saveTimer = 0; checkpoint(); }
-  if (hudTimer >= 0.25) { hudTimer = 0; updateStatus(); }
+  if (hudTimer >= 0.25) { hudTimer = 0; updateHud(); }
   input.endFrame();
 }
 
-function render() {
+function render(alpha) {
   const target = camera.target;
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
-  drawVault(renderer, camera, data, room, visualTime, preferences.highEffects, flashes);
-  if (data && room && preferences.highEffects) particles.render(renderer);
+  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha);
+  if (data?.zone && preferences.highEffects) particles.render(renderer);
   camera.setTarget(target);
 }
 

@@ -75,6 +75,31 @@ export function createSphereMesh({ radius = 1, segments = 20, rings = 12 } = {})
   return geometry(positions, normals, indices);
 }
 
+export function createOrganicRockMesh({ segments = 16, rings = 10, seed = 0 } = {}) {
+  if (!Number.isFinite(seed)) throw new TypeError("Rock seed must be finite");
+  const base = createSphereMesh({ segments, rings });
+  const positions = [], normals = [];
+  function surface(theta, phi) {
+    const sin = Math.sin(phi);
+    const radius = 1 + 0.13 * Math.sin(3 * theta + seed) * Math.sin(2 * phi)
+      + 0.1 * Math.sin(5 * theta - seed) * sin * sin + 0.06 * Math.sin(6 * phi + seed);
+    return [radius * sin * Math.cos(theta), radius * Math.cos(phi), radius * sin * Math.sin(theta)];
+  }
+  for (let ring = 0; ring <= rings; ring++) for (let segment = 0; segment <= segments; segment++) {
+    const phi = ring / rings * Math.PI, theta = segment / segments * Math.PI * 2;
+    const point = surface(theta, phi);
+    const a = surface(theta + 0.001, phi), b = surface(theta - 0.001, phi);
+    const c = surface(theta, phi + 0.001), d = surface(theta, phi - 0.001);
+    const u = a.map((v, i) => v - b[i]), v = c.map((value, i) => value - d[i]);
+    let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let length = Math.hypot(...normal);
+    if (length < 1e-8) { normal = point; length = Math.hypot(...normal); }
+    positions.push(...point);
+    normals.push(...normal.map((value) => value / length));
+  }
+  return geometry(positions, normals, base.indices);
+}
+
 export function createCylinderMesh({ radius = 1, height = 2, segments = 16 } = {}) {
   if (!(radius > 0) || !(height > 0) || !Number.isInteger(segments) || segments < 3) {
     throw new RangeError("Cylinder radius and height must be positive, with at least 3 segments");

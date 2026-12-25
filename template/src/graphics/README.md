@@ -18,7 +18,10 @@ The default material is lit. Colors accept six-digit hex (for example `"#60a5fa"
 - `createBoxMesh()` creates a flat-normal unit box.
 - `createPlaneMesh({ width, depth })` creates an XZ ground plane.
 - `createSphereMesh({ radius, segments, rings })` and `createCylinderMesh({ radius, height, segments })` create reusable procedural primitives.
+- `createOrganicRockMesh({ segments, rings, seed })` creates a deterministic, smoothly shaded irregular unit rock.
 - `createTerrainMesh({ width, depth, segmentsX, segmentsZ, heightAt })` generates indexed terrain and normals from a height callback. The callback must return finite values.
+- `createContourMeshes({ width, height, cellSize, isOpen, wallHeight, subdivisions, heightAt })` builds ground and low wall meshes from a smoothed binary grid. `sampleSmoothGrid(x, z, isOpen)` exposes the same scalar field in grid coordinates; collision should use its `0.5` threshold. The generated mesh approximates that field with subdivided triangles (four subdivisions per cell by default).
+- `mergeScaledMeshes(mesh, instances)` batches translated, non-uniformly scaled copies into one non-indexed mesh, transforming and normalizing their normals. Each instance has `{ x, y, z, sx, sy, sz }` with positive scales.
 - `createLitMaterial(color)`, `createUnlitMaterial(color)`, and `createOutlineMaterial(color, { outlineColor, outlineWidth })` provide standard shading choices. Outline materials draw a back-face shell and then a lit fill.
 - `createStoneMaterial(color)` adds world-space procedural grain to a lit material, without a texture asset.
 - `createLighting({ ambient, direction, color, pointLights })` configures one directional light and up to two optional point lights. Each point light has `position` (xyz array), `color`, positive `range`, and non-negative `intensity`; `beginFrame` accepts the lighting as an optional third argument.
@@ -32,6 +35,10 @@ The default material is lit. Colors accept six-digit hex (for example `"#60a5fa"
 - `createFixedCamera({ position, target, fov, near, far })` renders from a fixed eye and look-at point.
 
 All cameras expose `getViewProjection(aspect)`. Positions and targets use world units.
+
+## Character motion
+
+`createCharacterMotion({ x, z, yaw })` tracks fixed-step position, shortest-path turning, locomotion blend, stride, and attack/hit/death envelopes. Call `trigger("attack" | "hit")`, then `update({ x, z, yaw, dead }, deltaSeconds)` each simulation step and `sample(interpolation)` while rendering. Forward and strafe values describe movement relative to facing. It produces pose data only; the game owns its rig, collision, and combat. `turnToward(current, target, rate, deltaSeconds)` exposes the same exponential angular smoothing.
 
 ## Context lifecycle and integration requests
 

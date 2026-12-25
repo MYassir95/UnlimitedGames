@@ -4,14 +4,21 @@ Serve the repository root with `python3 -m http.server 8000`, then open
 `http://localhost:8000/games/ember-vault/`. No installation or assets are
 required. See [DESIGN.md](DESIGN.md) for scope and progression rules.
 
-Move with WASD or arrows and hold Space to attack the nearest enemy in range.
-After clearing a chamber, use the exit buttons to explore. Treasure is free;
-shop items cost gold earned from kills. Open the passive tree to spend level-up
-points. Clearing a combat room restores 25% of maximum health. The boss room
-reveals stairs after its guardian dies. Meta upgrades,
+Move with WASD, arrows, or left-click. Your character faces the cursor; click
+an enemy or hold Space to attack toward it. WASD stays camera-relative while
+you aim, including when strafing or walking backward.
+Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
+reset it. Explore the continuous zone to find free treasure and a shop (items
+cost gold earned from kills). Open the passive tree to spend level-up points.
+The guardian's arena locks during combat; defeat it and enter the portal to
+descend. The minimap reveals explored terrain: gold marks treasure, green the
+shop, red the arena and blue the open portal. Meta upgrades,
 subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.
+Room-based active saves migrate to the zone entrance, retaining character
+progress, claimed rewards and guardian state; ordinary enemies respawn.
+Existing continuous-zone runs keep their original layout when resumed.
 
 Each class has a shared branching passive tree plus a class branch and an
 additional subclass keystone once unlocked and selected. Hover or focus nodes
@@ -24,8 +31,7 @@ with another item. Their effects and synergies are shown on the item.
 
 Use **Effects: High/Low** above the game to reduce decorative geometry,
 particles and screen shake. This setting is saved with the class preferences.
-The game's torchlight uses two local lights, and its fog is a screen overlay;
-no external art or fonts are loaded.
+The game's fog is a screen overlay; no external art or fonts are loaded.
 
 Run the game tests from the repository root with
 `node --test games/ember-vault/*.test.mjs`.
