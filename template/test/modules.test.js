@@ -459,11 +459,25 @@ test("design configuration preserves demo defaults and rejects invalid overrides
   assert.equal(DEMO_CONFIG.playerSize, 0.7);
   assert.equal(DEMO_CONFIG.targetSize, 0.9);
   assert.equal(DEMO_CONFIG.width, 800);
+  assert.equal(DEMO_CONFIG.renderer, "3d");
   assert.equal(Object.isFrozen(DEMO_CONFIG), true);
   assert.equal(GAME_CONFIG_SCHEMA.additionalProperties, false);
   assert.equal(validateGameConfig(createGameConfig({ startingLives: 3 })), true);
+  assert.equal(createGameConfig({ renderer: "2d" }).renderer, "2d");
   assert.throws(() => createGameConfig({ targetSize: 0 }), /targetSize.*greater than 0/);
+  assert.throws(() => createGameConfig({ renderer: "canvas" }), /renderer.*one of/);
   assert.throws(() => createGameConfig({ unexpected: true }), /unknown property "unexpected"/);
+});
+
+test("player movement honors configured action bindings", () => {
+  const input = {
+    isDown: () => false,
+    isActionDown: (action) => action === "moveRight",
+    getBindings: () => ({ moveUp: ["i"], moveDown: ["k"], moveLeft: ["j"], moveRight: ["l"] }),
+  };
+  const movement = getPlayerMovement(input, Math.PI);
+  assert.equal(movement.x, 1);
+  assert.ok(Math.abs(movement.z) < 1e-12);
 });
 
 test("level loader validates, lists, and returns independent copies of example levels", () => {

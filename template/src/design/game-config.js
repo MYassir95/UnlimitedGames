@@ -9,6 +9,7 @@ export const GAME_CONFIG_SCHEMA = Object.freeze({
     "height",
     "targetFps",
     "maxDpr",
+    "renderer",
     "background",
     "playerSize",
     "targetSize",
@@ -24,6 +25,7 @@ export const GAME_CONFIG_SCHEMA = Object.freeze({
     height: Object.freeze({ type: "number", exclusiveMinimum: 0 }),
     targetFps: Object.freeze({ type: "integer", minimum: 1, maximum: 240 }),
     maxDpr: Object.freeze({ type: "number", exclusiveMinimum: 0, maximum: 4 }),
+    renderer: Object.freeze({ type: "string", enum: Object.freeze(["3d", "2d"]) }),
     background: Object.freeze({ type: "string", minLength: 1 }),
     playerSize: Object.freeze({ type: "number", exclusiveMinimum: 0 }),
     targetSize: Object.freeze({ type: "number", exclusiveMinimum: 0 }),
@@ -38,6 +40,7 @@ export const GAME_CONFIG_SCHEMA = Object.freeze({
 const DEFAULT_CONFIG = Object.freeze({
   ...GAME_CONFIG,
   playerSize: 0.7,
+  renderer: "3d",
   targetSize: 0.9,
   targetColor: "#4ade80",
   startingHealth: null,
@@ -76,6 +79,9 @@ export function validateGameConfig(config) {
 
     if (typeof value === "string" && value.length < (definition.minLength ?? 0)) {
       errors.push(`"${key}" must not be empty`);
+    }
+    if (definition.enum && !definition.enum.includes(value)) {
+      errors.push(`"${key}" must be one of ${definition.enum.map((item) => `"${item}"`).join(", ")}`);
     }
     if (typeof value === "number") {
       if (definition.exclusiveMinimum !== undefined && value <= definition.exclusiveMinimum) {

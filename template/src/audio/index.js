@@ -20,11 +20,54 @@ export function createAudioSystem(bus, options = {}) {
   let masterGain = null;
   let enabled = true;
   let musicEnabled = Boolean(music);
-  let musicSource = null;
+  let generatedMusicSource = null;
+  let songSource = null;
+  let songBuffer = null;
+  let songLoop = false;
+  let songOffset = 0;
+  let songAnchor = 0;
+  let songState = "stopped";
+  let calibrationOffset = 0;
   let unlocked = false;
   let disposed = false;
   const decodedSounds = new Map();
   const pendingSounds = new Map();
+  const decodedMusic = new Map();
+  const pendingMusic = new Map();
+  const calibrationKey = options.calibrationKey ?? "unlimited-games-audio-latency";
+  let calibrationStorage = options.calibrationStorage;
+
+  function getCalibrationStorage() {
+    if (calibrationStorage !== undefined) return calibrationStorage;
+    try {
+      calibrationStorage = globalThis.window?.localStorage ?? null;
+    } catch (error) {
+      calibrationStorage = null;
+      emitError(error, { operation: "read-latency-calibration" });
+    }
+    return calibrationStorage;
+  }
+
+  function restoreCalibration() {
+    const storage = getCalibrationStorage();
+    if (!storage) return;
+    try {
+      const value = Number(storage.getItem(calibrationKey));
+      if (Number.isFinite(value)) calibrationOffset = value / 1000;
+    } catch (error) {
+      emitError(error, { operation: "read-latency-calibration" });
+    }
+  }
+
+  function persistCalibration() {
+    const storage = getCalibrationStorage();
+    if (!storage) return;
+    try {
+      storage.setItem(calibrationKey, String(calibrationOffset * 1000));
+    } catch (error) {
+      emitError(error, { operation: "write-latency-calibration" });
+    }
+  }
 
   function readVolume(channel) {
     const volume = volumes[channel] ?? 1;
@@ -98,17 +141,43 @@ export function createAudioSystem(bus, options = {}) {
     return buffer;
   }
 
+  function createTestSong({ bpm = 120, beats = 16, frequency = 440 } = {}) {
+    const audioContext = ensureContext();
+    if (!audioContext) throw new Error("Web Audio is not supported");
+    if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(beats) || beats <= 0
+      || !Number.isFinite(frequency) || frequency <= 0) {
+      throw new RangeError("Test song requires a positive BPM, beat count, and frequency");
+    }
+    const beatDuration = 60 / bpm;
+    const frameCount = Math.ceil(audioContext.sampleRate * beatDuration * beats);
+    const buffer = audioContext.createBuffer(1, frameCount, audioContext.sampleRate);
+    const samples = buffer.getChannelData(0);
+    const clickDuration = Math.min(0.16, beatDuration * 0.8);
+    const clickFrames = Math.ceil(audioContext.sampleRate * clickDuration);
+
+    for (let beat = 0; beat < beats; beat += 1) {
+      const beatStart = Math.round(beat * beatDuration * audioContext.sampleRate);
+      const tone = beat % 4 === 0 ? frequency * 1.5 : frequency;
+      for (let frame = 0; frame < clickFrames && beatStart + frame < frameCount; frame += 1) {
+        const time = frame / audioContext.sampleRate;
+        const envelope = Math.exp(-time * 24);
+        samples[beatStart + frame] += Math.sin(2 * Math.PI * tone * time) * 0.14 * envelope;
+      }
+    }
+    return buffer;
+  }
+
   function stopMusic() {
-    if (!musicSource) return;
-    const source = musicSource;
-    musicSource = null;
+    if (!generatedMusicSource) return;
+    const source = generatedMusicSource;
+    generatedMusicSource = null;
     source.onended = null;
     source.stop();
     source.disconnect();
   }
 
   function startMusic() {
-    if (!musicEnabled || !context || context.state !== "running" || musicSource || disposed) return;
+    if (!musicEnabled || !context || context.state !== "running" || generatedMusicSource || disposed) return;
     let source;
     try {
       source = context.createBufferSource();
@@ -116,12 +185,12 @@ export function createAudioSystem(bus, options = {}) {
       source.loop = true;
       source.connect(channelState.music.gain);
       source.onended = () => {
-        if (musicSource === source) musicSource = null;
+        if (generatedMusicSource === source) generatedMusicSource = null;
       };
-      musicSource = source;
+      generatedMusicSource = source;
       source.start();
     } catch (error) {
-      if (musicSource === source) musicSource = null;
+      if (generatedMusicSource === source) generatedMusicSource = null;
       source?.disconnect();
       emitError(error, { channel: "music" });
     }
@@ -129,11 +198,11 @@ export function createAudioSystem(bus, options = {}) {
 
   function resumeContext() {
     const audioContext = ensureContext();
-    if (!audioContext || documentRef?.hidden) return;
+    if (!audioContext || documentRef?.hidden) return Promise.resolve(false);
     if (audioContext.state === "running") {
       unlocked = true;
       startMusic();
-      return;
+      return Promise.resolve(true);
     }
 
     let resumeResult;
@@ -141,14 +210,18 @@ export function createAudioSystem(bus, options = {}) {
       resumeResult = audioContext.resume();
     } catch (error) {
       emitError(error);
-      return;
+      return Promise.resolve(false);
     }
-    Promise.resolve(resumeResult)
+    return Promise.resolve(resumeResult)
       .then(() => {
         unlocked = true;
         startMusic();
+        return audioContext.state === "running";
       })
-      .catch((error) => emitError(error));
+      .catch((error) => {
+        emitError(error);
+        return false;
+      });
   }
 
   function onInteraction() {
@@ -159,10 +232,17 @@ export function createAudioSystem(bus, options = {}) {
     if (!context || !unlocked || disposed) return;
     const audioContext = context;
     const operation = documentRef?.hidden ? "suspend" : "resume";
+    if (operation === "suspend" && songState === "playing") {
+      songOffset = getSongTime();
+      stopSongSource();
+    }
     Promise.resolve()
       .then(() => audioContext[operation]())
       .then(() => {
-        if (!documentRef?.hidden) startMusic();
+        if (!documentRef?.hidden) {
+          startMusic();
+          if (songState === "playing") startSongSource();
+        }
       })
       .catch((error) => emitError(error));
   }
@@ -172,13 +252,14 @@ export function createAudioSystem(bus, options = {}) {
     endFrequency = frequency,
     peak = 0.08,
     offset = 0,
+    startAt = null,
   } = {}) {
     if (!enabled || !context || context.state !== "running" || channelState.sfx.muted || channelState.sfx.volume === 0) {
       return false;
     }
     const oscillator = context.createOscillator();
     const envelope = context.createGain();
-    const start = context.currentTime + offset;
+    const start = (startAt ?? context.currentTime) + offset;
     const end = start + duration;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start);
@@ -204,6 +285,20 @@ export function createAudioSystem(bus, options = {}) {
     const first = playTone(523.25, 0.18, { peak: 0.05 });
     playTone(659.25, 0.2, { peak: 0.05, offset: 0.16 });
     playTone(783.99, 0.28, { peak: 0.05, offset: 0.32 });
+    return first;
+  }
+
+  function playSynthAt(name, startAt) {
+    if (!SYNTH_SOUNDS.has(name)) throw new RangeError(`Unknown audio sound "${name}"`);
+    if (name === "collision") return playTone(520, 0.12, { type: "triangle", endFrequency: 260, startAt });
+    if (name === "score") {
+      const first = playTone(660, 0.14, { peak: 0.055, startAt });
+      playTone(880, 0.18, { peak: 0.055, startAt: startAt + 0.12 });
+      return first;
+    }
+    const first = playTone(523.25, 0.18, { peak: 0.05, startAt });
+    playTone(659.25, 0.2, { peak: 0.05, startAt: startAt + 0.16 });
+    playTone(783.99, 0.28, { peak: 0.05, startAt: startAt + 0.32 });
     return first;
   }
 
@@ -233,6 +328,143 @@ export function createAudioSystem(bus, options = {}) {
     return pending;
   }
 
+  async function loadMusic(url) {
+    if (typeof url !== "string" || url.length === 0) throw new TypeError("Music URL must be a non-empty string");
+    if (decodedMusic.has(url)) return decodedMusic.get(url);
+    if (pendingMusic.has(url)) return pendingMusic.get(url);
+    if (typeof assets?.loadAudio !== "function") throw new Error("Music playback requires assets.loadAudio");
+    const audioContext = ensureContext();
+    if (!audioContext) throw new Error("Web Audio is not supported");
+
+    const pending = Promise.resolve()
+      .then(() => assets.loadAudio(url))
+      .then((bytes) => audioContext.decodeAudioData(bytes.slice(0)))
+      .then((buffer) => {
+        decodedMusic.set(url, buffer);
+        pendingMusic.delete(url);
+        return buffer;
+      })
+      .catch((error) => {
+        pendingMusic.delete(url);
+        emitError(error, { track: url });
+        throw error;
+      });
+    pendingMusic.set(url, pending);
+    return pending;
+  }
+
+  function stopSongSource() {
+    if (!songSource) return;
+    const source = songSource;
+    songSource = null;
+    source.onended = null;
+    source.stop();
+    source.disconnect();
+  }
+
+  function startSongSource(when = context?.currentTime) {
+    if (disposed || !context || context.state !== "running" || !songBuffer || songState !== "playing") return false;
+    stopSongSource();
+    try {
+      const source = context.createBufferSource();
+      source.buffer = songBuffer;
+      source.loop = songLoop;
+      source.connect(channelState.music.gain);
+      source.onended = () => {
+        if (songSource !== source) return;
+        songSource = null;
+        if (!source.loop) {
+          songOffset = songBuffer.duration;
+          songState = "stopped";
+        }
+      };
+      songSource = source;
+      songAnchor = when;
+      source.start(when, songOffset);
+      return true;
+    } catch (error) {
+      songSource = null;
+      songState = "paused";
+      emitError(error, { channel: "music", operation: "start-track" });
+      return false;
+    }
+  }
+
+  function getOutputContextTime(performanceTime = null) {
+    if (!context) return 0;
+    if (context.state !== "running") return context.currentTime;
+    if (typeof context.getOutputTimestamp === "function" && typeof globalThis.performance?.now === "function") {
+      try {
+        const timestamp = context.getOutputTimestamp();
+        if (Number.isFinite(timestamp.contextTime) && Number.isFinite(timestamp.performanceTime)) {
+          const targetPerformanceTime = performanceTime ?? globalThis.performance.now();
+          return Math.min(context.currentTime, Math.max(0, timestamp.contextTime
+            + (targetPerformanceTime - timestamp.performanceTime) / 1000));
+        }
+      } catch (error) {
+        emitError(error, { operation: "read-output-timestamp" });
+      }
+    }
+    const latency = Number.isFinite(context.outputLatency)
+      ? context.outputLatency
+      : Number.isFinite(context.baseLatency) ? context.baseLatency : 0;
+    const elapsed = performanceTime !== null && typeof globalThis.performance?.now === "function"
+      ? (performanceTime - globalThis.performance.now()) / 1000
+      : 0;
+    return Math.max(0, context.currentTime - latency + elapsed);
+  }
+
+  function songTimeAtOutputContextTime(outputContextTime) {
+    if (!songBuffer) return 0;
+    if (songState !== "playing" || !context || context.state !== "running") return songOffset;
+    if (outputContextTime < songAnchor) return songOffset;
+    const position = songOffset + outputContextTime - songAnchor;
+    if (songLoop && songBuffer.duration > 0) return ((position % songBuffer.duration) + songBuffer.duration) % songBuffer.duration;
+    return Math.min(songBuffer.duration, Math.max(0, position));
+  }
+
+  function getSongTime() {
+    return songTimeAtOutputContextTime(getOutputContextTime());
+  }
+
+  function getSongTimeAt(performanceTimeStamp) {
+    if (typeof performanceTimeStamp !== "number" || !Number.isFinite(performanceTimeStamp)) {
+      throw new TypeError("Input timestamp must be a finite performance.now() timestamp");
+    }
+    return songTimeAtOutputContextTime(getOutputContextTime(performanceTimeStamp));
+  }
+
+  function setSongPosition(seconds) {
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+      throw new RangeError("Song position must be a finite non-negative number");
+    }
+    if (songBuffer) {
+      songOffset = songLoop && songBuffer.duration > 0
+        ? seconds % songBuffer.duration
+        : Math.min(seconds, songBuffer.duration);
+    } else {
+      songOffset = seconds;
+    }
+    if (songState === "playing") startSongSource();
+    return songOffset;
+  }
+
+  function scheduleAsset(name, when) {
+    return loadSound(name).then((buffer) => {
+      if (!buffer || !context || context.state !== "running" || !enabled || channelState.sfx.muted || channelState.sfx.volume === 0) {
+        return false;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(channelState.sfx.gain);
+      source.start(Math.max(context.currentTime, when));
+      return true;
+    }).catch((error) => {
+      emitError(error, { sound: name });
+      return false;
+    });
+  }
+
   async function playAsset(name) {
     try {
       const buffer = await loadSound(name);
@@ -250,10 +482,89 @@ export function createAudioSystem(bus, options = {}) {
     }
   }
 
+  function scheduleSound(name, contextTime) {
+    if (typeof contextTime !== "number" || !Number.isFinite(contextTime)) {
+      throw new TypeError("Scheduled audio time must be a finite AudioContext time");
+    }
+    if (Object.hasOwn(sounds, name)) return scheduleAsset(name, contextTime);
+    return playSynthAt(name, contextTime);
+  }
+
   function playSound(name) {
     if (Object.hasOwn(sounds, name)) return playAsset(name);
     return playSynth(name);
   }
+
+  async function playMusic(track, { offset = 0, loop = false, when = null } = {}) {
+    const buffer = typeof track === "string" ? await loadMusic(track) : track;
+    if (!buffer || !Number.isFinite(buffer.duration) || buffer.duration <= 0) {
+      throw new TypeError("Music track must be a URL or a decoded AudioBuffer");
+    }
+    const audioContext = ensureContext();
+    if (!audioContext) throw new Error("Web Audio is not supported");
+    if (when !== null && (!Number.isFinite(when) || when < 0)) {
+      throw new RangeError("Scheduled music time must be a finite non-negative AudioContext time");
+    }
+    if (!await resumeContext()) throw new Error("AudioContext could not be resumed");
+
+    stopSongSource();
+    songBuffer = buffer;
+    songLoop = Boolean(loop);
+    songOffset = 0;
+    songState = "paused";
+    setSongPosition(offset);
+    songState = "playing";
+    if (!startSongSource(when ?? audioContext.currentTime)) return false;
+    return true;
+  }
+
+  function pauseMusic() {
+    if (songState !== "playing") return getSongTime();
+    songOffset = getSongTime();
+    songState = "paused";
+    stopSongSource();
+    return songOffset;
+  }
+
+  async function resumeMusic() {
+    if (!songBuffer || songState !== "paused") return false;
+    if (!await resumeContext()) return false;
+    songState = "playing";
+    return startSongSource();
+  }
+
+  function stopTrack() {
+    stopSongSource();
+    songOffset = 0;
+    songState = "stopped";
+    return true;
+  }
+
+  function getLatencyOffset() {
+    return calibrationOffset * 1000;
+  }
+
+  function setLatencyOffset(milliseconds) {
+    if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds)) {
+      throw new TypeError("Latency offset must be a finite number of milliseconds");
+    }
+    calibrationOffset = milliseconds / 1000;
+    persistCalibration();
+    return getLatencyOffset();
+  }
+
+  function calibrateLatency(tapTimeStamps, beatTimeStamps) {
+    if (!Array.isArray(tapTimeStamps) || !Array.isArray(beatTimeStamps)
+      || tapTimeStamps.length === 0 || tapTimeStamps.length !== beatTimeStamps.length
+      || [...tapTimeStamps, ...beatTimeStamps].some((value) => !Number.isFinite(value))) {
+      throw new TypeError("Calibration requires matching non-empty arrays of performance timestamps");
+    }
+    const offset = tapTimeStamps.reduce((total, tap, index) => total + tap - beatTimeStamps[index], 0)
+      / tapTimeStamps.length;
+    return setLatencyOffset(offset);
+  }
+
+  restoreCalibration();
 
   const unbindInteraction = bus.on("input:interaction", onInteraction);
   const unbindSounds = ["collision", "score", "win"].map((name) =>
@@ -295,6 +606,19 @@ export function createAudioSystem(bus, options = {}) {
       else stopMusic();
     },
     playSound,
+    scheduleSound,
+    createTestSong,
+    loadMusic,
+    playMusic,
+    pauseMusic,
+    resumeMusic,
+    stopMusic: stopTrack,
+    seekMusic: setSongPosition,
+    getSongTime,
+    getSongTimeAt,
+    getLatencyOffset,
+    setLatencyOffset,
+    calibrateLatency,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -302,6 +626,8 @@ export function createAudioSystem(bus, options = {}) {
       for (const unbind of unbindSounds) unbind();
       documentRef?.removeEventListener?.("visibilitychange", onVisibilityChange);
       stopMusic();
+      stopSongSource();
+      songState = "stopped";
       const audioContext = context;
       context = null;
       if (audioContext) {
@@ -313,6 +639,8 @@ export function createAudioSystem(bus, options = {}) {
       }
       decodedSounds.clear();
       pendingSounds.clear();
+      decodedMusic.clear();
+      pendingMusic.clear();
     },
   };
 }

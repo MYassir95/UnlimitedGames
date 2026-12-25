@@ -51,8 +51,10 @@ class FakeAudioContext {
   createOscillator() {
     const oscillator = new FakeNode();
     oscillator.frequency = new FakeAudioParam();
-    oscillator.start = () => {};
-    oscillator.stop = () => {};
+    oscillator.startCalls = [];
+    oscillator.stopCalls = [];
+    oscillator.start = (...args) => { oscillator.startCalls.push(args); };
+    oscillator.stop = (...args) => { oscillator.stopCalls.push(args); };
     this.oscillators.push(oscillator);
     return oscillator;
   }
@@ -61,7 +63,10 @@ class FakeAudioContext {
     const source = new FakeNode();
     source.startCalls = 0;
     source.stopCalls = 0;
-    source.start = () => { source.startCalls += 1; };
+    source.start = (...args) => {
+      source.startCalls += 1;
+      source.startArguments = args;
+    };
     source.stop = () => { source.stopCalls += 1; };
     this.sources.push(source);
     return source;
@@ -187,8 +192,11 @@ test("generated music is opt-in and starts as a loop after unlock", async (t) =>
   assert.equal(contexts[0].sources[0].loop, true);
   assert.equal(contexts[0].sources[0].startCalls, 1);
 
+  contexts[0].sources[0].onended();
+  audio.setMusicEnabled(true);
+  assert.equal(contexts[0].sources.length, 2);
   audio.setMusicEnabled(false);
-  assert.equal(contexts[0].sources[0].stopCalls, 1);
+  assert.equal(contexts[0].sources[1].stopCalls, 1);
   audio.dispose();
 });
 
@@ -240,4 +248,115 @@ test("configured assets use the loader and visibility changes suspend and resume
 
   audio.dispose();
   assert.equal(document.listeners.get("visibilitychange").size, 0);
+});
+
+test("song clock follows audible time and preserves pause, resume, and seek positions", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus);
+  bus.emit("input:interaction");
+  await flushPromises();
+  const context = contexts[0];
+  context.outputLatency = 0.1;
+
+  assert.equal(await audio.playMusic({ duration: 10 }), true);
+  assert.deepEqual(context.sources[0].startArguments, [1, 0]);
+  context.currentTime = 3;
+  assert.ok(Math.abs(audio.getSongTime() - 1.9) < 1e-9);
+  assert.ok(Math.abs(audio.getSongTimeAt(globalThis.performance.now() - 250) - 1.65) < 0.02);
+
+  const pausedAt = audio.pauseMusic();
+  assert.ok(Math.abs(pausedAt - 1.9) < 1e-9);
+  context.currentTime = 5;
+  assert.ok(Math.abs(audio.getSongTime() - pausedAt) < 1e-9);
+  assert.equal(await audio.resumeMusic(), true);
+  assert.ok(Math.abs(audio.getSongTime() - pausedAt) < 1e-9);
+
+  audio.seekMusic(4);
+  assert.equal(audio.getSongTime(), 4);
+  assert.equal(context.sources.length, 3);
+  audio.stopMusic();
+  assert.equal(audio.getSongTime(), 0);
+  audio.dispose();
+});
+
+test("scheduled sounds use absolute AudioContext time and calibration persists its mean offset", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const values = new Map([["rhythm-latency", "25"]]);
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, value); },
+  };
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus, { calibrationStorage: storage, calibrationKey: "rhythm-latency" });
+  bus.emit("input:interaction");
+  await flushPromises();
+  const context = contexts[0];
+  assert.equal(audio.getLatencyOffset(), 25);
+
+  assert.equal(audio.scheduleSound("collision", context.currentTime + 0.75), true);
+  assert.equal(context.oscillators[0].startCalls[0][0], context.currentTime + 0.75);
+  assert.equal(audio.calibrateLatency([1100, 2102], [1000, 2000]), 101);
+  assert.equal(values.get("rhythm-latency"), "101");
+  assert.throws(() => audio.calibrateLatency([], []), TypeError);
+  audio.dispose();
+});
+
+test("music tracks load through the audio asset loader and decode once", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  let loadCalls = 0;
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus, {
+    assets: {
+      async loadAudio(url) {
+        loadCalls += 1;
+        assert.equal(url, "/song.ogg");
+        return new ArrayBuffer(8);
+      },
+    },
+  });
+  bus.emit("input:interaction");
+  await flushPromises();
+
+  await audio.loadMusic("/song.ogg");
+  await audio.loadMusic("/song.ogg");
+  assert.equal(loadCalls, 1);
+  assert.equal(contexts[0].decodeAudioData instanceof Function, true);
+  audio.dispose();
+});
+
+test("asset-backed SFX can be scheduled at an absolute audio time", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus, {
+    assets: { async loadAudio() { return new ArrayBuffer(8); } },
+    sounds: { hit: "/hit.ogg" },
+  });
+  bus.emit("input:interaction");
+  await flushPromises();
+
+  const scheduled = audio.scheduleSound("hit", 2.5);
+  assert.equal(typeof scheduled.then, "function");
+  assert.equal(await scheduled, true);
+  assert.deepEqual(contexts[0].sources[0].startArguments, [2.5]);
+  audio.dispose();
+});
+
+test("music tracks can start at a future AudioContext time", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const audio = createAudioSystem(createEventBus());
+  assert.equal(await audio.playMusic({ duration: 4 }, { when: 2.5 }), true);
+  assert.deepEqual(contexts[0].sources[0].startArguments, [2.5, 0]);
+  assert.equal(audio.getSongTime(), 0);
+  audio.dispose();
+});
+
+test("procedural test song needs no asset and contains synthesized samples", (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const audio = createAudioSystem(createEventBus());
+  const buffer = audio.createTestSong({ bpm: 120, beats: 4 });
+  const samples = buffer.getChannelData(0);
+  assert.ok(samples.some((sample) => sample !== 0));
+  assert.ok(samples.length > 0);
+  audio.dispose();
 });

@@ -52,6 +52,35 @@ p {
   box-shadow: 0 1rem 3rem #02061766;
 }
 
+.game-ui-root {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+.game-ui-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  color: #f8fafc;
+  background: #020617aa;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.game-ui-screen h2 {
+  margin: 0;
+}
+
+.game-ui-screen .ui-menu {
+  width: min(20rem, 100%);
+}
+
 canvas {
   display: block;
   width: 100%;

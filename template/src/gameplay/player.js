@@ -1,8 +1,14 @@
 export function getPlayerMovement(input, yaw) {
-  const strafe = (input.isDown("d") || input.isDown("ArrowRight") ? 1 : 0)
-    - (input.isDown("a") || input.isDown("ArrowLeft") ? 1 : 0);
-  const forward = (input.isDown("w") || input.isDown("ArrowUp") ? 1 : 0)
-    - (input.isDown("s") || input.isDown("ArrowDown") ? 1 : 0);
+  const actions = input.getBindings?.() ?? {};
+  const useActions = typeof input.isActionDown === "function"
+    && ["moveUp", "moveDown", "moveLeft", "moveRight"].some((action) => Object.hasOwn(actions, action));
+  const isMoveDown = (action, ...keys) => useActions
+    ? input.isActionDown(action)
+    : keys.some((key) => input.isDown(key));
+  const strafe = (isMoveDown("moveRight", "d", "ArrowRight") ? 1 : 0)
+    - (isMoveDown("moveLeft", "a", "ArrowLeft") ? 1 : 0);
+  const forward = (isMoveDown("moveUp", "w", "ArrowUp") ? 1 : 0)
+    - (isMoveDown("moveDown", "s", "ArrowDown") ? 1 : 0);
   const length = Math.hypot(strafe, forward) || 1;
   return {
     x: (-Math.cos(yaw) * strafe + Math.sin(yaw) * forward) / length,
