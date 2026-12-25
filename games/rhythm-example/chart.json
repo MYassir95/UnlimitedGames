@@ -1,0 +1,19 @@
+{
+  "bpmMap": [{ "beat": 0, "bpm": 120 }],
+  "offset": 1,
+  "lanes": ["left", "down", "up", "right"],
+  "notes": [
+    { "id": "n1", "type": "tap", "beat": 1, "lane": "left" },
+    { "id": "n2", "type": "tap", "beat": 2, "lane": "down" },
+    { "id": "n3", "type": "tap", "beat": 3, "lane": "up" },
+    { "id": "n4", "type": "tap", "beat": 4, "lane": "right" },
+    { "id": "n5", "type": "tap", "beat": 5, "lane": "up" },
+    { "id": "n6", "type": "tap", "beat": 6, "lane": "down" },
+    { "id": "n7", "type": "tap", "beat": 7, "lane": "left" },
+    { "id": "n8", "type": "tap", "beat": 8, "lane": "right" },
+    { "id": "n9", "type": "tap", "beat": 9, "lane": "left" },
+    { "id": "n10", "type": "tap", "beat": 10, "lane": "up" },
+    { "id": "n11", "type": "tap", "beat": 11, "lane": "down" },
+    { "id": "n12", "type": "tap", "beat": 12, "lane": "right" }
+  ]
+}
