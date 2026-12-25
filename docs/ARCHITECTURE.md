@@ -21,11 +21,11 @@ Core owns browser primitives and lifecycle:
 
 ## Role modules
 
-`design/`, `gameplay/`, `physics/`, `vfx/`, `audio/`, `graphics/`, `graphics2d/`, `rpg/`, `ai/`, `procgen/`, `ui/`, `rhythm/`, and `balance/` own their stated responsibilities and document their public exports in a local README. They do not import another role's internals. The composition root may call documented public APIs to assemble a game. Runtime signals between systems use the injected core event bus; names are namespaced and payloads should be small and documented.
+`design/`, `gameplay/`, `physics/`, `vfx/`, `audio/`, `graphics/`, `graphics2d/`, `rpg/`, `ai/`, `procgen/`, `ui/`, `rhythm/`, `balance/`, and the optional `genres/arpg/` kit own their stated responsibilities and document their public exports in a local README. They do not import another role's internals. The composition root may call documented public APIs to assemble a game. Runtime signals between systems use the injected core event bus; names are namespaced and payloads should be small and documented.
 
 ## Composing a game
 
-Choose only the role modules a game needs and assemble them in its entry point. Pass shared core services (event bus, input, assets, save store, and renderer) into documented constructors, translate action-level input or bus events at the composition boundary, and dispose each created service with the game lifecycle. Keep simulation and game rules independent of rendering; select a renderer in configuration, and let game code define save slots and snapshot contents. This keeps the template genre-agnostic while allowing games to combine modules without role-to-role imports.
+Choose only the role modules a game needs and assemble them in its entry point. Pass shared core services (event bus, input, assets, save store, and renderer) into documented constructors, translate action-level input or bus events at the composition boundary, and dispose each created service with the game lifecycle. The ARPG genre kit is an opt-in composition helper over core and RPG APIs; it does not change module ownership or make the starter template genre-specific. Keep simulation and game rules independent of rendering; select a renderer in configuration, and let game code define save slots and snapshot contents. This keeps the template genre-agnostic while allowing games to combine modules without role-to-role imports.
 
 The composition root uses these event contracts:
 
