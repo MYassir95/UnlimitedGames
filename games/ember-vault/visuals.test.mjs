@@ -22,6 +22,10 @@ function localX(position, pose) {
   return (position.x - pose.x) * Math.cos(pose.yaw) - (position.z - pose.z) * Math.sin(pose.yaw);
 }
 
+function localZ(position, pose) {
+  return (position.x - pose.x) * Math.sin(pose.yaw) + (position.z - pose.z) * Math.cos(pose.yaw);
+}
+
 test("weapons and striking arms remain on the intended sides at different facings", () => {
   for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
     for (const attack of [0, 0.5]) {
@@ -31,7 +35,7 @@ test("weapons and striking arms remain on the intended sides at different facing
         const arms = calls.filter(({ material, transform }) => material === color && transform.scale?.x === 0.16);
         assert.equal(arms.length, 2);
         const right = arms.find(({ transform }) => localX(transform.position, pose) < 0);
-        assert.ok(right.transform.rotation.x < arms.find((arm) => arm !== right).transform.rotation.x);
+        assert.ok(right);
         const weapon = calls.find(({ material, transform }) => material === (kind === "arcanist" ? "#a98b62" : "#b8aaa0") && transform.scale?.x === 0.045);
         assert.ok(localX(weapon.transform.position, pose) < 0, `${kind} right hand at yaw ${yaw}`);
         if (kind === "arcanist") {
@@ -54,6 +58,45 @@ test("hostile striking arm is on the right", () => {
   const arms = calls.filter(({ material, transform }) => material === "#76574b" && transform.scale?.x === 0.16);
   const striking = arms.find(({ transform }) => transform.rotation.x < 0);
   assert.ok(localX(striking.transform.position, { ...pose, x: enemy.x, z: enemy.z }) < 0);
+});
+
+test("attacks swing hands and weapon tips forward", () => {
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
+    const idle = { x: 10, z: 10, yaw, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+    const attacking = { ...idle, attack: 0.5 };
+    for (const [kind, color] of [["warden", "#62727a"], ["arcanist", "#675572"], ["ranger", "#536348"], ["enemy", "#76574b"]]) {
+      const enemy = kind === "enemy" ? { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 } : null;
+      const actorPose = enemy ? { ...idle, x: enemy.x, z: enemy.z } : idle;
+      const armAt = (pose) => render(kind, pose, enemy).find(({ material, transform }) =>
+        material === color && transform.scale?.x === 0.16 && localX(transform.position, actorPose) < 0).transform;
+      const handZ = (arm) => localZ(arm.position, actorPose) - arm.scale.y * Math.sin(arm.rotation.x);
+      const attackingHandZ = handZ(armAt(attacking));
+      assert.ok(attackingHandZ > handZ(armAt(idle)), `${kind} hand at yaw ${yaw}`);
+      if (!enemy) {
+        const weapon = render(kind, attacking).find(({ material }) =>
+          material === (kind === "arcanist" ? "#a98b62" : "#b8aaa0")).transform;
+        const tipZ = localZ(weapon.position, idle) + weapon.scale.y * Math.sin(weapon.rotation.x);
+        assert.ok(tipZ > attackingHandZ, `${kind} tip ahead of hand at yaw ${yaw}`);
+      }
+    }
+  }
+});
+
+test("walking arm hand swings with its center and opposite its leg", () => {
+  for (const stride of [Math.PI / 2, -Math.PI / 2]) {
+    const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 3, forward: 1, strafe: 0, stride, attack: 0, hit: 0, death: 0 };
+    const calls = render("warden", pose);
+    const arms = calls.filter(({ material, transform }) => material === "#62727a" && transform.scale?.x === 0.16);
+    const legs = calls.filter(({ material, transform }) => material === "#29282a" && transform.scale?.x === 0.17);
+    for (const arm of arms) {
+      const side = Math.sign(localX(arm.transform.position, pose));
+      const leg = legs.find(({ transform }) => Math.sign(localX(transform.position, pose)) === side);
+      const armZ = localZ(arm.transform.position, pose);
+      const handZ = armZ - arm.transform.scale.y * Math.sin(arm.transform.rotation.x);
+      assert.equal(Math.sign(handZ), Math.sign(armZ));
+      assert.equal(Math.sign(handZ), -Math.sign(localZ(leg.transform.position, pose)));
+    }
+  }
 });
 
 test("staff flame stays at its tip during attacks and death", () => {
