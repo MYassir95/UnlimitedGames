@@ -5,15 +5,17 @@ import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createRenderer, createSphereMesh } from "../../template/src/graphics/index.js";
 import { createAggroLeash } from "../../template/src/ai/index.js";
 import { createStatusBar } from "../../template/src/ui/index.js";
-import { createArpgRuntime, createArpgCamera, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
+import { ARPG_INPUT_BINDINGS, createArpgRuntime, createArpgCamera, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
+import { movementDirection } from "./movement.mjs";
 
 const canvas = document.querySelector("#game");
 const message = document.querySelector("#message");
 const restart = document.querySelector("#restart");
+const movementMode = document.querySelector("#movement-mode");
 const renderer = createRenderer(canvas);
 const bus = createEventBus();
 const camera = createArpgCamera({ smoothing: 7 });
-const input = createInput(canvas, { bindings: { nova: ["e"] }, getSize: () => renderer.size });
+const input = createInput(canvas, { bindings: { ...ARPG_INPUT_BINDINGS, nova: ["e"] }, getSize: () => renderer.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => renderer.resize(size) });
 const healthUi = createStatusBar({ label: "Health", value: 100, max: 100, color: "#ac2632", parent: document.querySelector("#health") });
 const manaUi = createStatusBar({ label: "Mana", value: 100, max: 100, color: "#2651ac", parent: document.querySelector("#mana") });
@@ -105,12 +107,18 @@ function update(dt) {
   const mana = runtime.abilities.getResource("mana");
   if (mana < 100) runtime.abilities.setResource("mana", Math.min(100, mana + 5 * dt));
   if (input.wasActionPressed("nova")) runtime.abilities.cast("nova");
-  if (target?.alive) {
+  if (movementMode.value === "keyboard") {
+    const direction = movementDirection(input, camera.yaw);
+    player.x = Math.max(-19, Math.min(19, player.x + direction.x * 4 * dt));
+    player.z = Math.max(-19, Math.min(19, player.z + direction.z * 4 * dt));
+  } else if (target?.alive) {
     moveToward(player, target, 4, dt, 1.15);
-    if (Math.hypot(player.x - target.x, player.z - target.z) <= 1.16) runtime.abilities.cast("strike", target);
   } else if (destination) {
     moveToward(player, destination, 4, dt);
     if (Math.hypot(player.x - destination.x, player.z - destination.z) < 0.05) destination = null;
+  }
+  if (target?.alive) {
+    if (Math.hypot(player.x - target.x, player.z - target.z) <= 1.16) runtime.abilities.cast("strike", target);
   }
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
@@ -173,11 +181,16 @@ canvas.addEventListener("pointerdown", (event) => {
   }));
   const hit = pickEntity(ray, hits);
   if (hit) { target = hit.entity.actor; destination = null; }
-  else {
+  else if (movementMode.value === "mouse") {
     const ground = pickGround(ray);
     if (ground) { target = null; destination = { x: Math.max(-19, Math.min(19, ground.x)), z: Math.max(-19, Math.min(19, ground.z)) }; }
   }
 });
+movementMode.addEventListener("change", () => {
+  target = null;
+  destination = null;
+});
+movementMode.addEventListener("keydown", (event) => event.stopPropagation());
 restart.addEventListener("click", reset);
 reset();
 const loop = createGameLoop({ update, render });

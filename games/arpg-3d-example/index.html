@@ -10,7 +10,14 @@
   <body>
     <main>
       <header><span>UNLIMITEDGAMES / ARPG KIT</span><h1>Emberfall 3D</h1>
-        <p>Click or tap to move and attack. Press E for a mana-powered nova.</p></header>
+        <p>Click enemies to attack. Press E for a mana-powered nova.</p>
+        <label for="movement-mode">Movement</label>
+        <select id="movement-mode">
+          <option value="mouse">Mouse / touch</option>
+          <option value="keyboard">WASD / arrow keys</option>
+        </select>
+        <p>In mouse mode, click or tap the ground to move. In WASD mode, use the keys to move toward a selected enemy.</p>
+      </header>
       <section class="frame" aria-label="3D action RPG arena">
         <canvas id="game" aria-label="3D arena"></canvas>
         <div class="hud">
