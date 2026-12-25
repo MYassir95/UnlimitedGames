@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>UnlimitedGames Template</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">UnlimitedGames · template demo</p>
+        <h1>UnlimitedGames Template</h1>
+        <p>Explore three small 3D levels. Music is off until you turn it on.</p>
+      </header>
+      <div class="game-frame">
+        <div id="hud" class="game-hud" aria-live="polite">
+          <strong id="game-title">UnlimitedGames Template</strong>
+          <span id="score">Score: 0</span>
+          <span id="lives" hidden></span>
+          <span id="timer" hidden></span>
+          <span id="message" class="hud-message" hidden></span>
+          <span id="overlay" class="hud-overlay" hidden></span>
+        </div>
+        <canvas id="game" aria-label="3D game demo: move the blue cube into the green target"></canvas>
+      </div>
+      <div class="controls">
+        <p class="hint">WASD / arrows move · mouse drag orbits · Escape pauses · B opens balance tuning</p>
+        <button id="music-toggle" type="button" aria-pressed="false">Music: Off</button>
+      </div>
+    </main>
+    <div id="effect-overlay" aria-hidden="true"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
