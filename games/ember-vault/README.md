@@ -7,6 +7,10 @@ required. See [DESIGN.md](DESIGN.md) for scope and progression rules.
 Move with WASD, arrows, or left-click. Your character faces the cursor; click
 an enemy or hold Space to attack toward it. WASD stays camera-relative while
 you aim, including when strafing or walking backward.
+Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
+travel to their targets and stop at walls. Enemy attacks have a short visible
+wind-up, so moving out of reach can avoid them. Impacts briefly pause the action
+and push enemies back; guardians resist knockback.
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.

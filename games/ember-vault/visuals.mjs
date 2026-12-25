@@ -1,6 +1,7 @@
 import { createContourMeshes, createLighting, createSphereMesh, createOrganicRockMesh, createCylinderMesh, createStoneMaterial,
   createUnlitMaterial, mergeScaledMeshes } from "../../template/src/graphics/index.js";
 import { TILE_SIZE, blocked, floorField, worldAt } from "./zone.mjs";
+import { ENEMY_WINDUP, PLAYER_IMPACT_DELAY } from "./combat.mjs";
 
 const sphere = createSphereMesh({ segments: 18, rings: 12 });
 const rockMesh = createOrganicRockMesh({ segments: 16, rings: 10, seed: 3 });
@@ -9,6 +10,7 @@ const stone = ["#5d5753", "#514e55", "#5a4d49"].map(createStoneMaterial);
 const wall = createStoneMaterial("#49423f");
 const rock = createStoneMaterial("#665d56");
 const flame = createUnlitMaterial("#ffad50");
+const warning = createUnlitMaterial("#ff6548");
 const portalLight = createUnlitMaterial("#8be9ef");
 const portalDark = createUnlitMaterial("#398f9f");
 const sceneMeshes = new WeakMap();
@@ -53,17 +55,22 @@ function rod(renderer, position, scale, color, rotation = {}) {
 function figure(renderer, actor, kind, color, pose, time, hostile) {
   if (pose.death >= 1) return;
   const boss = Boolean(actor.boss), size = boss ? 1.65 : actor.elite ? 1.15 : 1;
-  const shrink = Math.max(0.01, 1 - pose.death);
+  const shrink = Math.max(0.01, hostile ? 1 - Math.max(0, pose.death - 0.6) / 0.4 : 1 - pose.death);
+  const fall = hostile ? pose.death * 1.3 : 0;
   const yaw = pose.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
   const gait = Math.sin(pose.stride) * Math.min(1, pose.speed / 3);
   const strike = Math.sin((1 - pose.attack) * Math.PI) * Number(pose.attack > 0);
   const breathe = Math.sin(time * 2.8) * 0.018;
-  const local = (x, y, z) => ({ x: pose.x + (x * c + z * s) * size,
-    y: (y + breathe - pose.death * 0.35) * size * shrink,
-    z: pose.z + (-x * s + z * c) * size });
+  const local = (x, y, z) => {
+    const tiltedY = y * Math.cos(fall) - z * Math.sin(fall);
+    const tiltedZ = y * Math.sin(fall) + z * Math.cos(fall);
+    return { x: pose.x + (x * c + tiltedZ * s) * size,
+      y: Math.max(0.02, tiltedY + breathe - (hostile ? 0 : pose.death * 0.35)) * size * shrink,
+      z: pose.z + (-x * s + tiltedZ * c) * size };
+  };
   const part = (x, y, z, sx, sy, sz, material, rotation = {}) => oval(renderer, local(x, y, z),
     { x: sx * size * shrink, y: sy * size * shrink, z: sz * size * shrink }, material,
-    { ...rotation, y: yaw + (rotation.y ?? 0) });
+    { ...rotation, x: (rotation.x ?? 0) + fall, y: yaw + (rotation.y ?? 0) });
   const cloth = hostile ? "#493b3c" : kind === "warden" ? "#394b53" : kind === "arcanist" ? "#4a385c" : "#374b39";
   const skin = hostile ? "#a98772" : "#c0aa97";
   oval(renderer, { x: pose.x, y: 0.012, z: pose.z }, { x: 0.52 * size, y: 0.012, z: 0.38 * size }, "#302b2a");
@@ -78,7 +85,8 @@ function figure(renderer, actor, kind, color, pose, time, hostile) {
     part(0, 1.52, 0.255, 0.055, 0.07, 0.045, skin);
   }
   if (kind === "arcanist" || kind === "ranger") part(0, 1.7, -0.05, 0.3, 0.24, 0.27, cloth);
-  part(-0.48, 1.08 + strike * 0.1, -gait * 0.08 + strike * 0.26, 0.16, 0.34, 0.17, color, { x: gait * 0.3 - strike });
+  part(-0.48, 1.08 + strike * 0.1, -gait * 0.08 + strike * 0.26, 0.16, 0.34, 0.17, color,
+    { x: gait * 0.3 - strike + (pose.windup ?? 0) * 0.9 });
   part(0.48, 1.08, gait * 0.08, 0.16, 0.34, 0.17, color, { x: -gait * 0.3 });
   if (hostile) {
     part(-0.1, 1.58, 0.23, 0.045, 0.04, 0.025, flame);
@@ -139,7 +147,7 @@ function portal(renderer, point, camera, time) {
   }
 }
 
-export function drawVault(renderer, camera, data, zone, time, high, flashes, animations, alpha) {
+export function drawVault(renderer, camera, data, zone, time, high, flashes, animations, alpha, projectiles = [], enemyAttacks = new Map()) {
   const player = data?.player;
   const lighting = createLighting({ ambient: 0.4, direction: [-0.5, 0.8, -0.3], color: "#b9a8a2",
     pointLights: player ? [{ position: [player.x, 3, player.z], color: "#ffad68", range: 12, intensity: 0.8 }] : [] });
@@ -161,8 +169,30 @@ export function drawVault(renderer, camera, data, zone, time, high, flashes, ani
   const defaultPose = (actor) => ({ x: actor.x, z: actor.z, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: actor.hp <= 0 ? 1 : 0 });
   const hero = animations.get("hero")?.sample(alpha) ?? defaultPose(player);
   figure(renderer, player, data.classId, flashes.has("hero") ? "#fff0d6" : ({ warden: "#62727a", arcanist: "#675572", ranger: "#536348" }[data.classId]), hero, time, false);
+  for (const projectile of projectiles) {
+    const yaw = Math.atan2(projectile.dx, projectile.dz);
+    if (projectile.kind === "ranger") {
+      rod(renderer, { x: projectile.x, y: 1.05, z: projectile.z }, { x: 0.045, y: 0.38, z: 0.045 }, "#dbc39b",
+        { x: Math.PI / 2, y: yaw });
+      oval(renderer, { x: projectile.x + projectile.dx * 0.38, y: 1.05, z: projectile.z + projectile.dz * 0.38 },
+        { x: 0.09, y: 0.07, z: 0.14 }, "#f4e3bf", { y: yaw });
+      oval(renderer, { x: projectile.x - projectile.dx * 0.3, y: 1.05, z: projectile.z - projectile.dz * 0.3 },
+        { x: 0.12, y: 0.07, z: 0.12 }, "#98734d", { y: yaw });
+    } else {
+      oval(renderer, { x: projectile.x, y: 1.05, z: projectile.z }, { x: 0.16, y: 0.16, z: 0.28 }, flame, { y: yaw });
+    }
+  }
   for (const enemy of [...data.zone.enemies, data.zone.boss]) {
-    const pose = animations.get(enemy.id)?.sample(alpha) ?? defaultPose(enemy);
+    const attack = enemyAttacks.get(enemy.id);
+    const windup = attack?.windup > PLAYER_IMPACT_DELAY
+      ? 1 - (attack.windup - PLAYER_IMPACT_DELAY) / (ENEMY_WINDUP - PLAYER_IMPACT_DELAY) : 0;
+    const pose = { ...(animations.get(enemy.id)?.sample(alpha) ?? defaultPose(enemy)), windup };
+    if (attack?.windup > 0 && enemy.hp > 0) {
+      oval(renderer, { x: pose.x, y: 0.025, z: pose.z }, { x: enemy.boss ? 1.1 : 0.65, y: 0.018, z: enemy.boss ? 1.1 : 0.65 }, "#a94830");
+      const y = enemy.boss ? 4.1 : enemy.elite ? 2.65 : 2.25;
+      rod(renderer, { x: pose.x, y, z: pose.z }, { x: 0.065, y: 0.17, z: 0.065 }, warning);
+      oval(renderer, { x: pose.x, y: y - 0.28, z: pose.z }, { x: 0.07, y: 0.07, z: 0.07 }, warning);
+    }
     figure(renderer, enemy, enemy.id, flashes.has(enemy.id) ? "#fff0d6" : enemy.boss ? "#704a42" : enemy.elite ? "#94684e" : "#76574b", pose, time, true);
     if (enemy.hp > 0 && enemy.hp < enemy.maxHp) {
       const y = enemy.boss ? 3.8 : 2.15;

@@ -6,7 +6,7 @@ import { drawVault } from "./visuals.mjs";
 const zone = generateFloor({ seed: "visual-hands", floor: 1 });
 const boss = { id: "boss", x: 30, z: 30, hp: 0 };
 
-function render(kind, pose, enemy = null) {
+function render(kind, pose, enemy = null, enemyAttacks = new Map()) {
   const calls = [];
   const renderer = { beginFrame: () => true, drawMesh: (_mesh, transform, material) => calls.push({ transform, material }) };
   const player = { x: pose.x, z: pose.z, hp: 100 };
@@ -14,7 +14,7 @@ function render(kind, pose, enemy = null) {
     bossDefeated: false, enemies: enemy ? [enemy] : [], boss } };
   const animations = new Map([["hero", { sample: () => pose }]]);
   if (enemy) animations.set(enemy.id, { sample: () => ({ ...pose, x: enemy.x, z: enemy.z }) });
-  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1);
+  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1, [], enemyAttacks);
   return calls;
 }
 
@@ -111,4 +111,16 @@ test("staff flame stays at its tip during attacks and death", () => {
     assert.ok(Math.abs(flame.y - (staff.position.y + length * Math.cos(angle))) < 1e-10);
     assert.ok(Math.abs(flame.z - (staff.position.z + Math.cos(pose.yaw) * length * Math.sin(angle))) < 1e-10);
   }
+});
+
+test("enemy windup is visible and death falls before disappearing", () => {
+  const pose = { x: 10, z: 10, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
+  const calls = render("warden", pose, enemy, new Map([[enemy.id, { windup: 0.2 }]]));
+  assert.ok(calls.some(({ transform }) => transform.scale?.x === 0.065));
+  const head = (death) => render("warden", { ...pose, death }, { ...enemy, hp: 0 })
+    .find(({ material }) => material === "#a98772")?.transform.position;
+  assert.ok(head(0.5).y < head(0).y);
+  assert.ok(head(0.5).z > head(0).z);
+  assert.equal(head(1), undefined);
 });
