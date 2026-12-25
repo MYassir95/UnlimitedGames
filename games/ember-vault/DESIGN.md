@@ -14,11 +14,14 @@ an open world. Primitive geometry is intentional.
   the guardian opens the stairs. Two floors are initially available and a
   third is unlocked for future runs by winning.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
-  Treasure and purchased items last only for the run.
+  Class and unlocked subclass branches include trade-off keystones. The whole
+  run tree can be reset for free. Treasure and purchased items last only for
+  the run; weighted rarities and item pairs provide build choices.
 - Spend persistent embers between runs on a separate tree. Challenge nodes
-  increase enemy power and the embers earned at the end of a run.
+  increase enemy power and the embers earned at the end of a run. Meta
+  purchases are permanent and their combined multipliers are displayed.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
-  subclass for the selected class. Winning can unlock a persistent relic that
+  subclass for the selected class. Completing a run can unlock a persistent relic that
   may be equipped before a later run.
 - Active runs are checkpointed; death and victory end the run permanently.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.

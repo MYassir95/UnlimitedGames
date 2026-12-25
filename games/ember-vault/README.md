@@ -13,5 +13,14 @@ subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.
 
+Each class has a shared branching passive tree plus a class branch and an
+additional subclass keystone once unlocked and selected. Hover or focus nodes
+to preview their effects and requirements; drag or scroll the graph to pan and
+use the zoom buttons. Passive points may be fully reset for free during a run;
+meta purchases are permanent. Hardship nodes increase both enemy health and
+damage and the ember reward, with current multipliers shown in the meta tree.
+Treasure and shop items have weighted rarities; some gain bonuses when paired
+with another item. Their effects and synergies are shown on the item.
+
 Run the game tests from the repository root with
 `node --test games/ember-vault/*.test.mjs`.

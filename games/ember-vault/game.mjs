@@ -10,7 +10,8 @@ import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, unlocksFor } from "./rules.mjs";
+import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { treeView } from "./tree-view.mjs";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
@@ -58,7 +59,7 @@ function stats() {
   const entries = [
     ...nodeEntries(META_TREE, "meta:"),
     ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id)),
-    ...ITEMS.filter((item) => data.player.items.includes(item.id)),
+    ...itemEffects(ITEMS.filter((item) => data.player.items.includes(item.id))),
     ...RELICS.filter((item) => item.id === data.relic),
   ];
   if (data.subclass) entries.push({ effects: hero.subclassBonus });
@@ -108,38 +109,6 @@ function paragraph(parent, text) {
   parent.append(element);
 }
 
-function treeView(parent, tree, owned, available, buy) {
-  const grid = document.createElement("div");
-  grid.className = "tree";
-  const links = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  links.setAttribute("viewBox", "0 0 300 300");
-  links.setAttribute("preserveAspectRatio", "none");
-  links.setAttribute("aria-hidden", "true");
-  for (const node of tree) {
-    for (const id of node.requires) {
-      const parentNode = tree.find((entry) => entry.id === id);
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      line.setAttribute("x1", 50 + parentNode.x * 100);
-      line.setAttribute("y1", 50 + parentNode.y * 100);
-      line.setAttribute("x2", 50 + node.x * 100);
-      line.setAttribute("y2", 50 + node.y * 100);
-      links.append(line);
-    }
-  }
-  grid.append(links);
-  for (const node of tree) {
-    const element = button(grid, "", () => buy(node), !available(node));
-    element.style.gridColumn = node.x + 1;
-    element.style.gridRow = node.y + 1;
-    element.classList.toggle("owned", owned.includes(node.id));
-    element.append(document.createTextNode(node.name));
-    const detail = document.createElement("small");
-    detail.textContent = `${node.description}${node.cost ? ` · ${node.cost} embers` : ""}${node.requires.length ? ` · Requires ${node.requires.join(", ")}` : ""}`;
-    element.append(detail);
-  }
-  parent.append(grid);
-}
-
 function showHome(note = "") {
   hud.hidden = true;
   const section = panel("Prepare the descent");
@@ -173,7 +142,7 @@ function showHome(note = "") {
       saveMeta();
       showHome();
     });
-  } else paragraph(options, "Victory may unlock a persistent relic.");
+  } else paragraph(options, "Completing a run may unlock a persistent relic.");
   section.append(options);
   const controls = document.createElement("div");
   controls.className = "row";
@@ -184,32 +153,61 @@ function showHome(note = "") {
 
 function showMetaTree() {
   const section = panel(`Meta progression · ${meta.getCurrency("embers")} embers`);
-  paragraph(section, "Purchase connected nodes. Ordeal and Crucible make enemies stronger in exchange for more embers.");
+  paragraph(section, "Permanent purchases cannot be refunded. Hardship nodes increase enemy health and damage in exchange for more embers.");
   const owned = nodeEntries(META_TREE, "meta:").map((node) => node.id);
-  treeView(section, META_TREE, owned,
-    (node) => canBuyNode(META_TREE, owned, node.id) && meta.getCurrency("embers") >= node.cost,
-    (node) => {
+  const difficulty = applyEffects({ enemyMultiplier: 1, rewardMultiplier: 1 }, nodeEntries(META_TREE, "meta:"));
+  paragraph(section, `Current enemy strength: ${Math.round(difficulty.enemyMultiplier * 100)}% · Ember reward: ${Math.round(difficulty.rewardMultiplier * 100)}%`);
+  treeView(section, { tree: META_TREE, owned, currency: "embers",
+    available: (node) => canBuyNode(META_TREE, owned, node.id) && meta.getCurrency("embers") >= node.cost,
+    buy: (node) => {
       if (!meta.spend("embers", node.cost, "meta-upgrade")) return;
       meta.unlock(`meta:${node.id}`);
       saveMeta();
       showMetaTree();
-    });
+    } });
   button(section, "Back", () => showHome());
 }
 
 function showRunTree() {
   const section = panel(`Passive tree · ${data.player.points} points`);
-  paragraph(section, "Spend level-up points on connected nodes. These upgrades last for this run.");
-  treeView(section, RUN_TREE, data.player.nodes,
-    (node) => data.player.points > 0 && canBuyNode(RUN_TREE, data.player.nodes, node.id),
-    (node) => {
+  const tree = runTreeFor(data.classId, data.subclass);
+  paragraph(section, "One point per level. Nodes require all linked prerequisites; reset the entire tree for free during this run.");
+  const hero = CLASSES.find((entry) => entry.id === data.classId);
+  const total = stats();
+  paragraph(section, `Stats (base → total): Health ${hero.health} → ${total.health} · Damage ${hero.damage} → ${total.damage} · Range ${hero.range} → ${total.range.toFixed(1)} · Speed ${hero.speed} → ${total.speed.toFixed(1)}`);
+  const ownedItems = ITEMS.filter((item) => data.player.items.includes(item.id));
+  paragraph(section, `Sources: ${data.player.nodes.length} passives · ${nodeEntries(META_TREE, "meta:").length} meta upgrades · Items: ${ownedItems.map((item) => item.name).join(", ") || "none"}${data.subclass ? ` · ${hero.subclass}` : ""}${data.relic ? " · relic" : ""}`);
+  const sources = [
+    ["Passives", RUN_TREE.filter((node) => data.player.nodes.includes(node.id))],
+    ["Meta", nodeEntries(META_TREE, "meta:")],
+    ["Items and synergies", itemEffects(ownedItems)],
+    ["Subclass", data.subclass ? [{ effects: hero.subclassBonus }] : []],
+    ["Relic", RELICS.filter((item) => item.id === data.relic)],
+  ];
+  for (const [label, entries] of sources) {
+    const bonuses = applyEffects({}, entries);
+    const details = ["health", "damage", "range", "speed"].filter((key) => bonuses[key])
+      .map((key) => `${key} ${bonuses[key] > 0 ? "+" : ""}${Number(bonuses[key].toFixed(2))}`);
+    if (details.length) paragraph(section, `${label}: ${details.join(" · ")}`);
+  }
+  treeView(section, { tree, owned: data.player.nodes, currency: "point",
+    available: (node) => data.player.points >= (node.cost ?? 1) && canBuyNode(tree, data.player.nodes, node.id),
+    buy: (node) => {
       const previousHealth = stats().health;
       data.player.nodes.push(node.id);
-      data.player.points -= 1;
+      data.player.points -= node.cost ?? 1;
       updateMaxHealth(previousHealth);
       checkpoint();
       showRunTree();
-    });
+    } });
+  button(section, "Reset all passives (free)", () => {
+    const previousHealth = stats().health;
+    data.player.points += data.player.nodes.reduce((sum, id) => sum + (RUN_TREE.find((node) => node.id === id)?.cost ?? 1), 0);
+    data.player.nodes = [];
+    updateMaxHealth(previousHealth);
+    checkpoint();
+    showRunTree();
+  }, data.player.nodes.length === 0);
   button(section, "Close", () => { overlay.replaceChildren(); updateHud(); });
 }
 
@@ -259,7 +257,7 @@ function newRoomState(definition) {
       damage: boss.damage * multiplier, speed: boss.speed, xp: boss.xp, timer: 1, color: boss.color }];
   }
   const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
-  return { visited: true, enemies, item: ["treasure", "shop"].includes(definition.type) && eligible.length ? rng.pick(eligible).id : "", claimed: false };
+  return { visited: true, enemies, item: ["treasure", "shop"].includes(definition.type) ? pickItem(eligible, rng)?.id ?? "" : "", claimed: false };
 }
 
 function enterRoom(id) {
@@ -345,6 +343,7 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
 function finishRun(victory) {
   const reward = Math.floor(run.state.floor * 3 * stats().rewardMultiplier);
   meta.grant("embers", reward, victory ? "victory" : "death");
+  unlock("completion", {});
   if (victory) unlock("victory", {});
   saveMeta();
   if (victory) run.advanceFloor();
@@ -400,7 +399,7 @@ function updateHud() {
   if (!cleared) return;
   if ((room.type === "treasure" || room.type === "shop") && !state.claimed && state.item) {
     const item = ITEMS.find((entry) => entry.id === state.item);
-    button(actions, `${room.type === "shop" ? "Buy" : "Take"} ${item.name}${room.type === "shop" ? " (5 gold)" : ""}`, takeItem, room.type === "shop" && p.gold < 5);
+    button(actions, `${room.type === "shop" ? "Buy" : "Take"} ${item.name} [${item.rarity ?? "common"}]: ${item.description}${room.type === "shop" ? " (5 gold)" : ""}`, takeItem, room.type === "shop" && p.gold < 5);
   }
   if (room.type === "boss") button(actions, run.state.floor === run.state.maxFloors ? "Finish run" : "Descend", nextFloor);
   for (const id of room.neighbors) {
