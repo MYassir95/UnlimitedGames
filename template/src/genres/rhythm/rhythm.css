@@ -1,0 +1,45 @@
+.rhythm-hud {
+  position: absolute;
+  inset: 1rem 1rem auto;
+  z-index: 1;
+  color: #f8fafc;
+  font: 600 1rem/1.4 system-ui, sans-serif;
+  text-shadow: 0 1px 3px #020617;
+  pointer-events: none;
+}
+
+.rhythm-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.8rem;
+  padding: 1.5rem;
+  color: #f8fafc;
+  background: rgb(2 6 23 / 88%);
+  text-align: center;
+  font-family: system-ui, sans-serif;
+}
+
+.rhythm-screen h1,
+.rhythm-screen p {
+  margin: 0;
+}
+
+.rhythm-screen button {
+  min-width: 12rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid #475569;
+  border-radius: 0.6rem;
+  color: #f8fafc;
+  background: #1e293b;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rhythm-screen button:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+}

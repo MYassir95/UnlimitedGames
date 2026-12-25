@@ -17,6 +17,7 @@ Each module owns its public API and focused tests. `template/src/main.js` is the
 | Procedural generation | `template/src/procgen/` | Seeded random utilities, noise, map helpers, and data-only dungeon generation. |
 | UI toolkit | `template/src/ui/` | Accessible DOM screen stack, menus, controls, inventory, status widgets, and theming. |
 | Rhythm | `template/src/rhythm/` | Chart validation/building, song-time scheduling, judgement, and replay support. |
+| Genre composition kits | `template/src/genres/` | Optional genre-specific composition over documented role APIs; `genres/rhythm/` adds a note highway, score/results UI, calibration, chart loading, and pause/resume without changing role internals. |
 | Balance | `template/src/balance/` | Validated tunable data, difficulty curves, and the optional `b` tuning panel. |
 | Repository manager | `docs/`, `.github/`, `scripts/` | Repository-wide delivery process, safe branch and pull-request automation, and CI policy. |
 
