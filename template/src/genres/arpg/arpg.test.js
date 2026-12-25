@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createEventBus } from "../../core/event-bus.js";
 import { createSaveStore } from "../../core/save-store.js";
 import { ARPG_INPUT_BINDINGS, createArpgRuntime, createArpgSaveAdapter } from "./index.js";
+import { createArpgCamera, createPointerRay, pickGround, pickEntity } from "./index.js";
+import { createFixedCamera } from "../../graphics/camera.js";
 
 test("ARPG runtime composes RPG systems on one bus and disposes their listeners", () => {
   const bus = createEventBus();
@@ -61,4 +63,30 @@ test("ARPG runtime and save adapter reject incomplete setup", () => {
     capture() {},
     restore() {},
   }), /save store/);
+});
+
+test("3D picking unprojects camera pixels onto the XZ ground plane", () => {
+  const camera = createArpgCamera({ smoothing: 0 });
+  camera.followImmediately({ x: 4, y: 0, z: -3 });
+  const ray = createPointerRay({ x: 400, y: 300, width: 800, height: 600, camera });
+  const ground = pickGround(ray);
+  assert.ok(Math.abs(ground.x - 4) < 0.001);
+  assert.ok(Math.abs(ground.z + 3) < 0.001);
+  const right = pickGround(createPointerRay({ x: 600, y: 300, width: 800, height: 600, camera }));
+  assert.ok(Math.hypot(right.x - ground.x, right.z - ground.z) > 1);
+  assert.throws(() => createPointerRay({ x: 0, y: 0, width: 0, height: 1, camera }), /positive viewport/);
+});
+
+test("ground and entity picks respect near/far clipping and closest bounds", () => {
+  const camera = createFixedCamera({ position: { x: 0, y: 5, z: 0 }, target: { x: 0, y: 0, z: 0 }, far: 20 });
+  const ray = createPointerRay({ x: 50, y: 50, width: 100, height: 100, camera });
+  const item = (name, bottom, top) => ({ name, bounds: { min: { x: -1, y: bottom, z: -1 }, max: { x: 1, y: top, z: 1 } } });
+  const near = item("near", 2, 3);
+  assert.equal(pickEntity(ray, [item("far", 0, 1), near]).entity, near);
+  assert.equal(pickEntity(ray, [item("behind", 6, 7)]), null);
+  assert.equal(pickEntity(ray, [item("beyond far", -30, -29)]), null);
+  assert.ok(Math.abs(pickGround(ray).y) < 1e-8);
+  assert.equal(pickGround(ray, 6), null);
+  assert.equal(pickGround({ origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, length: 10 }), null);
+  assert.throws(() => pickEntity(ray, [{ bounds: {} }]), /bounds/);
 });

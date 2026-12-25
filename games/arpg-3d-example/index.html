@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Emberfall 3D</title>
+    <link rel="stylesheet" href="../../template/src/ui/ui.css">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header><span>UNLIMITEDGAMES / ARPG KIT</span><h1>Emberfall 3D</h1>
+        <p>Click enemies to attack. Aim with the cursor and press E to cast nova at that location.</p>
+        <label for="movement-mode">Movement</label>
+        <select id="movement-mode">
+          <option value="mouse">Mouse / touch</option>
+          <option value="keyboard">WASD / arrow keys</option>
+        </select>
+        <p>In mouse mode, click or tap the ground to move. In WASD mode, use the keys to move toward a selected enemy.</p>
+      </header>
+      <section class="frame" aria-label="3D action RPG arena">
+        <canvas id="game" aria-label="3D arena"></canvas>
+        <div id="reticle" class="reticle" aria-hidden="true" hidden></div>
+        <div class="hud">
+          <div class="orb health" id="health" data-label="HEALTH"></div>
+          <div class="center"><p id="message" aria-live="polite">Defeat the raiders and collect their spoils.</p><button id="restart" hidden>Restart</button></div>
+          <div class="orb mana" id="mana" data-label="MANA"></div>
+        </div>
+      </section>
+      <p class="hint">Gold cubes are loot. Walk over them to collect them.</p>
+    </main>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
