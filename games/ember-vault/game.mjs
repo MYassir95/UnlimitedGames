@@ -13,8 +13,10 @@ import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js
 import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
-import { TILE_SIZE, blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
+import { advancePlayerAttack, advanceProjectile, canStandInZone, createHitStop, enemyCanHit, ENEMY_RANGE, knockback, PLAYER_IMPACT_DELAY,
+  startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { treeView } from "./tree-view.mjs";
 import { drawVault } from "./visuals.mjs";
 import { getMinimapTransform } from "./minimap.mjs";
@@ -53,7 +55,11 @@ let aim = { x: 0, z: 1 };
 let velocity = { x: 0, z: 0 };
 let animations = new Map();
 let deathTimer = 0;
-let attackTimer = 0;
+let playerAttack = { cooldown: 0, pending: 0 };
+let bufferedAttack = false;
+let projectiles = [];
+let enemyAttacks = new Map();
+let hitStop = createHitStop();
 let saveTimer = 0;
 let hudTimer = 0;
 let lastHudKey = "";
@@ -361,6 +367,11 @@ scenes.add("run", {
     velocity = { x: 0, z: 0 };
     animations = new Map();
     deathTimer = 0;
+    playerAttack = { cooldown: 0, pending: 0 };
+    bufferedAttack = false;
+    projectiles = [];
+    enemyAttacks = new Map();
+    hitStop = createHitStop();
     aim = { x: 0, z: 1 };
     lastHudKey = "";
     lastMapKey = "";
@@ -391,12 +402,17 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
     if (enemy) enemy.hp = health;
   }
 });
-bus.on("rpg:combat:on-hit", ({ targetId, amount }) => {
+bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind }) => {
   if (!data?.zone) return;
   animations.get(targetId)?.trigger("hit");
-  if (!preferences.highEffects) return;
   const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
+  hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
+  if (direction && targetId !== "hero") knockback(target, direction, moveActor);
+  bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
+    killing: target.hp <= 0, direction, projectileKind });
+  if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
+  if (!preferences.highEffects) return;
   flashes.set(targetId, visualTime + 0.16);
   bus.emit("vfx:emit", { preset: "burst", x: target.x, y: 1, z: target.z, color: targetId === "hero" ? "#d16d43" : "#9c302a", count: 10 });
   bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1, duration: 0.2 });
@@ -422,6 +438,7 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
   if (targetId === "hero") return;
   const enemy = [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!enemy) return;
+  enemyAttacks.delete(enemy.id);
   const result = runtime.progression.gain(enemy.xp, targetId);
   data.player.level = result.level;
   data.player.xp = result.xp;
@@ -557,10 +574,7 @@ function revealMap() {
 }
 
 function canStand(x, z, arenaBound = false) {
-  for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
-    if (floorField(floor, x + dx, z + dz) < 0.5) return false;
-  }
-  return !arenaBound || insideArena(floor, { x, z });
+  return canStandInZone(floor, x, z, arenaBound);
 }
 
 function moveActor(actor, dx, dz, arenaBound = false) {
@@ -626,6 +640,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 function update(dt) {
+  if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) return;
   visualTime += dt;
   particles.update(dt);
   shake.update(dt);
@@ -655,6 +670,8 @@ function update(dt) {
     const ground = pickGround(createPointerRay({ ...point, width: rect.width, height: rect.height, camera }));
     if (ground) aim = aimDirection(p, ground, aim);
   }
+  const aimedEnemy = mouseTarget && enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0);
+  if (aimedEnemy) aim = aimDirection(p, aimedEnemy, aim);
   let { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
   const previousX = p.x;
   const previousZ = p.z;
@@ -680,19 +697,42 @@ function update(dt) {
     path = [];
     lastMessage = "The arena seals. Defeat the guardian!";
   }
-  attackTimer -= dt;
-  if ((input.isActionDown("attack") || mouseTarget) && attackTimer <= 0) {
+  if (advancePlayerAttack(playerAttack, dt)) {
+    if (data.classId === "warden") {
+      const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
+      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage, direction: { ...aim } });
+    } else {
+      const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
+      const direction = target ? aimDirection(p, target, aim) : aim;
+      const projectile = { kind: data.classId, x: p.x, z: p.z, dx: direction.x, dz: direction.z,
+        speed: 18, remaining: attributes.range, damage: attributes.damage };
+      projectiles.push(projectile);
+      bus.emit("vault:projectile:spawn", { ...projectile });
+    }
+  }
+  bufferedAttack ||= input.wasActionPressed("attack");
+  if ((input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
     const selected = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : null;
     const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
     if (target || !mouseTarget) {
-      attackTimer = 0.4;
+      startPlayerAttack(playerAttack);
+      bufferedAttack = false;
       heroMotion.trigger("attack");
-      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage });
+      bus.emit("vault:attack:start", { attackerId: "hero", classId: data.classId });
     } else if (selected && !path.length) {
       routeTo(selected);
     }
     if (mouseTarget && !selected) mouseTarget = null;
   }
+  projectiles = projectiles.filter((projectile) => {
+    const result = advanceProjectile(projectile, dt, floor, enemies, data.zone.arenaLocked);
+    bus.emit("vault:projectile:move", { ...projectile });
+    if (result?.type === "hit") {
+      bus.emit("rpg:damage:request", { targetId: result.target.id, attackerId: "hero", amount: projectile.damage,
+        direction: { x: projectile.dx, z: projectile.dz }, projectileKind: projectile.kind });
+    }
+    return !result;
+  });
   const playerCell = cellAt(p.x, p.z);
   const key = `${playerCell.x},${playerCell.y}`;
   if (key !== flowKey) {
@@ -712,7 +752,12 @@ function update(dt) {
       enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(x, z) }, dt);
       continue;
     }
-    if (distance > 1 && distance > 0) {
+    let attack = enemyAttacks.get(enemy.id);
+    if (!attack) {
+      attack = { cooldown: Math.max(0, enemy.timer ?? 0), windup: 0, animated: false };
+      enemyAttacks.set(enemy.id, attack);
+    }
+    if (!attack.windup && distance > 1 && distance > 0) {
       const current = cellAt(enemy.x, enemy.z);
       if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
       if (!enemy.waypoint) {
@@ -728,10 +773,17 @@ function update(dt) {
       const step = Math.min(enemy.speed * dt, distance - 1);
       if (length > 0) moveActor(enemy, x / length * step, z / length * step, Boolean(enemy.boss));
     }
-    enemy.timer -= dt;
-    if (distance <= 1.2 && enemy.timer <= 0) {
-      enemy.timer = 1;
+    const event = updateEnemyAttack(attack, dt, distance <= ENEMY_RANGE);
+    enemy.timer = attack.cooldown;
+    if (event === "start") {
+      attack.animated = false;
+      bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss) });
+    }
+    if (attack.windup > 0 && attack.windup <= PLAYER_IMPACT_DELAY && !attack.animated) {
       enemyMotion.trigger("attack");
+      attack.animated = true;
+    }
+    if (event === "impact" && enemyCanHit(floor, enemy, p)) {
       bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage });
       if (p.hp <= 0) deathTimer = 0.75;
     }
@@ -760,7 +812,7 @@ function render(alpha) {
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
-  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha);
+  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha, projectiles, enemyAttacks);
   if (data?.zone && preferences.highEffects) particles.render(renderer);
   camera.setTarget(target);
 }

@@ -43,6 +43,14 @@ provides the 3D camera and RPG services, while core supplies the renderer,
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
+Combat exposes game-local bus events for presentation integrations:
+`vault:attack:start` identifies the attacker, `vault:projectile:spawn` and
+`vault:projectile:move` carry the projectile kind, position and direction,
+`vault:impact` carries the attacker, target, damage, position, direction,
+projectile kind and killing flag, and `vault:enemy:death` identifies the
+defeated enemy and its position. Projectile kind and direction are absent for
+enemy melee impacts. These transient events are not saved.
+
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
