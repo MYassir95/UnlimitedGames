@@ -7,8 +7,9 @@ the presentation asset-free.
 
 ## Slice
 
-- Choose Warden, Arcanist, or Ranger. Move with WASD, arrows, or left-click;
-  click an enemy or hold Space to attack. Drag right or middle mouse to orbit,
+- Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD, arrows,
+  or left-click; the character faces the cursor independently of movement.
+  Click an enemy or hold Space to attack toward the cursor. Drag right or middle mouse to orbit,
   use the wheel to zoom, and press R to reset.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
@@ -33,8 +34,11 @@ the presentation asset-free.
 
 Classes, trees, items, bosses, and unlock rules are tables in game-owned
 modules. Tree prerequisites and stat modifiers share pure functions so content
-can grow without UI-specific rules. A seeded BSP tilemap builds each continuous
-zone, with connected points of interest and grid navigation; the roguelike kit owns the run lifecycle and save slots. The ARPG kit
+can grow without UI-specific rules. A seeded, widened cave tilemap and its
+smoothed contour build each continuous zone, with connected points of
+interest and grid navigation. Static surfaces and rocks are batched and remain
+drawn across camera rotations. Existing zone saves retain their old layout.
+The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the renderer,
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.

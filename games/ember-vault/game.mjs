@@ -4,7 +4,7 @@ import { createInput } from "../../template/src/core/input.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createSceneManager } from "../../template/src/core/scene-manager.js";
-import { createRenderer } from "../../template/src/graphics/index.js";
+import { createCharacterMotion, createRenderer } from "../../template/src/graphics/index.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { findPath, createFlowField } from "../../template/src/ai/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
@@ -13,7 +13,8 @@ import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js
 import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
-import { TILE_SIZE, blocked, canUsePortal, cellAt, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { TILE_SIZE, blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { treeView } from "./tree-view.mjs";
 import { drawVault } from "./visuals.mjs";
 
@@ -34,7 +35,7 @@ const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 })
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
 const renderer = createRenderer(canvas);
-const camera = createArpgCamera({ yaw: 0, distance: 18, smoothing: 8 });
+const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
 const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => renderer.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => renderer.resize(size) });
 let run;
@@ -46,6 +47,11 @@ let flow;
 let flowKey = "";
 let mouseTarget = null;
 let dragging = false;
+let cursor = null;
+let aim = { x: 0, z: 1 };
+let velocity = { x: 0, z: 0 };
+let animations = new Map();
+let deathTimer = 0;
 let attackTimer = 0;
 let saveTimer = 0;
 let hudTimer = 0;
@@ -306,7 +312,7 @@ function newZoneState() {
   const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
   const treasure = pickItem(eligible, rng);
   const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng);
-  return { enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
+  return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
     treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
 }
 
@@ -315,6 +321,10 @@ scenes.add("run", {
     floor = context.floor;
     data = context.state.data;
     const isNewFloor = data.floorNumber !== context.state.floor;
+    if (!isNewFloor && data.zone && (data.zone.layoutVersion ?? 1) === 1) {
+      floor = generateClassicZone({ seed: `${context.state.seed}:floor:${context.state.floor}`, floor: context.state.floor });
+      data.zone.layoutVersion = 1;
+    }
     if (isNewFloor) {
       data.floorNumber = context.state.floor;
       data.zone = null;
@@ -330,10 +340,26 @@ scenes.add("run", {
       delete data.rooms;
       delete data.current;
     }
+    for (const actor of [data.player, ...data.zone.enemies, data.zone.boss]) {
+      if (!canStand(actor.x, actor.z, Boolean(actor.boss && data.zone.arenaLocked))) {
+        const cells = [];
+        for (let y = 0; y < floor.height; y++) for (let x = 0; x < floor.width; x++) {
+          const point = worldAt({ x, y });
+          if (canStand(point.x, point.z, Boolean(actor.boss && data.zone.arenaLocked))) cells.push(point);
+        }
+        cells.sort((a, b) => Math.hypot(a.x - actor.x, a.z - actor.z) - Math.hypot(b.x - actor.x, b.z - actor.z));
+        if (!cells.length) throw new Error("Zone contains no safe position for a restored actor");
+        Object.assign(actor, cells[0]);
+      }
+    }
     path = [];
     flow = null;
     flowKey = "";
     mouseTarget = null;
+    velocity = { x: 0, z: 0 };
+    animations = new Map();
+    deathTimer = 0;
+    aim = { x: 0, z: 1 };
     lastHudKey = "";
     runtime?.dispose();
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
@@ -363,7 +389,9 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
   }
 });
 bus.on("rpg:combat:on-hit", ({ targetId, amount }) => {
-  if (!data?.zone || !preferences.highEffects) return;
+  if (!data?.zone) return;
+  animations.get(targetId)?.trigger("hit");
+  if (!preferences.highEffects) return;
   const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
   flashes.set(targetId, visualTime + 0.16);
@@ -513,8 +541,7 @@ function revealMap() {
 
 function canStand(x, z, arenaBound = false) {
   for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
-    const cell = cellAt(x + dx, z + dz);
-    if (blocked(floor, cell.x, cell.y)) return false;
+    if (floorField(floor, x + dx, z + dz) < 0.5) return false;
   }
   return !arenaBound || insideArena(floor, { x, z });
 }
@@ -535,6 +562,8 @@ function routeTo(point) {
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 canvas.addEventListener("pointerdown", (event) => {
   if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
+  const rect = canvas.getBoundingClientRect();
+  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
   if (event.button === 1 || event.button === 2) {
     dragging = true;
     canvas.setPointerCapture(event.pointerId);
@@ -542,12 +571,14 @@ canvas.addEventListener("pointerdown", (event) => {
     return;
   }
   if (event.button !== 0) return;
-  const rect = canvas.getBoundingClientRect();
   const ray = createPointerRay({ x: event.clientX - rect.left, y: event.clientY - rect.top,
     width: rect.width, height: rect.height, camera });
   const enemies = [...data.zone.enemies, data.zone.boss].filter((enemy) => enemy.hp > 0)
-    .map((enemy) => ({ ...enemy, bounds: { min: { x: enemy.x - 0.7, y: 0, z: enemy.z - 0.7 },
-      max: { x: enemy.x + 0.7, y: enemy.boss ? 3 : 2, z: enemy.z + 0.7 } } }));
+    .map((enemy) => {
+      const radius = enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7;
+      return { ...enemy, bounds: { min: { x: enemy.x - radius, y: 0, z: enemy.z - radius },
+        max: { x: enemy.x + radius, y: enemy.boss ? 3.8 : 2.2, z: enemy.z + radius } } };
+    });
   const hit = pickEntity(ray, enemies);
   const point = hit?.entity ?? pickGround(ray);
   if (point) {
@@ -555,7 +586,9 @@ canvas.addEventListener("pointerdown", (event) => {
     routeTo(point);
   }
 });
-canvas.addEventListener("pointermove", (event) => {
+window.addEventListener("pointermove", (event) => {
+  const rect = canvas.getBoundingClientRect();
+  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
   if (!dragging) return;
   camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
   camera.pitch = Math.max(0.45, Math.min(1.35, camera.pitch));
@@ -570,7 +603,7 @@ canvas.addEventListener("wheel", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.code === "KeyR" && !overlay.children.length) {
     camera.yaw = 0;
-    camera.pitch = Math.PI / 3;
+    camera.pitch = 0.9;
     camera.distance = 18;
   }
 });
@@ -583,6 +616,28 @@ function update(dt) {
   if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
   const p = data.player;
   const attributes = stats();
+  const enemies = [...data.zone.enemies, data.zone.boss];
+  const motionFor = (id, actor) => {
+    if (!animations.has(id)) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
+    return animations.get(id);
+  };
+  const heroMotion = motionFor("hero", p);
+  for (const enemy of enemies) motionFor(enemy.id, enemy);
+  if (p.hp <= 0) {
+    heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(aim.x, aim.z), dead: true }, dt);
+    for (const enemy of enemies) motionFor(enemy.id, enemy).update({ x: enemy.x, z: enemy.z,
+      yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+    deathTimer -= dt;
+    if (deathTimer <= 0) finishRun(false);
+    input.endFrame();
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const point = cursor ?? { x: rect.width / 2, y: rect.height * 0.35 };
+  if (rect.width > 0 && rect.height > 0) {
+    const ground = pickGround(createPointerRay({ ...point, width: rect.width, height: rect.height, camera }));
+    if (ground) aim = aimDirection(p, ground, aim);
+  }
   let { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
   const previousX = p.x;
   const previousZ = p.z;
@@ -593,24 +648,33 @@ function update(dt) {
     if (distance < 0.15) path.shift();
     else { dx = (target.x - p.x) / distance; dz = (target.z - p.z) / distance; }
   }
-  moveActor(p, dx * attributes.speed * dt, dz * attributes.speed * dt, data.zone.arenaLocked);
+  const response = 1 - Math.exp(-12 * dt);
+  velocity.x += (dx * attributes.speed - velocity.x) * response;
+  velocity.z += (dz * attributes.speed - velocity.z) * response;
+  let stepX = velocity.x * dt, stepZ = velocity.z * dt;
+  if (path.length) {
+    const distance = Math.hypot(path[0].x - p.x, path[0].z - p.z);
+    const step = Math.hypot(stepX, stepZ);
+    if (step > distance && step > 0) { stepX *= distance / step; stepZ *= distance / step; }
+  }
+  moveActor(p, stepX, stepZ, data.zone.arenaLocked);
   if (!data.zone.bossDefeated && !data.zone.arenaLocked && insideArena(floor, p)) {
     data.zone.arenaLocked = true;
     path = [];
     lastMessage = "The arena seals. Defeat the guardian!";
   }
   attackTimer -= dt;
-  const enemies = [...data.zone.enemies, data.zone.boss];
   if ((input.isActionDown("attack") || mouseTarget) && attackTimer <= 0) {
-    const target = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : enemies.filter((enemy) => enemy.hp > 0)
-      .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    if (target && (!target.boss || data.zone.arenaLocked) && Math.hypot(target.x - p.x, target.z - p.z) <= attributes.range) {
+    const selected = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : null;
+    const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
+    if (target || !mouseTarget) {
       attackTimer = 0.4;
-      bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage });
-    } else if (target && mouseTarget && !path.length) {
-      routeTo(target);
+      heroMotion.trigger("attack");
+      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage });
+    } else if (selected && !path.length) {
+      routeTo(selected);
     }
-    if (mouseTarget && !target) mouseTarget = null;
+    if (mouseTarget && !selected) mouseTarget = null;
   }
   const playerCell = cellAt(p.x, p.z);
   const key = `${playerCell.x},${playerCell.y}`;
@@ -619,11 +683,18 @@ function update(dt) {
     flow = createFlowField(floor, playerCell, { isBlocked: (x, y) => blocked(floor, x, y) });
   }
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || (enemy.boss && !data.zone.arenaLocked)) continue;
+    const enemyMotion = motionFor(enemy.id, enemy);
+    if (enemy.hp <= 0 || (enemy.boss && !data.zone.arenaLocked)) {
+      enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+      continue;
+    }
     let x = p.x - enemy.x;
     let z = p.z - enemy.z;
     const distance = Math.hypot(x, z);
-    if (distance > 16) continue;
+    if (distance > 16) {
+      enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(x, z) }, dt);
+      continue;
+    }
     if (distance > 1 && distance > 0) {
       const current = cellAt(enemy.x, enemy.z);
       if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
@@ -643,10 +714,14 @@ function update(dt) {
     enemy.timer -= dt;
     if (distance <= 1.2 && enemy.timer <= 0) {
       enemy.timer = 1;
+      enemyMotion.trigger("attack");
       bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage });
-      if (p.hp <= 0) { finishRun(false); input.endFrame(); return; }
+      if (p.hp <= 0) deathTimer = 0.75;
     }
+    enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+    if (p.hp <= 0) break;
   }
+  heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(aim.x, aim.z) }, dt);
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
   camera.follow({
@@ -662,12 +737,12 @@ function update(dt) {
   input.endFrame();
 }
 
-function render() {
+function render(alpha) {
   const target = camera.target;
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
-  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes);
+  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha);
   if (data?.zone && preferences.highEffects) particles.render(renderer);
   camera.setTarget(target);
 }

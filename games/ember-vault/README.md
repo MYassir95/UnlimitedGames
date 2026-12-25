@@ -4,7 +4,9 @@ Serve the repository root with `python3 -m http.server 8000`, then open
 `http://localhost:8000/games/ember-vault/`. No installation or assets are
 required. See [DESIGN.md](DESIGN.md) for scope and progression rules.
 
-Move with WASD, arrows, or left-click; click an enemy or hold Space to attack.
+Move with WASD, arrows, or left-click. Your character faces the cursor; click
+an enemy or hold Space to attack toward it. WASD stays camera-relative while
+you aim, including when strafing or walking backward.
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.
@@ -16,6 +18,7 @@ storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.
 Room-based active saves migrate to the zone entrance, retaining character
 progress, claimed rewards and guardian state; ordinary enemies respawn.
+Existing continuous-zone runs keep their original layout when resumed.
 
 Each class has a shared branching passive tree plus a class branch and an
 additional subclass keystone once unlocked and selected. Hover or focus nodes

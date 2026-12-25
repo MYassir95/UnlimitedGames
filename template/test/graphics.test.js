@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createBoxMesh,
+  createCharacterMotion,
+  createContourMeshes,
   createCamera,
   createCylinderMesh,
   createFixedCamera,
@@ -9,6 +11,7 @@ import {
   createLighting,
   createLitMaterial,
   createOutlineMaterial,
+  createOrganicRockMesh,
   createPalette,
   createPlaneMesh,
   createProceduralPalette,
@@ -17,6 +20,8 @@ import {
   createStoneMaterial,
   createTerrainMesh,
   createUnlitMaterial,
+  mergeScaledMeshes,
+  turnToward,
 } from "../src/graphics/index.js";
 
 function createFakeWebGL() {
@@ -99,6 +104,9 @@ test("procedural mesh factories return valid reusable geometry and reject invali
   const sphere = createSphereMesh({ segments: 8, rings: 4 });
   assert.equal(sphere.indices.length, 8 * 4 * 6);
   assert.ok([...sphere.normals].every(Number.isFinite));
+  const rock = createOrganicRockMesh({ segments: 8, rings: 4, seed: 3 });
+  assert.notDeepEqual(rock.positions, sphere.positions);
+  assert.ok([...rock.normals].every(Number.isFinite));
   const cylinder = createCylinderMesh({ segments: 8 });
   assert.equal(cylinder.indices.length, 8 * 12);
   const terrain = createTerrainMesh({
@@ -112,6 +120,31 @@ test("procedural mesh factories return valid reusable geometry and reject invali
   assert.ok(terrain.normals[1] > 0);
   assert.throws(() => createSphereMesh({ segments: 2 }), RangeError);
   assert.throws(() => createTerrainMesh({ heightAt: () => NaN }), /finite number/);
+});
+
+test("contour meshes follow a grid boundary and merged instances keep smooth normals", () => {
+  const surfaces = createContourMeshes({ width: 3, height: 3, cellSize: 2, isOpen: (x, z) => x === 1 && z === 1 });
+  assert.ok(surfaces.floor.vertexCount > 0 && surfaces.walls.vertexCount > 0);
+  assert.ok([...surfaces.floor.positions].every(Number.isFinite));
+  assert.ok([...surfaces.walls.normals].every(Number.isFinite));
+  const ball = createSphereMesh({ segments: 8, rings: 4 });
+  const merged = mergeScaledMeshes(ball, [{ x: 2, y: 1, z: 3, sx: 2, sy: 1, sz: 0.5 }]);
+  assert.equal(merged.vertexCount, ball.indices.length);
+  for (let i = 0; i < merged.normals.length; i += 3) {
+    assert.ok(Math.abs(Math.hypot(...merged.normals.slice(i, i + 3)) - 1) < 1e-5);
+  }
+});
+
+test("character motion blends turning, locomotion and action poses across fixed steps", () => {
+  assert.ok(turnToward(Math.PI - 0.1, -Math.PI + 0.1, 10, 0.1) > Math.PI - 0.1);
+  const motion = createCharacterMotion();
+  motion.update({ x: 0, z: 1, yaw: Math.PI / 2 }, 0.1);
+  const halfway = motion.sample(0.5);
+  assert.equal(halfway.z, 0.5);
+  assert.ok(halfway.yaw > 0 && halfway.yaw < Math.PI / 2);
+  motion.trigger("attack");
+  motion.update({ x: 0, z: 1, yaw: Math.PI / 2, dead: true }, 0.1);
+  assert.ok(motion.sample().attack > 0 && motion.sample().death > 0);
 });
 
 test("camera rigs produce perspective matrices and follow targets", () => {

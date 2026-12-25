@@ -1,5 +1,6 @@
 import { createBspDungeon, createRng, TILE_IDS, validateConnectivity } from "../../template/src/procgen/index.js";
 import { createFlowField } from "../../template/src/ai/index.js";
+import { sampleSmoothGrid } from "../../template/src/graphics/contours.js";
 
 export const TILE_SIZE = 2;
 
@@ -16,7 +17,7 @@ export function blocked(zone, x, y) {
     || zone.layers[0].data[y * zone.width + x] !== TILE_IDS.floor;
 }
 
-export function generateZone({ seed, floor }) {
+export function generateClassicZone({ seed, floor }) {
   const zone = createBspDungeon({ seed, width: 43, height: 35, minRoomSize: 5, maxRoomSize: 9, minLeafSize: 9, maxLeafSize: 16, lootCount: 0, enemyCount: 0 });
   const rng = createRng(`${seed}:zone`);
   const rooms = zone.metadata.rooms;
@@ -28,6 +29,7 @@ export function generateZone({ seed, floor }) {
   const treasure = choices.shift();
   const shop = choices.shift();
   zone.floor = floor;
+  zone.layoutVersion = 1;
   zone.entrance = start.center;
   zone.arena = arena;
   zone.treasure = treasure.center;
@@ -47,7 +49,44 @@ export function generateZone({ seed, floor }) {
   return zone;
 }
 
+export function generateZone(options) {
+  const zone = generateClassicZone(options);
+  const rng = createRng(`${options.seed}:cave`);
+  const terrain = zone.layers[0].data;
+  const original = terrain.slice();
+  for (let y = 1; y < zone.height - 1; y++) for (let x = 1; x < zone.width - 1; x++) {
+    const index = y * zone.width + x;
+    if (original[index] === TILE_IDS.floor) continue;
+    let neighbors = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (original[(y + dy) * zone.width + x + dx] === TILE_IDS.floor) neighbors++;
+    }
+    if (neighbors >= 4 || (neighbors >= 2 && rng.chance(0.35))) terrain[index] = TILE_IDS.floor;
+  }
+  const arena = zone.arena;
+  arena.radius = 6;
+  for (let y = 1; y < zone.height - 1; y++) for (let x = 1; x < zone.width - 1; x++) {
+    if (Math.hypot(x - arena.center.x, y - arena.center.y) <= arena.radius) terrain[y * zone.width + x] = TILE_IDS.floor;
+  }
+  zone.encounters = zone.encounters.map((pack) => ({
+    ...pack, cells: pack.cells.filter((cell) => Math.hypot(cell.x - arena.center.x, cell.y - arena.center.y) > arena.radius + 1),
+  }));
+  zone.layoutVersion = 2;
+  for (const point of [zone.arena.center, zone.treasure, zone.shop]) {
+    validateConnectivity(zone, { start: zone.entrance, exit: point });
+  }
+  return zone;
+}
+
+export function floorField(zone, x, z) {
+  return sampleSmoothGrid(x / TILE_SIZE, z / TILE_SIZE, (cx, cy) => !blocked(zone, cx, cy));
+}
+
 export function insideArena(zone, position) {
+  if (zone.arena.radius) {
+    const center = worldAt(zone.arena.center);
+    return Math.hypot(position.x - center.x, position.z - center.z) <= zone.arena.radius * TILE_SIZE;
+  }
   const cell = cellAt(position.x, position.z);
   const a = zone.arena;
   return cell.x >= a.x && cell.x < a.x + a.width && cell.y >= a.y && cell.y < a.y + a.height;

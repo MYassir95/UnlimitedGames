@@ -5,6 +5,7 @@ export {
   createBoxMesh,
   createPlaneMesh,
   createSphereMesh,
+  createOrganicRockMesh,
   createCylinderMesh,
   createTerrainMesh,
 } from "./geometry.js";
@@ -17,6 +18,8 @@ export {
   createLighting,
 } from "./materials.js";
 export { createPalette, createProceduralPalette } from "./procedural.js";
+export { createContourMeshes, mergeScaledMeshes, sampleSmoothGrid } from "./contours.js";
+export { createCharacterMotion, turnToward } from "./character-motion.js";
 
 const vertexSource = (outlined = false) => `
 attribute vec3 aPosition;
