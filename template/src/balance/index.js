@@ -1,13 +1,10 @@
-export const DIFFICULTY = Object.freeze({
-  speedPerLevel: 0.75,
-  maxSpeed: 12,
-  targetScorePerLevel: 5,
-});
-
-export function getMovementTuning(level = 1) {
-  const normalizedLevel = Math.max(1, Math.floor(level));
-  return {
-    speed: Math.min(5 + (normalizedLevel - 1) * DIFFICULTY.speedPerLevel, DIFFICULTY.maxSpeed),
-    targetScore: normalizedLevel * DIFFICULTY.targetScorePerLevel,
-  };
-}
+export {
+  BALANCE_SCHEMA,
+  BALANCE_TABLES,
+  DIFFICULTY,
+  createBalanceConfig,
+  getMovementTuning,
+  validateBalanceConfig,
+} from "./data.js";
+export { createAdaptiveDifficulty, createDifficultyCurve, simulateDifficultyCurve } from "./curves.js";
+export { createBalanceTuningOverlay } from "./overlay.js";
