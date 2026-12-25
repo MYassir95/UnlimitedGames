@@ -7,6 +7,37 @@ import { blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideA
 import { generateLegacyFloor } from "./rules.mjs";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createPointerRay, getPlayerMovement, pickGround } from "../../template/src/genres/arpg/index.js";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
+import { getMinimapTransform } from "./minimap.mjs";
+
+test("minimap follows all four screen-relative movement directions at rotated yaws", () => {
+  const floor = { width: 43, height: 35 };
+  const directions = [["moveUp", 0, -1], ["moveDown", 0, 1], ["moveLeft", -1, 0], ["moveRight", 1, 0]];
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 3, Math.PI * 2]) {
+    const [a, b, c, d] = getMinimapTransform(floor, yaw, 172, 140);
+    for (const [action, x, y] of directions) {
+      const input = { getBindings: () => ARPG_INPUT_BINDINGS, isActionDown: (key) => key === action };
+      const movement = getPlayerMovement(input, yaw);
+      const dx = a * movement.x + c * movement.z;
+      const dy = b * movement.x + d * movement.z;
+      const length = Math.hypot(dx, dy);
+      assert.ok(Math.abs(dx / length - x) < 1e-10, `${action} horizontal at yaw ${yaw}`);
+      assert.ok(Math.abs(dy / length - y) < 1e-10, `${action} vertical at yaw ${yaw}`);
+    }
+  }
+});
+
+test("rotated minimap fits floor corners and markers at desktop and small-screen sizes", () => {
+  const floor = { width: 43, height: 35 };
+  for (const [width, height] of [[172, 140], [129, 105]]) {
+    for (let yaw = 0; yaw < Math.PI * 2; yaw += Math.PI / 32) {
+      const [a, b, c, d, e, f] = getMinimapTransform(floor, yaw, width, height);
+      for (const x of [-1.5, floor.width + 0.5]) for (const y of [-1.5, floor.height + 0.5]) {
+        const px = a * x + c * y + e, py = b * x + d * y + f;
+        assert.ok(px >= 0 && px <= width && py >= 0 && py <= height, `corner clipped at yaw ${yaw}`);
+      }
+    }
+  }
+});
 
 test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const list of [BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE]) {

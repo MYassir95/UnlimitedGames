@@ -17,6 +17,7 @@ import { TILE_SIZE, blocked, canUsePortal, cellAt, floorField, generateClassicZo
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { treeView } from "./tree-view.mjs";
 import { drawVault } from "./visuals.mjs";
+import { getMinimapTransform } from "./minimap.mjs";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
@@ -56,6 +57,7 @@ let attackTimer = 0;
 let saveTimer = 0;
 let hudTimer = 0;
 let lastHudKey = "";
+let lastMapKey = "";
 let lastMessage = "";
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
 let visualTime = 0;
@@ -361,6 +363,7 @@ scenes.add("run", {
     deathTimer = 0;
     aim = { x: 0, z: 1 };
     lastHudKey = "";
+    lastMapKey = "";
     runtime?.dispose();
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
       level: data.player.level, xp: data.player.xp, curve: { baseXp: 24, growth: 1.1 },
@@ -475,33 +478,13 @@ function updateHud() {
   if (!data?.zone || run.state.status !== "active") return;
   const p = data.player;
   updateStatus();
+  updateMinimap();
   const cell = cellAt(p.x, p.z);
   const near = (point) => Math.hypot(p.x - point.x * TILE_SIZE, p.z - point.y * TILE_SIZE) < 3;
   const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, data.zone.treasure.claimed,
     data.zone.shop.claimed, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
   if (hudKey === lastHudKey) return;
   lastHudKey = hudKey;
-  map.replaceChildren();
-  const image = document.createElement("canvas");
-  image.width = floor.width;
-  image.height = floor.height;
-  image.className = "minimap";
-  const ctx = image.getContext("2d");
-  const explored = new Set(data.zone.explored);
-  for (const index of explored) {
-    ctx.fillStyle = floor.layers[0].data[index] === 1 ? "#8c7c69" : "#332b2a";
-    ctx.fillRect(index % floor.width, Math.floor(index / floor.width), 1, 1);
-  }
-  for (const [kind, color] of [["treasure", "#f5d276"], ["shop", "#76c19a"], ["arena", data.zone.bossDefeated ? "#7edcf2" : "#e67d59"]]) {
-    const point = kind === "arena" ? floor.arena.center : floor[kind];
-    if (explored.has(point.y * floor.width + point.x)) {
-      ctx.fillStyle = color;
-      ctx.fillRect(point.x - 1, point.y - 1, 3, 3);
-    }
-  }
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(cell.x - 1, cell.y - 1, 3, 3);
-  map.append(image);
   actions.replaceChildren();
   button(actions, `Passives (${p.points})`, showRunTree);
   for (const kind of ["treasure", "shop"]) {
@@ -512,6 +495,40 @@ function updateHud() {
     }
   }
   if (canUsePortal(data.zone, p, floor)) button(actions, run.state.floor === run.state.maxFloors ? "Complete descent" : "Enter portal", nextFloor);
+}
+
+function updateMinimap() {
+  if (!data?.zone || run.state.status !== "active") return;
+  const p = data.player;
+  const mapKey = JSON.stringify([p.x, p.z, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
+  if (mapKey === lastMapKey) return;
+  lastMapKey = mapKey;
+  let image = map.firstElementChild;
+  if (!image) {
+    image = document.createElement("canvas");
+    image.width = 172;
+    image.height = 140;
+    image.className = "minimap";
+    map.append(image);
+  }
+  const ctx = image.getContext("2d");
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, image.width, image.height);
+  ctx.setTransform(...getMinimapTransform(floor, camera.yaw, image.width, image.height));
+  const explored = new Set(data.zone.explored);
+  for (const index of explored) {
+    ctx.fillStyle = floor.layers[0].data[index] === 1 ? "#8c7c69" : "#332b2a";
+    ctx.fillRect(index % floor.width - 0.5, Math.floor(index / floor.width) - 0.5, 1, 1);
+  }
+  for (const [kind, color] of [["treasure", "#f5d276"], ["shop", "#76c19a"], ["arena", data.zone.bossDefeated ? "#7edcf2" : "#e67d59"]]) {
+    const point = kind === "arena" ? floor.arena.center : floor[kind];
+    if (explored.has(point.y * floor.width + point.x)) {
+      ctx.fillStyle = color;
+      ctx.fillRect(point.x - 1.5, point.y - 1.5, 3, 3);
+    }
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(p.x / TILE_SIZE - 1.5, p.z / TILE_SIZE - 1.5, 3, 3);
 }
 
 function updateStatus() {
@@ -730,6 +747,7 @@ function update(dt) {
     z: p.z + (moved ? (p.z - previousZ) / moved * 0.5 : 0),
   });
   camera.update(dt);
+  updateMinimap();
   saveTimer += dt;
   hudTimer += dt;
   if (saveTimer >= 1) { saveTimer = 0; checkpoint(); }
