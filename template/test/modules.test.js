@@ -1,7 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../src/core/event-bus.js";
-import { intersectsAABB, intersectsAABB3D, intersectsCircle, clampAABB, clampAABB3D } from "../src/physics/index.js";
+import {
+  intersectsAABB,
+  intersectsAABB3D,
+  intersectsCircle,
+  clampAABB,
+  clampAABB3D,
+  intersectsSphere3D,
+  intersectsSphereAABB3D,
+  raycastAABB3D,
+  raycastSphere3D,
+  createSpatialGrid,
+  resolveAABB3D,
+  applyGravity,
+  applyFriction,
+  integrateVelocity,
+  integratePosition,
+  stepPhysics,
+  createTriggerTracker,
+} from "../src/physics/index.js";
 import { createScoreSystem, createRoundRules, getPlayerMovement } from "../src/gameplay/index.js";
 import { createParticleSystem, createScreenShake, createTween } from "../src/vfx/index.js";
 import { getMovementTuning } from "../src/balance/index.js";
@@ -28,6 +46,123 @@ test("physics handles overlap, edge contact, circles, and bounds", () => {
     hitY: false,
     hitZ: true,
   });
+});
+
+test("physics tests 3D spheres against spheres and AABBs", () => {
+  assert.equal(intersectsSphere3D(
+    { x: 0, y: 0, z: 0, radius: 2 },
+    { x: 3, y: 0, z: 0, radius: 2 },
+  ), true);
+  assert.equal(intersectsSphere3D(
+    { x: 0, y: 0, z: 0, radius: 1 },
+    { x: 2, y: 0, z: 0, radius: 1 },
+  ), false);
+  assert.equal(intersectsSphereAABB3D(
+    { x: 2, y: 0.5, z: 0.5, radius: 1 },
+    { x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 },
+  ), false);
+  assert.throws(() => intersectsSphere3D(
+    { x: 0, y: 0, z: 0, radius: -1 },
+    { x: 0, y: 0, z: 0, radius: 1 },
+  ), RangeError);
+});
+
+test("3D raycasts return nearest forward hit point and normal", () => {
+  const ray = { origin: { x: -2, y: 0.5, z: 0.5 }, direction: { x: 5, y: 0, z: 0 } };
+  const box = { x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  assert.deepEqual(raycastAABB3D(ray, box), {
+    distance: 2,
+    point: { x: 0, y: 0.5, z: 0.5 },
+    normal: { x: -1, y: 0, z: 0 },
+  });
+  assert.deepEqual(raycastSphere3D(ray, { x: 1, y: 0.5, z: 0.5, radius: 0.5 }), {
+    distance: 2.5,
+    point: { x: 0.5, y: 0.5, z: 0.5 },
+    normal: { x: -1, y: 0, z: 0 },
+  });
+  assert.equal(raycastAABB3D(ray, box, { maxDistance: 1 }), null);
+  assert.throws(() => raycastSphere3D(
+    { origin: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: 0 } },
+    { x: 0, y: 0, z: 0, radius: 1 },
+  ), RangeError);
+});
+
+test("spatial grid returns stable broadphase candidates without duplicate pairs", () => {
+  const grid = createSpatialGrid({ cellSize: 2 });
+  grid.insert("a", { x: 0, y: 0, z: 0, width: 3, height: 1, depth: 1 });
+  grid.insert("b", { x: 2, y: 0, z: 0, width: 1, height: 1, depth: 1 });
+  grid.insert("c", { x: 20, y: 0, z: 0, width: 1, height: 1, depth: 1 });
+  assert.deepEqual(grid.query({ x: 2, y: 0, z: 0, width: 1, height: 1, depth: 1 }), ["a", "b"]);
+  assert.deepEqual(grid.pairs(), [{ a: "a", b: "b" }]);
+  grid.insert("b", { x: 20, y: 0, z: 0, width: 1, height: 1, depth: 1 });
+  assert.deepEqual(grid.pairs(), [{ a: "c", b: "b" }]);
+  assert.equal(grid.remove("a"), true);
+  assert.equal(grid.size, 2);
+});
+
+test("AABB resolution separates overlaps and removes or reflects inward velocity", () => {
+  const a = { x: 0, y: 0, z: 0, width: 2, height: 2, depth: 2 };
+  const b = { x: 1, y: 0, z: 0, width: 2, height: 2, depth: 2 };
+  assert.deepEqual(resolveAABB3D(a, b, {
+    velocity: { x: 3, y: 0, z: 0 },
+    restitution: 0.5,
+  }), {
+    box: { ...a, x: -1 },
+    velocity: { x: -1.5, y: 0, z: 0 },
+    normal: { x: -1, y: 0, z: 0 },
+    depth: 1,
+    collided: true,
+  });
+  assert.equal(resolveAABB3D(a, { ...b, x: 2 }).collided, false);
+});
+
+test("movement helpers integrate only fixed steps deterministically", () => {
+  assert.deepEqual(applyGravity({ x: 0, y: 2, z: 0 }, { x: 0, y: -4, z: 0 }, 0.5), {
+    x: 0, y: 0, z: 0,
+  });
+  assert.deepEqual(applyFriction({ x: 2, y: -2, z: 0 }, 0.5, 1), {
+    x: 1, y: -1, z: 0,
+  });
+  assert.deepEqual(integrateVelocity({ x: 1, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, 0.5), {
+    x: 2, y: 0, z: 0,
+  });
+  assert.deepEqual(integratePosition({ x: 0, y: 1, z: 0 }, { x: 2, y: 0, z: 0 }, 0.5), {
+    x: 1, y: 1, z: 0,
+  });
+  const body = {
+    x: 0, y: 1, z: 0, width: 1, height: 1, depth: 1,
+    velocity: { x: 2, y: 0, z: 0 },
+  };
+  const options = { fixedStep: 0.5, gravity: { x: 0, y: -2, z: 0 } };
+  const stepped = stepPhysics([body], 0.5, options);
+  assert.deepEqual(stepped, stepPhysics([body], 0.5, options));
+  assert.deepEqual(stepped[0], {
+    ...body,
+    x: 1,
+    y: 0.5,
+    velocity: { x: 2, y: -1, z: 0 },
+  });
+  assert.throws(() => stepPhysics([body], 0.25, options), RangeError);
+});
+
+test("trigger tracker reports enter, stay, exit, and reset transitions", () => {
+  const tracker = createTriggerTracker();
+  const entities = [{ id: "player", bounds: { x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 } }];
+  const triggers = [{ id: "goal", bounds: { x: 0.5, y: 0, z: 0, width: 1, height: 1, depth: 1 } }];
+  assert.deepEqual(tracker.update(entities, triggers), {
+    entered: [{ entityId: "player", triggerId: "goal" }],
+    exited: [],
+    overlaps: [{ entityId: "player", triggerId: "goal" }],
+  });
+  assert.deepEqual(tracker.update(entities, triggers).entered, []);
+  const outside = [{ ...entities[0], bounds: { ...entities[0].bounds, x: 3 } }];
+  assert.deepEqual(tracker.update(outside, triggers), {
+    entered: [],
+    exited: [{ entityId: "player", triggerId: "goal" }],
+    overlaps: [],
+  });
+  tracker.reset();
+  assert.deepEqual(tracker.update(entities, triggers).entered, [{ entityId: "player", triggerId: "goal" }]);
 });
 
 test("gameplay scoring and round rules react to bus events", () => {
