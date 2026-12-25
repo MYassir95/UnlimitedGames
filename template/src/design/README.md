@@ -12,6 +12,7 @@ Owns game configuration, portable level data, player-facing HUD updates, and the
 | `width`, `height` | Positive finite numbers | Core logical size |
 | `targetFps` | Integer from 1 to 240 | Core target frame rate |
 | `maxDpr` | Positive number up to 4 | Core DPR cap |
+| `renderer` | `"3d"` or `"2d"` | `"3d"` |
 | `background` | Non-empty CSS color string | Core background |
 | `playerSize`, `targetSize` | Positive finite numbers | `0.7`, `0.9` |
 | `targetColor` | Non-empty CSS color string | `#4ade80` |
@@ -20,6 +21,8 @@ Owns game configuration, portable level data, player-facing HUD updates, and the
 | `targetScore` | Positive integer | `1` |
 
 `createGameConfig` merges overrides with defaults, rejects unknown keys, validates the full result, and returns a frozen object. `validateGameConfig(config)` validates a complete configuration and returns `true`; invalid input throws `TypeError`. `DEMO_CONFIG` remains available with the original demo tuning values.
+
+The demo uses WebGL 3D by default. Setting `renderer: "2d"` selects its top-down Canvas2D view without changing the 3D simulation or collision rules.
 
 ## Levels
 
@@ -51,7 +54,7 @@ flow.transition(SCENE_IDS.pause);
 flow.transition(SCENE_IDS.play);
 ```
 
-Invalid or out-of-order transitions throw instead of silently changing scenes. The existing composition root still starts the demo directly; these menu/round states are opt-in and do not alter its startup behavior.
+Invalid or out-of-order transitions throw instead of silently changing scenes. `change()` replaces the active stack; use the core scene manager's `push()` / `pop()` methods when a pause or modal scene should retain the game scene underneath.
 
 ## Requests to other roles
 

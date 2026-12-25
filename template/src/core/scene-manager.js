@@ -132,8 +132,9 @@ export function createSceneManager() {
           break;
         }
       }
-      for (let index = firstActiveIndex; index < stack.length; index += 1) {
-        scenes.get(stack[index].name).update?.(deltaSeconds);
+      const activeScenes = stack.slice(firstActiveIndex);
+      for (const entry of activeScenes) {
+        if (stack.includes(entry)) scenes.get(entry.name).update?.(deltaSeconds);
       }
     },
 

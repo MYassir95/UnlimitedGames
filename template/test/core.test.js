@@ -102,6 +102,25 @@ test("scene stack can keep lower scenes active and report transition progress", 
   assert.equal(scenes.transition, null);
 });
 
+test("scene changes during update do not update newly pushed scenes in the same tick", () => {
+  const calls = [];
+  const scenes = createSceneManager();
+  scenes.add("play", {
+    update() {
+      calls.push("play");
+      scenes.push("pause");
+    },
+  });
+  scenes.add("pause", { update: () => calls.push("pause") });
+  scenes.change("play");
+
+  scenes.update(1 / 60);
+  assert.deepEqual(calls, ["play"]);
+  assert.deepEqual(scenes.stackNames, ["play", "pause"]);
+  scenes.update(1 / 60);
+  assert.deepEqual(calls, ["play", "pause"]);
+});
+
 test("entity removal during update prevents later updates and render", () => {
   const list = createEntityList();
   const calls = [];

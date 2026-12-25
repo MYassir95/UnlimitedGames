@@ -19,8 +19,9 @@ export function createDemoScene({
   onPause = () => {},
   onRoundStart = () => {},
   onLevelChange = () => {},
+  rendererMode = "3d",
 }) {
-  const camera = createCamera({ distance: 13 });
+  const camera = createCamera({ distance: 13, yaw: rendererMode === "2d" ? Math.PI : undefined });
   const player = { x: 0, y: 0, z: 0, width: config.playerSize, height: config.playerSize * 1.6, depth: config.playerSize };
   let level = levelLoader.load(levelLoader.list()[0].id);
   let target = { ...level.target };
@@ -41,6 +42,7 @@ export function createDemoScene({
 
   function resetLevel(levelId) {
     level = levelLoader.load(levelId);
+    renderer.setWorldBounds?.(level.bounds);
     Object.assign(player, level.playerSpawn, {
       width: config.playerSize,
       height: config.playerSize * 1.6,
@@ -72,14 +74,16 @@ export function createDemoScene({
       if (context.reset) bus.emit("vfx:fade", { from: 1, to: 0, duration: 0.3, color: "#0f172a" });
     },
     update(deltaSeconds) {
-      if (input.wasPressed("Escape") || input.wasPressed("p")) {
+      if (input.wasActionPressed("pause") || input.wasPressed("Escape") || input.wasPressed("p")) {
         onPause();
         input.endFrame();
         return;
       }
 
-      camera.yaw += input.pointer.deltaX * 0.004;
-      camera.pitch = Math.max(-0.05, Math.min(1.05, camera.pitch + input.pointer.deltaY * 0.003));
+      if (rendererMode === "3d") {
+        camera.yaw += input.pointer.deltaX * 0.004;
+        camera.pitch = Math.max(-0.05, Math.min(1.05, camera.pitch + input.pointer.deltaY * 0.003));
+      }
 
       const movement = getPlayerMovement(input, camera.yaw);
       const previousX = player.x;
@@ -188,7 +192,9 @@ export function createDemoScene({
         score: score.score,
         lives: lives?.lives,
         title: level.title,
-        message: "WASD / arrows to move · mouse to orbit · Escape to pause",
+        message: rendererMode === "3d"
+          ? "WASD / arrows to move · mouse to orbit · Escape to pause"
+          : "WASD / arrows to move · Escape to pause",
         overlay: "Avoid the red hazard · collect the green target",
       });
     },
