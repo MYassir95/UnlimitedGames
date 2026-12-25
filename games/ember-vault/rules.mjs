@@ -1,7 +1,8 @@
 import { createRng } from "../../template/src/procgen/index.js";
 import { RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+export { generateZone as generateFloor } from "./zone.mjs";
 
-export function generateFloor({ seed, floor }) {
+export function generateLegacyFloor({ seed, floor }) {
   const rng = createRng(seed);
   const rooms = [{ id: "0,0", x: 0, y: 0, type: "start", neighbors: [] }];
   const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];

@@ -1,69 +1,73 @@
 import { createLighting, createStoneMaterial, createUnlitMaterial } from "../../template/src/graphics/index.js";
+import { TILE_SIZE, blocked, cellAt, worldAt } from "./zone.mjs";
 
-const lighting = createLighting({ ambient: 0.35, direction: [-0.5, 0.8, -0.3], color: "#a89da2",
-  pointLights: [-4, 4].map((x) => ({ position: [x, 1.2, -4], color: "#ff963f", range: 6, intensity: 1.8 })) });
 const flame = createUnlitMaterial("#ff9d39");
 const core = createUnlitMaterial("#ffdf88");
 const eye = createUnlitMaterial("#ed783b");
+const portalGlow = createUnlitMaterial("#72d8e6");
 const tiles = ["#514d4d", "#5a5251", "#49494d", "#5b5350", "#504d4d"].map(createStoneMaterial);
 const wall = createStoneMaterial("#413c3f");
 
-export function drawVault(renderer, camera, data, room, time, high, flashes) {
-  if (!renderer.beginFrame("#100f14", camera, lighting) || !data || !room) return;
+export function drawVault(renderer, camera, data, zone, time, high, flashes) {
+  const player = data?.player;
+  const lighting = createLighting({ ambient: 0.38, direction: [-0.5, 0.8, -0.3], color: "#a89da2",
+    pointLights: player ? [{ position: [player.x, 3, player.z], color: "#ffad68", range: 12, intensity: 0.8 }] : [] });
+  if (!renderer.beginFrame("#100f14", camera, lighting) || !data?.zone || !zone) return;
   const box = (x, y, z, width, height, depth, color) => renderer.drawBox({ x, y, z, width, height, depth }, color);
-  box(0, -0.34, 0, 14, 0.55, 14, "#201f23");
-  for (let x = 0; x < 7; x++) for (let z = 0; z < 7; z++) {
-    const px = x * 2 - 6, pz = z * 2 - 6;
-    box(px, -0.045, pz, 1.94, 0.08, 1.94, tiles[(x * 17 + z * 11 + x * z) % tiles.length]);
-    if (high && (x * 7 + z * 3) % 8 === 0) {
-      box(px + 0.3, 0.002, pz, 0.025, 0.012, 0.8, "#242326");
-      box(px + 0.46, 0.004, pz + 0.38, 0.35, 0.012, 0.025, "#242326");
-    }
-  }
-  for (let i = -6; i <= 6; i += 2) {
-    for (const [x, z, w, d] of [[i, -7, 1.94, 0.5], [i, 7, 1.94, 0.5], [-7, i, 0.5, 1.94], [7, i, 0.5, 1.94]]) {
-      box(x, 0.65, z, w, 1.3, d, wall);
-      box(x, 1.34, z, w, 0.12, d, "#534943");
-    }
-  }
-  for (const x of [-5.8, 5.8]) for (const z of [-5.8, 5.8]) {
-    box(x, 0.15, z, 1.15, 0.3, 1.15, "#4b4140");
-    box(x, 1.15, z, 0.65, 2, 0.65, "#373336");
-    box(x, 2.2, z, 1.05, 0.2, 1.05, "#514641");
-  }
-  for (const x of [-4, 4]) {
-    box(x, 0.006, -4, 2.4, 0.015, 2.4, "#604333");
-    box(x, 0.28, -4, 0.65, 0.55, 0.65, "#2b2627");
-    box(x, 0.63, -4, 0.9, 0.18, 0.9, "#574237");
-    const flicker = 0.08 * Math.sin(time * 8 + x);
-    box(x, 0.94 + flicker / 2, -4, 0.35, 0.5 + flicker, 0.35, flame);
-    box(x, 0.87, -4, 0.17, 0.25, 0.17, core);
-  }
-  if (high) {
-    for (const x of [-3.8, 3.8]) {
-      for (let y = 0.5; y < 1.9; y += 0.28) box(x, y, -6.68, 0.08, 0.18, 0.08, "#81776a");
-    }
-    for (const [x, z] of [[-4, 2], [4, 4], [-2, -4]]) {
-      box(x, 0.05, z, 0.65, 0.08, 0.09, "#b4a893");
-      box(x + 0.2, 0.06, z + 0.2, 0.1, 0.1, 0.5, "#a99c87");
-    }
-  }
   const p = data.player;
+  const center = cellAt(p.x, p.z);
+  const minX = Math.max(0, center.x - 12), maxX = Math.min(zone.width - 1, center.x + 12);
+  const minY = Math.max(0, center.y - 12), maxY = Math.min(zone.height - 1, center.y + 12);
+  for (let y = minY; y <= maxY; y++) {
+    let start = -1;
+    for (let x = minX; x <= maxX + 1; x++) {
+      const open = x <= maxX && !blocked(zone, x, y);
+      if (open && start < 0) start = x;
+      if (!open && start >= 0) {
+        box((start + x - 1) * TILE_SIZE / 2, -0.1, y * TILE_SIZE, (x - start) * TILE_SIZE, 0.2, TILE_SIZE, tiles[(y + zone.floor) % tiles.length]);
+        start = -1;
+      }
+    }
+  }
+  for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+    if (!blocked(zone, x, y) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => blocked(zone, x + dx, y + dy))) continue;
+    const wx = x * TILE_SIZE, wz = y * TILE_SIZE;
+    const vx = wx - p.x, vz = wz - p.z;
+    const towardCamera = vx * Math.sin(camera.yaw) + vz * Math.cos(camera.yaw) < 0;
+    if (towardCamera && Math.hypot(vx, vz) < 8) continue;
+    box(wx, 0.8, wz, TILE_SIZE, 1.6, TILE_SIZE, wall);
+  }
+  for (const kind of ["treasure", "shop"]) {
+    const point = worldAt(zone[kind]);
+    if (data.zone[kind].claimed || !data.zone[kind].item || Math.hypot(point.x - p.x, point.z - p.z) > 24) continue;
+    box(point.x, 0.3, point.z, 1.1, 0.6, 0.75, "#5a3928");
+    box(point.x, 0.64, point.z, 1.15, 0.12, 0.8, kind === "shop" ? "#76b89a" : "#c39755");
+    box(point.x, 0.91 + Math.sin(time * 2) * 0.08, point.z, 0.18, 0.28, 0.18, core);
+  }
+  const entrance = worldAt(zone.entrance);
+  if (Math.hypot(entrance.x - p.x, entrance.z - p.z) < 24) {
+    box(entrance.x + 2, 0.3, entrance.z + 2, 0.8, 0.6, 0.8, "#49382e");
+    box(entrance.x + 2, 0.75 + Math.sin(time * 7) * 0.04, entrance.z + 2, 0.35, 0.55, 0.35, flame);
+  }
+  if (data.zone.bossDefeated) {
+    const portal = worldAt(zone.arena.center);
+    if (Math.hypot(portal.x - p.x, portal.z - p.z) < 24) {
+      box(portal.x - 1, 1.3, portal.z, 0.3, 2.6, 0.4, portalGlow);
+      box(portal.x + 1, 1.3, portal.z, 0.3, 2.6, 0.4, portalGlow);
+      box(portal.x, 2.6, portal.z, 2.3, 0.3, 0.4, portalGlow);
+      box(portal.x, 0.1, portal.z, 2.2, 0.15, 1.4, portalGlow);
+    }
+  }
   const heroColor = flashes.has("hero") ? "#fff0d6" : ({ warden: "#62727a", arcanist: "#675572", ranger: "#536348" }[data.classId]);
   figure(box, p.x, p.z, heroColor, data.classId, false, false);
-  for (const enemy of data.rooms[data.current].enemies) {
-    if (enemy.hp <= 0) continue;
-    const boss = room.type === "boss";
-    const color = flashes.has(enemy.id) ? "#fff0d6" : boss ? "#60413f" : "#6b4c46";
+  for (const enemy of [...data.zone.enemies, data.zone.boss]) {
+    if (enemy.hp <= 0 || Math.hypot(enemy.x - p.x, enemy.z - p.z) > 24) continue;
+    const boss = enemy.boss;
+    const color = flashes.has(enemy.id) ? "#fff0d6" : boss ? "#60413f" : enemy.elite ? "#94684e" : "#6b4c46";
     figure(box, enemy.x, enemy.z, color, enemy.id, true, boss);
     const size = boss ? 1.8 : 0.9;
     box(enemy.x, boss ? 2.95 : 1.8, enemy.z, size, 0.14, 0.12, "#1c191b");
     box(enemy.x - size * (1 - enemy.hp / enemy.maxHp) / 2, boss ? 2.96 : 1.81, enemy.z, size * enemy.hp / enemy.maxHp, 0.15, 0.13, "#b54839");
-  }
-  if (["treasure", "shop"].includes(room.type) && !data.rooms[data.current].claimed && data.rooms[data.current].item) {
-    box(0, 0.3, -2, 1.1, 0.6, 0.75, "#5a3928");
-    box(0, 0.64, -2, 1.15, 0.12, 0.8, "#c39755");
-    box(0, 0.91 + Math.sin(time * 2) * 0.08, -2, 0.18, 0.28, 0.18, core);
   }
 }
 

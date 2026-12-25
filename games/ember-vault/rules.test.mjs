@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { findPath } from "../../template/src/ai/index.js";
+import { blocked, canUsePortal, cellAt, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { generateLegacyFloor } from "./rules.mjs";
+import { ARPG_INPUT_BINDINGS, createArpgCamera, createPointerRay, getPlayerMovement, pickGround } from "../../template/src/genres/arpg/index.js";
 
 test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const list of [BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE]) {
@@ -21,25 +25,63 @@ test("content identifiers, prerequisites and unlock targets are valid", () => {
   assert.ok(ITEMS.filter((item) => item.unlock).every((item) => UNLOCK_RULES.some((rule) => rule.unlock === item.unlock)));
 });
 
-test("seeded floors are deterministic, connected and have each special room", () => {
+test("seeded continuous zones are deterministic and all objectives and spawns are reachable", () => {
   const first = generateFloor({ seed: "vault:floor:1", floor: 1 });
   assert.deepEqual(first, generateFloor({ seed: "vault:floor:1", floor: 1 }));
   assert.notDeepEqual(first, generateFloor({ seed: "different", floor: 1 }));
   for (let n = 0; n < 100; n += 1) {
     const floor = generateFloor({ seed: String(n), floor: 1 });
-    const visited = new Set(["0,0"]);
-    for (const id of visited) {
-      const room = floor.rooms.find((entry) => entry.id === id);
-      for (const neighbor of room.neighbors) {
-        assert.ok(floor.rooms.find((entry) => entry.id === neighbor).neighbors.includes(id));
-        visited.add(neighbor);
-      }
-    }
-    assert.equal(visited.size, 7);
-    for (const type of ["start", "treasure", "shop", "boss"]) {
-      assert.equal(floor.rooms.filter((room) => room.type === type).length, 1);
+    const destinations = [floor.arena.center, floor.treasure, floor.shop, ...floor.encounters.flatMap((pack) => pack.cells)];
+    for (const point of destinations) {
+      assert.equal(blocked(floor, point.x, point.y), false);
+      assert.ok(findPath(floor, floor.entrance, point, { isBlocked: (x, y) => blocked(floor, x, y) }));
+      assert.deepEqual(cellAt(...Object.values(worldAt(point))), point);
     }
   }
+});
+
+test("portal requires a defeated boss and proximity", () => {
+  const floor = generateFloor({ seed: "portal", floor: 1 });
+  const player = worldAt(floor.arena.center);
+  assert.equal(canUsePortal({ bossDefeated: false }, player, floor), false);
+  assert.equal(canUsePortal({ bossDefeated: true }, { x: player.x + 4, z: player.z }, floor), false);
+  assert.equal(canUsePortal({ bossDefeated: true }, player, floor), true);
+});
+
+test("rotated camera movement agrees with ground picking", () => {
+  const camera = createArpgCamera({ yaw: 0 });
+  camera.followImmediately({ x: 20, y: 0, z: 30 });
+  camera.orbit(1.2, 0.1);
+  const input = { getBindings: () => ARPG_INPUT_BINDINGS, isActionDown: (action) => action === "moveUp" };
+  const direction = getPlayerMovement(input, camera.yaw);
+  const pick = (x, y) => pickGround(createPointerRay({ x, y, width: 800, height: 600, camera }));
+  const center = pick(400, 300), up = pick(400, 200);
+  const x = up.x - center.x, z = up.z - center.z;
+  assert.ok((x * direction.x + z * direction.z) / Math.hypot(x, z) > 0.999);
+});
+
+test("legacy run migration preserves inventory, claimed rewards and guardian progress", () => {
+  const seed = "old:floor:1";
+  const legacy = generateLegacyFloor({ seed, floor: 1 });
+  const treasure = legacy.rooms.find((room) => room.type === "treasure");
+  const boss = legacy.rooms.find((room) => room.type === "boss");
+  const data = { player: { x: 2, z: 3, items: ["heart"], gold: 9 }, rooms: {
+    [treasure.id]: { item: "heart", claimed: true, enemies: [] },
+    [boss.id]: { enemies: [{ id: "gatekeeper", hp: 0 }] },
+  } };
+  const zone = generateFloor({ seed, floor: 1 });
+  const state = { boss: { id: "gatekeeper", hp: 100, maxHp: 100 }, bossDefeated: false, treasure: {}, shop: {} };
+  migrateLegacyZone(data, state, zone, legacy);
+  assert.equal(state.bossDefeated, true);
+  assert.equal(state.treasure.claimed, true);
+  assert.deepEqual(data.player.items, ["heart"]);
+  assert.equal(data.player.gold, 9);
+  assert.deepEqual(cellAt(data.player.x, data.player.z), zone.entrance);
+  data.rooms[boss.id].enemies[0].hp = 37;
+  const alive = { boss: { id: "gatekeeper", hp: 100, maxHp: 100 }, bossDefeated: false, treasure: {}, shop: {} };
+  migrateLegacyZone(data, alive, zone, legacy);
+  assert.equal(alive.boss.hp, 37);
+  assert.equal(alive.bossDefeated, false);
 });
 
 test("tree purchases require prerequisites and effects stack without changing the base", () => {
