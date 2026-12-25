@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Canvas 2D Graphics Example</title>
+    <style>
+      :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #080d18; color: #e2e8f0; }
+      body { max-width: 1080px; margin: 24px auto; padding: 0 20px; }
+      canvas { display: block; width: 100%; height: 540px; border: 1px solid #334155; border-radius: 14px; background: #0f172a; }
+      p { color: #94a3b8; }
+    </style>
+  </head>
+  <body>
+    <h1>Canvas 2D Graphics</h1>
+    <p>Procedural placeholder art, a bounded follow camera, tile layers, dungeon lighting, vector HUD, and a scrolling rhythm lane.</p>
+    <canvas id="game" aria-label="Canvas 2D renderer example"></canvas>
+    <script type="module">
+      import {
+        createCamera,
+        createPlaceholderSprite,
+        createRenderer,
+        createRhythmTrack,
+        createSprite,
+      } from "../src/graphics2d/index.js";
+
+      const canvas = document.querySelector("#game");
+      const renderer = createRenderer(canvas);
+      const camera = createCamera({ x: 300, y: 190, zoom: 1, smoothing: 5, bounds: { x: 0, y: 0, width: 640, height: 400 } });
+      const hero = createPlaceholderSprite({ width: 32, height: 40, seed: 7 });
+      const floorCanvas = document.createElement("canvas");
+      floorCanvas.width = 48;
+      floorCanvas.height = 24;
+      const floor = floorCanvas.getContext("2d");
+      floor.fillStyle = "#334155";
+      floor.fillRect(0, 0, 24, 24);
+      floor.fillStyle = "#475569";
+      floor.fillRect(24, 0, 24, 24);
+      floor.fillStyle = "#0f172a";
+      floor.fillRect(1, 1, 22, 22);
+      floor.fillRect(25, 1, 22, 22);
+      const stone = createSprite(floorCanvas, { source: { x: 0, y: 0, width: 24, height: 24 } });
+      const tilemap = {
+        width: 26,
+        height: 16,
+        tileSize: 24,
+        tileset: { image: floorCanvas, tileWidth: 24, tileHeight: 24, columns: 2 },
+        layers: [
+          { name: "floor", data: Array.from({ length: 26 * 16 }, (_, index) => (index % 2) + 1) },
+          { name: "walls", data: Array.from({ length: 26 * 16 }, (_, index) => {
+            const x = index % 26;
+            const y = Math.floor(index / 26);
+            return (x === 0 || y === 0 || x === 25 || y === 15) ? 2 : 0;
+          }) },
+        ],
+      };
+      const rhythmTrack = createRhythmTrack({
+        x: 18, y: 356, width: 240, height: 164, laneCount: 4, hitLineY: 490, noteHeight: 13,
+      });
+      const notes = Array.from({ length: 12 }, (_, index) => ({
+        lane: index % 4,
+        time: 0.6 + index * 0.42,
+      }));
+      const startedAt = performance.now() / 1000;
+      const actor = { x: 310, y: 210, layer: 1 };
+      camera.follow(actor);
+
+      function frame(now) {
+        const seconds = now / 1000;
+        const bounds = canvas.getBoundingClientRect();
+        renderer.resize({ width: bounds.width, height: bounds.height });
+        actor.x = 310 + Math.sin(seconds) * 38;
+        actor.y = 210 + Math.cos(seconds * 0.7) * 20;
+        camera.follow(actor);
+        camera.update(1 / 60, renderer.size);
+        renderer.beginFrame("#101827", camera);
+        renderer.drawTilemap(tilemap);
+        renderer.drawOrdered([
+          { layer: 0, y: 82, draw: () => renderer.drawSprite(stone, 82, 82, { width: 24, height: 24 }) },
+          { ...actor, draw: () => renderer.drawSprite(hero, actor.x, actor.y) },
+        ], (item) => item.draw());
+        renderer.endFrame();
+
+        const context = renderer.context;
+        context.save();
+        context.setTransform(renderer.size.dpr, 0, 0, renderer.size.dpr, 0, 0);
+        const light = camera.worldToScreen(actor, renderer.size.width, renderer.size.height);
+        renderer.drawDarknessOverlay({
+          width: renderer.size.width,
+          height: renderer.size.height,
+          ambient: 0.22,
+          lights: [{ ...light, radius: 145, intensity: 0.9 }],
+        });
+        renderer.drawUiPanel({ x: 18, y: 18, width: 218, height: 92 });
+        renderer.drawText("DUNGEON DEPTH 03", 32, 43, { font: "700 13px system-ui", color: "#cbd5e1" });
+        renderer.drawText("HEALTH", 32, 70, { font: "11px system-ui", color: "#94a3b8" });
+        renderer.drawUiBar({ x: 86, y: 59, width: 128, height: 14, value: 68, max: 100, fill: "#fb7185" });
+        rhythmTrack.draw(context, { notes, currentTime: (seconds - startedAt) % 5, travelTime: 2.6 });
+        context.restore();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
