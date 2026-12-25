@@ -1,11 +1,18 @@
 # UnlimitedGames
 
-UnlimitedGames is a collection of small experimental browser-game projects. Each game lives in its own folder under `games/`; the reusable starting point is in [`template/`](template/).
+UnlimitedGames is a collection of lightweight experimental browser games. Each experiment lives in its own folder under [`games/`](games/); [`template/`](template/) is the reusable, dependency-free starting point.
+
+The template includes vanilla JavaScript ES modules, a small WebGL renderer, keyboard/mouse input, configurable levels and scene flow, gameplay/physics systems, event-driven VFX, optional audio, and balance tuning. It runs directly from a static HTTP server without a bundler or third-party runtime packages.
 
 ## Start a new game
 
-1. Copy `template/` into a new folder, for example `games/my-game/`.
-2. Open a terminal in that folder and run `python3 -m http.server 8000`.
-3. Visit [http://localhost:8000](http://localhost:8000) and start adapting `src/demo/demo-scene.js`.
+Follow the short [new-game guide](games/README.md) to copy and launch the template. To run the template itself:
 
-The template uses vanilla JavaScript ES modules and WebGL for lightweight 3D rendering. It has no build step or third-party runtime dependencies. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the module boundaries and [`docs/ROLES.md`](docs/ROLES.md) for phase-2 ownership.
+```sh
+cd template
+python3 -m http.server 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000). Start at the level-select menu, press Space to play, use WASD or the arrow keys to move, and press `b` to open the balance panel. Music is off until enabled with the Music button.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for runtime and event contracts and [`docs/ROLES.md`](docs/ROLES.md) for module ownership.

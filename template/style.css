@@ -64,8 +64,68 @@ canvas {
   z-index: 1;
   inset: 1rem 1.25rem auto;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
   gap: 1rem;
   pointer-events: none;
   text-shadow: 0 1px 4px #020617;
+}
+
+.game-hud [hidden] {
+  display: none;
+}
+
+.hud-message,
+.hud-overlay {
+  flex-basis: 100%;
+  text-align: center;
+}
+
+.hud-message {
+  margin-top: 18%;
+  font-size: clamp(1.2rem, 4vw, 2rem);
+  font-weight: 700;
+}
+
+.hud-overlay {
+  color: #cbd5e1;
+}
+
+.controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+button {
+  border: 1px solid #64748b;
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  color: #f8fafc;
+  background: #1e293b;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover,
+button[aria-pressed="true"] {
+  background: #334155;
+}
+
+button:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  body {
+    padding: 1rem 0.75rem;
+  }
+
+  .controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }

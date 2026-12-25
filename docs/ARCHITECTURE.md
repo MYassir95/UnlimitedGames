@@ -22,7 +22,23 @@ Core owns browser primitives and lifecycle:
 
 `design/`, `gameplay/`, `physics/`, `vfx/`, `audio/`, `graphics/`, and `balance/` own their stated responsibilities and document their public exports in a local README. They do not import another role's internals. The composition root may call documented public APIs to assemble a game. Runtime signals between systems use the injected core event bus; names are namespaced and payloads should be small and documented.
 
-The starter events are `input:interaction`, `game:collision`, `game:score`, `game:win`, `vfx:shake`, and `audio:error`. A system that subscribes to the bus returns or retains its unsubscribe function and releases listeners during `dispose()`/scene exit.
+The composition root uses these event contracts:
+
+| Event | Producer and payload | Consumers |
+| --- | --- | --- |
+| `input:interaction` | Core input: `{ kind, key? }` | Audio context unlock |
+| `game:collision` | Demo (physics query results): `{ x, y, z, source, entityId?, points, color }` | Scoring, archetypes, particles, audio |
+| `game:pickup` | Gameplay: `{ id, points }` | Scoring, combo, and VFX feedback |
+| `game:damage` | Gameplay hazard: `{ amount, source }` | Lives and lose rules |
+| `game:lives` / `game:lose` | Gameplay: `{ lives }` / `{ lives: 0, source }` | HUD and game-over scene |
+| `game:score` / `game:win` | Gameplay: `{ score }` | Round rules, audio, and win scene |
+| `game:score-bonus` / `game:combo` | Gameplay: score bonus or combo state | Scoring/combo systems and optional UI |
+| `vfx:emit` / `vfx:shake` | Optional game emitter: particle preset or `{ magnitude, duration }` | Particles and camera |
+| `vfx:flash` / `vfx:fade` | Composition root: color, opacity or fade endpoints, and duration | DOM effect overlay |
+| `audio:error` | Audio: `{ error, ...details }` | Application diagnostics |
+| `graphics:context-lost` / `graphics:context-restored` | Renderer: empty payload | Optional lifecycle UI |
+
+Target collisions include `entityId` and use `points: 0`; the matching pickup emits the actual reward, avoiding duplicate collision scoring. Wall collisions also use zero points. Hazard collisions identify their gameplay entity, so the hazard system emits `game:damage`. A system that subscribes to the bus returns or retains its unsubscribe function and releases listeners during `dispose()`/scene exit.
 
 ## Ownership and conventions
 
@@ -36,4 +52,4 @@ The starter events are `input:interaction`, `game:collision`, `game:score`, `gam
 
 ## Demo wiring
 
-The demo composition combines design's config/level/HUD, balance tuning, 3D AABB physics, gameplay score/win rules, VFX particles, audio feedback, WebGL box rendering, a third-person camera, and core WASD/mouse input. Physics results are converted into `game:collision` events; gameplay, VFX, and audio react independently. The demo is a small integration example, not a mandate for later games to share its rules.
+The composition root registers design's menu, play, pause, win, and game-over scenes; the menu is the default and `createGame({ skipMenu: true })` starts play directly. The demo uses the design level loader and HUD, gameplay score/combo/lives/rules and pickup/hazard archetypes, 3D AABB bounds and overlap queries, WebGL materials/camera, particles/shake and a DOM flash/fade overlay, and audio feedback. Music is disabled by default and can be enabled with the page's Music button after a user gesture. Press `b` to open the balance panel; valid movement-speed edits apply immediately. Physics results become bus events so gameplay, VFX, and audio remain independent. This is an integration example, not a mandate for later games to share its rules.

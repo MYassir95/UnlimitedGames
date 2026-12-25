@@ -1,9 +1,18 @@
-# Experimental games
+# Start a new game from the template
 
-Put each game experiment in its own folder here. Start by copying the contents of `../template/` into a new game folder, then run a static server from that folder:
+1. From the repository root, copy the template into a new game folder:
 
-```sh
-python3 -m http.server 8000
-```
+   ```sh
+   cp -R template games/my-game
+   ```
 
-Visit `http://localhost:8000`. Keep shared engine changes in `template/`; game-specific mechanics and assets belong in the individual experiment.
+2. Run a static server from the new folder:
+
+   ```sh
+   cd games/my-game
+   python3 -m http.server 8000
+   ```
+
+3. Open [http://localhost:8000](http://localhost:8000). Start adapting `src/demo/demo-scene.js`, and update `src/design/` for your own levels, HUD, config, or scene flow. Keep game-specific assets and rules here; changes that belong to every starter game go in `template/`.
+
+The demo begins at a level-select menu. The public `createGame(canvas, { skipMenu: true })` option starts directly in play. Music is opt-in, and `b` opens the balance tuning panel. See [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for event contracts and [`../docs/ROLES.md`](../docs/ROLES.md) for module boundaries.

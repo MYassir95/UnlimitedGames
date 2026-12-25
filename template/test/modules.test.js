@@ -234,9 +234,15 @@ test("player controller emits normalized, speed-scaled movement", () => {
   const movements = [];
   bus.on("game:player-move", (movement) => movements.push(movement));
 
-  assert.deepEqual(controller.update(0.25), { x: -Math.SQRT2, z: Math.SQRT2 });
-  assert.deepEqual(movements, [{ x: -Math.SQRT2, z: Math.SQRT2, deltaSeconds: 0.25 }]);
-  assert.deepEqual(controller.movement, { x: -Math.SQRT2, z: Math.SQRT2 });
+  const movement = controller.update(0.25);
+  assert.ok(Math.abs(movement.x + Math.SQRT2) < 1e-12);
+  assert.ok(Math.abs(movement.z - Math.SQRT2) < 1e-12);
+  assert.equal(movements.length, 1);
+  assert.ok(Math.abs(movements[0].x + Math.SQRT2) < 1e-12);
+  assert.ok(Math.abs(movements[0].z - Math.SQRT2) < 1e-12);
+  assert.equal(movements[0].deltaSeconds, 0.25);
+  assert.ok(Math.abs(controller.movement.x + Math.SQRT2) < 1e-12);
+  assert.ok(Math.abs(controller.movement.z - Math.SQRT2) < 1e-12);
 });
 
 test("combo bonuses integrate with scoring and expire through fixed updates", () => {

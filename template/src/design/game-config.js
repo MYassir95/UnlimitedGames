@@ -107,6 +107,7 @@ export function createGameConfig(overrides = {}) {
 }
 
 export const DEMO_CONFIG = createGameConfig({
+  title: "UnlimitedGames Template",
   playerSize: 0.7,
   targetSize: 0.9,
   targetColor: "#4ade80",

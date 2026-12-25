@@ -1,15 +1,15 @@
-# Phase 2 role ownership
+# Role ownership
 
-Each specialist should work within the listed folder and its focused tests. Cross-role communication uses documented public APIs and core event-bus messages; coordinate proposed event names/payloads before adding them.
+Each module owns its public API and focused tests. `template/src/main.js` is the composition root; `template/src/demo/` demonstrates cross-role integration. Cross-role communication uses documented exports or core event-bus messages, with contracts recorded in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-| Role | Folder | Phase 2 deliverables |
+| Role | Folder | Ownership |
 | --- | --- | --- |
-| Design | `template/src/design/` | Game configuration, level data/layout, HUD/UI, and scene requirements. |
-| Gameplay | `template/src/gameplay/` | Player behavior, rules, win/lose conditions, and scoring systems. |
-| Physics | `template/src/physics/` | Collision queries/resolution and movement helpers for AABBs and circles. |
-| VFX | `template/src/vfx/` | Particles, screen shake, and reusable tweens driven by game events. |
-| Audio | `template/src/audio/` | Asset-backed sound effects/music, gesture unlock, and lifecycle management. |
-| Graphics | `template/src/graphics/` | WebGL renderer, reusable meshes/materials, cameras, and procedural 3D art. |
-| Balance | `template/src/balance/` | Tunable data tables and difficulty curves informed by playtests. |
+| Design | `template/src/design/` | Validated game configuration, level data/loading, HUD updates, and scene flow. |
+| Gameplay | `template/src/gameplay/` | Player intent, score/combo/lives/objective rules, round outcomes, and pickup/hazard/enemy archetypes. |
+| Physics | `template/src/physics/` | 2D/3D overlap, bounds, rays, spatial queries, motion integration, resolution, and triggers. |
+| VFX | `template/src/vfx/` | Event-driven particles, screen shake, tweens, and flash/fade effects. |
+| Audio | `template/src/audio/` | Asset-backed or synthesized SFX/music, gesture unlock, and lifecycle management. |
+| Graphics | `template/src/graphics/` | WebGL renderer, cameras, meshes/materials, procedural geometry, and context recovery. |
+| Balance | `template/src/balance/` | Validated tunable data, difficulty curves, and the optional `b` tuning panel. |
 
-The core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees that the behavior belongs in the template.
+Core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees the behavior belongs in the template. Keep game-specific rules and assets in the copied game folder, and use the demo as a starting point rather than a required architecture.

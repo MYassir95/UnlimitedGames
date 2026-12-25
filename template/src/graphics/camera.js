@@ -129,7 +129,8 @@ export function createFollowCamera({ smoothing = 10, ...options } = {}) {
   const camera = createCamera(options);
   let desired = camera.target;
   camera.follow = (position) => {
-    desired = vector(position, "Camera target");
+    const [x, y, z] = vector(position, "Camera target");
+    desired = { x, y, z };
   };
   camera.update = (deltaSeconds) => {
     if (!(deltaSeconds >= 0) || !Number.isFinite(deltaSeconds)) throw new RangeError("Camera delta must be non-negative");
@@ -142,7 +143,8 @@ export function createFollowCamera({ smoothing = 10, ...options } = {}) {
     });
   };
   camera.followImmediately = (position) => {
-    desired = vector(position, "Camera target");
+    const [x, y, z] = vector(position, "Camera target");
+    desired = { x, y, z };
     camera.setTarget(desired);
   };
   return camera;
