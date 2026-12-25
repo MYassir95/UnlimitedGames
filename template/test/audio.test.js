@@ -1,0 +1,243 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createEventBus } from "../src/core/event-bus.js";
+import { createAudioSystem } from "../src/audio/index.js";
+
+class FakeAudioParam {
+  value = 1;
+
+  setValueAtTime(value) {
+    this.value = value;
+  }
+
+  linearRampToValueAtTime(value) {
+    this.value = value;
+  }
+
+  exponentialRampToValueAtTime(value) {
+    this.value = value;
+  }
+}
+
+class FakeNode {
+  connections = [];
+
+  connect(destination) {
+    this.connections.push(destination);
+  }
+
+  disconnect() {}
+}
+
+class FakeAudioContext {
+  state = "suspended";
+  currentTime = 1;
+  sampleRate = 8000;
+  destination = new FakeNode();
+  gains = [];
+  oscillators = [];
+  sources = [];
+  resumeCalls = 0;
+  suspendCalls = 0;
+  closeCalls = 0;
+
+  createGain() {
+    const gain = new FakeNode();
+    gain.gain = new FakeAudioParam();
+    this.gains.push(gain);
+    return gain;
+  }
+
+  createOscillator() {
+    const oscillator = new FakeNode();
+    oscillator.frequency = new FakeAudioParam();
+    oscillator.start = () => {};
+    oscillator.stop = () => {};
+    this.oscillators.push(oscillator);
+    return oscillator;
+  }
+
+  createBufferSource() {
+    const source = new FakeNode();
+    source.startCalls = 0;
+    source.stopCalls = 0;
+    source.start = () => { source.startCalls += 1; };
+    source.stop = () => { source.stopCalls += 1; };
+    this.sources.push(source);
+    return source;
+  }
+
+  createBuffer(_channels, length) {
+    const samples = new Float32Array(length);
+    return { getChannelData: () => samples };
+  }
+
+  decodeAudioData() {
+    return Promise.resolve({ duration: 1 });
+  }
+
+  resume() {
+    this.resumeCalls += 1;
+    this.state = "running";
+    return Promise.resolve();
+  }
+
+  suspend() {
+    this.suspendCalls += 1;
+    this.state = "suspended";
+    return Promise.resolve();
+  }
+
+  close() {
+    this.closeCalls += 1;
+    this.state = "closed";
+    return Promise.resolve();
+  }
+}
+
+class FakeDocument {
+  hidden = false;
+  listeners = new Map();
+
+  addEventListener(name, listener) {
+    const listeners = this.listeners.get(name) ?? new Set();
+    listeners.add(listener);
+    this.listeners.set(name, listeners);
+  }
+
+  removeEventListener(name, listener) {
+    this.listeners.get(name)?.delete(listener);
+  }
+
+  dispatch(name) {
+    for (const listener of this.listeners.get(name) ?? []) listener();
+  }
+}
+
+function setAudioEnvironment(t) {
+  const originalAudioContext = globalThis.AudioContext;
+  const originalDocument = globalThis.document;
+  const contexts = [];
+  const document = new FakeDocument();
+  globalThis.AudioContext = class extends FakeAudioContext {
+    constructor() {
+      super();
+      contexts.push(this);
+    }
+  };
+  globalThis.document = document;
+  t.after(() => {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  });
+  return { contexts, document };
+}
+
+async function flushPromises() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test("audio unlocks on interaction and plays synthesized game events", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus);
+
+  bus.emit("game:collision");
+  assert.equal(contexts.length, 0);
+
+  bus.emit("input:interaction", { kind: "pointer" });
+  assert.equal(contexts[0].resumeCalls, 1);
+  await flushPromises();
+  bus.emit("game:collision");
+  bus.emit("game:score");
+  assert.equal(contexts[0].oscillators.length, 3);
+
+  audio.dispose();
+  bus.emit("game:collision");
+  assert.equal(contexts[0].oscillators.length, 3);
+  assert.equal(contexts[0].closeCalls, 1);
+});
+
+test("channel volume, mute, and master enable controls update gains", (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus);
+  audio.setVolume("sfx", 0.4);
+  audio.setMuted("music", true);
+  audio.setEnabled(false);
+  bus.emit("input:interaction");
+  const context = contexts[0];
+  assert.equal(context.gains[0].gain.value, 0);
+  assert.equal(context.gains[1].gain.value, 0.4);
+  assert.equal(context.gains[2].gain.value, 0);
+  assert.throws(() => audio.setVolume("other", 1), RangeError);
+  assert.throws(() => audio.setVolume("sfx", 2), RangeError);
+  audio.dispose();
+});
+
+test("generated music is opt-in and starts as a loop after unlock", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus, { music: true });
+  bus.emit("input:interaction");
+  await flushPromises();
+  assert.equal(contexts[0].sources.length, 1);
+  assert.equal(contexts[0].sources[0].loop, true);
+  assert.equal(contexts[0].sources[0].startCalls, 1);
+
+  audio.setMusicEnabled(false);
+  assert.equal(contexts[0].sources[0].stopCalls, 1);
+  audio.dispose();
+});
+
+test("generated music stays off by default until enabled", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus);
+  bus.emit("input:interaction");
+  await flushPromises();
+  assert.equal(contexts[0].sources.length, 0);
+
+  audio.setMusicEnabled(true);
+  assert.equal(contexts[0].sources.length, 1);
+  audio.dispose();
+});
+
+test("configured assets use the loader and visibility changes suspend and resume audio", async (t) => {
+  const { contexts, document } = setAudioEnvironment(t);
+  let loadCalls = 0;
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus, {
+    assets: {
+      async loadAudio(url) {
+        loadCalls += 1;
+        assert.equal(url, "/collision.ogg");
+        return new ArrayBuffer(8);
+      },
+    },
+    sounds: { collision: "/collision.ogg" },
+  });
+  bus.emit("input:interaction");
+  await flushPromises();
+  bus.emit("game:collision");
+  await flushPromises();
+  assert.equal(loadCalls, 1);
+  assert.equal(contexts[0].sources[0].startCalls, 1);
+  await audio.playSound("collision");
+  assert.equal(loadCalls, 1);
+  assert.equal(contexts[0].sources.length, 2);
+
+  document.hidden = true;
+  document.dispatch("visibilitychange");
+  await flushPromises();
+  assert.equal(contexts[0].suspendCalls, 1);
+  document.hidden = false;
+  document.dispatch("visibilitychange");
+  await flushPromises();
+  assert.equal(contexts[0].resumeCalls, 2);
+
+  audio.dispose();
+  assert.equal(document.listeners.get("visibilitychange").size, 0);
+});
