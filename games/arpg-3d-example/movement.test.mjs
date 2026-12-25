@@ -4,7 +4,7 @@ import { movementDirection } from "./movement.mjs";
 
 test("keyboard movement follows camera orientation and normalizes diagonals", () => {
   const held = new Set(["moveUp"]);
-  const input = { isActionDown: (action) => held.has(action) };
+  const input = { isActionDown: (action) => held.has(action), getBindings: () => ({ moveUp: [] }) };
   assert.deepEqual(movementDirection(input, 0), { x: 0, z: 1 });
   held.add("moveRight");
   const diagonal = movementDirection(input, Math.PI / 4);

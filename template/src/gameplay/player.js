@@ -1,3 +1,5 @@
+import { cameraGroundBasis } from "../graphics/camera.js";
+
 export function getPlayerMovement(input, yaw) {
   const actions = input.getBindings?.() ?? {};
   const useActions = typeof input.isActionDown === "function"
@@ -9,10 +11,12 @@ export function getPlayerMovement(input, yaw) {
     - (isMoveDown("moveLeft", "a", "ArrowLeft") ? 1 : 0);
   const forward = (isMoveDown("moveUp", "w", "ArrowUp") ? 1 : 0)
     - (isMoveDown("moveDown", "s", "ArrowDown") ? 1 : 0);
-  const length = Math.hypot(strafe, forward) || 1;
+  const basis = cameraGroundBasis(yaw);
+  const length = Math.hypot(strafe, forward);
+  if (!length) return { x: 0, z: 0 };
   return {
-    x: (-Math.cos(yaw) * strafe + Math.sin(yaw) * forward) / length,
-    z: (Math.sin(yaw) * strafe + Math.cos(yaw) * forward) / length,
+    x: (basis.right.x * strafe + basis.forward.x * forward) / length,
+    z: (basis.right.z * strafe + basis.forward.z * forward) / length,
   };
 }
 

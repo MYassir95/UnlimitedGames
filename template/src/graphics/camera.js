@@ -71,6 +71,13 @@ function projection(fov, aspect, near, far) {
   return perspective(fov * Math.PI / 180, aspect, near, far);
 }
 
+export function cameraGroundBasis(yaw) {
+  if (!Number.isFinite(yaw)) throw new TypeError("Camera yaw must be finite");
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  return { forward: { x: sin, z: cos }, right: { x: -cos, z: sin } };
+}
+
 function createBaseCamera({ fov = 60, near = 0.1, far = 100 } = {}) {
   return {
     fov,
@@ -106,10 +113,11 @@ export function createCamera({ yaw = 0, pitch = 0.32, distance = 8, fov = 60, ne
     },
     getViewProjection(aspect) {
       const horizontal = Math.cos(this.pitch) * this.distance;
+      const { forward } = cameraGroundBasis(this.yaw);
       const eye = [
-        target[0] - Math.sin(this.yaw) * horizontal,
+        target[0] - forward.x * horizontal,
         target[1] + Math.sin(this.pitch) * this.distance,
-        target[2] - Math.cos(this.yaw) * horizontal,
+        target[2] - forward.z * horizontal,
       ];
       return getViewProjection(aspect, lookAt(eye, target));
     },
