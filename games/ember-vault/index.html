@@ -8,10 +8,12 @@
 </head>
 <body>
   <main>
-    <header><h1>Ember Vault</h1><p>Descend. Break the guardians. Carry the embers home.</p></header>
+    <header><div><h1>Ember Vault</h1><p>Descend. Break the guardians. Carry the embers home.</p></div><button id="quality" type="button" aria-pressed="true">Effects: High</button></header>
     <div id="error" role="alert"></div>
     <section class="frame">
       <canvas id="game" aria-label="Three dimensional chamber"></canvas>
+      <div class="atmosphere" aria-hidden="true"></div>
+      <div id="numbers" aria-hidden="true"></div>
       <div id="hud" hidden>
         <div id="status"></div>
         <div id="map" aria-label="Floor minimap"></div>

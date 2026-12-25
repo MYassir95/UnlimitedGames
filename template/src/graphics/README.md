@@ -20,7 +20,8 @@ The default material is lit. Colors accept six-digit hex (for example `"#60a5fa"
 - `createSphereMesh({ radius, segments, rings })` and `createCylinderMesh({ radius, height, segments })` create reusable procedural primitives.
 - `createTerrainMesh({ width, depth, segmentsX, segmentsZ, heightAt })` generates indexed terrain and normals from a height callback. The callback must return finite values.
 - `createLitMaterial(color)`, `createUnlitMaterial(color)`, and `createOutlineMaterial(color, { outlineColor, outlineWidth })` provide standard shading choices. Outline materials draw a back-face shell and then a lit fill.
-- `createLighting({ ambient, direction, color })` configures one directional light; `beginFrame` accepts it as an optional third argument.
+- `createStoneMaterial(color)` adds world-space procedural grain to a lit material, without a texture asset.
+- `createLighting({ ambient, direction, color, pointLights })` configures one directional light and up to two optional point lights. Each point light has `position` (xyz array), `color`, positive `range`, and non-negative `intensity`; `beginFrame` accepts the lighting as an optional third argument.
 - `createPalette(colors)` wraps a validated color list, while `createProceduralPalette(options)` creates a deterministic palette from a seed.
 
 ## Cameras

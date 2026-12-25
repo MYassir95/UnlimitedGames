@@ -3,7 +3,8 @@
 Descend through connected chambers as one of three exiles, defeat each floor's
 guardian, and carry knowledge back after victory or permanent death. Combat is
 real-time in a tilted, top-down 3D view; rooms are discrete arenas rather than
-an open world. Primitive geometry is intentional.
+an open world. Procedural stone, primitive characters, and local lighting keep
+the presentation asset-free.
 
 ## Slice
 

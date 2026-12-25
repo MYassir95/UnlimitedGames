@@ -9,8 +9,10 @@ import { createRng } from "../../template/src/procgen/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
+import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, unlocksFor } from "./rules.mjs";
+import { drawVault } from "./visuals.mjs";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
@@ -20,7 +22,11 @@ const map = document.querySelector("#map");
 const actions = document.querySelector("#actions");
 const message = document.querySelector("#message");
 const error = document.querySelector("#error");
+const numbers = document.querySelector("#numbers");
+const quality = document.querySelector("#quality");
 const bus = createEventBus();
+const particles = createParticleSystem(bus, { capacity: 100 });
+const shake = createScreenShake(bus);
 const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
@@ -36,8 +42,23 @@ let room;
 let attackTimer = 0;
 let saveTimer = 0;
 let hudTimer = 0;
+let emberTimer = 0;
 let lastMessage = "";
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
+let visualTime = 0;
+const flashes = new Map();
+
+function setQuality(high) {
+  preferences.highEffects = high;
+  document.body.classList.toggle("low-effects", !high);
+  quality.textContent = `Effects: ${high ? "High" : "Low"}`;
+  quality.setAttribute("aria-pressed", String(high));
+}
+setQuality(preferences.highEffects !== false);
+quality.addEventListener("click", () => {
+  setQuality(!preferences.highEffects);
+  saveMeta();
+});
 
 function warnStorage() {
   if (!store.persistent) error.textContent = `Saving is unavailable; progress lasts only until this page closes. ${store.lastError?.message ?? ""}`;
@@ -106,6 +127,27 @@ function paragraph(parent, text) {
   const element = document.createElement("p");
   element.textContent = text;
   parent.append(element);
+}
+
+function showTitle() {
+  hud.hidden = true;
+  const section = panel("Ember Vault");
+  section.classList.add("title-panel");
+  paragraph(section, "A dark descent into the forgotten depths");
+  button(section, run.state?.status === "active" ? "Continue descent" : "Enter the vault", () => {
+    if (run.state?.status === "active") {
+      hud.hidden = false;
+      overlay.replaceChildren();
+    } else showHome();
+  });
+}
+
+function showOutcome(victory, floorNumber) {
+  hud.hidden = true;
+  const section = panel(victory ? "The vault is conquered" : "You have fallen");
+  section.classList.add("outcome-panel");
+  paragraph(section, victory ? `Victory. You cleared ${floorNumber} floors and carried the embers home.` : `Your descent ended on floor ${floorNumber}. Your embers remain.`);
+  button(section, "Return to the sanctuary", () => showHome());
 }
 
 function treeView(parent, tree, owned, available, buy) {
@@ -310,8 +352,8 @@ scenes.add("run", {
     }
   },
 });
-scenes.add("gameOver", { enter(context) { showHome(`You fell on floor ${context.state.floor}. The run is over.`); } });
-scenes.add("victory", { enter(context) { showHome(`Victory! You cleared ${context.state.floor} floors.`); } });
+scenes.add("gameOver", { enter(context) { showOutcome(false, context.state.floor); } });
+scenes.add("victory", { enter(context) { showOutcome(true, context.state.floor); } });
 
 bus.on("rpg:health:changed", ({ targetId, health }) => {
   if (!data) return;
@@ -320,6 +362,26 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
     const enemy = data.rooms[data.current]?.enemies.find((entry) => entry.id === targetId);
     if (enemy) enemy.hp = health;
   }
+});
+bus.on("rpg:combat:on-hit", ({ targetId, amount }) => {
+  if (!data || !room || !preferences.highEffects) return;
+  const target = targetId === "hero" ? data.player : data.rooms[data.current].enemies.find((entry) => entry.id === targetId);
+  if (!target) return;
+  flashes.set(targetId, visualTime + 0.16);
+  bus.emit("vfx:emit", { preset: "burst", x: target.x, y: 1, z: target.z, color: targetId === "hero" ? "#d16d43" : "#9c302a", count: 10 });
+  bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1, duration: 0.2 });
+  if (!(renderer.size.width > 0 && renderer.size.height > 0)) return;
+  const matrix = camera.getViewProjection(renderer.size.width / renderer.size.height);
+  const x = target.x, y = room.type === "boss" && targetId !== "hero" ? 3 : 1.8, z = target.z;
+  const w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
+  if (w <= 0) return;
+  const element = document.createElement("span");
+  element.className = "damage-number";
+  element.textContent = String(Math.ceil(amount));
+  element.style.left = `${(1 + (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w) * 50}%`;
+  element.style.top = `${(1 - (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w) * 50}%`;
+  numbers.append(element);
+  element.addEventListener("animationend", () => element.remove(), { once: true });
 });
 bus.on("rpg:level:up", ({ ownerId, level }) => {
   if (ownerId !== "hero") return;
@@ -412,12 +474,29 @@ function updateHud() {
 
 function updateStatus() {
   const p = data.player;
-  status.textContent = `Floor ${run.state.floor}/${run.state.maxFloors} · ${room.type} · HP ${Math.ceil(p.hp)}/${stats().health} · Lv ${p.level} (${p.xp}/${runtime.progression.nextLevelXp} XP) · Gold ${p.gold}`;
+  const maxHealth = stats().health;
+  status.replaceChildren();
+  const orb = document.createElement("span");
+  orb.className = "orb";
+  orb.style.setProperty("--fill", `${Math.max(0, p.hp / maxHealth) * 100}%`);
+  orb.textContent = Math.ceil(p.hp);
+  const details = document.createElement("span");
+  details.textContent = `Floor ${run.state.floor}/${run.state.maxFloors} · ${room.type} · HP ${Math.ceil(p.hp)}/${maxHealth} · Lv ${p.level} (${p.xp}/${runtime.progression.nextLevelXp} XP) · Gold ${p.gold}`;
+  status.append(orb, details);
   message.textContent = lastMessage;
 }
 
 function update(dt) {
+  visualTime += dt;
+  particles.update(dt);
+  shake.update(dt);
+  for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
   if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
+  emberTimer += dt;
+  if (preferences.highEffects && emberTimer >= 0.6) {
+    emberTimer = 0;
+    for (const x of [-4, 4]) bus.emit("vfx:emit", { preset: "pickupSparkle", x, y: 1, z: -4, color: "#e89543", count: 2 });
+  }
   const p = data.player;
   const attributes = stats();
   let dx = Number(input.isActionDown("moveRight")) - Number(input.isActionDown("moveLeft"));
@@ -455,6 +534,10 @@ function update(dt) {
   }
   camera.follow({ x: p.x, y: 0, z: p.z });
   camera.update(dt);
+  if (preferences.highEffects && shake.trauma > 0) {
+    const target = camera.target;
+    camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
+  }
   saveTimer += dt;
   hudTimer += dt;
   if (saveTimer >= 1) { saveTimer = 0; checkpoint(); }
@@ -463,30 +546,13 @@ function update(dt) {
 }
 
 function render() {
-  if (!renderer.beginFrame("#14131a", camera) || !data || !room) return;
-  const box = (x, y, z, width, height, depth, color) => renderer.drawBox({ x, y, z, width, height, depth }, color);
-  box(0, -0.3, 0, 14, 0.5, 14, "#403b3a");
-  for (let i = -6; i <= 6; i += 2) {
-    box(i, -0.035, 0, 0.035, 0.02, 14, "#625850");
-    box(0, -0.035, i, 14, 0.02, 0.035, "#625850");
-  }
-  box(-7, 0.8, 0, 0.3, 1.6, 14, "#66554e");
-  box(7, 0.8, 0, 0.3, 1.6, 14, "#66554e");
-  box(0, 0.8, -7, 14, 1.6, 0.3, "#66554e");
-  box(0, 0.8, 7, 14, 1.6, 0.3, "#66554e");
-  box(data.player.x, 0.7, data.player.z, 0.8, 1.4, 0.8, CLASSES.find((entry) => entry.id === data.classId).color);
-  for (const enemy of data.rooms[data.current].enemies) {
-    if (enemy.hp <= 0) continue;
-    const size = room.type === "boss" ? 1.6 : 0.9;
-    box(enemy.x, size / 2, enemy.z, size, size, size, enemy.color);
-    box(enemy.x, size + 0.2, enemy.z, size * enemy.hp / enemy.maxHp, 0.12, 0.12, "#dce393");
-  }
-  if (["treasure", "shop"].includes(room.type) && !data.rooms[data.current].claimed) box(0, 0.4, -2, 0.8, 0.8, 0.8, "#e4bd5f");
+  drawVault(renderer, camera, data, room, visualTime, preferences.highEffects, flashes);
+  if (data && room && preferences.highEffects) particles.render(renderer);
 }
 
 run = makeRun();
 run.restore();
-if (!run.state) showHome();
+showTitle();
 warnStorage();
 const loop = createGameLoop({ update, render });
 loop.start();
@@ -496,6 +562,8 @@ window.addEventListener("pagehide", () => {
   resize.dispose();
   input.dispose();
   runtime?.dispose();
+  particles.dispose();
+  shake.dispose();
   meta.dispose();
   renderer.dispose();
 }, { once: true });

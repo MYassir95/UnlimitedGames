@@ -14,13 +14,14 @@ import {
   createProceduralPalette,
   createRenderer,
   createSphereMesh,
+  createStoneMaterial,
   createTerrainMesh,
   createUnlitMaterial,
 } from "../src/graphics/index.js";
 
 function createFakeWebGL() {
   let nextId = 0;
-  const calls = { bufferData: 0, drawArrays: 0, drawElements: 0, deletedBuffers: 0 };
+  const calls = { bufferData: 0, drawArrays: 0, drawElements: 0, deletedBuffers: 0, uniforms: {} };
   const gl = {
     VERTEX_SHADER: 1,
     FRAGMENT_SHADER: 2,
@@ -64,8 +65,8 @@ function createFakeWebGL() {
     useProgram() {},
     uniformMatrix4fv() {},
     uniformMatrix3fv() {},
-    uniform1f() {},
-    uniform3fv() {},
+    uniform1f(location, value) { calls.uniforms[location.name] = value; },
+    uniform3fv(location, value) { calls.uniforms[location.name] = [...value]; },
     viewport() {},
     clearColor() {},
     clear() {},
@@ -140,6 +141,31 @@ test("materials, lighting, and procedural palettes validate and stay determinist
     createProceduralPalette({ seed: "demo" }).colors,
     createProceduralPalette({ seed: "demo" }).colors,
   );
+});
+
+test("stone materials and bounded point lights validate their inputs", () => {
+  assert.equal(createStoneMaterial("#123456").type, "stone");
+  assert.throws(() => createStoneMaterial("stone"), TypeError);
+  const light = { position: [1, 2, 3], color: "#ff8833", range: 5, intensity: 1 };
+  const lighting = createLighting({ pointLights: [light] });
+  light.position[0] = 9;
+  assert.equal(lighting.pointLights[0].position[0], 1);
+  assert.throws(() => createLighting({ pointLights: [light, light, light] }), TypeError);
+  assert.throws(() => createLighting({ pointLights: [{ ...light, range: 0 }] }), TypeError);
+});
+
+test("stone draws supply point-light and material uniforms", () => {
+  const { gl, calls } = createFakeWebGL();
+  const renderer = createRenderer(createCanvas(gl), gl);
+  renderer.beginFrame("#000000", createFixedCamera(), createLighting({
+    pointLights: [{ position: [1, 2, 3], color: "#ff0000", range: 5, intensity: 2 }],
+  }));
+  renderer.drawBox({ x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 }, createStoneMaterial("#333333"));
+  assert.equal(calls.uniforms.uStone, 1);
+  assert.deepEqual(calls.uniforms["uPointPosition[0]"], [1, 2, 3]);
+  assert.equal(calls.uniforms["uPointIntensity[0]"], 2);
+  assert.equal(calls.uniforms["uPointIntensity[1]"], 0);
+  renderer.dispose();
 });
 
 test("renderer preserves box drawing and restores resources after WebGL context loss", () => {

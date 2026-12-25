@@ -13,5 +13,10 @@ subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.
 
+Use **Effects: High/Low** above the game to reduce decorative geometry,
+particles and screen shake. This setting is saved with the class preferences.
+The game's torchlight uses two local lights, and its fog is a screen overlay;
+no external art or fonts are loaded.
+
 Run the game tests from the repository root with
 `node --test games/ember-vault/*.test.mjs`.

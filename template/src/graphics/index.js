@@ -12,6 +12,7 @@ export { createCamera, createOrbitCamera, createFollowCamera, createFixedCamera 
 export {
   createLitMaterial,
   createUnlitMaterial,
+  createStoneMaterial,
   createOutlineMaterial,
   createLighting,
 } from "./materials.js";
@@ -25,10 +26,13 @@ uniform mat4 uViewProjection;
 uniform mat3 uNormalMatrix;
 uniform float uOutlineWidth;
 varying vec3 vNormal;
+varying vec3 vWorldPosition;
 void main() {
   vec3 position = aPosition${outlined ? " + aNormal * uOutlineWidth" : ""};
   vNormal = normalize(uNormalMatrix * aNormal);
-  gl_Position = uViewProjection * uModel * vec4(position, 1.0);
+  vec4 worldPosition = uModel * vec4(position, 1.0);
+  vWorldPosition = worldPosition.xyz;
+  gl_Position = uViewProjection * worldPosition;
 }
 `;
 
@@ -39,10 +43,24 @@ uniform vec3 uColor;
 uniform vec3 uLightDirection;
 uniform vec3 uLightColor;
 uniform float uAmbient;
+uniform vec3 uPointPosition[2];
+uniform vec3 uPointColor[2];
+uniform float uPointRange[2];
+uniform float uPointIntensity[2];
+uniform float uStone;
 varying vec3 vNormal;
+varying vec3 vWorldPosition;
 void main() {
   float diffuse = max(dot(normalize(vNormal), normalize(uLightDirection)), 0.0);
-  gl_FragColor = vec4(uColor * (vec3(uAmbient) + uLightColor * diffuse * (1.0 - uAmbient)), 1.0);
+  vec3 illumination = vec3(uAmbient) + uLightColor * diffuse * (1.0 - uAmbient);
+  for (int i = 0; i < 2; i++) {
+    vec3 delta = uPointPosition[i] - vWorldPosition;
+    float falloff = max(0.0, 1.0 - length(delta) / max(uPointRange[i], 0.001));
+    illumination += uPointColor[i] * uPointIntensity[i] * falloff * falloff;
+  }
+  float grain = fract(sin(dot(floor(vWorldPosition * 28.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float stoneGrain = mix(1.0, 0.82 + grain * 0.25, uStone);
+  gl_FragColor = vec4(uColor * illumination * stoneGrain, 1.0);
 }
 `,
   unlit: `
@@ -100,6 +118,11 @@ function createProgram(gl, type) {
       lightDirection: type === "lit" ? gl.getUniformLocation(program, "uLightDirection") : null,
       lightColor: type === "lit" ? gl.getUniformLocation(program, "uLightColor") : null,
       ambient: type === "lit" ? gl.getUniformLocation(program, "uAmbient") : null,
+      stone: type === "lit" ? gl.getUniformLocation(program, "uStone") : null,
+      pointPosition: type === "lit" ? [0, 1].map((i) => gl.getUniformLocation(program, `uPointPosition[${i}]`)) : [],
+      pointColor: type === "lit" ? [0, 1].map((i) => gl.getUniformLocation(program, `uPointColor[${i}]`)) : [],
+      pointRange: type === "lit" ? [0, 1].map((i) => gl.getUniformLocation(program, `uPointRange[${i}]`)) : [],
+      pointIntensity: type === "lit" ? [0, 1].map((i) => gl.getUniformLocation(program, `uPointIntensity[${i}]`)) : [],
     };
   } catch (error) {
     if (program) gl.deleteProgram(program);
@@ -272,7 +295,7 @@ export function createRenderer(canvas, context = canvas.getContext("webgl", { an
   }
 
   function renderMesh(mesh, transform, material, outlinePass = false) {
-    const type = outlinePass ? "outline" : material.type;
+    const type = outlinePass ? "outline" : material.type === "stone" ? "lit" : material.type;
     const program = programs.get(type);
     const gpuMesh = getGpuMesh(mesh);
     const { model, normalMatrix } = buildTransform(transform);
@@ -287,6 +310,14 @@ export function createRenderer(canvas, context = canvas.getContext("webgl", { an
       gl.uniform3fv(program.lightDirection, lighting.direction);
       gl.uniform3fv(program.lightColor, colorToVector(lighting.color));
       gl.uniform1f(program.ambient, lighting.ambient);
+      gl.uniform1f(program.stone, material.type === "stone" ? 1 : 0);
+      for (let i = 0; i < 2; i++) {
+        const point = lighting.pointLights[i];
+        gl.uniform3fv(program.pointPosition[i], point?.position ?? [0, 0, 0]);
+        gl.uniform3fv(program.pointColor[i], point ? colorToVector(point.color) : [0, 0, 0]);
+        gl.uniform1f(program.pointRange[i], point?.range ?? 1);
+        gl.uniform1f(program.pointIntensity[i], point?.intensity ?? 0);
+      }
     }
     if (outlinePass) {
       gl.enable(gl.CULL_FACE);
@@ -306,8 +337,8 @@ export function createRenderer(canvas, context = canvas.getContext("webgl", { an
     assertActive();
     if (contextLost) return false;
     const descriptor = typeof material === "string" ? createLitMaterial(material) : material;
-    if (!descriptor || !["lit", "unlit", "outline"].includes(descriptor.type)) {
-      throw new TypeError("drawMesh requires a lit, unlit, or outline material");
+    if (!descriptor || !["lit", "unlit", "outline", "stone"].includes(descriptor.type)) {
+      throw new TypeError("drawMesh requires a lit, unlit, outline, or stone material");
     }
     if (descriptor.type === "outline") renderMesh(mesh, transform, descriptor, true);
     renderMesh(mesh, transform, descriptor.type === "outline"
