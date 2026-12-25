@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UI Toolkit Demo</title>
+    <link rel="stylesheet" href="../src/ui/ui.css">
+    <style>
+      body {
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 1rem;
+        color: #f8fafc;
+        background: #0f172a;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+      #ui-root { position: relative; min-height: 75vh; }
+      .demo-screen { display: grid; gap: 1.25rem; }
+      .demo-section { padding: 1rem; border: 1px solid #334155; border-radius: 0.75rem; background: #111827; }
+      .demo-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+      .demo-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .demo-menu .ui-menu__list { display: flex; flex-wrap: wrap; }
+      .demo-settings { display: grid; gap: 1rem; max-width: 32rem; padding: 1rem; background: #1f2937; }
+      .demo-settings .ui-slider { justify-content: space-between; }
+      .ui-inventory { display: grid; gap: 0.75rem; }
+      .demo-dialogue { max-width: 40rem; }
+      .demo-hint { color: #cbd5e1; }
+      canvas { max-width: 100%; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>Standalone DOM-overlay widgets for game menus and HUDs</p>
+      <h1>UI Toolkit Demo</h1>
+      <p class="demo-hint">Use the menu, pointer, keyboard, or gamepad. Call the stack's <code>update()</code> method each frame to enable gamepad navigation.</p>
+      <div id="ui-root" aria-live="off"></div>
+    </main>
+    <script type="module">
+      import {
+        applyTheme,
+        createBossBar,
+        createButton,
+        createCooldownIcon,
+        createDialog,
+        createDialogue,
+        createFloatingDamageNumber,
+        createInventory,
+        createMenu,
+        createMinimap,
+        createSettingsScreen,
+        createSlider,
+        createStatusBar,
+        createTabs,
+        createToggle,
+        createUiStack,
+      } from "../src/ui/index.js";
+
+      const root = document.querySelector("#ui-root");
+      applyTheme(root, { "--ui-accent": "#c4b5fd", "--ui-health": "#34d399" });
+      const stack = createUiStack({ root });
+      const dialog = createDialog({
+        title: "Confirm action",
+        message: "This is an accessible modal dialog.",
+        cancelLabel: "Close",
+        parent: root,
+      });
+      const dialogueHost = document.createElement("div");
+      dialogueHost.className = "demo-dialogue";
+      const dialogue = createDialogue({
+        lines: ["A typewriter effect can be skipped by activating Next.", "The next line appears when the current line is complete."],
+        speed: 36,
+        parent: dialogueHost,
+      });
+
+      const dashboard = document.createElement("section");
+      dashboard.className = "demo-screen";
+      dashboard.setAttribute("aria-label", "Toolkit demo screen");
+      const heading = document.createElement("h2");
+      heading.textContent = "Toolkit components";
+      dashboard.appendChild(heading);
+
+      const menuHost = document.createElement("div");
+      menuHost.className = "demo-section demo-menu";
+      const menuTitle = document.createElement("h3");
+      menuTitle.textContent = "Navigation";
+      menuHost.appendChild(menuTitle);
+      const dashboardMenu = createMenu({
+        parent: menuHost,
+        items: [
+          { id: "settings", label: "Settings" },
+          { id: "dialog", label: "Open dialog" },
+          { id: "dialogue", label: "Show dialogue" },
+        ],
+        onSelect(item) {
+          if (item.id === "settings") openSettings();
+          if (item.id === "dialog") dialog.show();
+          if (item.id === "dialogue") dashboard.appendChild(dialogueHost);
+        },
+      });
+      dashboard.appendChild(menuHost);
+
+      const controls = document.createElement("section");
+      controls.className = "demo-section";
+      controls.innerHTML = "<h3>Controls</h3>";
+      const actionRow = document.createElement("div");
+      actionRow.className = "demo-actions";
+      const sampleButton = createButton({ label: "Show damage number", onClick: () => createFloatingDamageNumber({ amount: 42, x: 280, y: 260, parent: root }) });
+      actionRow.appendChild(sampleButton.element);
+      createToggle({ label: "Enable hints", checked: true, onChange: (enabled) => console.log("Hints:", enabled), parent: actionRow });
+      controls.appendChild(actionRow);
+      const demoSlider = createSlider({ label: "Demo volume", value: 0.7, onChange: (value) => { volumeValue.textContent = `${Math.round(value * 100)}%`; }, parent: controls });
+      demoSlider.input.setAttribute("aria-describedby", "demo-volume-value");
+      const volumeValue = document.createElement("span");
+      volumeValue.id = "demo-volume-value";
+      volumeValue.textContent = "70%";
+      controls.appendChild(volumeValue);
+      const tabs = createTabs({
+        label: "Demo panels",
+        tabs: [{ id: "overview", label: "Overview" }, { id: "items", label: "Items" }],
+        onChange: (id) => { activeTab.textContent = `Selected panel: ${id}`; },
+        parent: controls,
+      });
+      const activeTab = document.createElement("p");
+      activeTab.textContent = `Selected panel: ${tabs.selected}`;
+      controls.appendChild(activeTab);
+      dashboard.appendChild(controls);
+
+      const widgets = document.createElement("div");
+      widgets.className = "demo-columns";
+      const health = document.createElement("section");
+      health.className = "demo-section";
+      health.innerHTML = "<h3>HUD widgets</h3>";
+      const healthBar = createStatusBar({ label: "Player health", value: 72, max: 100, parent: health });
+      createButton({ label: "Take damage", onClick: () => healthBar.setValue(Math.max(0, healthBar.value - 10)), parent: health });
+      createCooldownIcon({ label: "Dash", remaining: 2.4, duration: 5, parent: health });
+      const boss = createBossBar({ name: "Training Golem", value: 68, max: 100 });
+      health.appendChild(boss.element);
+      createButton({ label: "Damage boss", onClick: () => boss.setValue(Math.max(0, boss.element.querySelector('[role="progressbar"]').getAttribute("aria-valuenow") - 10)), parent: health });
+      widgets.appendChild(health);
+
+      const mapPanel = document.createElement("section");
+      mapPanel.className = "demo-section";
+      mapPanel.innerHTML = "<h3>Minimap canvas</h3>";
+      createMinimap({
+        parent: mapPanel,
+        width: 200,
+        height: 140,
+        draw(context, canvas) {
+          context.fillStyle = "#0b1220";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.strokeStyle = "#475569";
+          context.strokeRect(20, 20, 160, 100);
+          context.fillStyle = "#60a5fa";
+          context.beginPath();
+          context.arc(70, 78, 6, 0, Math.PI * 2);
+          context.fill();
+          context.fillStyle = "#f87171";
+          context.fillRect(145, 40, 8, 8);
+        },
+      });
+      widgets.appendChild(mapPanel);
+      dashboard.appendChild(widgets);
+
+      const inventoryPanel = document.createElement("section");
+      inventoryPanel.className = "demo-section";
+      inventoryPanel.innerHTML = "<h3>Inventory and equipment</h3><p class='demo-hint'>Drag an item between the inventory and equipment slots, or select it and activate a destination.</p>";
+      createInventory({
+        parent: inventoryPanel,
+        size: 8,
+        columns: 4,
+        equipmentSlots: ["Weapon", "Armor"],
+        items: [
+          { id: "blade", name: "Ember Blade", rarity: "rare", icon: "⚔️", stats: { attack: 12 }, description: "A warm blade." },
+          { id: "potion", name: "Health Potion", rarity: "common", icon: "🧪", stats: { heal: 25 }, description: "Restores health." },
+        ],
+      });
+      dashboard.appendChild(inventoryPanel);
+      stack.push({ element: dashboard, onEnter: () => dashboardMenu.focus(), onExit: () => dashboardMenu.dispose() });
+
+      function openSettings() {
+        const settingsPage = document.createElement("section");
+        settingsPage.className = "demo-screen demo-settings";
+        const settings = createSettingsScreen({
+          parent: settingsPage,
+          volume: { master: 0.8, music: 0.5, sfx: 0.65 },
+          onVolumeChange: (channel, value) => console.log(`${channel} volume: ${value}`),
+        });
+        const back = createButton({ label: "Back to demo", onClick: () => stack.pop(), parent: settingsPage });
+        stack.push({
+          element: settingsPage,
+          onEnter: () => settings.sliders.master.input.focus(),
+          onExit: () => { settings.dispose(); back.dispose(); },
+        });
+      }
+
+      function update() {
+        stack.update();
+        requestAnimationFrame(update);
+      }
+      requestAnimationFrame(update);
+    </script>
+  </body>
+</html>
