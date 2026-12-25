@@ -78,8 +78,8 @@ function figure(renderer, actor, kind, color, pose, time, hostile) {
     part(0, 1.52, 0.255, 0.055, 0.07, 0.045, skin);
   }
   if (kind === "arcanist" || kind === "ranger") part(0, 1.7, -0.05, 0.3, 0.24, 0.27, cloth);
-  part(-0.48, 1.08, -gait * 0.08, 0.16, 0.34, 0.17, color, { x: -gait * 0.3 });
-  part(0.48, 1.08 + strike * 0.1, gait * 0.08 + strike * 0.26, 0.16, 0.34, 0.17, color, { x: gait * 0.3 - strike });
+  part(-0.48, 1.08 + strike * 0.1, -gait * 0.08 + strike * 0.26, 0.16, 0.34, 0.17, color, { x: -gait * 0.3 - strike });
+  part(0.48, 1.08, gait * 0.08, 0.16, 0.34, 0.17, color, { x: gait * 0.3 });
   if (hostile) {
     part(-0.1, 1.58, 0.23, 0.045, 0.04, 0.025, flame);
     part(0.1, 1.58, 0.23, 0.045, 0.04, 0.025, flame);
@@ -106,11 +106,12 @@ function figure(renderer, actor, kind, color, pose, time, hostile) {
     } else {
       part(0, 0.72, -0.2, 0.43, 0.62, 0.17, cloth);
     }
-    const weapon = local(0.59, 1.05 + strike * 0.2, 0.25 + strike * 0.35);
+    const weapon = local(-0.59, 1.05 + strike * 0.2, 0.25 + strike * 0.35);
     rod(renderer, weapon, { x: 0.045 * size, y: 0.52 * size * shrink, z: 0.045 * size },
       kind === "arcanist" ? "#a98b62" : "#b8aaa0", { y: yaw, x: -0.4 - strike });
-    if (kind === "arcanist") part(0.59, 1.62, 0.22, 0.11, 0.13, 0.11, flame);
-    if (kind === "ranger") part(-0.46, 1.05, 0.1, 0.07, 0.55, 0.08, "#ae8c60");
+    if (kind === "arcanist") part(-0.59, 1.05 + strike * 0.2 + 0.52 * Math.cos(-0.4 - strike),
+      0.25 + strike * 0.35 + 0.52 * shrink * Math.sin(-0.4 - strike), 0.11, 0.13, 0.11, flame);
+    if (kind === "ranger") part(0.46, 1.05, 0.1, 0.07, 0.55, 0.08, "#ae8c60");
   }
 }
 

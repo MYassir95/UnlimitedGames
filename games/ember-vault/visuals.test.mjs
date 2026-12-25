@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateFloor } from "./rules.mjs";
+import { drawVault } from "./visuals.mjs";
+
+const zone = generateFloor({ seed: "visual-hands", floor: 1 });
+const boss = { id: "boss", x: 30, z: 30, hp: 0 };
+
+function render(kind, pose, enemy = null) {
+  const calls = [];
+  const renderer = { beginFrame: () => true, drawMesh: (_mesh, transform, material) => calls.push({ transform, material }) };
+  const player = { x: pose.x, z: pose.z, hp: 100 };
+  const data = { player, classId: kind, zone: { treasure: { claimed: true }, shop: { claimed: true },
+    bossDefeated: false, enemies: enemy ? [enemy] : [], boss } };
+  const animations = new Map([["hero", { sample: () => pose }]]);
+  if (enemy) animations.set(enemy.id, { sample: () => ({ ...pose, x: enemy.x, z: enemy.z }) });
+  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1);
+  return calls;
+}
+
+function localX(position, pose) {
+  return (position.x - pose.x) * Math.cos(pose.yaw) - (position.z - pose.z) * Math.sin(pose.yaw);
+}
+
+test("weapons and striking arms remain on the intended sides at different facings", () => {
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
+    for (const attack of [0, 0.5]) {
+      const pose = { x: 10, z: 10, yaw, speed: 3, forward: 1, strafe: 0, stride: Math.PI / 2, attack, hit: 0, death: 0 };
+      for (const [kind, color] of [["warden", "#62727a"], ["arcanist", "#675572"], ["ranger", "#536348"]]) {
+        const calls = render(kind, pose);
+        const arms = calls.filter(({ material, transform }) => material === color && transform.scale?.x === 0.16);
+        assert.equal(arms.length, 2);
+        const right = arms.find(({ transform }) => localX(transform.position, pose) < 0);
+        assert.ok(right.transform.rotation.x < arms.find((arm) => arm !== right).transform.rotation.x);
+        const weapon = calls.find(({ material, transform }) => material === (kind === "arcanist" ? "#a98b62" : "#b8aaa0") && transform.scale?.x === 0.045);
+        assert.ok(localX(weapon.transform.position, pose) < 0, `${kind} right hand at yaw ${yaw}`);
+        if (kind === "arcanist") {
+          const flame = calls.find(({ transform }) => transform.scale?.x === 0.11);
+          assert.ok(localX(flame.transform.position, pose) < 0);
+        }
+        if (kind === "ranger") {
+          const bow = calls.find(({ material }) => material === "#ae8c60");
+          assert.ok(localX(bow.transform.position, pose) > 0, `bow in left hand at yaw ${yaw}`);
+        }
+      }
+    }
+  }
+});
+
+test("hostile striking arm is on the right", () => {
+  const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0.5, hit: 0, death: 0 };
+  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
+  const calls = render("warden", pose, enemy);
+  const arms = calls.filter(({ material, transform }) => material === "#76574b" && transform.scale?.x === 0.16);
+  const striking = arms.find(({ transform }) => transform.rotation.x < 0);
+  assert.ok(localX(striking.transform.position, { ...pose, x: enemy.x, z: enemy.z }) < 0);
+});
+
+test("staff flame stays at its tip during attacks and death", () => {
+  for (const death of [0, 0.5]) for (const attack of [0, 0.5]) {
+    const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 0, forward: 0, strafe: 0, stride: 0, attack, hit: 0, death };
+    const calls = render("arcanist", pose);
+    const staff = calls.find(({ material }) => material === "#a98b62").transform;
+    const flame = calls.find(({ transform }) => transform.scale?.x === 0.11 * (1 - death)).transform.position;
+    const angle = staff.rotation.x;
+    const length = staff.scale.y;
+    assert.ok(Math.abs(flame.x - (staff.position.x + Math.sin(pose.yaw) * length * Math.sin(angle))) < 1e-10);
+    assert.ok(Math.abs(flame.y - (staff.position.y + length * Math.cos(angle))) < 1e-10);
+    assert.ok(Math.abs(flame.z - (staff.position.z + Math.cos(pose.yaw) * length * Math.sin(angle))) < 1e-10);
+  }
+});
