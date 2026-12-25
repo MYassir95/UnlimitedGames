@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ember Vault</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header><h1>Ember Vault</h1><p>Descend. Break the guardians. Carry the embers home.</p></header>
+    <div id="error" role="alert"></div>
+    <section class="frame">
+      <canvas id="game" aria-label="Three dimensional chamber"></canvas>
+      <div id="hud" hidden>
+        <div id="status"></div>
+        <div id="map" aria-label="Floor minimap"></div>
+        <div id="actions"></div>
+        <p id="message" aria-live="polite"></p>
+      </div>
+      <div id="overlay"></div>
+    </section>
+    <p>WASD / arrows move. Hold Space to attack the nearest enemy in range. Clear a room to use its exits.</p>
+  </main>
+  <script type="module" src="./game.mjs"></script>
+</body>
+</html>
