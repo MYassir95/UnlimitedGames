@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>Canvas Game Template</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">UnlimitedGames · template demo</p>
+        <h1>Canvas Game Template</h1>
+        <p>Move with WASD. Move your mouse over the game to orbit the camera.</p>
+      </header>
+      <div class="game-frame">
+        <div id="hud" class="game-hud" aria-live="polite">
+          <strong id="game-title">Find the target</strong>
+          <span id="score">Score: 0</span>
+        </div>
+        <canvas id="game" aria-label="3D game demo: move the blue cube into the green target"></canvas>
+      </div>
+      <p class="hint">Collect the green cube to score. Target hits trigger particle bursts.</p>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
