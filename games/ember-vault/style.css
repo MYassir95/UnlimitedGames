@@ -42,6 +42,9 @@ body.low-effects .atmosphere { background: radial-gradient(ellipse, transparent 
 .tree button { position: relative; min-height: 5rem; font-size: .85rem; }
 .tree .owned { border-color: #e5b35d; background: #59402a; }
 .tree small { display: block; margin-top: .3rem; }
+.tree-viewport { background: #100e12b8; border: 1px solid #715c49; box-shadow: inset 0 0 24px #000; }
+.tree-graph button { font-size: .85rem; }
+.tree-graph .owned { border-color: #e5b35d; background: #59402a; box-shadow: inset 0 0 0 2px #171417, 0 0 10px #d38c4255; }
 #error:not(:empty) { background: #762f39; padding: .7rem; }
 @media (max-width: 600px) { .frame, canvas { min-height: 600px; height: 600px; } #actions { max-width: 75%; } #status { font-size: .72rem; } .orb { width: 40px; height: 40px; } .tree { gap: .2rem; } .tree button { padding: .25rem; font-size: .7rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, unlocksFor } from "./rules.mjs";
+import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 
 test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const list of [BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE]) {
@@ -55,9 +55,52 @@ test("tree purchases require prerequisites and effects stack without changing th
 
 test("milestones, class-specific subclass and probabilistic victory rewards", () => {
   assert.deepEqual(unlocksFor("boss", { boss: "gatekeeper" }), ["item:fang"]);
-  assert.deepEqual(unlocksFor("boss", { boss: "hollow-king" }), []);
+  assert.deepEqual(unlocksFor("boss", { boss: "hollow-king" }), ["item:ward"]);
   assert.deepEqual(unlocksFor("floor", { floor: 1, classId: "ranger" }), ["subclass:ranger"]);
   assert.deepEqual(unlocksFor("floor", { floor: 2, classId: "ranger" }), []);
-  assert.deepEqual(unlocksFor("victory", {}, () => 0.49), ["relic:ember", "floor:3"]);
-  assert.deepEqual(unlocksFor("victory", {}, () => 0.5), ["floor:3"]);
+  assert.deepEqual(unlocksFor("completion", {}, () => 0.49), ["relic:ember"]);
+  assert.deepEqual(unlocksFor("completion", {}, () => 0.5), []);
+  assert.deepEqual(unlocksFor("victory", {}), ["floor:3"]);
+});
+
+test("class and meta trees are reachable, bounded and have no orphan prerequisites", () => {
+  for (const tree of [META_TREE, ...CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])]) {
+    const ids = new Set(tree.map((node) => node.id));
+    assert.equal(ids.size, tree.length);
+    const reached = new Set();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const node of tree) {
+        assert.ok((node.cost ?? 1) >= 1 && (node.cost ?? 1) <= 10);
+        assert.ok(node.requires.every((id) => ids.has(id)));
+        assert.ok(node.requires.every((id) => (tree.find((entry) => entry.id === id).cost ?? 1) <= (node.cost ?? 1)));
+        if (!reached.has(node.id) && node.requires.every((id) => reached.has(id))) {
+          reached.add(node.id);
+          changed = true;
+        }
+      }
+    }
+    assert.equal(reached.size, tree.length, "cycles and disconnected prerequisites are invalid");
+    assert.equal(tree.filter((node) => node.requires.length === 0).length, 1);
+  }
+  for (const hero of CLASSES) {
+    const normal = runTreeFor(hero.id, false);
+    const subclass = runTreeFor(hero.id, true);
+    assert.ok(normal.length >= 15);
+    assert.ok(subclass.some((node) => node.classId === hero.id && node.subclass));
+    assert.ok(!normal.some((node) => node.subclass));
+    assert.ok(subclass.every((node) => !node.classId || node.classId === hero.id));
+  }
+});
+
+test("item rarity weighting and pair synergies are deterministic", () => {
+  const common = ITEMS.find((item) => item.id === "heart");
+  const charm = ITEMS.find((item) => item.id === "coal");
+  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm])), { damage: 3 });
+  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm, common])), { damage: 8, health: 30 });
+  const choices = [{ id: "common", rarity: "common" }, { id: "rare", rarity: "rare" }];
+  assert.equal(pickItem(choices, { next: () => 0.8 }).id, "common");
+  assert.equal(pickItem(choices, { next: () => 0.9 }).id, "rare");
+  assert.equal(pickItem([], { next: () => 0 }), undefined);
 });

@@ -1,5 +1,5 @@
 import { createRng } from "../../template/src/procgen/index.js";
-import { UNLOCK_RULES } from "./data.mjs";
+import { RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 
 export function generateFloor({ seed, floor }) {
   const rng = createRng(seed);
@@ -37,6 +37,27 @@ export function applyEffects(base, entries) {
     for (const [key, value] of Object.entries(entry.effects)) result[key] = (result[key] ?? 0) + value;
   }
   return result;
+}
+
+export function runTreeFor(classId, subclass) {
+  return RUN_TREE.filter((node) => (!node.classId || node.classId === classId) && (!node.subclass || subclass));
+}
+
+export function itemEffects(items) {
+  return items.flatMap((item) => item.synergy && items.some((other) => other.id === item.synergy.with)
+    ? [item, { effects: item.synergy.effects }] : [item]);
+}
+
+export function pickItem(items, rng) {
+  if (!items.length) return undefined;
+  const weights = { common: 6, uncommon: 3, rare: 1 };
+  const total = items.reduce((sum, item) => sum + weights[item.rarity ?? "common"], 0);
+  let roll = rng.next() * total;
+  for (const item of items) {
+    roll -= weights[item.rarity ?? "common"];
+    if (roll < 0) return item;
+  }
+  return items[items.length - 1];
 }
 
 export function unlocksFor(event, context, roll = Math.random) {

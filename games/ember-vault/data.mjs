@@ -1,3 +1,5 @@
+import { EXTRA_ITEMS, EXTRA_META_NODES, EXTRA_RUN_NODES } from "./progression-data.mjs";
+
 export const CLASSES = [
   { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 20 } },
   { id: "arcanist", name: "Arcanist", health: 85, damage: 24, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 5 } },
@@ -10,13 +12,15 @@ export const RUN_TREE = [
   { id: "reach", name: "Reach", description: "+1 range", requires: ["force"], x: 2, y: 1, effects: { range: 1 } },
   { id: "fury", name: "Fury", description: "+8 damage", requires: ["vigor"], x: 0, y: 2, effects: { damage: 8 } },
   { id: "haste", name: "Haste", description: "+0.8 speed", requires: ["reach"], x: 2, y: 2, effects: { speed: 0.8 } },
+  ...EXTRA_RUN_NODES,
 ];
 
 export const META_TREE = [
   { id: "kindle", name: "Kindle", description: "+10 health", cost: 2, requires: [], x: 1, y: 0, effects: { health: 10 } },
   { id: "edge", name: "Edge", description: "+3 damage", cost: 3, requires: ["kindle"], x: 0, y: 1, effects: { damage: 3 } },
-  { id: "ordeal", name: "Ordeal", description: "Enemies +35% health and damage; +50% embers", cost: 3, requires: ["kindle"], x: 2, y: 1, effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
-  { id: "crucible", name: "Crucible", description: "Enemies +35% health and damage; +50% embers", cost: 5, requires: ["ordeal"], x: 2, y: 2, effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
+  { id: "ordeal", name: "Ordeal", description: "Enemies +35% health and damage; +50% embers", cost: 3, requires: ["kindle"], x: 2, y: 1, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
+  { id: "crucible", name: "Crucible", description: "Enemies +35% health and damage; +50% embers", cost: 5, requires: ["ordeal"], x: 2, y: 2, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
+  ...EXTRA_META_NODES,
 ];
 
 export const ITEMS = [
@@ -24,6 +28,7 @@ export const ITEMS = [
   { id: "heart", name: "Ashen Heart", description: "+30 health", effects: { health: 30 } },
   { id: "boots", name: "Pilgrim Boots", description: "+0.7 speed", effects: { speed: 0.7 } },
   { id: "fang", name: "Guardian Fang", description: "+10 damage", effects: { damage: 10 }, unlock: "item:fang" },
+  ...EXTRA_ITEMS,
 ];
 
 export const RELICS = [
@@ -38,7 +43,8 @@ export const BOSSES = [
 
 export const UNLOCK_RULES = [
   { event: "boss", boss: "gatekeeper", unlock: "item:fang" },
+  { event: "boss", boss: "hollow-king", unlock: "item:ward" },
   { event: "floor", floor: 1, unlock: "subclass:{class}" },
-  { event: "victory", chance: 0.5, unlock: "relic:ember" },
+  { event: "completion", chance: 0.5, unlock: "relic:ember" },
   { event: "victory", unlock: "floor:3" },
 ];
