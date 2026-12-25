@@ -51,6 +51,13 @@ projectile kind and killing flag, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
+`effects.mjs` turns those events into swing trails, projectile glow, impacts and
+death embers. It holds state, timing, sizes and colours (`STYLES`, `SWING`) and
+only writes sprites and bands into a batch, so the renderer can change without
+touching it. It is capped by `EFFECT_LIMITS`, freezes during hit stop, and does
+nothing while high effects are off. Wind-up warnings own saturated red-orange
+and are drawn after the effects, so effects never tint or cover them.
+
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,

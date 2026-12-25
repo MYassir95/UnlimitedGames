@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createEventBus } from "../../template/src/core/event-bus.js";
+import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
+import { heroWeapon } from "./visuals.mjs";
+
+const still = { x: 0, z: 0, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+
+function setup() {
+  const bus = createEventBus();
+  const poses = new Map([["hero", { ...still }], ["foe", { ...still, x: 3 }], ["boss", { ...still, x: 3 }]]);
+  let seed = 1;
+  const effects = createCombatEffects({ bus, poseOf: (id) => poses.get(id), actorOf: (id) => ({ id, boss: id === "boss" }),
+    random: () => (seed = seed * 16807 % 2147483647) / 2147483647 });
+  const draw = (options) => {
+    const sprites = [], bands = [];
+    effects.render({ forward: [0, -0.78, -0.62], begin() {}, flush() {},
+      sprite: (x, y, z, width, length, color, opacity) => sprites.push({ x, y, z, width, length, color, opacity }),
+      band: (a0, b0, o0, a1, b1, o1) => bands.push({ a: { ...a1 }, b: { ...b1 }, opacity: o1 }) }, null, options);
+    return { sprites, bands };
+  };
+  const hit = (extra = {}) => bus.emit("vault:impact", { attackerId: "hero", targetId: "foe", damage: 5, x: 3, z: 0,
+    direction: { x: 1, z: 0 }, killing: false, ...extra });
+  return { bus, poses, effects, draw, hit };
+}
+
+test("impact sparks fly along the hit direction for every attack kind", () => {
+  for (const projectileKind of [undefined, "ranger", "arcanist"]) {
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0.6, -0.8]]) {
+      const { effects, draw, hit } = setup();
+      hit({ projectileKind, direction: { x, z } });
+      const travel = () => { const { sprites } = draw(); return sprites.reduce((sum, s) => sum + (s.x - 3) * x + s.z * z, 0) / sprites.length; };
+      const before = travel();
+      for (let i = 0; i < 6; i += 1) effects.update(1 / 60);
+      assert.ok(travel() > before + 0.2, `${projectileKind ?? "melee"} towards ${x},${z}`);
+    }
+  }
+});
+
+test("impacts differ by attack kind and grow for kills and bosses", () => {
+  const measure = (extra) => { const { effects, draw, hit } = setup(); hit(extra);
+    return { count: effects.size, reach: Math.max(...draw().sprites.map((s) => s.width)), color: String(draw().sprites[0].color) }; };
+  const kinds = [undefined, "ranger", "arcanist"];
+  assert.equal(new Set(kinds.map((projectileKind) => measure({ projectileKind }).color)).size, 3);
+  for (const projectileKind of kinds) {
+    const normal = measure({ projectileKind });
+    assert.ok(measure({ projectileKind, killing: true }).count > normal.count);
+    const boss = measure({ projectileKind, targetId: "boss" });
+    assert.ok(boss.count > normal.count && boss.reach > normal.reach);
+  }
+});
+
+test("a hit on the hero throws sparks away from the attacker", () => {
+  const { effects, draw, hit } = setup();
+  hit({ attackerId: "foe", targetId: "hero", x: 0, direction: undefined });
+  assert.ok(effects.size > 0);
+  for (let i = 0; i < 8; i += 1) effects.update(1 / 60);
+  const { sprites } = draw();
+  assert.ok(sprites.reduce((sum, s) => sum + s.x, 0) / sprites.length < 0);
+});
+
+test("the warden trail follows the weapon arc at every facing and only during the strike", () => {
+  for (const yaw of [0, Math.PI / 2, Math.PI, -0.7]) {
+    const { bus, poses, effects, draw } = setup();
+    const pose = Object.assign(poses.get("hero"), { yaw, attack: 1 });
+    bus.emit("vault:attack:start", { attackerId: "hero", classId: "warden" });
+    for (let i = 0; i < 9; i += 1) { pose.attack = 1 - i / 20; effects.update(1 / 60); }
+    const { bands } = draw();
+    assert.ok(bands.length > 4);
+    const weapon = heroWeapon(pose);
+    const axis = [weapon.at(0), weapon.at(1)];
+    const head = bands.at(-2).b;
+    const forward = Math.sin(yaw) * head.x + Math.cos(yaw) * head.z;
+    const lift = 1.9 * 0.62 * Math.cos(yaw);
+    const expected = Math.sin(yaw) * (axis[0].x + (axis[1].x - axis[0].x) * 0.988) + Math.cos(yaw) * (axis[0].z + (axis[1].z - axis[0].z) * 0.988);
+    assert.ok(Math.abs(forward - lift - expected) < 0.05, `yaw ${yaw}`);
+    pose.attack = 0.4;
+    for (let i = 0; i < 20; i += 1) effects.update(1 / 60);
+    assert.equal(draw().bands.length, 0);
+  }
+  const { bus, effects } = setup();
+  bus.emit("vault:attack:start", { attackerId: "hero", classId: "ranger" });
+  bus.emit("vault:attack:start", { attackerId: "foe" });
+  effects.update(1 / 60);
+  assert.equal(effects.trailSize, 0);
+});
+
+test("a death leaves embers and dust once, then stops", () => {
+  const { bus, poses, effects } = setup();
+  bus.emit("vault:enemy:death", { id: "foe", x: 3, z: 0 });
+  assert.equal(effects.size, 0);
+  let peak = 0;
+  for (let i = 0; i <= 40; i += 1) {
+    poses.get("foe").death = Math.min(1, i / 38);
+    effects.update(1 / 60);
+    peak = Math.max(peak, effects.size);
+  }
+  assert.ok(peak > 8 && peak < 40);
+  for (let i = 0; i < 90; i += 1) effects.update(1 / 60);
+  assert.equal(effects.size, 0);
+});
+
+test("low effects emit and draw nothing, and switching clears what is live", () => {
+  const { bus, effects, draw, hit } = setup();
+  const projectiles = [{ kind: "arcanist", x: 1, z: 0, dx: 1, dz: 0 }];
+  const everything = () => {
+    hit({ killing: true });
+    bus.emit("vault:attack:start", { attackerId: "hero", classId: "warden" });
+    bus.emit("vault:projectile:spawn", projectiles[0]);
+    bus.emit("vault:enemy:death", { id: "foe" });
+    effects.update(1 / 60);
+  };
+  everything();
+  assert.ok(effects.size > 0 && draw({ projectiles }).sprites.length > 0);
+  effects.setEnabled(false);
+  everything();
+  assert.equal(effects.size + effects.trailSize, 0);
+  assert.deepEqual(draw({ projectiles }), { sprites: [], bands: [] });
+});
+
+test("a crowded fight stays within the particle limit and still shows the newest hit", () => {
+  const { effects, draw, hit } = setup();
+  for (let i = 0; i < 60; i += 1) hit({ targetId: "boss", killing: true });
+  assert.equal(effects.size, EFFECT_LIMITS.particles);
+  hit({ targetId: "hero", attackerId: "foe" });
+  assert.equal(effects.size, EFFECT_LIMITS.particles);
+  assert.ok(draw().sprites.some((s) => s.x < 1.5));
+});

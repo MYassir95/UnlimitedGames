@@ -6,7 +6,7 @@ import { drawVault } from "./visuals.mjs";
 const zone = generateFloor({ seed: "visual-hands", floor: 1 });
 const boss = { id: "boss", x: 30, z: 30, hp: 0 };
 
-function render(kind, pose, enemy = null, enemyAttacks = new Map()) {
+function render(kind, pose, enemy = null, enemyAttacks = new Map(), drawEffects = null) {
   const calls = [];
   const renderer = { beginFrame: () => true, drawMesh: (_mesh, transform, material) => calls.push({ transform, material }) };
   const player = { x: pose.x, z: pose.z, hp: 100 };
@@ -14,7 +14,7 @@ function render(kind, pose, enemy = null, enemyAttacks = new Map()) {
     bossDefeated: false, enemies: enemy ? [enemy] : [], boss } };
   const animations = new Map([["hero", { sample: () => pose }]]);
   if (enemy) animations.set(enemy.id, { sample: () => ({ ...pose, x: enemy.x, z: enemy.z }) });
-  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1, [], enemyAttacks);
+  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1, [], enemyAttacks, drawEffects && (() => drawEffects(calls)));
   return calls;
 }
 
@@ -123,4 +123,15 @@ test("enemy windup is visible and death falls before disappearing", () => {
   assert.ok(head(0.5).y < head(0).y);
   assert.ok(head(0.5).z > head(0).z);
   assert.equal(head(1), undefined);
+});
+
+test("wind-up warnings are drawn after combat effects", () => {
+  const pose = { x: 10, z: 10, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
+  const calls = render("warden", pose, enemy, new Map([["enemy", { windup: 0.3, cooldown: 1 }]]), (list) => list.push("effects"));
+  const effects = calls.indexOf("effects");
+  assert.ok(effects > 0);
+  assert.equal(calls.slice(effects + 1).length, 3);
+  assert.equal(calls[effects + 1].material, "#a94830");
+  assert.ok(!calls.slice(0, effects).some(({ material }) => material === "#a94830"));
 });

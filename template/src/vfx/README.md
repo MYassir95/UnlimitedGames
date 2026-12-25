@@ -30,6 +30,15 @@ Colors must be six-digit hex strings, durations are positive seconds, and opacit
 
 `createDomOverlay(bus, { element })` is an optional event-driven full-screen overlay helper. Attach a DOM element before creating it; it applies the flash/fade events with CSS transitions and restores the element's original inline styles on `dispose()`. The DOM helper accepts named `EASING` values (not custom easing functions). It does not require a per-frame update.
 
+## Soft effects
+
+Smooth, blended alternatives to the box particles for WebGL games. State and drawing are separate: particles and trails only write into a batch, so another renderer needs just a batch with the same `forward`, `begin`, `sprite`, `band` and `flush` members.
+
+- `createSoftBatch(gl, { maxQuads = 256 })` shares the renderer's WebGL context and draws everything in one call. Per frame, after opaque geometry: `begin(viewProjection)`, any number of `sprite(...)` / `band(...)`, then `flush()`. Colours add light by default; `solid: 1` blends normally (dust, smoke). Effects are hidden by nearer geometry but never write depth, and quads beyond `maxQuads` are skipped. It recovers from context loss; call `dispose()` on teardown.
+- `defineSoftStyle({ count, speed, spread, life, size, aspect, stretch, gravity, drag, lift, jitter, lead, color, opacity, solid })` validates and freezes a look. Pairs are ranges, except `size`, which is start and end. `lead` advances new particles by up to that many seconds, so a frame frozen by hit stop already shows a spray.
+- `createSoftParticles({ capacity = 128, random })` exposes `emit(style, { x, y, z, direction?, count?, scale? })`, `update(deltaSeconds)`, `write(batch)`, `clear()`, `size` and `capacity`. When full, new particles replace the oldest.
+- `createSweepTrail({ capacity = 16, life = 0.2, minStep = 0 })` turns a moving edge into a smooth crescent: `push(inner, outer)` each step, `update(deltaSeconds)`, then `write(batch, { color, opacity, tipColor, tipOpacity, tipWidth, lift, head })`. `head` joins it to the edge's interpolated position; `lift` pulls it toward the camera.
+
 ## Requests to other roles
 
 - The composition root may instantiate `createFlashFadeSystem(bus)` and call `update(deltaSeconds)` from the fixed-step loop, or mount an overlay element and instantiate `createDomOverlay(bus, { element })`. Dispose the chosen helper during scene/game teardown. The current demo does not mount an overlay or advance the flash/fade state system.

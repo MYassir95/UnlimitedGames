@@ -52,6 +52,24 @@ function rod(renderer, position, scale, color, rotation = {}) {
   renderer.drawMesh(cylinder, { position, scale, rotation }, color);
 }
 
+function strikeAmount(pose) {
+  return Math.sin((1 - pose.attack) * Math.PI) * Number(pose.attack > 0);
+}
+
+function weaponPose(strike) {
+  return { x: -0.59, y: 1.05 + strike * 0.2, z: 0.25 + strike * 0.35, angle: 0.4 + strike, half: 0.52 };
+}
+
+// World positions along the hero's held weapon; `at` takes a distance from its centre towards the tip.
+export function heroWeapon(pose) {
+  const weapon = weaponPose(strikeAmount(pose));
+  const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+  return { half: weapon.half, at(distance) {
+    const z = weapon.z + Math.sin(weapon.angle) * distance;
+    return { x: pose.x + weapon.x * c + z * s, y: weapon.y + Math.cos(weapon.angle) * distance, z: pose.z - weapon.x * s + z * c };
+  } };
+}
+
 function figure(renderer, actor, kind, color, pose, time, hostile) {
   if (pose.death >= 1) return;
   const boss = Boolean(actor.boss), size = boss ? 1.65 : actor.elite ? 1.15 : 1;
@@ -59,7 +77,7 @@ function figure(renderer, actor, kind, color, pose, time, hostile) {
   const fall = hostile ? pose.death * 1.3 : 0;
   const yaw = pose.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
   const gait = Math.sin(pose.stride) * Math.min(1, pose.speed / 3);
-  const strike = Math.sin((1 - pose.attack) * Math.PI) * Number(pose.attack > 0);
+  const strike = strikeAmount(pose);
   const breathe = Math.sin(time * 2.8) * 0.018;
   const local = (x, y, z) => {
     const tiltedY = y * Math.cos(fall) - z * Math.sin(fall);
@@ -114,12 +132,11 @@ function figure(renderer, actor, kind, color, pose, time, hostile) {
     } else {
       part(0, 0.72, -0.2, 0.43, 0.62, 0.17, cloth);
     }
-    const weapon = local(-0.59, 1.05 + strike * 0.2, 0.25 + strike * 0.35);
-    const weaponAngle = 0.4 + strike;
-    rod(renderer, weapon, { x: 0.045 * size, y: 0.52 * size * shrink, z: 0.045 * size },
-      kind === "arcanist" ? "#a98b62" : "#b8aaa0", { y: yaw, x: weaponAngle });
-    if (kind === "arcanist") part(-0.59, 1.05 + strike * 0.2 + 0.52 * Math.cos(weaponAngle),
-      0.25 + strike * 0.35 + 0.52 * shrink * Math.sin(weaponAngle), 0.11, 0.13, 0.11, flame);
+    const weapon = weaponPose(strike);
+    rod(renderer, local(weapon.x, weapon.y, weapon.z), { x: 0.045 * size, y: weapon.half * size * shrink, z: 0.045 * size },
+      kind === "arcanist" ? "#a98b62" : "#b8aaa0", { y: yaw, x: weapon.angle });
+    if (kind === "arcanist") part(weapon.x, weapon.y + weapon.half * Math.cos(weapon.angle),
+      weapon.z + weapon.half * shrink * Math.sin(weapon.angle), 0.11, 0.13, 0.11, flame);
     if (kind === "ranger") part(0.46, 1.05, 0.1, 0.07, 0.55, 0.08, "#ae8c60");
   }
 }
@@ -147,7 +164,7 @@ function portal(renderer, point, camera, time) {
   }
 }
 
-export function drawVault(renderer, camera, data, zone, time, high, flashes, animations, alpha, projectiles = [], enemyAttacks = new Map()) {
+export function drawVault(renderer, camera, data, zone, time, high, flashes, animations, alpha, projectiles = [], enemyAttacks = new Map(), drawEffects = null) {
   const player = data?.player;
   const lighting = createLighting({ ambient: 0.4, direction: [-0.5, 0.8, -0.3], color: "#b9a8a2",
     pointLights: player ? [{ position: [player.x, 3, player.z], color: "#ffad68", range: 12, intensity: 0.8 }] : [] });
@@ -182,22 +199,26 @@ export function drawVault(renderer, camera, data, zone, time, high, flashes, ani
       oval(renderer, { x: projectile.x, y: 1.05, z: projectile.z }, { x: 0.16, y: 0.16, z: 0.28 }, flame, { y: yaw });
     }
   }
+  const warnings = [];
   for (const enemy of [...data.zone.enemies, data.zone.boss]) {
     const attack = enemyAttacks.get(enemy.id);
     const windup = attack?.windup > PLAYER_IMPACT_DELAY
       ? 1 - (attack.windup - PLAYER_IMPACT_DELAY) / (ENEMY_WINDUP - PLAYER_IMPACT_DELAY) : 0;
     const pose = { ...(animations.get(enemy.id)?.sample(alpha) ?? defaultPose(enemy)), windup };
-    if (attack?.windup > 0 && enemy.hp > 0) {
-      oval(renderer, { x: pose.x, y: 0.025, z: pose.z }, { x: enemy.boss ? 1.1 : 0.65, y: 0.018, z: enemy.boss ? 1.1 : 0.65 }, "#a94830");
-      const y = enemy.boss ? 4.1 : enemy.elite ? 2.65 : 2.25;
-      rod(renderer, { x: pose.x, y, z: pose.z }, { x: 0.065, y: 0.17, z: 0.065 }, warning);
-      oval(renderer, { x: pose.x, y: y - 0.28, z: pose.z }, { x: 0.07, y: 0.07, z: 0.07 }, warning);
-    }
+    if (attack?.windup > 0 && enemy.hp > 0) warnings.push({ enemy, pose });
     figure(renderer, enemy, enemy.id, flashes.has(enemy.id) ? "#fff0d6" : enemy.boss ? "#704a42" : enemy.elite ? "#94684e" : "#76574b", pose, time, true);
     if (enemy.hp > 0 && enemy.hp < enemy.maxHp) {
       const y = enemy.boss ? 3.8 : 2.15;
       oval(renderer, { x: pose.x, y, z: pose.z }, { x: enemy.boss ? 0.8 : 0.45, y: 0.07, z: 0.07 }, "#291c1d");
       oval(renderer, { x: pose.x, y: y + 0.01, z: pose.z }, { x: (enemy.boss ? 0.8 : 0.45) * Math.max(0.01, enemy.hp / enemy.maxHp), y: 0.08, z: 0.08 }, "#bd5142");
     }
+  }
+  // Effects never write depth, so warnings drawn after them cannot be tinted or covered by them.
+  drawEffects?.();
+  for (const { enemy, pose } of warnings) {
+    oval(renderer, { x: pose.x, y: 0.025, z: pose.z }, { x: enemy.boss ? 1.1 : 0.65, y: 0.018, z: enemy.boss ? 1.1 : 0.65 }, "#a94830");
+    const y = enemy.boss ? 4.1 : enemy.elite ? 2.65 : 2.25;
+    rod(renderer, { x: pose.x, y, z: pose.z }, { x: 0.065, y: 0.17, z: 0.065 }, warning);
+    oval(renderer, { x: pose.x, y: y - 0.28, z: pose.z }, { x: 0.07, y: 0.07, z: 0.07 }, warning);
   }
 }
