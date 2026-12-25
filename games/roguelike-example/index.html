@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090f19">
+    <title>Roguelike Kit Example</title>
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="../../template/src/ui/ui.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <p class="eyebrow">UnlimitedGames · genre kit</p>
+        <h1>Shards Below</h1>
+        <p>Fight through seeded dungeons, claim an upgrade at each exit, and carry meta shards between runs.</p>
+      </header>
+      <section class="game-frame" aria-label="Roguelike game">
+        <canvas id="game" aria-label="Dungeon game. Move with WASD or arrow keys."></canvas>
+        <div id="ui-root" class="game-ui-root" aria-live="polite"></div>
+      </section>
+      <footer class="controls">
+        <span>WASD / arrows move · step into enemies to attack · reach the green exit</span>
+        <button id="share-run" type="button" disabled>Copy run link</button>
+      </footer>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

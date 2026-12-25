@@ -18,6 +18,7 @@ Each module owns its public API and focused tests. `template/src/main.js` is the
 | UI toolkit | `template/src/ui/` | Accessible DOM screen stack, menus, controls, inventory, status widgets, and theming. |
 | Rhythm | `template/src/rhythm/` | Chart validation/building, song-time scheduling, judgement, and replay support. |
 | Balance | `template/src/balance/` | Validated tunable data, difficulty curves, and the optional `b` tuning panel. |
+| Roguelike genre kit | `template/src/genres/roguelike/` | Optional run lifecycle, seeded floors, persistence, shareable/daily seeds, and reward-choice composition over existing modules. |
 | Repository manager | `docs/`, `.github/`, `scripts/` | Repository-wide delivery process, safe branch and pull-request automation, and CI policy. |
 
 Core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees the behavior belongs in the template. The audio role (`template/src/audio/`) owns playback and latency calibration; the rhythm role consumes that clock and timestamped input. Keep game-specific rules and assets in the copied game folder, and use the demo as a starting point rather than a required architecture.
