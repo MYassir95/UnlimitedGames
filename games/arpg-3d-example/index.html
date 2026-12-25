@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Emberfall 3D</title>
+    <link rel="stylesheet" href="../../template/src/ui/ui.css">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header><span>UNLIMITEDGAMES / ARPG KIT</span><h1>Emberfall 3D</h1>
+        <p>Click or tap to move and attack. Press E for a mana-powered nova.</p></header>
+      <section class="frame" aria-label="3D action RPG arena">
+        <canvas id="game" aria-label="3D arena"></canvas>
+        <div class="hud">
+          <div class="orb health" id="health" data-label="HEALTH"></div>
+          <div class="center"><p id="message" aria-live="polite">Defeat the raiders and collect their spoils.</p><button id="restart" hidden>Restart</button></div>
+          <div class="orb mana" id="mana" data-label="MANA"></div>
+        </div>
+      </section>
+      <p class="hint">Gold cubes are loot. Walk over them to collect them.</p>
+    </main>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

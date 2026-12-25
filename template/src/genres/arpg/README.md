@@ -33,4 +33,14 @@ const saves = createArpgSaveAdapter({
 
 `createArpgSaveAdapter({ store, slot, capture, restore })` connects game-owned JSON-compatible state to the core save store. `save()` returns the stored copy; `load()` returns `false` when the slot is empty and otherwise calls `restore(state)` and returns `true`; `remove()` deletes the slot. The game decides what to save and how to migrate or validate it.
 
-The kit deliberately does not own movement, collision, enemy behavior, maps, rendering, UI layout, or game-specific balancing. Compose core scene/input/save services with `graphics2d`, `rpg`, `ai`, and `ui` from the game's entry point. See [`games/arpg-example/`](../../../../games/arpg-example/) for a small playable composition.
+The kit deliberately does not own movement, collision, enemy behavior, maps, rendering, UI layout, or game-specific balancing. Its runtime and keyboard bindings do not depend on either renderer. Compose core scene/input/save services with `graphics2d` or `graphics`, `rpg`, `ai`, and `ui` from the game's entry point.
+
+## 3D camera and picking
+
+`createArpgCamera(options)` wraps the graphics follow camera with a tilted perspective. It accepts the same options and methods, including `follow`, `followImmediately`, and `update`. Simulation positions use world X/Z for the ground and Y for height.
+
+`createPointerRay({ x, y, width, height, camera })` unprojects logical canvas pixels through the camera's view-projection matrix into a ray between its near and far planes. Mouse and touch both arrive as pointer events; use core input's `pointer.screen` or convert client coordinates using the canvas bounding rectangle. `pickGround(ray, height = 0)` returns `{ x, y, z }` or `null` for a parallel or clipped intersection. `pickEntity(ray, entities)` returns the closest `{ entity, distance }` or `null`; each entity supplies `bounds: { min: { x, y, z }, max: { x, y, z } }` in world space. This is a bounds query, not mesh-accurate or occlusion-aware picking.
+
+Core input's existing `pointer.world` is 2D; do not use it to hold 3D positions. Adapt X/Z to `{ x, y }` when using the 2D AI or RPG geometry helpers. The games decide movement, attacks, and hit filtering.
+
+See [`games/arpg-example/`](../../../../games/arpg-example/) for the 2D composition and [`games/arpg-3d-example/`](../../../../games/arpg-3d-example/) for a WebGL click-to-move example.

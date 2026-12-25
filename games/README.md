@@ -21,4 +21,6 @@ The demo begins at a level-select menu. The public `createGame(canvas, { skipMen
 
 For an example using the optional ARPG composition kit, serve the repository root with `python3 -m http.server 8000` and open [`games/arpg-example/`](arpg-example/). It demonstrates top-down movement, AI-driven melee enemies, abilities, loot, equipment, progression, and local saves without a build step.
 
+[`arpg-3d-example/`](arpg-3d-example/) uses the same kit with WebGL, a tilted follow camera, pointer picking, click-to-move combat, AI, and loot. Serve it from the repository root in the same way. Click or tap to move or attack; press E for a mana-powered nova.
+
 [`rhythm-example/`](rhythm-example/) is a small standalone game using the optional `template/src/genres/rhythm/` kit. Serve the repository root with `python3 -m http.server 8000` and open `/games/rhythm-example/`; it synthesizes its click track in Web Audio and bundles its chart as JSON.
