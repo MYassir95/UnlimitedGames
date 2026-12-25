@@ -1,5 +1,23 @@
 # Start a new game from the template
 
+## Play existing games
+
+From the repository root, run `npm run play` with Node.js 20 or newer.
+No dependency install is needed. It lists folders with an `index.html` and
+opens the game most recently changed in Git (new uncommitted games use the
+index file's modification time). To choose a game, run
+`npm run play -- rhythm-example`, replacing the name with any listed folder.
+Visit [http://127.0.0.1:8000](http://127.0.0.1:8000) for the game index.
+The server serves the entire repository, including shared ES modules and CSS
+under `template/`. Ctrl+C stops it; `PORT=8001 npm run play` selects another port.
+
+For online play, the Pages workflow generates an index linking every game and
+deploys `games/` plus `template/src/` on pushes to `main`. **The owner must enable
+Settings > Pages > Source: GitHub Actions** before deployment. Find the live
+site link in Settings > Pages or the workflow's deployment environment.
+
+## Create a game
+
 1. From the repository root, copy the template into a new game folder:
 
    ```sh

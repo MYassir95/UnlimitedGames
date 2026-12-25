@@ -45,3 +45,7 @@ The following actions must never be automated:
 - Committing secrets, changing repository permissions, or weakening branch protections.
 
 The [`scripts/open-pr.sh`](../scripts/open-pr.sh) helper pushes the current clean topic branch normally and asks `gh` to create a PR using the repository template. It refuses to run on `main`; it does not commit, force-push, approve, or merge.
+
+For noninteractive creation, pass a completed UTF-8 body file as the optional
+second argument: `scripts/open-pr.sh "feat: describe the change" /path/to/body.md`.
+Keep the repository template's headings, comments, and checklist in that file.

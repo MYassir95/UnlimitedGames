@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 || -z "$1" ]]; then
-  echo "Usage: scripts/open-pr.sh \"Pull request title\"" >&2
+if [[ $# -lt 1 || $# -gt 2 || -z "$1" ]]; then
+  echo "Usage: scripts/open-pr.sh \"Pull request title\" [body-file]" >&2
   exit 2
+fi
+
+body_args=(--template .github/pull_request_template.md)
+if [[ $# -eq 2 ]]; then
+  if [[ ! -f "$2" ]]; then
+    echo "Pull request body file does not exist: $2" >&2
+    exit 2
+  fi
+  body_args=(--body-file "$(cd "$(dirname "$2")" && pwd)/$(basename "$2")")
 fi
 
 repo_root="$(git rev-parse --show-toplevel)"
@@ -30,4 +39,4 @@ exec gh pr create \
   --base main \
   --head "$branch" \
   --title "$1" \
-  --template .github/pull_request_template.md
+  "${body_args[@]}"

@@ -1,0 +1,13 @@
+{
+  "name": "unlimitedgames",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "play": "node scripts/play.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
+    "test": "node --test scripts/*.test.mjs"
+  }
+}
