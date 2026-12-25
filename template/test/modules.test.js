@@ -5,6 +5,22 @@ import { intersectsAABB, intersectsAABB3D, intersectsCircle, clampAABB, clampAAB
 import { createScoreSystem, createRoundRules, getPlayerMovement } from "../src/gameplay/index.js";
 import { createParticleSystem, createScreenShake, createTween } from "../src/vfx/index.js";
 import { getMovementTuning } from "../src/balance/index.js";
+import {
+  DEMO_CONFIG,
+  GAME_CONFIG_SCHEMA,
+  LEVELS,
+  SCENE_IDS,
+  SCENE_TRANSITIONS,
+  createDemoLevel,
+  createGameConfig,
+  createLevelLoader,
+  createSceneFlow,
+  formatTimer,
+  loadLevel,
+  updateHud,
+  validateGameConfig,
+} from "../src/design/index.js";
+import { createSceneManager } from "../src/core/scene-manager.js";
 
 test("physics handles overlap, edge contact, circles, and bounds", () => {
   assert.equal(intersectsAABB({ x: 0, y: 0, width: 4, height: 4 }, { x: 3, y: 3, width: 4, height: 4 }), true);
@@ -82,4 +98,77 @@ test("balance curve is bounded and increases the round target", () => {
   assert.equal(getMovementTuning(2).speed, 5.75);
   assert.equal(getMovementTuning(2).targetScore, 10);
   assert.equal(getMovementTuning(99).speed, 12);
+});
+
+test("design configuration preserves demo defaults and rejects invalid overrides", () => {
+  assert.equal(DEMO_CONFIG.playerSize, 0.7);
+  assert.equal(DEMO_CONFIG.targetSize, 0.9);
+  assert.equal(DEMO_CONFIG.width, 800);
+  assert.equal(Object.isFrozen(DEMO_CONFIG), true);
+  assert.equal(GAME_CONFIG_SCHEMA.additionalProperties, false);
+  assert.equal(validateGameConfig(createGameConfig({ startingLives: 3 })), true);
+  assert.throws(() => createGameConfig({ targetSize: 0 }), /targetSize.*greater than 0/);
+  assert.throws(() => createGameConfig({ unexpected: true }), /unknown property "unexpected"/);
+});
+
+test("level loader validates, lists, and returns independent copies of example levels", () => {
+  assert.equal(LEVELS.length, 3);
+  const loader = createLevelLoader();
+  assert.deepEqual(loader.list().map(({ id }) => id), ["demo", "tight-corners", "wide-arena"]);
+  const firstLoad = loader.load("demo");
+  firstLoad.target.x = 100;
+  assert.notEqual(loader.load("demo").target.x, 100);
+  assert.deepEqual(loadLevel("demo").target, createDemoLevel().target);
+  assert.throws(() => loader.load("missing"), /Unknown level "missing"/);
+  assert.throws(() => createLevelLoader([{ id: "broken" }]), /Invalid level/);
+  assert.throws(() => createDemoLevel(0), /finite positive number/);
+});
+
+test("HUD updates optional status, timer, message, and overlay accessibly", () => {
+  const selectors = ["#game-title", "#score", "#health", "#lives", "#timer", "#message", "#overlay"];
+  const nodes = new Map(selectors.map((selector) => [selector, {
+    textContent: "",
+    hidden: false,
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+  }]));
+  const hud = { querySelector(selector) { return nodes.get(selector) ?? null; } };
+
+  updateHud(hud, {
+    score: 12,
+    title: "Ready",
+    health: 2,
+    lives: 3,
+    timer: 60.2,
+    message: "Collect the key",
+    overlay: "Paused",
+  });
+  assert.equal(nodes.get("#score").textContent, "Score: 12");
+  assert.equal(nodes.get("#health").textContent, "Health: 2");
+  assert.equal(nodes.get("#lives").textContent, "Lives: 3");
+  assert.equal(nodes.get("#timer").textContent, "Time: 1:01");
+  assert.equal(nodes.get("#overlay").textContent, "Paused");
+  assert.equal(nodes.get("#overlay").hidden, false);
+
+  updateHud(hud, { score: 0 });
+  assert.equal(nodes.get("#timer").hidden, true);
+  assert.equal(nodes.get("#overlay").attributes["aria-hidden"], "true");
+  assert.equal(formatTimer(0), "0:00");
+  assert.throws(() => formatTimer(-1), /non-negative number/);
+});
+
+test("scene flow permits defined transitions and rejects invalid scene changes", () => {
+  const manager = createSceneManager();
+  for (const name of Object.values(SCENE_IDS)) manager.add(name, {});
+  const flow = createSceneFlow(manager);
+
+  assert.equal(flow.start(), SCENE_IDS.menu);
+  assert.equal(flow.canTransition(SCENE_IDS.play), true);
+  assert.equal(flow.transition(SCENE_IDS.play), SCENE_IDS.play);
+  assert.equal(flow.transition(SCENE_IDS.pause), SCENE_IDS.pause);
+  assert.equal(flow.transition(SCENE_IDS.play), SCENE_IDS.play);
+  assert.equal(flow.transition(SCENE_IDS.win), SCENE_IDS.win);
+  assert.equal(flow.canTransition(SCENE_IDS.pause), false);
+  assert.throws(() => flow.transition(SCENE_IDS.pause), /not allowed/);
+  assert.deepEqual(SCENE_TRANSITIONS[SCENE_IDS.gameOver], [SCENE_IDS.play, SCENE_IDS.menu]);
 });
