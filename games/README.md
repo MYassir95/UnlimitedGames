@@ -19,4 +19,6 @@ The runnable roguelike composition example is in [`roguelike-example/`](roguelik
 
 The demo begins at a level-select menu. The public `createGame(canvas, { skipMenu: true })` option starts directly in play. Music is opt-in, and `b` opens the balance tuning panel. See [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for event contracts and [`../docs/ROLES.md`](../docs/ROLES.md) for module boundaries.
 
+For an example using the optional ARPG composition kit, serve the repository root with `python3 -m http.server 8000` and open [`games/arpg-example/`](arpg-example/). It demonstrates top-down movement, AI-driven melee enemies, abilities, loot, equipment, progression, and local saves without a build step.
+
 [`rhythm-example/`](rhythm-example/) is a small standalone game using the optional `template/src/genres/rhythm/` kit. Serve the repository root with `python3 -m http.server 8000` and open `/games/rhythm-example/`; it synthesizes its click track in Web Audio and bundles its chart as JSON.

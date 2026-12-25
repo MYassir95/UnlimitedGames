@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ARPG Kit — Emberfall</title>
+    <link rel="stylesheet" href="../../template/src/ui/ui.css">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">UNLIMITEDGAMES · ARPG KIT</p>
+          <h1>Emberfall</h1>
+        </div>
+        <p class="controls">WASD / arrows move · Space attack · E ember · I pack · P save · O load</p>
+      </header>
+      <section class="game-layout" aria-label="ARPG example game">
+        <div class="game-frame">
+          <canvas id="game" aria-label="Top-down action RPG arena"></canvas>
+          <div class="game-hud">
+            <div class="meter-row">
+              <span id="level-label">LEVEL 1</span>
+              <div id="health-meter"></div>
+            </div>
+            <div id="xp-meter"></div>
+            <p id="message" aria-live="polite">Clear the arena. Enemies drop gear and experience.</p>
+            <div class="action-row" id="actions"></div>
+          </div>
+        </div>
+        <aside class="pack-panel" id="inventory-panel" hidden>
+          <h2>Adventurer's pack</h2>
+          <p>Click items to reorder them. Equip or discard items below.</p>
+          <div id="inventory-grid"></div>
+          <h3>Equipment</h3>
+          <div id="equipment-grid" class="equipment-grid"></div>
+        </aside>
+      </section>
+      <p class="footer-note">Local save uses this browser's storage. No install or build step required.</p>
+    </main>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

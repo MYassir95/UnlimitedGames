@@ -27,7 +27,7 @@ Optional genre kits live in `template/src/genres/` and compose documented module
 
 ## Composing a game
 
-Choose only the role modules a game needs and assemble them in its entry point. Pass shared core services (event bus, input, assets, save store, and renderer) into documented constructors, translate action-level input or bus events at the composition boundary, and dispose each created service with the game lifecycle. Keep simulation and game rules independent of rendering; select a renderer in configuration, and let game code define save slots and snapshot contents. This keeps the template genre-agnostic while allowing games to combine modules without role-to-role imports.
+Choose only the role modules a game needs and assemble them in its entry point. Pass shared core services (event bus, input, assets, save store, and renderer) into documented constructors, translate action-level input or bus events at the composition boundary, and dispose each created service with the game lifecycle. The ARPG genre kit is an opt-in composition helper over core and RPG APIs; it does not change module ownership or make the starter template genre-specific. Keep simulation and game rules independent of rendering; select a renderer in configuration, and let game code define save slots and snapshot contents. This keeps the template genre-agnostic while allowing games to combine modules without role-to-role imports.
 
 The optional `src/genres/rhythm/` kit composes the audio song clock and calibration with the rhythm foundation, timestamped input, Canvas2D track renderer, and DOM UI. Games that combine rhythm with ARPG or roguelike systems can import only the kit pieces they need; it is not part of the default demo.
 
