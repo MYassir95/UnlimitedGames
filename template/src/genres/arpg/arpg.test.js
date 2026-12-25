@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createEventBus } from "../../core/event-bus.js";
 import { createSaveStore } from "../../core/save-store.js";
 import { ARPG_INPUT_BINDINGS, createArpgRuntime, createArpgSaveAdapter } from "./index.js";
-import { createArpgCamera, createPointerRay, pickGround, pickEntity } from "./index.js";
+import { createArpgCamera, createPointerRay, getPlayerMovement, pickGround, pickEntity } from "./index.js";
 import { createFixedCamera } from "../../graphics/camera.js";
 
 test("ARPG runtime composes RPG systems on one bus and disposes their listeners", () => {
@@ -75,6 +75,58 @@ test("3D picking unprojects camera pixels onto the XZ ground plane", () => {
   const right = pickGround(createPointerRay({ x: 600, y: 300, width: 800, height: 600, camera }));
   assert.ok(Math.hypot(right.x - ground.x, right.z - ground.z) > 1);
   assert.throws(() => createPointerRay({ x: 0, y: 0, width: 0, height: 1, camera }), /positive viewport/);
+});
+
+test("camera-relative keys and ground picking agree on screen directions at every yaw", () => {
+  const held = new Set();
+  const input = {
+    getBindings: () => ARPG_INPUT_BINDINGS,
+    isActionDown: (action) => held.has(action),
+  };
+  const movement = (yaw, ...actions) => {
+    held.clear();
+    actions.forEach((action) => held.add(action));
+    return getPlayerMovement(input, yaw);
+  };
+  const dot = (a, b) => a.x * b.x + a.z * b.z;
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 3]) {
+    const camera = createArpgCamera({ yaw });
+    camera.followImmediately({ x: 4, y: 0, z: -3 });
+    const pick = (x, y) => pickGround(createPointerRay({ x, y, width: 800, height: 600, camera }));
+    const center = pick(400, 300);
+    const offset = (point) => ({ x: point.x - center.x, z: point.z - center.z });
+    const up = movement(yaw, "moveUp");
+    const down = movement(yaw, "moveDown");
+    const right = movement(yaw, "moveRight");
+    const left = movement(yaw, "moveLeft");
+    for (const [direction, point] of [[up, pick(400, 200)], [down, pick(400, 400)],
+      [right, pick(500, 300)], [left, pick(300, 300)]]) {
+      const delta = offset(point);
+      assert.ok(Math.abs(dot(direction, delta) / Math.hypot(delta.x, delta.z) - 1) < 1e-8);
+    }
+    assert.ok(Math.abs(dot(up, right)) < 1e-10);
+    assert.ok(Math.abs(up.x * right.z - up.z * right.x - 1) < 1e-10);
+    const diagonal = movement(yaw, "moveUp", "moveRight");
+    assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.z) - 1) < 1e-10);
+    assert.ok(dot(diagonal, offset(pick(500, 200))) > 0);
+    assert.deepEqual(movement(yaw, "moveUp", "moveDown", "moveLeft", "moveRight"), { x: 0, z: 0 });
+  }
+});
+
+test("follow smoothing is frame-rate independent and returns from lookahead", () => {
+  const first = createArpgCamera({ smoothing: 8 });
+  const second = createArpgCamera({ smoothing: 8 });
+  first.follow({ x: 2.5, y: 0, z: 0 });
+  second.follow({ x: 2.5, y: 0, z: 0 });
+  first.update(0.1);
+  for (let i = 0; i < 10; i += 1) second.update(0.01);
+  assert.ok(Math.abs(first.target.x - second.target.x) < 1e-12);
+  first.follow({ x: 2, y: 0, z: 0 });
+  first.update(2);
+  assert.ok(Math.abs(first.target.x - 2) < 0.00001);
+  first.followImmediately({ x: -3, y: 0, z: 1 });
+  first.update(0.1);
+  assert.deepEqual(first.target, { x: -3, y: 0, z: 1 });
 });
 
 test("ground and entity picks respect near/far clipping and closest bounds", () => {

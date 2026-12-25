@@ -39,6 +39,8 @@ The kit deliberately does not own movement, collision, enemy behavior, maps, ren
 
 `createArpgCamera(options)` wraps the graphics follow camera with a tilted perspective. It accepts the same options and methods, including `follow`, `followImmediately`, and `update`. Simulation positions use world X/Z for the ground and Y for height.
 
+Use `getPlayerMovement(input, camera.yaw)` for normalized camera-relative keyboard movement. The camera's yaw defines ground forward (away from the camera) and screen right; at yaw zero these are +Z and -X respectively. W/Up and D/Right use those directions, so movement agrees with picking at any yaw. This assumes a tilted camera above the ground with pitch between zero and 90 degrees. For slight lookahead, add a small offset in the actual movement direction to the position passed to `follow`; `update` smooths both the follow and offset.
+
 `createPointerRay({ x, y, width, height, camera })` unprojects logical canvas pixels through the camera's view-projection matrix into a ray between its near and far planes. Mouse and touch both arrive as pointer events; use core input's `pointer.screen` or convert client coordinates using the canvas bounding rectangle. `pickGround(ray, height = 0)` returns `{ x, y, z }` or `null` for a parallel or clipped intersection. `pickEntity(ray, entities)` returns the closest `{ entity, distance }` or `null`; each entity supplies `bounds: { min: { x, y, z }, max: { x, y, z } }` in world space. This is a bounds query, not mesh-accurate or occlusion-aware picking.
 
 Core input's existing `pointer.world` is 2D; do not use it to hold 3D positions. Adapt X/Z to `{ x, y }` when using the 2D AI or RPG geometry helpers. The games decide movement, attacks, and hit filtering.

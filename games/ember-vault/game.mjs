@@ -7,7 +7,7 @@ import { createSceneManager } from "../../template/src/core/scene-manager.js";
 import { createRenderer } from "../../template/src/graphics/index.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime } from "../../template/src/genres/arpg/index.js";
+import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
@@ -498,10 +498,9 @@ function update(dt) {
   }
   const p = data.player;
   const attributes = stats();
-  let dx = Number(input.isActionDown("moveRight")) - Number(input.isActionDown("moveLeft"));
-  let dz = Number(input.isActionDown("moveDown")) - Number(input.isActionDown("moveUp"));
-  const length = Math.hypot(dx, dz);
-  if (length) { dx /= length; dz /= length; }
+  const { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
+  const previousX = p.x;
+  const previousZ = p.z;
   p.x = Math.max(-6, Math.min(6, p.x + dx * attributes.speed * dt));
   p.z = Math.max(-6, Math.min(6, p.z + dz * attributes.speed * dt));
   attackTimer -= dt;
@@ -531,12 +530,13 @@ function update(dt) {
       if (p.hp <= 0) { finishRun(false); input.endFrame(); return; }
     }
   }
-  camera.follow({ x: p.x, y: 0, z: p.z });
+  const moved = Math.hypot(p.x - previousX, p.z - previousZ);
+  camera.follow({
+    x: p.x + (moved ? (p.x - previousX) / moved * 0.5 : 0),
+    y: 0,
+    z: p.z + (moved ? (p.z - previousZ) / moved * 0.5 : 0),
+  });
   camera.update(dt);
-  if (preferences.highEffects && shake.trauma > 0) {
-    const target = camera.target;
-    camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
-  }
   saveTimer += dt;
   hudTimer += dt;
   if (saveTimer >= 1) { saveTimer = 0; checkpoint(); }
@@ -545,8 +545,13 @@ function update(dt) {
 }
 
 function render() {
+  const target = camera.target;
+  if (preferences.highEffects && shake.trauma > 0) {
+    camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
+  }
   drawVault(renderer, camera, data, room, visualTime, preferences.highEffects, flashes);
   if (data && room && preferences.highEffects) particles.render(renderer);
+  camera.setTarget(target);
 }
 
 run = makeRun();
