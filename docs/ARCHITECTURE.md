@@ -21,11 +21,13 @@ Core owns browser primitives and lifecycle:
 
 ## Role modules
 
-`design/`, `gameplay/`, `physics/`, `vfx/`, `audio/`, `graphics/`, `graphics2d/`, `rpg/`, `ai/`, `procgen/`, `ui/`, `rhythm/`, and `balance/` own their stated responsibilities and document their public exports in a local README. They do not import another role's internals. The composition root may call documented public APIs to assemble a game. Runtime signals between systems use the injected core event bus; names are namespaced and payloads should be small and documented.
+`design/`, `gameplay/`, `physics/`, `vfx/`, `audio/`, `graphics/`, `graphics2d/`, `rpg/`, `ai/`, `procgen/`, `ui/`, `rhythm/`, and `balance/` own their stated responsibilities and document their public exports in a local README. Optional composition kits under `genres/` may compose those public APIs without changing their internals. They do not import another role's internals. The composition root may call documented public APIs to assemble a game. Runtime signals between systems use the injected core event bus; names are namespaced and payloads should be small and documented.
 
 ## Composing a game
 
 Choose only the role modules a game needs and assemble them in its entry point. Pass shared core services (event bus, input, assets, save store, and renderer) into documented constructors, translate action-level input or bus events at the composition boundary, and dispose each created service with the game lifecycle. Keep simulation and game rules independent of rendering; select a renderer in configuration, and let game code define save slots and snapshot contents. This keeps the template genre-agnostic while allowing games to combine modules without role-to-role imports.
+
+The optional `src/genres/rhythm/` kit composes the audio song clock and calibration with the rhythm foundation, timestamped input, Canvas2D track renderer, and DOM UI. Games that combine rhythm with ARPG or roguelike systems can import only the kit pieces they need; it is not part of the default demo.
 
 The composition root uses these event contracts:
 
