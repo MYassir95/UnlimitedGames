@@ -22,6 +22,11 @@ export function createUnlitMaterial(color = "#ffffff") {
   return Object.freeze({ type: "unlit", color });
 }
 
+export function createStoneMaterial(color = "#ffffff") {
+  colorToVector(color);
+  return Object.freeze({ type: "stone", color });
+}
+
 export function createOutlineMaterial(color = "#ffffff", { outlineColor = "#0f172a", outlineWidth = 0.04 } = {}) {
   colorToVector(color);
   colorToVector(outlineColor);
@@ -29,7 +34,7 @@ export function createOutlineMaterial(color = "#ffffff", { outlineColor = "#0f17
   return Object.freeze({ type: "outline", color, outlineColor, outlineWidth });
 }
 
-export function createLighting({ ambient = 0.35, direction = [-0.4, 0.8, 0.35], color = "#ffffff" } = {}) {
+export function createLighting({ ambient = 0.35, direction = [-0.4, 0.8, 0.35], color = "#ffffff", pointLights = [] } = {}) {
   if (!(ambient >= 0 && ambient <= 1) || !Number.isFinite(ambient)) {
     throw new RangeError("Lighting ambient must be between 0 and 1");
   }
@@ -38,7 +43,16 @@ export function createLighting({ ambient = 0.35, direction = [-0.4, 0.8, 0.35], 
     throw new TypeError("Lighting direction must be a non-zero xyz vector");
   }
   colorToVector(color);
-  return Object.freeze({ ambient, direction: Object.freeze([...direction]), color });
+  if (!Array.isArray(pointLights) || pointLights.length > 2) throw new TypeError("Lighting supports at most two point lights");
+  const points = pointLights.map((light) => {
+    if (!light || !Array.isArray(light.position) || light.position.length !== 3 || !light.position.every(Number.isFinite)
+        || !Number.isFinite(light.range) || light.range <= 0 || !Number.isFinite(light.intensity) || light.intensity < 0) {
+      throw new TypeError("Point lights require a finite position, positive range, and non-negative intensity");
+    }
+    colorToVector(light.color);
+    return Object.freeze({ ...light, position: Object.freeze([...light.position]) });
+  });
+  return Object.freeze({ ambient, direction: Object.freeze([...direction]), color, pointLights: Object.freeze(points) });
 }
 
 export const DEFAULT_LIGHTING = createLighting();

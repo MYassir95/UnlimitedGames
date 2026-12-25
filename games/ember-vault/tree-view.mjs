@@ -2,9 +2,10 @@ export function treeView(parent, { tree, owned, available, buy, currency }) {
   const controls = document.createElement("div");
   controls.className = "row";
   const viewport = document.createElement("div");
+  viewport.className = "tree-viewport";
   viewport.tabIndex = 0;
   viewport.setAttribute("aria-label", "Passive tree; drag or scroll to pan, use zoom buttons to zoom");
-  Object.assign(viewport.style, { overflow: "auto", height: "320px", border: "1px solid", position: "relative" });
+  Object.assign(viewport.style, { overflow: "auto", height: "320px", position: "relative" });
   const content = document.createElement("div");
   const surface = document.createElement("div");
   surface.className = "tree-graph";
@@ -51,7 +52,6 @@ export function treeView(parent, { tree, owned, available, buy, currency }) {
     element.setAttribute("aria-disabled", String(state !== "Available"));
     if (state === "Allocated") {
       element.classList.add("owned");
-      element.style.outline = "2px solid #e5b35d";
     } else if (state === "Unavailable") element.style.opacity = "0.55";
     Object.assign(element.style, { position: "absolute", left: `${position.x - 68}px`, top: `${position.y - 22}px`, width: "136px", minHeight: "44px" });
     element.addEventListener("focus", () => { preview.textContent = detail; });
