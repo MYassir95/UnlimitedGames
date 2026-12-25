@@ -1,0 +1,41 @@
+# Ember Vault: first playable slice
+
+Descend through connected chambers as one of three exiles, defeat each floor's
+guardian, and carry knowledge back after victory or permanent death. Combat is
+real-time in a tilted, top-down 3D view; rooms are discrete arenas rather than
+an open world. Primitive geometry is intentional.
+
+## Slice
+
+- Choose Warden, Arcanist, or Ranger. Move with WASD or arrows and attack with
+  Space; combat targets the nearest enemy within range.
+- Seeded floors contain connected combat, treasure, shop, and boss rooms. The
+  minimap shows visited rooms and their neighbors. Clear a room before leaving;
+  the guardian opens the stairs. Two floors are initially available and a
+  third is unlocked for future runs by winning.
+- Earn XP and spend level-up points on connected nodes in an in-run tree.
+  Treasure and purchased items last only for the run.
+- Spend persistent embers between runs on a separate tree. Challenge nodes
+  increase enemy power and the embers earned at the end of a run.
+- Defeating a milestone guardian unlocks an item for subsequent runs and a
+  subclass for the selected class. Winning can unlock a persistent relic that
+  may be equipped before a later run.
+- Active runs are checkpointed; death and victory end the run permanently.
+  Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
+
+## Data and composition
+
+Classes, trees, items, bosses, and unlock rules are tables in game-owned
+modules. Tree prerequisites and stat modifiers share pure functions so content
+can grow without UI-specific rules. A seeded generator constructs the room
+graph; the roguelike kit owns the run lifecycle and save slots. The ARPG kit
+provides the 3D camera and RPG services, while core supplies the renderer,
+event bus and save store. Game rules, UI, and combat remain in this folder.
+Serve the repository root over HTTP because the game imports template modules.
+
+## Deferred
+
+Open-world streaming, additional biomes and enemy archetypes, complex skills,
+large production trees, animations/audio, advanced loot affixes, controller
+support, cloud saves, and balancing for a full release are outside this slice.
+The floor cap is three; later wins do not unlock an unimplemented fourth floor.

@@ -1,0 +1,31 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101015; color: #eee8dd; }
+body { margin: 0; }
+main { max-width: 1150px; margin: auto; padding: 1rem; }
+h1 { margin: 0; color: #f0ad6c; letter-spacing: .08em; }
+header p { margin: .25rem 0 1rem; color: #bfb3a7; }
+button, select { font: inherit; color: inherit; background: #302c35; border: 1px solid #857260; border-radius: .35rem; padding: .5rem .7rem; cursor: pointer; }
+button:hover:enabled { background: #5b4339; }
+button:disabled { opacity: .48; cursor: default; }
+.frame { position: relative; min-height: 640px; overflow: hidden; background: #171820; border: 1px solid #54483f; }
+canvas { display: block; width: 100%; height: 640px; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button { pointer-events: auto; }
+#status, #map, #actions, #message { position: absolute; background: #15151de8; border: 1px solid #51453c; border-radius: .35rem; padding: .55rem; }
+#status { top: .7rem; left: .7rem; max-width: calc(100% - 9rem); }
+#map { top: .7rem; right: .7rem; display: grid; gap: 3px; }
+.map-cell { width: 21px; height: 21px; text-align: center; font-size: .75rem; background: #45414b; }
+.map-cell.current { outline: 2px solid #f4c27e; }
+#actions { bottom: .7rem; right: .7rem; display: flex; flex-wrap: wrap; gap: .3rem; max-width: 60%; }
+#message { top: 4.5rem; left: .7rem; max-width: 55%; margin: 0; }
+#overlay:not(:empty) { position: absolute; inset: 0; display: grid; place-items: center; background: #09090cbb; overflow: auto; }
+.panel { background: #211d24f7; border: 1px solid #9a795d; padding: 1.3rem; border-radius: .5rem; width: min(750px, 85%); max-height: 85%; overflow: auto; }
+.panel h2 { margin-top: 0; color: #f4c27e; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0; align-items: center; }
+.tree { display: grid; position: relative; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(5rem, 1fr)); gap: .65rem; margin: 1rem 0; }
+.tree svg { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+.tree line { stroke: #b19a79; stroke-width: 2; }
+.tree button { position: relative; min-height: 5rem; font-size: .85rem; }
+.tree .owned { border-color: #e5b35d; background: #5d482b; }
+.tree small { display: block; margin-top: .3rem; }
+#error:not(:empty) { background: #762f39; padding: .7rem; }
+@media (max-width: 600px) { .frame, canvas { min-height: 600px; height: 600px; } #actions { max-width: 65%; } .tree { gap: .2rem; } .tree button { padding: .25rem; font-size: .7rem; } }
