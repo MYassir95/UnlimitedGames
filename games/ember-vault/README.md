@@ -12,8 +12,9 @@ reset it. Explore the continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. Meta upgrades,
-subclasses, relics and unlocked floors are available between runs. Browser
+shop, red the arena and blue the open portal. It rotates with the camera so
+the white player marker follows the same screen directions as your movement.
+Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.
 Room-based active saves migrate to the zone entrance, retaining character
