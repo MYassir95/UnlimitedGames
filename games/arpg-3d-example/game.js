@@ -7,8 +7,10 @@ import { createAggroLeash } from "../../template/src/ai/index.js";
 import { createStatusBar } from "../../template/src/ui/index.js";
 import { ARPG_INPUT_BINDINGS, createArpgRuntime, createArpgCamera, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { movementDirection } from "./movement.mjs";
+import { groundUnderPointer, enemiesInNova } from "./aim.mjs";
 
 const canvas = document.querySelector("#game");
+const reticle = document.querySelector("#reticle");
 const message = document.querySelector("#message");
 const restart = document.querySelector("#restart");
 const movementMode = document.querySelector("#movement-mode");
@@ -28,6 +30,8 @@ let destination = null;
 let runtime;
 let ended = false;
 let collected = 0;
+let pointer = null;
+let novaEffect = null;
 
 function reset() {
   runtime?.dispose();
@@ -52,6 +56,7 @@ function reset() {
   destination = null;
   ended = false;
   collected = 0;
+  novaEffect = null;
   restart.hidden = true;
   message.textContent = "Defeat the raiders and collect their spoils.";
   healthUi.setValue(100, 100);
@@ -80,15 +85,14 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
 bus.on("rpg:resource:changed", ({ resource, amount }) => {
   if (resource === "mana") manaUi.setValue(amount, 100);
 });
-bus.on("rpg:ability:cast", ({ abilityId, target: victim }) => {
-  if (abilityId === "strike" && victim?.alive) {
-    bus.emit("rpg:damage:request", { targetId: victim.id, attackerId: "hero", amount: 25 });
+bus.on("rpg:ability:cast", ({ abilityId, target: aim }) => {
+  if (abilityId === "strike" && aim?.alive) {
+    bus.emit("rpg:damage:request", { targetId: aim.id, attackerId: "hero", amount: 25 });
   }
   if (abilityId === "nova") {
-    for (const enemy of enemies) {
-      if (enemy.alive && Math.hypot(enemy.x - player.x, enemy.z - player.z) < 3) {
-        bus.emit("rpg:damage:request", { targetId: enemy.id, attackerId: "hero", amount: 35, damageType: "fire" });
-      }
+    novaEffect = { ...aim, remaining: 0.35 };
+    for (const enemy of enemiesInNova(enemies, aim)) {
+      bus.emit("rpg:damage:request", { targetId: enemy.id, attackerId: "hero", amount: 35, damageType: "fire" });
     }
   }
 });
@@ -106,7 +110,15 @@ function update(dt) {
   runtime.abilities.update(dt);
   const mana = runtime.abilities.getResource("mana");
   if (mana < 100) runtime.abilities.setResource("mana", Math.min(100, mana + 5 * dt));
-  if (input.wasActionPressed("nova")) runtime.abilities.cast("nova");
+  if (novaEffect) {
+    novaEffect.remaining -= dt;
+    if (novaEffect.remaining <= 0) novaEffect = null;
+  }
+  if (input.wasActionPressed("nova")) {
+    const aim = groundUnderPointer(pointer, camera, renderer.size);
+    if (aim) runtime.abilities.cast("nova", aim);
+    else message.textContent = "Aim inside the arena before casting.";
+  }
   if (movementMode.value === "keyboard") {
     const direction = movementDirection(input, camera.yaw);
     player.x = Math.max(-19, Math.min(19, player.x + direction.x * 4 * dt));
@@ -166,10 +178,36 @@ function render() {
     box(enemy.x, 1.35, enemy.z, 0.55, 0.5, 0.5, "#bb9074");
   }
   for (const drop of drops) box(drop.x, 0.22, drop.z, 0.35, 0.44, 0.35, "#eac45b");
+  if (novaEffect) {
+    box(novaEffect.x, 0.08, novaEffect.z, 5.5, 0.12, 0.16, "#ffb54f");
+    box(novaEffect.x, 0.08, novaEffect.z, 0.16, 0.12, 5.5, "#ffb54f");
+    box(novaEffect.x, 0.8, novaEffect.z, 0.3, 1.6, 0.3, "#ffda79");
+  }
 }
 
+function updatePointer(event) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width;
+  const y = (event.clientY - rect.top) / rect.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) {
+    pointer = null;
+    reticle.hidden = true;
+    return;
+  }
+  pointer = { x, y };
+  reticle.style.left = `${x * 100}%`;
+  reticle.style.top = `${y * 100}%`;
+  reticle.hidden = false;
+}
+
+canvas.addEventListener("pointermove", updatePointer);
+canvas.addEventListener("pointerleave", () => {
+  pointer = null;
+  reticle.hidden = true;
+});
 canvas.addEventListener("pointerdown", (event) => {
   if (ended || event.button !== 0) return;
+  updatePointer(event);
   const rect = canvas.getBoundingClientRect();
   const { width, height } = renderer.size;
   const ray = createPointerRay({ x: (event.clientX - rect.left) * width / rect.width,
