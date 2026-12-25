@@ -11,5 +11,6 @@ Each module owns its public API and focused tests. `template/src/main.js` is the
 | Audio | `template/src/audio/` | Asset-backed or synthesized SFX/music, gesture unlock, and lifecycle management. |
 | Graphics | `template/src/graphics/` | WebGL renderer, cameras, meshes/materials, procedural geometry, and context recovery. |
 | Balance | `template/src/balance/` | Validated tunable data, difficulty curves, and the optional `b` tuning panel. |
+| Repository manager | `docs/`, `.github/`, `scripts/` | Repository-wide delivery process, safe branch and pull-request automation, and CI policy. |
 
 Core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees the behavior belongs in the template. Keep game-specific rules and assets in the copied game folder, and use the demo as a starting point rather than a required architecture.
