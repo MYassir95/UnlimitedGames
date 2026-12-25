@@ -15,6 +15,8 @@
 
 3. Open [http://localhost:8000](http://localhost:8000). Start adapting `src/demo/demo-scene.js`, and update `src/design/` for your own levels, HUD, config, or scene flow. Keep game-specific assets and rules here; changes that belong to every starter game go in `template/`.
 
+The runnable roguelike composition example is in [`roguelike-example/`](roguelike-example/README.md). It serves from the repository root because its imports reuse the template's documented modules.
+
 The demo begins at a level-select menu. The public `createGame(canvas, { skipMenu: true })` option starts directly in play. Music is opt-in, and `b` opens the balance tuning panel. See [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for event contracts and [`../docs/ROLES.md`](../docs/ROLES.md) for module boundaries.
 
 [`rhythm-example/`](rhythm-example/) is a small standalone game using the optional `template/src/genres/rhythm/` kit. Serve the repository root with `python3 -m http.server 8000` and open `/games/rhythm-example/`; it synthesizes its click track in Web Audio and bundles its chart as JSON.
