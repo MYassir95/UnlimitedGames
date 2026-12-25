@@ -25,7 +25,7 @@ body.low-effects .atmosphere { background: radial-gradient(ellipse, transparent 
 #actions { bottom: .7rem; right: .7rem; display: flex; flex-wrap: wrap; gap: .3rem; max-width: 70%; }
 #message { top: 5.7rem; left: .7rem; max-width: 55%; margin: 0; color: #e3c79c; font-style: italic; font-size: .85rem; }
 #numbers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.damage-number { position: absolute; color: #ffe3b0; font-weight: bold; text-shadow: 1px 2px #3a1010, 0 0 8px #f86; animation: damage-rise .8s ease-out forwards; }
+.damage-number { position: absolute; margin-left: .6rem; color: #ffe3b0; font-weight: bold; text-shadow: 1px 2px #3a1010, 0 0 8px #f86; animation: damage-rise .8s ease-out forwards; }
 @keyframes damage-rise { to { transform: translateY(-45px); opacity: 0; } }
 #overlay:not(:empty) { position: absolute; inset: 0; display: grid; place-items: center; background: #09070ac9; overflow: auto; }
 .panel { background: linear-gradient(135deg, #302621f7, #151319fa 65%); border: 4px double #9b7955; padding: 1.5rem; width: min(750px, 90%); max-height: 90%; overflow: auto; box-shadow: inset 0 0 35px #000, 0 8px 40px #000; animation: reveal .3s ease-out; }

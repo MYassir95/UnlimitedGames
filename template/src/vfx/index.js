@@ -474,3 +474,5 @@ export function createDomOverlay(bus, { element } = {}) {
     },
   };
 }
+
+export { createSoftBatch, createSoftParticles, createSweepTrail, defineSoftStyle } from "./soft.js";

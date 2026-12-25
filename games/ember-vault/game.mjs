@@ -10,7 +10,7 @@ import { findPath, createFlowField } from "../../template/src/ai/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
-import { createParticleSystem, createScreenShake } from "../../template/src/vfx/index.js";
+import { createScreenShake, createSoftBatch } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
@@ -18,6 +18,7 @@ import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { advancePlayerAttack, advanceProjectile, canStandInZone, createHitStop, enemyCanHit, ENEMY_RANGE, knockback, PLAYER_IMPACT_DELAY,
   startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { treeView } from "./tree-view.mjs";
+import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
 import { drawVault } from "./visuals.mjs";
 import { getMinimapTransform } from "./minimap.mjs";
 
@@ -32,12 +33,12 @@ const error = document.querySelector("#error");
 const numbers = document.querySelector("#numbers");
 const quality = document.querySelector("#quality");
 const bus = createEventBus();
-const particles = createParticleSystem(bus, { capacity: 100 });
 const shake = createScreenShake(bus);
 const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
 const renderer = createRenderer(canvas);
+const softBatch = createSoftBatch(canvas.getContext("webgl"), { maxQuads: EFFECT_LIMITS.quads });
 const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
 const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => renderer.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => renderer.resize(size) });
@@ -68,9 +69,13 @@ let lastMessage = "";
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
 let visualTime = 0;
 const flashes = new Map();
+const effects = createCombatEffects({ bus,
+  poseOf: (id, alpha = 1) => animations.get(id)?.sample(alpha),
+  actorOf: (id) => data?.zone && [...data.zone.enemies, data.zone.boss].find((enemy) => enemy.id === id) });
 
 function setQuality(high) {
   preferences.highEffects = high;
+  effects.setEnabled(high);
   document.body.classList.toggle("low-effects", !high);
   quality.textContent = `Effects: ${high ? "High" : "Low"}`;
   quality.setAttribute("aria-pressed", String(high));
@@ -372,6 +377,7 @@ scenes.add("run", {
     projectiles = [];
     enemyAttacks = new Map();
     hitStop = createHitStop();
+    effects.reset();
     aim = { x: 0, z: 1 };
     lastHudKey = "";
     lastMapKey = "";
@@ -414,8 +420,7 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
   if (!preferences.highEffects) return;
   flashes.set(targetId, visualTime + 0.16);
-  bus.emit("vfx:emit", { preset: "burst", x: target.x, y: 1, z: target.z, color: targetId === "hero" ? "#d16d43" : "#9c302a", count: 10 });
-  bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1, duration: 0.2 });
+  bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
   if (!(renderer.size.width > 0 && renderer.size.height > 0)) return;
   const matrix = camera.getViewProjection(renderer.size.width / renderer.size.height);
   const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
@@ -642,7 +647,7 @@ window.addEventListener("keydown", (event) => {
 function update(dt) {
   if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) return;
   visualTime += dt;
-  particles.update(dt);
+  effects.update(dt);
   shake.update(dt);
   for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
   if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
@@ -812,8 +817,8 @@ function render(alpha) {
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
-  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha, projectiles, enemyAttacks);
-  if (data?.zone && preferences.highEffects) particles.render(renderer);
+  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha, projectiles, enemyAttacks,
+    () => effects.render(softBatch, camera.getViewProjection(canvas.width / canvas.height), { alpha, projectiles }));
   camera.setTarget(target);
 }
 
@@ -829,7 +834,8 @@ window.addEventListener("pagehide", () => {
   resize.dispose();
   input.dispose();
   runtime?.dispose();
-  particles.dispose();
+  effects.dispose();
+  softBatch.dispose();
   shake.dispose();
   meta.dispose();
   renderer.dispose();
