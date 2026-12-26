@@ -4,13 +4,13 @@ import { createInput } from "../../template/src/core/input.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createSceneManager } from "../../template/src/core/scene-manager.js";
-import { createCharacterMotion, createRenderer } from "../../template/src/graphics/index.js";
+import { createCharacterMotion } from "../../template/src/graphics/index.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { findPath, createFlowField } from "../../template/src/ai/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
-import { createScreenShake, createSoftBatch } from "../../template/src/vfx/index.js";
+import { createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
@@ -18,9 +18,12 @@ import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { advancePlayerAttack, advanceProjectile, canStandInZone, createHitStop, enemyCanHit, ENEMY_RANGE, knockback, PLAYER_IMPACT_DELAY,
   startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { treeView } from "./tree-view.mjs";
-import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
-import { drawVault } from "./visuals.mjs";
-import { getMinimapTransform } from "./minimap.mjs";
+import { createCombatEffects } from "./effects.mjs";
+import { drawMinimap } from "./minimap.mjs";
+import { createVaultView } from "./render/view.mjs";
+
+/** Working title: the page heading, tab and menu all read it from here. */
+const GAME_TITLE = "Ember Vault";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
@@ -31,17 +34,19 @@ const actions = document.querySelector("#actions");
 const message = document.querySelector("#message");
 const error = document.querySelector("#error");
 const numbers = document.querySelector("#numbers");
-const quality = document.querySelector("#quality");
+const menuButton = document.querySelector("#menu");
+const hint = document.querySelector("#hint");
+document.title = GAME_TITLE;
+document.querySelector("#title").textContent = GAME_TITLE;
 const bus = createEventBus();
 const shake = createScreenShake(bus);
 const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
-const renderer = createRenderer(canvas);
-const softBatch = createSoftBatch(canvas.getContext("webgl"), { maxQuads: EFFECT_LIMITS.quads });
+const view = openView();
 const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
-const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => renderer.size });
-const resize = observeCanvasResize(canvas, { onResize: (size) => renderer.resize(size) });
+const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => view.size });
+const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 let run;
 let runtime;
 let data;
@@ -73,18 +78,30 @@ const effects = createCombatEffects({ bus,
   poseOf: (id, alpha = 1) => animations.get(id)?.sample(alpha),
   actorOf: (id) => data?.zone && [...data.zone.enemies, data.zone.boss].find((enemy) => enemy.id === id) });
 
+function openView() {
+  try {
+    return createVaultView(canvas, { onProgress: (share) => {
+      const bar = overlay.querySelector("progress");
+      if (bar) bar.value = share;
+    } });
+  } catch (cause) {
+    showFailure("This game needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.");
+    throw cause;
+  }
+}
+
+function showFailure(text) {
+  const section = panel("The vault cannot open");
+  paragraph(section, text);
+}
+
 function setQuality(high) {
   preferences.highEffects = high;
   effects.setEnabled(high);
+  view.setQuality(high);
   document.body.classList.toggle("low-effects", !high);
-  quality.textContent = `Effects: ${high ? "High" : "Low"}`;
-  quality.setAttribute("aria-pressed", String(high));
 }
 setQuality(preferences.highEffects !== false);
-quality.addEventListener("click", () => {
-  setQuality(!preferences.highEffects);
-  saveMeta();
-});
 
 function warnStorage() {
   if (!store.persistent) error.textContent = `Saving is unavailable; progress lasts only until this page closes. ${store.lastError?.message ?? ""}`;
@@ -155,18 +172,74 @@ function paragraph(parent, text) {
   parent.append(element);
 }
 
+function showLoading() {
+  const section = panel(GAME_TITLE);
+  section.classList.add("title-panel");
+  paragraph(section, "Loading the vault…");
+  const bar = document.createElement("progress");
+  bar.max = 1;
+  bar.value = 0;
+  section.append(bar);
+}
+
+function qualityChoice(parent) {
+  const row = document.createElement("div");
+  row.className = "row quality";
+  const buttons = [["High", true], ["Low", false]].map(([label, high]) => button(row, `${label} quality`, () => {
+    setQuality(high);
+    saveMeta();
+    mark();
+  }));
+  const mark = () => buttons.forEach((element, index) => element.setAttribute("aria-pressed", String((index === 0) === preferences.highEffects)));
+  mark();
+  parent.append(row);
+}
+
+function controlsList(parent) {
+  const list = document.createElement("dl");
+  list.className = "controls";
+  for (const [keys, action] of [["W A S D or arrows", "Move"], ["Left click", "Move there, or attack an enemy"], ["Space", "Attack toward the cursor"],
+    ["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["R", "Reset the camera"], ["Esc", "Menu"]]) {
+    const term = document.createElement("dt"), detail = document.createElement("dd");
+    term.textContent = keys;
+    detail.textContent = action;
+    list.append(term, detail);
+  }
+  parent.append(list);
+}
+
 function showTitle() {
   hud.hidden = true;
-  const section = panel("Ember Vault");
+  const section = panel(GAME_TITLE);
   section.classList.add("title-panel");
-  paragraph(section, "A dark descent into the forgotten depths");
   button(section, run.state?.status === "active" ? "Continue descent" : "Enter the vault", () => {
     if (run.state?.status === "active") {
       hud.hidden = false;
       overlay.replaceChildren();
     } else showHome();
-  });
+  }).classList.add("primary");
+  qualityChoice(section);
 }
+
+function showMenu() {
+  if (data?.zone && run.state?.status === "active" && !overlay.children.length) {
+    const section = panel("Paused");
+    section.classList.add("menu-panel");
+    button(section, "Resume", () => overlay.replaceChildren()).classList.add("primary");
+    controlsList(section);
+    qualityChoice(section);
+  }
+}
+menuButton.addEventListener("click", showMenu);
+
+function showHint() {
+  hint.hidden = Boolean(preferences.hintSeen);
+}
+hint.querySelector("button").addEventListener("click", () => {
+  preferences.hintSeen = true;
+  hint.hidden = true;
+  saveMeta();
+});
 
 function showOutcome(victory, floorNumber) {
   hud.hidden = true;
@@ -182,7 +255,7 @@ function showHome(note = "") {
   if (note) paragraph(section, note);
   paragraph(section, `Embers: ${meta.getCurrency("embers")} · Floors available: ${meta.isUnlocked("floor:3") ? 3 : 2}`);
   const choices = document.createElement("div");
-  choices.className = "row";
+  choices.className = "row classes";
   for (const hero of CLASSES) {
     button(choices, `${hero.name} · ${hero.health} HP · ${hero.damage} damage`, () => {
       preferences.classId = hero.id;
@@ -213,7 +286,7 @@ function showHome(note = "") {
   section.append(options);
   const controls = document.createElement("div");
   controls.className = "row";
-  button(controls, "Start run", startRun);
+  button(controls, "Start run", startRun).classList.add("primary");
   button(controls, "Meta progression", showMetaTree);
   section.append(controls);
 }
@@ -389,8 +462,10 @@ scenes.add("run", {
     for (const enemy of [...data.zone.enemies, data.zone.boss]) {
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
     }
+    view.enterZone(floor, `${context.state.seed}:${context.state.floor}`);
     camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z });
     hud.hidden = false;
+    showHint();
     overlay.replaceChildren();
     revealMap();
     checkpoint();
@@ -418,11 +493,10 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
     killing: target.hp <= 0, direction, projectileKind });
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
-  if (!preferences.highEffects) return;
   flashes.set(targetId, visualTime + 0.16);
-  bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
-  if (!(renderer.size.width > 0 && renderer.size.height > 0)) return;
-  const matrix = camera.getViewProjection(renderer.size.width / renderer.size.height);
+  if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
+  if (!(view.size.width > 0 && view.size.height > 0)) return;
+  const matrix = camera.getViewProjection(view.size.width / view.size.height);
   const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
   const w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
   if (w <= 0) return;
@@ -522,35 +596,17 @@ function updateHud() {
 function updateMinimap() {
   if (!data?.zone || run.state.status !== "active") return;
   const p = data.player;
-  const mapKey = JSON.stringify([p.x, p.z, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
+  const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
   if (mapKey === lastMapKey) return;
   lastMapKey = mapKey;
   let image = map.firstElementChild;
   if (!image) {
     image = document.createElement("canvas");
-    image.width = 172;
-    image.height = 140;
     image.className = "minimap";
     map.append(image);
   }
-  const ctx = image.getContext("2d");
-  ctx.resetTransform();
-  ctx.clearRect(0, 0, image.width, image.height);
-  ctx.setTransform(...getMinimapTransform(floor, camera.yaw, image.width, image.height));
-  const explored = new Set(data.zone.explored);
-  for (const index of explored) {
-    ctx.fillStyle = floor.layers[0].data[index] === 1 ? "#8c7c69" : "#332b2a";
-    ctx.fillRect(index % floor.width - 0.5, Math.floor(index / floor.width) - 0.5, 1, 1);
-  }
-  for (const [kind, color] of [["treasure", "#f5d276"], ["shop", "#76c19a"], ["arena", data.zone.bossDefeated ? "#7edcf2" : "#e67d59"]]) {
-    const point = kind === "arena" ? floor.arena.center : floor[kind];
-    if (explored.has(point.y * floor.width + point.x)) {
-      ctx.fillStyle = color;
-      ctx.fillRect(point.x - 1.5, point.y - 1.5, 3, 3);
-    }
-  }
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(p.x / TILE_SIZE - 1.5, p.z / TILE_SIZE - 1.5, 3, 3);
+  drawMinimap(image, { floor, yaw: camera.yaw, explored: data.zone.explored, bossDefeated: data.zone.bossDefeated,
+    player: p, aim });
 }
 
 function updateStatus() {
@@ -561,8 +617,22 @@ function updateStatus() {
   orb.className = "orb";
   orb.style.setProperty("--fill", `${Math.max(0, p.hp / maxHealth) * 100}%`);
   orb.textContent = Math.ceil(p.hp);
-  const details = document.createElement("span");
-  details.textContent = `Zone ${run.state.floor}/${run.state.maxFloors} · HP ${Math.ceil(p.hp)}/${maxHealth} · Lv ${p.level} (${p.xp}/${runtime.progression.nextLevelXp} XP) · Gold ${p.gold}`;
+  orb.title = `${Math.ceil(p.hp)} of ${maxHealth} health`;
+  const details = document.createElement("div");
+  details.className = "stats";
+  const line = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    details.append(element);
+  };
+  line("b", `Level ${p.level}`);
+  const bar = document.createElement("div"), fill = document.createElement("i");
+  bar.className = "xp";
+  bar.title = `${p.xp}/${runtime.progression.nextLevelXp} XP`;
+  bar.style.setProperty("--fill", `${Math.min(1, p.xp / runtime.progression.nextLevelXp) * 100}%`);
+  bar.append(fill);
+  details.append(bar);
+  line("span", `Zone ${run.state.floor} of ${run.state.maxFloors} · ${p.gold} gold`);
   status.append(orb, details);
   message.textContent = lastMessage;
 }
@@ -637,6 +707,10 @@ canvas.addEventListener("wheel", (event) => {
   camera.distance = Math.max(10, Math.min(26, camera.distance + Math.sign(event.deltaY) * 1.5));
 }, { passive: false });
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Escape" && !event.repeat) {
+    if (overlay.querySelector(".menu-panel")) overlay.replaceChildren();
+    else showMenu();
+  }
   if (event.code === "KeyR" && !overlay.children.length) {
     camera.yaw = 0;
     camera.pitch = 0.9;
@@ -817,13 +891,26 @@ function render(alpha) {
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
-  drawVault(renderer, camera, data, floor, visualTime, preferences.highEffects, flashes, animations, alpha, projectiles, enemyAttacks,
-    () => effects.render(softBatch, camera.getViewProjection(canvas.width / canvas.height), { alpha, projectiles }));
+  view.render({ source: camera, data, time: visualTime, alpha, flashes, animations, projectiles, enemyAttacks,
+    drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha, projectiles }) });
   camera.setTarget(target);
 }
 
+showLoading();
+try {
+  await view.ready;
+} catch (cause) {
+  showFailure("Some of the game's files did not load. Check your connection and reload the page.");
+  throw cause;
+}
 run = makeRun();
 run.restore();
+if (!data?.zone) {
+  // The menu needs a room behind it before any run exists.
+  const hall = generateFloor({ seed: "threshold", floor: 1 });
+  view.enterZone(hall, "threshold");
+  camera.followImmediately({ ...worldAt(hall.entrance), y: 0 });
+}
 showTitle();
 warnStorage();
 const loop = createGameLoop({ update, render });
@@ -835,8 +922,7 @@ window.addEventListener("pagehide", () => {
   input.dispose();
   runtime?.dispose();
   effects.dispose();
-  softBatch.dispose();
   shake.dispose();
   meta.dispose();
-  renderer.dispose();
+  view.dispose();
 }, { once: true });

@@ -1,0 +1,151 @@
+import * as THREE from "../vendor/three/three.module.js";
+import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { worldAt } from "../zone.mjs";
+import { brazierGeometry, columnGeometry, createFlames, createMist, createPortal, createRelic, pebbleGeometries } from "./props.mjs";
+import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
+import { buildTerrain } from "./terrain.mjs";
+
+const CHUNK = 16;
+
+function meshFrom(arrays, sizes, material) {
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, array] of Object.entries(arrays)) geometry.setAttribute(name, new THREE.BufferAttribute(array instanceof Float32Array ? array : new Float32Array(array), sizes[name] ?? 3));
+  if (!geometry.attributes.normal) {
+    const up = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 1; i < up.length; i += 3) up[i] = 1;
+    geometry.setAttribute("normal", new THREE.BufferAttribute(up, 3));
+  }
+  geometry.computeBoundingSphere();
+  // Wall height is set in the vertex shader, so culling has to allow for it.
+  geometry.boundingSphere.radius += 2.6;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+const SIZES = { top: 2, toward: 2, along: 1, rise: 1, depth: 1 };
+
+/** Builds everything that stays put in one zone. It is complete before the first frame and never changes as the player moves. */
+export function buildEnvironment({ floor, seed, assets, materials, shared, high }) {
+  const group = new THREE.Group(), owned = [];
+  const own = (resource) => { owned.push(resource); return resource; };
+  const alcoves = planAlcoves(floor, seed), terrain = buildTerrain(floor, { seed, niches: alcoves });
+  for (const chunk of terrain.chunks.values()) {
+    for (const [kind, material] of [["floor", materials.floor], ["rock", materials.rock], ["wall", materials.wall]]) {
+      if (!chunk[kind]?.position.length) continue;
+      const mesh = meshFrom(chunk[kind], SIZES, material);
+      own(mesh.geometry);
+      if (kind !== "floor") {
+        mesh.castShadow = true;
+        mesh.customDepthMaterial = kind === "wall" ? materials.wallDepth : materials.rockDepth;
+      }
+      group.add(mesh);
+    }
+  }
+
+  const items = layoutScenery(floor, terrain, alcoves, seed);
+  const { textures } = assets;
+  const rockMaterial = own(materials.prop({ map: assets.rocks.material.map, normalMap: assets.rocks.material.normalMap,
+    roughnessMap: assets.rocks.material.roughnessMap, roughness: 1, metalness: 0, color: new THREE.Color("#b4b4b8").multiplyScalar(3) }, "rubble",
+    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.35);"));
+  const statueMaterial = own(materials.prop({ map: assets.statue.material.map, normalMap: assets.statue.material.normalMap,
+    roughnessMap: assets.statue.material.roughnessMap, roughness: 1, metalness: 0, color: "#b4b8c0" }, "statue"));
+  const stoneMaterial = own(materials.prop({ map: textures.stone_color, normalMap: textures.stone_normal, roughnessMap: textures.stone_arh,
+    aoMap: textures.stone_arh, roughness: 1, metalness: 0, color: "#a8a9ae", side: THREE.DoubleSide }, "stone",
+    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.4);"));
+  const pebbleMaterial = own(materials.prop({ roughness: 0.95, metalness: 0, color: "#66656a", flatShading: true }, "pebble"));
+  const ironMaterial = own(materials.prop({ vertexColors: true, roughness: 0.5, metalness: 0.75 }, "iron"));
+
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler();
+  /** Instances are grouped by map area so whole groups can be skipped when they are off screen. */
+  const scatter = (list, geometries, material, { shadow, scaleOf }) => {
+    const groups = new Map();
+    for (const item of list) {
+      const variant = item.variant % geometries.length, key = `${variant}:${Math.floor(item.x / CHUNK)}:${Math.floor(item.z / CHUNK)}`;
+      if (!groups.has(key)) groups.set(key, { variant, entries: [] });
+      groups.get(key).entries.push(item);
+    }
+    for (const { variant, entries } of groups.values()) {
+      const mesh = own(new THREE.InstancedMesh(geometries[variant], material, entries.length));
+      entries.forEach((item, i) => {
+        euler.set(item.tilt ?? 0, item.yaw, (item.tilt ?? 0) * 0.5);
+        mesh.setMatrixAt(i, matrix.compose(at.set(item.x, item.y, item.z), turn.setFromEuler(euler), scaleOf(item, size)));
+      });
+      mesh.computeBoundingSphere();
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  };
+  const of = (kind) => items.filter((item) => item.kind === kind);
+  scatter(of("rock"), assets.rocks.geometries, rockMaterial, { shadow: true, scaleOf: (item, out) => out.setScalar(item.scale) });
+  scatter(of("slab"), assets.rocks.geometries, rockMaterial, { shadow: high, scaleOf: (item, out) => out.set(item.scale, item.height, item.scale) });
+  scatter(of("pebble"), pebbleGeometries().map(own), pebbleMaterial, { shadow: false, scaleOf: (item, out) => out.set(item.scale, item.height, item.scale) });
+  scatter(of("statue").map((item) => ({ ...item, variant: 0 })), [assets.statue.geometry], statueMaterial, { shadow: true, scaleOf: (_item, out) => out.setScalar(2.35) });
+  const braziers = of("brazier");
+  scatter(braziers.map((item) => ({ ...item, variant: 0 })), [own(brazierGeometry())], ironMaterial, { shadow: true, scaleOf: (item, out) => out.setScalar(item.scale) });
+  const columns = of("column").map((item) => columnGeometry(item, seed));
+  if (columns.length) {
+    const mesh = new THREE.Mesh(own(mergeGeometries(columns)), stoneMaterial);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    for (const column of columns) column.dispose();
+  }
+
+  const bake = bakeTorchlight(terrain, braziers.map(({ x, z }) => ({ x, z, strength: 1 })));
+  const light = own(new THREE.DataTexture(bake.data, bake.width, bake.height, THREE.RGBAFormat, THREE.FloatType));
+  const half = new Uint16Array(bake.data.length);
+  for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(bake.data[i]);
+  // Half floats can be smoothly filtered on every WebGL 2 device; full floats cannot.
+  light.image.data = half;
+  light.type = THREE.HalfFloatType;
+  light.minFilter = light.magFilter = THREE.LinearFilter;
+  light.needsUpdate = true;
+  shared.uBake.value = light;
+  shared.uBakeRect.value.set(bake.x0 - bake.step / 2, bake.z0 - bake.step / 2, 1 / (bake.width * bake.step), 1 / (bake.height * bake.step));
+
+  const flames = createFlames(braziers.map(({ x, z }) => ({ x, y: 1.13, z })), shared, { high });
+  group.add(flames);
+  let mist = null;
+  if (high) group.add(mist = createMist(shared));
+  const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared) };
+  for (const [kind, relic] of Object.entries(relics)) {
+    const point = worldAt(floor[kind]);
+    relic.position.set(point.x, 0, point.z);
+    group.add(relic);
+  }
+  const center = worldAt(floor.arena.center), portal = createPortal(shared);
+  portal.position.set(center.x, 0, center.z);
+  group.add(portal);
+  shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
+  for (const item of [flames, relics.treasure, relics.shop, portal, ...(mist ? [mist] : [])]) {
+    item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
+  }
+
+  return {
+    group, center,
+    update({ zone, time, yaw, focus, pixels }) {
+      if (mist) mist.position.set(focus.x, 0.55, focus.z);
+      if (flames.userData.scale) flames.userData.scale.value = pixels;
+      let lit = null;
+      for (const kind of ["treasure", "shop"]) {
+        const relic = relics[kind];
+        relic.visible = Boolean(zone && !zone[kind].claimed && zone[kind].item);
+        if (!relic.visible) continue;
+        relic.userData.update(time);
+        const distance = Math.hypot(relic.position.x - focus.x, relic.position.z - focus.z);
+        if (distance < (lit?.distance ?? 26)) lit = { distance, position: relic.position, color: kind === "shop" ? "#4fd6a0" : "#ffb347" };
+      }
+      portal.visible = Boolean(zone?.bossDefeated);
+      if (portal.visible) {
+        portal.userData.update(time, yaw);
+        if (Math.hypot(center.x - focus.x, center.z - focus.z) < 26) lit = { position: portal.position, color: "#6fd2f2" };
+      }
+      return lit;
+    },
+    dispose() {
+      group.removeFromParent();
+      for (const resource of owned) resource.dispose();
+    },
+  };
+}

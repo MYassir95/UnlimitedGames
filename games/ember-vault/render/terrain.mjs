@@ -1,0 +1,300 @@
+import { createRng } from "../../../template/src/procgen/index.js";
+import { TILE_SIZE, floorField } from "../zone.mjs";
+
+export const WALL_HEIGHT = 2.3;
+const SUBDIVISIONS = 4;
+const STEP = TILE_SIZE / SUBDIVISIONS;
+const MARGIN = 5;
+const ROCK_REACH = 7;
+const ISLAND_AREA = 15;
+const CHUNK = 16;
+
+const smooth = (t) => t * t * (3 - 2 * t);
+
+export function createNoise(seed) {
+  const table = new Float32Array(4096);
+  const rng = createRng(seed);
+  for (let i = 0; i < table.length; i++) table[i] = rng.next();
+  const at = (x, y) => table[((x & 63) + (y & 63) * 64)];
+  return (x, y) => {
+    const ix = Math.floor(x), iy = Math.floor(y), u = smooth(x - ix), v = smooth(y - iy);
+    const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * u;
+    const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * u;
+    return top + (bottom - top) * v;
+  };
+}
+
+// The visual floor always reaches slightly past the walkable edge, so walls never stand where an actor can.
+function edgeLevel(noise, x, z) {
+  return 0.36 - 0.1 * noise(x * 0.45, z * 0.45);
+}
+
+function createGrid(zone, noise, niches) {
+  const x0 = -MARGIN * TILE_SIZE, z0 = -MARGIN * TILE_SIZE;
+  const nx = (zone.width - 1 + 2 * MARGIN) * SUBDIVISIONS + 1, nz = (zone.height - 1 + 2 * MARGIN) * SUBDIVISIONS + 1;
+  const field = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * STEP, z = z0 + j * STEP;
+    field[j * nx + i] = floorField(zone, x, z) - edgeLevel(noise, x, z);
+  }
+  for (const niche of niches) {
+    const reach = niche.radius + STEP * 3;
+    for (let j = Math.max(0, Math.floor((niche.z - reach - z0) / STEP)); j <= Math.min(nz - 1, Math.ceil((niche.z + reach - z0) / STEP)); j++) {
+      for (let i = Math.max(0, Math.floor((niche.x - reach - x0) / STEP)); i <= Math.min(nx - 1, Math.ceil((niche.x + reach - x0) / STEP)); i++) {
+        const value = (niche.radius - Math.hypot(x0 + i * STEP - niche.x, z0 + j * STEP - niche.z)) * 0.6;
+        field[j * nx + i] = Math.max(field[j * nx + i], value);
+      }
+    }
+  }
+  // Exact zeros would create degenerate contour vertices.
+  for (let k = 0; k < field.length; k++) if (Math.abs(field[k]) < 1e-4) field[k] = 1e-4;
+  return { x0, z0, nx, nz, field };
+}
+
+// Marks solid regions small enough to be a lone pillar instead of a wall.
+function findIslands({ nx, nz, x0, z0, field }) {
+  const label = new Int32Array(nx * nz).fill(-1);
+  const islands = [];
+  for (let start = 0; start < field.length; start++) {
+    if (field[start] > 0 || label[start] !== -1) continue;
+    const stack = [start], nodes = [];
+    label[start] = -2;
+    while (stack.length) {
+      const node = stack.pop();
+      nodes.push(node);
+      const i = node % nx, j = (node - i) / nx;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di, b = j + dj, next = b * nx + a;
+        if (a < 0 || b < 0 || a >= nx || b >= nz || field[next] > 0 || label[next] !== -1) continue;
+        label[next] = -2;
+        stack.push(next);
+      }
+    }
+    if (nodes.length * STEP * STEP > ISLAND_AREA) continue;
+    let x = 0, z = 0;
+    for (const node of nodes) { x += x0 + (node % nx) * STEP; z += z0 + Math.floor(node / nx) * STEP; label[node] = islands.length; }
+    islands.push({ x: x / nodes.length, z: z / nodes.length, area: nodes.length * STEP * STEP });
+  }
+  return { label, islands };
+}
+
+// Per-node distance and smoothed direction to the nearest visible floor.
+function measureSolid({ nx, nz, field }) {
+  const ox = new Float32Array(nx * nz), oz = new Float32Array(nx * nz), distance = new Float32Array(nx * nz).fill(1e6);
+  for (let k = 0; k < field.length; k++) if (field[k] > 0) distance[k] = 0;
+  const relax = (k, i, j, di, dj) => {
+    const a = i + di, b = j + dj;
+    if (a < 0 || b < 0 || a >= nx || b >= nz) return;
+    const n = b * nx + a;
+    if (distance[n] >= 1e6) return;
+    const vx = ox[n] + di, vz = oz[n] + dj, d = Math.hypot(vx, vz);
+    if (d < distance[k]) { distance[k] = d; ox[k] = vx; oz[k] = vz; }
+  };
+  const near = [[-1, 0], [0, -1], [-1, -1], [1, -1]];
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) for (const [a, b] of near) relax(j * nx + i, i, j, a, b);
+    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) for (const [a, b] of near) relax(j * nx + i, i, j, -a, -b);
+    for (let j = 0; j < nz; j++) for (let i = nx - 1; i >= 0; i--) for (const [a, b] of near) relax(j * nx + i, i, j, -a, b);
+    for (let j = nz - 1; j >= 0; j--) for (let i = 0; i < nx; i++) for (const [a, b] of near) relax(j * nx + i, i, j, a, -b);
+  }
+  let dx = new Float32Array(nx * nz), dz = new Float32Array(nx * nz);
+  for (let k = 0; k < field.length; k++) if (distance[k] > 0) { dx[k] = ox[k] / distance[k]; dz[k] = oz[k] / distance[k]; }
+  const blur = (source) => {
+    const half = new Float32Array(source.length), result = new Float32Array(source.length), r = 2;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      let sum = 0;
+      for (let d = -r; d <= r; d++) sum += source[j * nx + Math.max(0, Math.min(nx - 1, i + d))];
+      half[j * nx + i] = sum;
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      let sum = 0;
+      for (let d = -r; d <= r; d++) sum += half[Math.max(0, Math.min(nz - 1, j + d)) * nx + i];
+      result[j * nx + i] = sum;
+    }
+    return result;
+  };
+  for (let pass = 0; pass < 2; pass++) { dx = blur(dx); dz = blur(dz); }
+  for (let k = 0; k < field.length; k++) {
+    const length = Math.hypot(dx[k], dz[k]) || 1;
+    dx[k] /= length; dz[k] /= length;
+    distance[k] *= STEP;
+  }
+  return { distance, dx, dz };
+}
+
+function traceLoops(segments) {
+  const next = new Map();
+  for (const segment of segments) next.set(segment[0].key, segment);
+  const loops = [];
+  while (next.size) {
+    const [first] = next.values();
+    const loop = [];
+    let segment = first;
+    while (segment) {
+      next.delete(segment[0].key);
+      loop.push(segment[0]);
+      segment = next.get(segment[1].key);
+    }
+    if (loop.length > 2) loops.push(loop);
+  }
+  return loops;
+}
+
+function dressLoop(points) {
+  const count = points.length;
+  let length = 0;
+  for (let i = 0; i < count; i++) {
+    const before = points[(i + count - 2) % count], after = points[(i + 2) % count];
+    const tx = after.x - before.x, tz = after.z - before.z, size = Math.hypot(tx, tz) || 1;
+    // Floor lies on the left of the direction of travel, so this normal points into the room.
+    points[i].nx = tz / size; points[i].nz = -tx / size;
+    points[i].s = length;
+    const next = points[(i + 1) % count];
+    length += Math.hypot(next.x - points[i].x, next.z - points[i].z);
+  }
+  return { points, length };
+}
+
+/**
+ * Turns collision data into renderable surfaces. Floor, wall and rock vertices share one contour,
+ * and every wall vertex stores a tall and a cut-away height so the shader can lower walls that
+ * stand between the camera and the room.
+ */
+export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
+  const noise = createNoise(seed);
+  const grid = createGrid(zone, noise, niches);
+  const { nx, nz, x0, z0, field } = grid;
+  const { label, islands } = findIslands(grid);
+  const solid = measureSolid(grid);
+  const chunks = new Map();
+  const chunkAt = (x, z) => {
+    const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+    if (!chunks.has(key)) chunks.set(key, { floor: { position: [] },
+      rock: { position: [], normal: [], top: [], toward: [], depth: [] },
+      wall: { position: [], normal: [], along: [], rise: [], top: [], toward: [] } });
+    return chunks.get(key);
+  };
+  const heights = (x, z, distance, island) => {
+    if (island) return [0.06 + 0.2 * noise(x * 1.3, z * 1.3), 0.06 + 0.2 * noise(x * 1.3, z * 1.3)];
+    const broken = Math.round(noise(x * 0.35 + 9, z * 0.35) * 5) / 5;
+    const rise = Math.min(distance * 0.5, 1.4) * noise(x * 0.5, z * 0.5 + 20);
+    return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25, WALL_HEIGHT - 0.35 + broken * 0.7 + rise];
+  };
+  const nodes = new Array(nx * nz);
+  const node = (i, j) => {
+    const k = j * nx + i;
+    if (!nodes[k]) {
+      const x = x0 + i * STEP, z = z0 + j * STEP;
+      nodes[k] = { key: k, x, z, value: field[k], island: label[k] >= 0, distance: solid.distance[k], dx: solid.dx[k], dz: solid.dz[k] };
+      nodes[k].top = heights(x, z, nodes[k].distance, nodes[k].island);
+    }
+    return nodes[k];
+  };
+  const crossings = new Map();
+  const cross = (a, b) => {
+    const key = a.key < b.key ? `${a.key}:${b.key}` : `${b.key}:${a.key}`;
+    if (!crossings.has(key)) {
+      const t = a.value / (a.value - b.value), rock = a.value < 0 ? a : b;
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      crossings.set(key, { key, x, z, value: 0, island: rock.island, distance: 0, dx: rock.dx, dz: rock.dz, top: heights(x, z, 0, rock.island) });
+    }
+    return crossings.get(key);
+  };
+  const segments = [];
+  const emit = (polygon, isFloor) => {
+    for (let i = 1; i + 1 < polygon.length; i++) {
+      const triangle = [polygon[0], polygon[i], polygon[i + 1]];
+      const chunk = chunkAt((triangle[0].x + triangle[1].x + triangle[2].x) / 3, (triangle[0].z + triangle[1].z + triangle[2].z) / 3);
+      for (const p of triangle) {
+        if (isFloor) { chunk.floor.position.push(p.x, 0, p.z); continue; }
+        const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
+        const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
+        const size = Math.hypot(gx, 1.2, gz);
+        chunk.rock.position.push(p.x, 0, p.z);
+        chunk.rock.normal.push(-gx / size, 1.2 / size, -gz / size);
+        chunk.rock.top.push(p.top[0], p.top[1]);
+        chunk.rock.toward.push(p.dx, p.dz);
+        chunk.rock.depth.push(p.distance);
+      }
+    }
+  };
+  for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+    const a = node(i, j), b = node(i + 1, j), c = node(i + 1, j + 1), d = node(i, j + 1);
+    if (a.distance > ROCK_REACH && b.distance > ROCK_REACH && c.distance > ROCK_REACH && d.distance > ROCK_REACH) continue;
+    // Wound counter-clockwise seen from above.
+    for (const triangle of [[a, c, b], [a, d, c]]) {
+      const floor = [], rock = [], cut = [];
+      for (let k = 0; k < 3; k++) {
+        const p = triangle[k], q = triangle[(k + 1) % 3];
+        (p.value > 0 ? floor : rock).push(p);
+        if ((p.value > 0) !== (q.value > 0)) {
+          const point = cross(p, q);
+          floor.push(point); rock.push(point);
+          cut.push({ point, leaving: p.value > 0 });
+        }
+      }
+      if (floor.length > 2) emit(floor, true);
+      if (rock.length > 2) emit(rock, false);
+      if (cut.length === 2) {
+        const from = cut.find((entry) => entry.leaving), to = cut.find((entry) => !entry.leaving);
+        if (from.point !== to.point) segments.push([from.point, to.point]);
+      }
+    }
+  }
+  const loops = traceLoops(segments).map(dressLoop);
+  for (const loop of loops) addWall(loop, chunkAt);
+  return { chunks, loops, islands, grid, solid };
+}
+
+const COURSE = 3.4;
+
+function addWall({ points, length }, chunkAt) {
+  const repeats = Math.max(1, Math.round(length / COURSE));
+  const scale = repeats / Math.max(length, 1e-6);
+  const island = points[0].island;
+  const push = (wall, x, z, normal, along, rise, top, toward) => {
+    wall.position.push(x, 0, z);
+    wall.normal.push(normal[0], normal[1], normal[2]);
+    wall.along.push(along);
+    wall.rise.push(rise);
+    wall.top.push(top[0], top[1]);
+    wall.toward.push(toward[0], toward[1]);
+  };
+  const quad = (wall, p, q, rises, lift = 0) => {
+    const [low, high] = rises;
+    for (const [v, r] of [[p, low], [q, low], [q, high], [p, low], [q, high], [p, high]]) {
+      push(wall, v.x, v.z, v.normal, v.along, r, [v.top[0] + lift, v.top[1] + lift], v.toward);
+    }
+  };
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], q = points[(i + 1) % points.length];
+    const a = { x: p.x, z: p.z, normal: [p.nx, 0, p.nz], along: p.s * scale, top: p.top, toward: [p.dx, p.dz] };
+    const b = { x: q.x, z: q.z, normal: [q.nx, 0, q.nz], along: (i + 1 === points.length ? length : q.s) * scale, top: q.top, toward: [q.dx, q.dz] };
+    const wall = chunkAt((p.x + q.x) / 2, (p.z + q.z) / 2).wall;
+    // The room is on the left when walking p to q, so q to p faces it.
+    quad(wall, b, a, [0, 0.5]);
+    quad(wall, b, a, [0.5, 1]);
+  }
+  if (island || length < 9) return;
+  const count = Math.floor(length / 5.2);
+  for (let k = 0; k < count; k++) {
+    const target = (k + 0.5) * length / count;
+    const p = points.find((point) => point.s >= target);
+    if (!p || p.blocked) continue;
+    const tx = -p.nz, tz = p.nx, half = 0.38, out = 0.17, back = -0.3, lift = 0.16;
+    const corner = (side, depth, normal, along) => ({ x: p.x + tx * side * half + p.nx * depth, z: p.z + tz * side * half + p.nz * depth,
+      normal, along, top: p.top, toward: [p.dx, p.dz] });
+    const u = p.s * scale, w = half * scale;
+    const wall = chunkAt(p.x, p.z).wall;
+    const face = [p.nx, 0, p.nz], right = [tx, 0, tz], left = [-tx, 0, -tz];
+    const quadOut = (from, to) => quad(wall, from, to, [0, 1], lift);
+    quadOut(corner(1, out, face, u + w), corner(-1, out, face, u - w));
+    quadOut(corner(1, back, right, u + w + 0.15), corner(1, out, right, u + w));
+    quadOut(corner(-1, out, left, u - w), corner(-1, back, left, u - w - 0.15));
+    const up = [0, 1, 0], cap = [corner(1, out, up, u + w), corner(1, back, up, u + w), corner(-1, back, up, u - w), corner(-1, out, up, u - w)];
+    for (const index of [0, 1, 2, 0, 2, 3]) {
+      const v = cap[index];
+      push(wall, v.x, v.z, up, v.along, 1, [v.top[0] + lift, v.top[1] + lift], v.toward);
+    }
+  }
+}
