@@ -25,6 +25,14 @@ export function windupState(state) {
     progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
 }
 
+/** Seconds a struck figure stays lit. */
+export const HIT_FLASH = 0.16;
+
+/** How brightly a struck figure is lit: 1 at the blow, fading to 0 at `until`. */
+export function hitFlash(until, time) {
+  return until === undefined ? 0 : Math.min(1, Math.max(0, (until - time) / HIT_FLASH));
+}
+
 export function actorSize(actor) {
   return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
 }

@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { enemyKind } from "../attacks.mjs";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, projectileHeight, windupState } from "../visuals.mjs";
+import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
@@ -144,7 +144,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
     if (!seen) { if (known) known.object.visible = false; return false; }
     const view = known ?? actorFor(id, actor, kind, hostile), dissolve = Math.max(0, (pose.death - 0.5) / 0.5);
     for (const { material: { userData: { uniforms } } } of view.meshes) {
-      uniforms.uFlash.value = flash ? 1 : 0;
+      // Low has no sparks or slash trails to mark a hit, so there the figure itself lights up more.
+      uniforms.uFlash.value = flash * (high ? 0.65 : 1);
       uniforms.uDissolve.value = dissolve;
     }
     view.update(pose, state);
@@ -219,13 +220,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: flashes.has("hero") });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: flashes.has(enemy.id) })) continue;
+          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

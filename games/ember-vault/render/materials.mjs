@@ -97,9 +97,9 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   float rimAmount = pow(1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
   vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
   outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"} * ${cloth};
-  // Brightest along the outline, so a struck figure keeps its shape.
-  float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-  outgoingLight += uFlash * (outgoingLight * 0.9 + vec3(1.0, 0.72, 0.5) * (0.07 + 0.55 * edge * edge));`;
+  // Brightest along the outline, so a struck figure keeps its shape and its own colours.
+  float edge = 1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0);
+  outgoingLight += uFlash * (outgoingLight * 0.65 + vec3(1.0, 0.72, 0.5) * (0.025 + 0.65 * edge * edge * edge));`;
 
 const COMMON = /* glsl */`
 uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch; uniform float uTime; uniform vec3 uFocus;

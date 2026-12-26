@@ -12,7 +12,7 @@ import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
-import { projectileHeight, windupState } from "./visuals.mjs";
+import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
@@ -281,4 +281,14 @@ test("scenery is fixed by the seed, solid pieces stay off walkable ground and lo
       }
     }
   }
+});
+
+test("a struck figure is brightest at the blow and fades out instead of switching off", () => {
+  const until = 5 + HIT_FLASH, at = (share) => hitFlash(until, 5 + HIT_FLASH * share);
+  assert.ok(Math.abs(at(0) - 1) < 1e-9);
+  assert.ok(at(0.25) > at(0.5) && at(0.5) > at(0.9) && at(0.9) > 0);
+  assert.equal(at(1.5), 0);
+  // Drawing runs slightly behind the game step, so the blow can still lie ahead of the drawn moment.
+  assert.equal(at(-0.1), 1);
+  assert.equal(hitFlash(undefined, 5), 0);
 });
