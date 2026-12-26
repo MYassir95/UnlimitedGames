@@ -1,11 +1,10 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { isCommitted } from "../combat.mjs";
 import { overheadHeight, windupState } from "../visuals.mjs";
 import { NOISE } from "./materials.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
-const EDGE = 0.09, ROUND = 72;
+const EDGE = 0.18, ROUND = 72;
 
 function arc(radius, from, to, steps, [x, z] = [0, 0]) {
   return Array.from({ length: steps + 1 }, (_, i) => {
@@ -38,7 +37,10 @@ function pieces(shape) {
   });
 }
 
-/** A border strip just inside a loop. Loops run clockwise seen from above, holes the other way. */
+/**
+ * A border strip just inside a loop, as [x, z, share of the way along the loop, share of the way across the strip].
+ * Loops run clockwise seen from above, holes the other way.
+ */
 function border(loop) {
   const inner = loop.map(([x, z], i) => {
     const [px, pz] = loop.at(i - 1), [nx, nz] = loop[(i + 1) % loop.length];
@@ -46,9 +48,14 @@ function border(loop) {
     const ax = (z - pz) / a, az = (px - x) / a, bx = (nz - z) / b, bz = (x - nx) / b, scale = EDGE / (1 + ax * bx + az * bz);
     return [x + (ax + bx) * scale, z + (az + bz) * scale];
   });
+  const along = [0];
+  for (const [i, [x, z]] of loop.entries()) {
+    const [nx, nz] = loop[(i + 1) % loop.length];
+    along.push(along[i] + Math.hypot(nx - x, nz - z));
+  }
   return loop.flatMap((point, i) => {
-    const j = (i + 1) % loop.length;
-    return [point, loop[j], inner[j], point, inner[j], inner[i]];
+    const j = (i + 1) % loop.length, from = along[i] / along.at(-1), to = along[i + 1] / along.at(-1);
+    return [[...point, from, 0], [...loop[j], to, 0], [...inner[j], to, 1], [...point, from, 0], [...inner[j], to, 1], [...inner[i], from, 1]];
   });
 }
 
@@ -59,24 +66,43 @@ export function warningGeometry(shape) {
   area.setAttribute("position", new THREE.Float32BufferAttribute(triangles.flatMap(([x, z]) => [x, 0, z]), 3));
   area.setAttribute("share", new THREE.Float32BufferAttribute(triangles.map(([, , share]) => share), 1));
   edge.setAttribute("position", new THREE.Float32BufferAttribute(strips.flatMap(([x, z]) => [x, 0, z]), 3));
+  edge.setAttribute("strip", new THREE.Float32BufferAttribute(strips.flatMap(([, , along, across]) => [along, across]), 2));
   return { area, edge };
 }
 
 /**
- * The ground splits and glows. The bright part spreads out from the attacker and reaches the border at the moment
- * of the hit; the tint under the cracks covers the whole area, so its shape is clear from the start.
+ * The ground splits and glows. While the area still follows the player the cracks only smoulder; at the lock they
+ * ignite. The burning part spreads out from the attacker and reaches the border at the moment of the hit.
  */
 const areaMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { uFill: { value: 0 }, uTime: { value: 0 } },
+  uniforms: { uFill: { value: 0 }, uNear: { value: 0 }, uLocked: { value: 0 }, uSnap: { value: 0 }, uTime: { value: 0 } },
   vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill, uTime; varying float vShare; varying vec2 vGround; ${NOISE} void main() {
+  fragmentShader: `uniform float uFill, uNear, uLocked, uSnap, uTime; varying float vShare; varying vec2 vGround; ${NOISE} void main() {
     float reached = smoothstep(uFill + 0.012, uFill - 0.012, vShare), front = reached * smoothstep(uFill - 0.16, uFill, vShare);
     vec2 bent = vGround + 0.35 * vec2(noise2(vGround * 1.7), noise2(vGround * 1.7 + 9.0));
     float vein = min(abs(noise2(bent * 1.5) - 0.5), abs(noise2(bent * 2.9 + 5.0) - 0.5) * 1.25);
     float crack = smoothstep(0.075, 0.012, vein), heat = 0.75 + 0.25 * sin(uTime * 5.0 + bent.x * 3.0 + bent.y * 2.0);
-    vec3 waiting = mix(vec3(0.42, 0.035, 0.012), vec3(0.95, 0.12, 0.025), crack);
-    vec3 struck = mix(vec3(0.8, 0.075, 0.018), vec3(2.6, 0.75, 0.16) * heat, crack) + vec3(1.3, 0.3, 0.06) * front;
-    gl_FragColor = vec4(mix(waiting, struck, reached), mix(0.5 + 0.2 * crack, 0.66 + 0.3 * max(crack, front), reached));
+    vec4 smoulder = vec4(mix(vec3(0.3, 0.02, 0.008), vec3(0.8, 0.09, 0.02), crack * (0.4 + 0.6 * uNear)), 0.36 + 0.1 * uNear + 0.2 * crack);
+    vec3 ahead = mix(vec3(0.55, 0.045, 0.012), vec3(1.2, 0.2, 0.04), crack);
+    vec3 struck = mix(vec3(0.85, 0.085, 0.02), vec3(2.6, 0.75, 0.16) * heat, crack) + vec3(1.3, 0.3, 0.06) * front;
+    vec4 burning = vec4(mix(ahead, struck, reached), mix(0.56 + 0.2 * crack, 0.7 + 0.28 * max(crack, front), reached));
+    gl_FragColor = mix(mix(smoulder, burning, uLocked), vec4(2.4, 1.5, 0.7, 0.9), uSnap);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` });
+
+/**
+ * The countdown to the lock: a hot seam runs both ways round a dim border and closes as the area stops
+ * following the player. The border is then a thick, solid line.
+ */
+const edgeMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { uLock: { value: 0 }, uLocked: { value: 0 }, uSnap: { value: 0 } },
+  vertexShader: "attribute vec2 strip; varying vec2 vStrip; void main() { vStrip = strip; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform float uLock, uLocked, uSnap; varying vec2 vStrip; void main() {
+    float far = abs(vStrip.x * 2.0 - 1.0), seam = max(uLocked, step(far, uLock)), tip = seam * (1.0 - uLocked) * smoothstep(uLock - 0.07, uLock, far);
+    if (seam < 0.5 && vStrip.y > 0.4) discard;
+    vec3 color = mix(vec3(0.75, 0.09, 0.025), mix(vec3(1.6, 0.42, 0.08), vec3(1.9, 0.62, 0.16), uLocked), seam) + vec3(1.2, 0.9, 0.5) * max(tip, uSnap);
+    gl_FragColor = vec4(color, mix(0.6, 1.0, seam));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
@@ -89,7 +115,6 @@ export function createOverlays() {
   const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.26], [0.045, 0.045], [0.17, 0], [0.045, -0.045], [0, -0.26], [-0.045, -0.045], [-0.17, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
   const paints = {
     frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
-    following: flat("#ff5a34", { opacity: 0.6, depthTest: true, side: THREE.DoubleSide }), fixed: flat("#ffb074", { depthTest: true, side: THREE.DoubleSide }),
     mark: flat("#ffe2b0"), shade: flat("#c2280c", { opacity: 0.85 }),
   };
   const mesh = (geometry, paint, order, parent) => {
@@ -110,9 +135,10 @@ export function createOverlays() {
     return entry;
   };
   const makeGround = () => {
-    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial()), edge = mesh(undefined, "fixed", 31, root);
+    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial()), edge = new THREE.Mesh(undefined, edgeMaterial());
     area.renderOrder = 30;
-    root.add(area);
+    edge.renderOrder = 31;
+    root.add(area, edge);
     root.position.y = 0.06;
     object.add(root);
     grounds.push({ root, area, edge });
@@ -122,7 +148,7 @@ export function createOverlays() {
   function drawGround(attacks, time) {
     let used = 0;
     for (const state of attacks) {
-      const { active, fill } = windupState(state);
+      const { active, fill, lock, locked, snap } = windupState(state);
       if (!active) continue;
       const { x, z, dx, dz, shape } = state.area, ground = grounds[used++] ?? makeGround();
       if (!shapes.has(shape)) shapes.set(shape, warningGeometry(shape));
@@ -132,10 +158,15 @@ export function createOverlays() {
       ground.root.position.z = z;
       ground.root.rotation.y = Math.atan2(dx, dz);
       ground.area.geometry = area;
-      ground.area.material.uniforms.uFill.value = fill;
-      ground.area.material.uniforms.uTime.value = time;
+      const { uniforms } = ground.area.material, lines = ground.edge.material.uniforms;
+      uniforms.uFill.value = fill;
+      uniforms.uTime.value = time;
+      uniforms.uLocked.value = lines.uLocked.value = Number(locked);
+      uniforms.uNear.value = lines.uLock.value = lock;
+      // Ordinary enemies flash mostly along the border, so a crowd stays calm.
+      uniforms.uSnap.value = snap * (state.boss ? 0.8 : 0.25);
+      lines.uSnap.value = snap;
       ground.edge.geometry = edge;
-      ground.edge.material = paints[isCommitted(state) ? "fixed" : "following"];
     }
     for (let i = used; i < grounds.length; i++) grounds[i].root.visible = false;
   }
@@ -146,7 +177,7 @@ export function createOverlays() {
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
-        if (enemy.hp <= 0 || (!windup.active && !hurt)) continue;
+        if (enemy.hp <= 0 || (!windup.locked && !hurt)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
@@ -156,17 +187,16 @@ export function createOverlays() {
         const share = Math.max(0.01, enemy.hp / enemy.maxHp);
         entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
-        entry.warning.visible = windup.active;
-        // Above the bar on screen, whatever the camera's angle.
-        const size = enemy.boss ? 0.8 : 0.62;
+        entry.warning.visible = windup.locked;
+        // Above the bar on screen, whatever the camera's angle. It lands large and settles.
+        const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.snap * (enemy.boss ? 0.7 : 0.35));
         entry.warning.position.y = 0.12 + size * 0.45;
-        // It flares as the wind-up begins and again at the end.
-        entry.warning.scale.setScalar(size * (1 + 0.25 * Math.abs(windup.progress * 2 - 1) ** 3));
+        entry.warning.scale.setScalar(size);
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },
     dispose() {
-      const areas = grounds.map(({ area }) => area.material), geometries = [...shapes.values()].flatMap(Object.values);
+      const areas = grounds.flatMap(({ area, edge }) => [area.material, edge.material]), geometries = [...shapes.values()].flatMap(Object.values);
       for (const item of [bar, mark, ...areas, ...geometries, ...Object.values(paints)]) item.dispose();
     },
   };

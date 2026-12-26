@@ -48,7 +48,12 @@ Serve the repository root over HTTP because the game imports template modules.
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
-and a test compares them. `combat.mjs` runs the attacks and the dodge without
+and a test compares them. Every attack shows one cue when its area stops following the
+player, which is the moment to dodge. `windupState()` in `visuals.mjs` derives it from
+the attack: `lock` counts up to that moment, `locked` is true from then on and `snap`
+fades just after it. Anything that restyles the warnings should read those. The
+countdown matters: the slam locks 0.25 seconds before it lands, which is too short to
+react to without seeing it coming. `combat.mjs` runs the attacks and the dodge without
 drawing anything; its `DODGE` table holds the dodge numbers. `controls.mjs` holds
 the key bindings, control lists and hints of both layouts. Boss health in
 `data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves

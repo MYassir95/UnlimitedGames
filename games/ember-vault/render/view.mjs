@@ -232,7 +232,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
-      overlays.update(seen, camera, zone ? enemyAttacks.values() : [], time);
+      overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
