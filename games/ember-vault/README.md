@@ -40,7 +40,8 @@ The game fills the browser window. Controls are listed under **Menu**, which
 also holds the quality setting. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
-class preferences. Nothing is loaded from other sites.
+class preferences. If frames still arrive late, the picture softens slightly by
+itself to stay smooth. Nothing is loaded from other sites.
 
 The title screen and **Menu** also hold separate **Music** and **Effects** volumes
 and **Mute all sound**, saved the same way. Sound starts with the first click or

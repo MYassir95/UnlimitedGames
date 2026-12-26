@@ -1,8 +1,4 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { EffectComposer } from "../vendor/three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "../vendor/three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "../vendor/three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "../vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { actorSize, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -11,6 +7,8 @@ import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./material
 import { createFigureActor } from "./figure-actor.mjs";
 import { enemyKind, FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
+import { createPacer, screenInterval } from "./pacing.mjs";
+import { createPost } from "./post.mjs";
 import { createArrow, createBolt } from "./props.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
@@ -66,22 +64,17 @@ export function createVaultView(canvas, { onProgress } = {}) {
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
   const moonOffset = new THREE.Vector3(-14, 27, 9), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
-  let high = true, density = 1, assets = null, materials = null, environment = null, composer = null, current = null, disposed = false;
+  let high = true, density = 1, assets = null, materials = null, environment = null, post = null, current = null, disposed = false, pacer = createPacer(), drawnAt = 0;
 
   function fit() {
     const budget = Math.sqrt((high ? HIGH_PIXELS : LOW_PIXELS) / (size.width * size.height));
-    const ratio = Math.min(high ? density : 1, budget);
+    const ratio = Math.min(high ? density : 1, budget) * pacer.scale;
     renderer.setPixelRatio(ratio);
     renderer.setSize(size.width, size.height, false);
     camera.aspect = size.width / size.height;
-    composer?.dispose();
-    composer = null;
-    if (!high) return;
-    const buffer = new THREE.WebGLRenderTarget(size.width * ratio, size.height * ratio, { type: THREE.HalfFloatType, samples: 4 });
-    composer = new EffectComposer(renderer, buffer);
-    composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.width * ratio / 2, size.height * ratio / 2), 0.32, 0.55, 1.1));
-    composer.addPass(new OutputPass());
+    post?.dispose();
+    const pixels = renderer.getDrawingBufferSize(new THREE.Vector2());
+    post = high ? createPost(renderer, { width: pixels.x, height: pixels.y }) : null;
   }
 
   function clearActors() {
@@ -169,9 +162,19 @@ export function createVaultView(canvas, { onProgress } = {}) {
     for (let i = used.bolt; i < bolts.length; i++) bolts[i].visible = false;
   }
 
+  // Nothing is drawn while files load, so this times the screen itself.
+  const beats = [];
+  requestAnimationFrame(function beat(now) {
+    if (assets || disposed || beats.length >= 120) return;
+    if (drawnAt) beats.push(now - drawnAt);
+    drawnAt = now;
+    requestAnimationFrame(beat);
+  });
+
   const ready = loadVaultAssets(createAssetLoader({ onProgress })).then((loaded) => {
     if (disposed) return;
     assets = loaded;
+    pacer = createPacer({ interval: screenInterval(beats) });
     rebuild();
   });
 
@@ -183,21 +186,27 @@ export function createVaultView(canvas, { onProgress } = {}) {
     resize({ width, height, dpr }) {
       Object.assign(size, { width, height });
       density = dpr;
+      pacer.reset();
       fit();
     },
     setQuality(value) {
       if (high === value) return;
       high = value;
       moon.castShadow = high;
+      pacer.reset();
       fit();
       rebuild();
     },
     enterZone(floor, seed) {
       current = { floor, seed };
+      if (pacer.enterZone()) fit();
       rebuild();
     },
     render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
+      const now = performance.now();
+      if (pacer.frame(now - drawnAt)) fit();
+      drawnAt = now;
       placeCamera(source);
       placeMoon();
       shared.uTime.value = time;
@@ -231,7 +240,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       shared.uArena.value.w = zone?.bossDefeated ? 0.15 : zone?.arenaLocked ? 1.25 : 0.7;
       batch.clear();
       drawEffects?.(batch);
-      if (composer) composer.render();
+      if (post) post.render(scene, camera);
       else renderer.render(scene, camera);
     },
     dispose() {
@@ -239,7 +248,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       clearActors();
       environment?.dispose();
       materials?.dispose();
-      composer?.dispose();
+      post?.dispose();
       batch.dispose();
       overlays.dispose();
       surroundings.dispose();
