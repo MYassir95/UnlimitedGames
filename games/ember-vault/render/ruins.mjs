@@ -196,7 +196,7 @@ const between = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.a
 
 /** Ruins, trees and landmarks along every path, in the manner of the floor's own hall. */
 function planRoutes(zone, plan, { nearGate, noise, seed }) {
-  const rng = createRng(`${seed}:routes`), { bays, columns, lintels, ribs, statues, trees, center, rim, hall } = plan, edges = [];
+  const rng = createRng(`${seed}:routes`), { bays, columns, lintels, ribs, trees, center, rim, hall } = plan, edges = [];
   for (let y = 0; y < zone.height; y++) for (let x = 0; x < zone.width; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     if (!blocked(zone, x, y) && blocked(zone, x + dx, y + dy)) edges.push({ x: x * TILE_SIZE, z: y * TILE_SIZE, dx, dz: dy, yaw: Math.atan2(-dx, -dy) });
   }
@@ -219,16 +219,12 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
       if (whole) lintels.push({ ...spot, length: 3.6, y: COLUMN_HEIGHT * 0.72, snapped: rng.chance(0.4) });
     }
   };
-  // Something to steer by at the entrance, the treasure and the shop: the hall's own stonework, and a watching figure.
+  // Something to steer by at the entrance, the treasure and the shop: the hall's own stonework.
   const own = { nave: "bay", throne: "columns", dome: "rib" }[hall];
   for (const place of ["entrance", "treasure", "shop"]) {
     const point = worldAt(zone[place]), close = edges.filter((edge) => apart(edge, point) < 11).sort((a, b) => apart(a, point) - apart(b, point));
-    let left = place === "entrance" ? 2 : 1, figure = place === "treasure";
+    let left = place === "entrance" ? 2 : 1;
     for (const edge of close) {
-      if (figure) {
-        const spot = seat(edge, 1.6, 1.1);
-        if (open(spot, 4)) { taken.push(spot); statues.push({ ...spot, y: 0.1, height: 5.6, tilt: 0, radius: 1.4 }); figure = false; continue; }
-      }
       const spot = left && seat(edge, 5.4, 1.45);
       if (left && open(spot, 6.4)) { raise(spot, own, 5.4 + rng.next()); left--; }
     }
