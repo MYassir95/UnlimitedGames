@@ -26,7 +26,7 @@ Keep commits focused, avoid committing generated or unrelated files, and never i
 Before opening a pull request:
 
 1. Confirm the branch is based on the intended target and contains only in-scope commits.
-2. Run the relevant tests and checks; report commands and any checks that could not be run.
+2. Run the relevant [tests](../README.md#tests) and checks; report commands and any checks that could not be run.
 3. Review the diff for accidental files, secrets, and changes outside your role.
 4. Push the branch and open a PR into `main` using [the pull request template](../.github/pull_request_template.md).
 5. Complete the PR description and checklist, including behavior changes, verification, and any known limitations.

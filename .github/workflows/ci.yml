@@ -1,4 +1,4 @@
-name: Template tests
+name: Tests
 
 on:
   push:
@@ -16,5 +16,5 @@ jobs:
         with:
           node-version: 20
       - run: npm test
-      - run: npm test
-        working-directory: template
+      - run: npm test --prefix template
+      - run: npm run test:games

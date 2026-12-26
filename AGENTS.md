@@ -23,9 +23,9 @@ Node.js 20 or newer; nothing to install. Run from the repository root:
 
 ```sh
 npm run play -- ember-vault          # serve and open a game; Ctrl+C stops it
-npm test                             # launcher, site build and version scripts
+npm test                             # launcher, site build, version and test scripts
 npm test --prefix template           # shared modules
-node --test games/*/*.test.mjs       # games; CI does not run these, so you must
+npm run test:games                   # every game's tests
 npm run build:pages                  # build the site into _site/ (ignored by Git)
 ```
 
@@ -33,6 +33,9 @@ npm run build:pages                  # build the site into _site/ (ignored by Gi
 starting one, make sure no other session has one open; if you cannot tell, ask.
 Close the browser, any headless browser and the server when the work and its PR
 are done.
+
+CI runs all three sets of tests on every push and PR, and again before each deployment.
+A failure there stops the deployment and the release.
 
 ## Always ask the user first
 
