@@ -22,6 +22,7 @@ import { createCombatEffects } from "./effects.mjs";
 import { createGameAudio, readAudioSettings } from "./audio.mjs";
 import { drawMinimap } from "./minimap.mjs";
 import { planAlcoves } from "./render/scenery.mjs";
+import { createSmoothing } from "./render/smoothing.mjs";
 import { createVaultView } from "./render/view.mjs";
 
 /** Working title: the page heading, tab and menu all read it from here. */
@@ -49,6 +50,7 @@ const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
 const view = openView();
 const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
+const smoothing = createSmoothing();
 const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => view.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 let run;
@@ -511,6 +513,7 @@ scenes.add("run", {
     }
     enterZone(floor, `${context.state.seed}:${context.state.floor}`);
     camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z });
+    smoothing.snap();
     hud.hidden = false;
     showHint();
     overlay.replaceChildren();
@@ -770,12 +773,14 @@ window.addEventListener("keydown", (event) => {
 });
 
 function update(dt) {
-  if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) return;
+  if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) { smoothing.hold(); return; }
+  smoothing.begin(camera.target, visualTime);
   visualTime += dt;
   effects.update(dt);
   shake.update(dt);
   for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
   if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
+  smoothing.pose();
   const p = data.player;
   const attributes = stats();
   const enemies = [...data.zone.enemies, data.zone.boss];
@@ -938,14 +943,14 @@ function update(dt) {
 }
 
 function render(alpha) {
-  const target = camera.target;
+  const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
   audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused: !hud.hidden && overlay.children.length > 0,
     boss: run.state?.status === "active" && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
-  if (preferences.highEffects && shake.trauma > 0) {
-    camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
-  }
-  view.render({ source: camera, data, time: visualTime, alpha, flashes, animations, projectiles, enemyAttacks,
-    drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha, projectiles }) });
+  const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
+  camera.setTarget({ x: drawn.target.x + shake.offset.x * sway, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway });
+  const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
+  view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks,
+    drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   camera.setTarget(target);
 }
 
