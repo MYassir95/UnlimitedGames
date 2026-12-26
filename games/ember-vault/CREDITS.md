@@ -1,6 +1,8 @@
 # Third-party content
 
-All art below is from [Poly Haven](https://polyhaven.com) under
+## Environment
+
+The environment art is from [Poly Haven](https://polyhaven.com) under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Textures were
 resized to 1024 px WebP; ambient occlusion, roughness and height are packed into
 the red, green and blue channels of each `*_arh.webp`. Models were reduced for the web.
@@ -15,11 +17,33 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 | `assets/models/rocks.glb` | [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen |
 | `assets/models/statue.glb` | [Gothic Statue](https://polyhaven.com/a/gothic_statue) | Benny Weimer |
 
+## Characters and monsters
+
+The nine figures (`arcanist`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
+`husk`, `ranger`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
+were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
+Armour, cloth, weapons and materials are our own; the parts below come from
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) packs, as stated on
+each source page, and were recoloured, reshaped and reduced.
+
+| Source | Author | Used in |
+|---|---|---|
+| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | Quaternius | skeleton, heads, hands and hair |
+| [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit; boots and hoods of other figures |
+| [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Quaternius | idle, walk, run, sword, hit and death clips |
+| [Universal Animation Library 2](https://opengameart.org/content/universal-animation-library-2) | Quaternius | shambling, lurking and clawing clips |
+| [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of the undead |
+| [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of the undead |
+
+## Code
+
 `vendor/three/` is an unmodified subset of
 [Three.js 0.188.0](https://github.com/mrdoob/three.js/tree/r188), MIT licence
 ([`vendor/three/LICENSE`](vendor/three/LICENSE)). To update it, replace
 `three.module.js`, `three.core.js` and the files under `addons/` with the same
-paths from the `build/` and `examples/jsm/` folders of a newer release.
+paths from the `build/` and `examples/jsm/` folders of a newer release. It includes
+the [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder by Arseny
+Kapoulkine, also MIT.
 
 ## Sound and music
 

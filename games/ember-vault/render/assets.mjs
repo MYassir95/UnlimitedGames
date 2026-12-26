@@ -1,14 +1,17 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.module.js";
+import { FIGURES } from "./figures.mjs";
+import { parseMotion } from "./motion.mjs";
 
 const ROOT = new URL("../assets/", import.meta.url).href;
 const SURFACES = ["floor", "ground", "wall", "rock", "stone"];
 
-/** Loads each file once; `model` returns the whole glTF, so animated characters keep their clips. */
+/** Loads each file once. */
 export function createAssetLoader({ root = ROOT, onProgress = () => {} } = {}) {
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_url, loaded, total) => onProgress(loaded / total);
-  const textures = new THREE.TextureLoader(manager), models = new GLTFLoader(manager), cache = new Map();
+  const textures = new THREE.TextureLoader(manager), models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), files = new THREE.FileLoader(manager).setResponseType("arraybuffer"), cache = new Map();
   const once = (path, load) => {
     if (!cache.has(path)) {
       cache.set(path, load().catch((cause) => { throw new Error(`Could not load ${path}`, { cause }); }));
@@ -23,6 +26,7 @@ export function createAssetLoader({ root = ROOT, onProgress = () => {} } = {}) {
       return texture;
     }),
     model: (path) => once(path, () => models.loadAsync(`${root}${path}`)),
+    file: (path) => once(path, () => files.loadAsync(`${root}${path}`)),
   };
 }
 
@@ -50,15 +54,27 @@ const meshesIn = (gltf) => {
   return found;
 };
 
+/** Geometry, maps and joint list of a skinned figure. Every actor of that kind shares them. */
+function figureFrom(gltf) {
+  const parts = meshesIn(gltf).map((mesh) => ({ geometry: mesh.geometry, glow: mesh.material.name.startsWith("glow"), source: mesh.material, skeleton: mesh.skeleton }));
+  const { bones, boneInverses } = parts[0].skeleton;
+  // Packed positions run from -1 to 1; the bind pose holds the way back to metres.
+  bones[0].updateWorldMatrix(true, false);
+  const toMetres = bones[0].matrixWorld.clone().multiply(boneInverses[0]);
+  return { toMetres, parts, joints: bones.map((bone) => bone.name), inverses: boneInverses, source: parts.find(({ glow }) => !glow).source };
+}
+
 export async function loadVaultAssets(loader) {
   const textures = {};
   const jobs = SURFACES.flatMap((name) => ["color", "normal", "arh"].map(async (map) => {
     textures[`${name}_${map}`] = await loader.texture(`textures/${name}_${map}.webp`, { color: map === "color" });
   }));
-  const [rocks, statue] = await Promise.all([loader.model("models/rocks.glb"), loader.model("models/statue.glb"), ...jobs]);
+  const figures = {};
+  jobs.push(...Object.keys(FIGURES).map(async (kind) => { figures[kind] = figureFrom(await loader.model(`models/${kind}.glb`)); }));
+  const [rocks, statue, motion] = await Promise.all([loader.model("models/rocks.glb"), loader.model("models/statue.glb"), loader.file("models/motion.glb"), ...jobs]);
   const rockMeshes = meshesIn(rocks), [statueMesh] = meshesIn(statue);
   return {
-    textures,
+    textures, figures, motion: parseMotion(motion),
     rocks: { geometries: rockMeshes.map((mesh) => normalized(mesh, { by: "size" })), material: rockMeshes[0].material },
     statue: { geometry: normalized(statueMesh, { by: "height" }), material: statueMesh.material },
   };

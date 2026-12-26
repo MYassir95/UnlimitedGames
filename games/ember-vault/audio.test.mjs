@@ -46,12 +46,12 @@ function setup(t, { broken = () => false } = {}) {
   const bus = createEventBus(), target = new EventTarget();
   const actors = new Map([["foe", { id: "foe", x: 3, z: 0 }], ["boss", { id: "boss", x: 0, z: 3, boss: true }]]);
   const poses = new Map([["hero", { ...still }], ["foe", { ...still, x: 3 }], ["boss", { ...still, z: 3 }]]);
-  const requests = [];
+  const requests = [], feet = { steps: null };
   const audio = createGameAudio({ bus, target, random: () => 0.5, now: () => 0,
-    poseOf: (id) => poses.get(id), actorOf: (id) => actors.get(id),
+    poseOf: (id) => poses.get(id), actorOf: (id) => actors.get(id), stepsOf: () => feet.steps,
     assets: { loadAudio: async (url) => { requests.push(url); return new TextEncoder().encode(url.match(/([^/]+)\.mp3$/)[1]).buffer; } } });
   const names = () => played.map(({ buffer }) => buffer.name);
-  return { audio, bus, target, poses, contexts, played, requests, names, cues: () => names().map((name) => name.replace(/-\d$/, "")),
+  return { audio, bus, target, poses, feet, contexts, played, requests, names, cues: () => names().map((name) => name.replace(/-\d$/, "")),
     looping: () => played.filter((source) => source.loop && source.playing).map(({ buffer }) => buffer.name),
     advance: (seconds) => { contexts[0].currentTime += seconds; },
     async start() { audio.load(); target.dispatchEvent(new Event("keydown")); await settle(); },
@@ -170,12 +170,16 @@ test("torches fade with distance and only the nearest are heard", async (t) => {
   assert.equal(burning().length, 0);
 });
 
-test("steps follow the walk cycle, and a body lands when it reaches the ground", async (t) => {
-  const { bus, start, frame, poses, cues, advance } = setup(t);
+test("steps follow the drawn feet, and a body lands when it reaches the ground", async (t) => {
+  const { bus, start, frame, poses, feet, cues, advance } = setup(t);
   await start();
-  const hero = poses.get("hero");
-  hero.speed = 4;
-  for (let i = 0; i <= 60; i += 1) { hero.stride = i / 60 * 4 * Math.PI; advance(1 / 60); frame(); }
+  const walk = () => { for (const steps of [0, 0, 1, 1, 2, 3, 3, 4]) { feet.steps = steps; advance(0.2); frame(); } };
+  walk();
+  assert.ok(!cues().includes("step"), "a figure still easing to a stop is silent");
+  poses.get("hero").speed = 4;
+  feet.steps = null;
+  frame();
+  walk();
   assert.equal(cues().filter((cue) => cue === "step").length, 4);
   bus.emit("vault:enemy:death", { id: "foe", x: 3, z: 0 });
   poses.get("foe").death = 0.3;

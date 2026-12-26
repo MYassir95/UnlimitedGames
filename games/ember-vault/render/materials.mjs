@@ -23,6 +23,30 @@ float noise2(vec2 p) {
   return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }`;
 
+/** Burns a figure away from noise-shaped edges; returns how close this point is to the burning edge. */
+/** A cooled black crust split by hot seams, except in the chest and eyes, which stay fully lit. */
+const MOLTEN = /* glsl */`
+  vec2 seam = vec2(vBody.x + vBody.z * 0.7, vBody.y + vBody.z * 0.5) * 7.0;
+  float ridge = min(abs(noise2(seam + 3.1) - 0.5), abs(noise2(seam * 1.7 + 11.0) - 0.5) * 1.3);
+  float hot = smoothstep(0.055, 0.0, ridge) * (0.55 + 0.45 * noise2(vBody.xy * 3.0 + vec2(0.0, uTime * 0.6)));
+  float core = max(smoothstep(0.3, 0.12, distance(vBody.xy, vec2(0.0, 1.31))) * step(0.0, vBody.z), step(1.58, vBody.y));
+  diffuseColor.rgb = mix(vec3(0.012, 0.009, 0.009) + uGlow * hot * 0.75, diffuseColor.rgb * mix(0.4 + hot * 0.5, 1.0, step(1.58, vBody.y)), core);`;
+const DISSOLVE = /* glsl */`
+float dissolve() {
+  if (uDissolve <= 0.0) return 0.0;
+  float grain = noise2(vBody.xy * 11.0 + vBody.zx * 9.0) * 0.7 + noise2(vBody.zy * 27.0 + 3.0) * 0.3;
+  if (grain < uDissolve * 1.05) discard;
+  return 1.0 - smoothstep(0.0, 0.11, grain - uDissolve * 1.05);
+}`;
+
+const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
+  float rimAmount = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
+  vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+  outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"} * ${cloth};
+  // Brightest along the outline, so a struck figure keeps its shape.
+  float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  outgoingLight += uFlash * (outgoingLight * 0.9 + vec3(1.0, 0.72, 0.5) * (0.07 + 0.55 * edge * edge));`;
+
 const COMMON = /* glsl */`
 uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch; uniform float uTime; uniform vec3 uFocus;
 uniform vec3 uFog; uniform vec2 uFogRange;
@@ -241,37 +265,37 @@ export function createMaterials(shared, textures, { high }) {
 
   return {
     quality, floor, wall, rock, wallDepth: terrainDepth("wall"), rockDepth: terrainDepth("rock"), prop,
-    actor({ hostile = false } = {}) {
-      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") } };
-      const material = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
-        key: `actor-${quality}-${hostile}`, uniforms,
-        vertexHead: "attribute vec3 surface; varying vec3 vSurface; varying vec3 vBody;",
-        vertex: "vSurface = surface; vBody = position;",
-        fragmentHead: "uniform float uFlash, uDissolve; uniform vec3 uRim; varying vec3 vSurface; varying vec3 vBody; float wear; float emberEdge;",
+    /** Skinned figures bring baked maps; this adds the shared torchlight, hit flash, dissolve and rim light. */
+    figure(source, { hostile = false, toMetres = new THREE.Matrix4() } = {}) {
+      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") }, uToMetres: { value: toMetres } };
+      const { map, normalMap, roughnessMap } = source;
+      const material = patch(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, metalnessMap: roughnessMap, aoMap: roughnessMap, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
+        key: `figure-${quality}-${hostile}`, uniforms,
+        vertexHead: "uniform mat4 uToMetres; varying vec3 vBody;", vertex: "vBody = (uToMetres * vec4(position, 1.0)).xyz;",
+        fragmentHead: `uniform float uFlash, uDissolve; uniform vec3 uRim; varying vec3 vBody; ${DISSOLVE}`,
         replace: {
-          "#include <map_fragment>": /* glsl */`
-            float fine = noise2(vBody.xy * 34.0 + vBody.z * 21.0), broad = noise2(vBody.xy * 7.0 + vBody.zz * 5.0);
-            float weave = 0.5 + 0.5 * sin(vBody.y * 330.0) * sin((vBody.x + vBody.z) * 330.0);
-            wear = fine * 0.55 + broad * 0.45; emberEdge = 0.0;
-            if (uDissolve > 0.0) {
-              float grain = noise2(vBody.xy * 11.0 + vBody.zx * 9.0) * 0.7 + noise2(vBody.zy * 27.0 + 3.0) * 0.3;
-              if (grain < uDissolve * 1.05) discard;
-              emberEdge = 1.0 - smoothstep(0.0, 0.11, grain - uDissolve * 1.05);
-            }
-            diffuseColor.rgb *= mix(0.66 + 0.62 * wear, 0.6 + 0.8 * broad, vSurface.y) * mix(mix(0.9, 1.1, weave), 1.0, vSurface.y);
-            ${hostile ? `float filth = smoothstep(0.4, 0.62, noise2(vBody.xy * 5.3 + vBody.zx * 3.1 + 9.0) * 0.7 + fine * 0.3);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.016, 0.012), filth * 0.5 * (1.0 - vSurface.z));
-            diffuseColor.rgb *= 1.75;` : ""}`,
-          "#include <roughnessmap_fragment>": "float roughnessFactor = clamp(vSurface.x + (wear - 0.5) * mix(0.12, 0.42, vSurface.y), 0.12, 1.0);",
-          "#include <metalnessmap_fragment>": "float metalnessFactor = vSurface.y;",
-          "#include <emissivemap_fragment>": `totalEmissiveRadiance += vColor.rgb * vSurface.z * (0.85 + 0.15 * sin(uTime * 5.0)) + vec3(1.0, 0.32, 0.07) * emberEdge * 5.0;`,
+          "#include <map_fragment>": `#include <map_fragment>\nfloat emberEdge = dissolve();\ndiffuseColor.rgb *= ${hostile ? "1.75" : "1.45"};`,
+          "#include <emissivemap_fragment>": "totalEmissiveRadiance += vec3(1.0, 0.32, 0.07) * emberEdge * 5.0;",
         },
-        finish: /* glsl */`
-          float rimAmount = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
-          vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
-          outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"};
-          outgoingLight = mix(outgoingLight, vec3(1.0, 0.84, 0.66) * 1.25, uFlash * 0.62);`,
+        finish: actorFinish(hostile, "mix(0.3, 1.0, metalnessFactor)"),
       });
+      material.userData.uniforms = uniforms;
+      return material;
+    },
+    /** Eyes, runes, lava and crystals: bright enough to bloom, and they vanish with the rest of the figure. */
+    glow(color, { strength = 3, molten = false, toMetres = new THREE.Matrix4() } = {}) {
+      const uniforms = { uDissolve: { value: 0 }, uFlash: { value: 0 }, uTime: shared.uTime, uGlow: { value: new THREE.Color(color).multiplyScalar(strength) }, uToMetres: { value: toMetres } };
+      const material = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+      material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform mat4 uToMetres; varying vec3 vBody;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBody = (uToMetres * vec4(position, 1.0)).xyz;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", `#include <common>\n${NOISE}\nuniform float uDissolve, uTime; uniform vec3 uGlow; varying vec3 vBody; ${DISSOLVE}`)
+          .replace("#include <color_fragment>", `dissolve(); float heat = noise2(vBody.xy * 9.0 + vec2(0.0, -uTime * 0.5)) * 0.6 + 0.7;
+            diffuseColor.rgb = uGlow * heat * (0.9 + 0.1 * sin(uTime * 4.0));
+            ${molten ? MOLTEN : ""}`);
+      };
+      material.customProgramCacheKey = () => `figure-glow-${molten}`;
       material.userData.uniforms = uniforms;
       return material;
     },

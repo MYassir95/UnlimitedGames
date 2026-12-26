@@ -72,9 +72,15 @@ numbers match the picture.
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and wind-up
   warnings, which draw after everything else.
 - `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch.
-- Every actor view is `{ object, anchors, update(pose, state), dispose }`.
-  `createProceduralActor` is used now; `createGltfActor` plays skinned glTF clips
-  through the same interface, with `createAssetLoader` loading the files.
+- `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by
+  all enemies of that kind, moved by the clips in `motion.glb`. `figures.mjs` sets the
+  clips, frames and weapon reach per figure; `motion.mjs` reads and blends them.
+- Figures follow the game and never lead it. Feet follow distance covered, attacks and
+  falls follow their progress, and the strike reaches forward when damage lands. Legs
+  turn toward the movement while the body faces the cursor.
+- Trails, projectile releases, footsteps and falls are read from the posed figure, so
+  they stay on the weapon and the feet. Low quality uses the same figures.
+- `tools/figures/README.md` explains how to rebuild or add a figure.
 
 ## Sound
 
@@ -95,6 +101,6 @@ moments without an event (portal, item, victory).
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, animations, advanced loot affixes, controller
+large production trees, advanced loot affixes, controller
 support, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

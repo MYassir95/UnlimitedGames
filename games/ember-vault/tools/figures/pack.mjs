@@ -1,0 +1,52 @@
+/**
+ * Turns Blender output into the files the game loads: node pack.mjs <name|motion> [map size]
+ * FIGURE_WORK holds out/ with the baked maps; FIGURE_TOOLS is a folder with these npm packages installed:
+ * @gltf-transform/core, @gltf-transform/extensions, @gltf-transform/functions, meshoptimizer, sharp.
+ */
+import { stat } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+const need = createRequire(`${process.env.FIGURE_TOOLS}/`);
+const load = (name) => import(pathToFileURL(need.resolve(name)).href);
+const { NodeIO, Accessor } = await load("@gltf-transform/core");
+const { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP } = await load("@gltf-transform/extensions");
+const { dedup, meshopt, prune, resample, weld } = await load("@gltf-transform/functions");
+const { MeshoptDecoder, MeshoptEncoder } = await load("meshoptimizer");
+const sharp = need("sharp");
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+
+const OUT = `${process.env.FIGURE_WORK}/out/`, MODELS = new URL("../../assets/models/", import.meta.url).pathname;
+const [name, size = "1024"] = process.argv.slice(2);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
+const document = await io.read(`${OUT}${name}_raw.glb`), root = document.getRoot();
+
+if (name === "motion") {
+  await document.transform(resample({ tolerance: 2e-4 }), dedup());
+  for (const animation of root.listAnimations()) for (const channel of animation.listChannels()) {
+    const output = channel.getSampler().getOutput();
+    if (channel.getTargetPath() === "scale" || (channel.getTargetPath() === "translation" && !["pelvis", "nock"].includes(channel.getTargetNode().getName()))) { channel.getSampler().dispose(); channel.dispose(); continue; }
+    if (channel.getTargetPath() !== "rotation" || output.getNormalized()) continue;
+    output.setArray(Int16Array.from(output.getArray(), (value) => Math.round(value * 32767))).setNormalized(true).setType(Accessor.Type.VEC4);
+  }
+  await document.transform(prune({ keepLeaves: true }));
+} else {
+  const pixels = +size, map = (kind) => sharp(`${OUT}${name}_${kind}.png`).removeAlpha().resize(pixels, pixels, { kernel: "lanczos3" });
+  const orm = await map("orm").raw().toBuffer(), ao = await map("ao").raw().toBuffer();
+  for (let i = 0; i < orm.length; i += 3) orm[i] = Math.round(255 * (0.3 + 0.7 * Math.sqrt(ao[i] / 255)));
+  document.createExtension(EXTTextureWebP).setRequired(true);
+  const texture = async (kind, image, options) => document.createTexture(kind).setMimeType("image/webp").setImage(await image.webp({ effort: 6, ...options }).toBuffer());
+  const color = await texture("color", map("color"), { quality: 74 });
+  const normal = await texture("normal", map("normal"), { quality: 66, smartSubsample: true });
+  const packed = await texture("orm", sharp(orm, { raw: { width: pixels, height: pixels, channels: 3 } }), { quality: 60 });
+  const skin = root.listMaterials().find((material) => material.getName().startsWith("skin"));
+  skin.setBaseColorTexture(color).setNormalTexture(normal).setMetallicRoughnessTexture(packed).setOcclusionTexture(packed)
+    .setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(1).setRoughnessFactor(1);
+  await document.transform(weld(), dedup(), meshopt({ encoder: MeshoptEncoder, level: "medium", quantizePosition: 12, quantizeNormal: 8, quantizeTexcoord: 12 }), prune());
+}
+const target = `${MODELS}${name}.glb`;
+await io.write(target, document);
+let triangles = 0;
+for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) triangles += primitive.getIndices().getCount() / 3;
+console.log(name, `${((await stat(target)).size / 1024).toFixed(0)} KB`, `${triangles} triangles`, root.listTextures().map((item) => `${item.getName()} ${(item.getImage().byteLength / 1024).toFixed(0)} KB`).join(", "),
+  root.listAnimations().map((item) => item.getName()).join(" "));
