@@ -5,6 +5,11 @@ import { floorField, insideArena } from "./zone.mjs";
 export const PLAYER_IMPACT_DELAY = 1 / 6;
 /** `cooldown` runs from the start of the dodge; a press up to `buffer` seconds early still counts. */
 export const DODGE = { duration: 0.32, invulnerable: 0.22, cooldown: 0.8, distance: 3.6, buffer: 0.25 };
+/**
+ * Every enemy attack signals "dodge now" this many seconds before it lands, whenever its area stops following the player.
+ * A dodge started 0.15 to 0.35 seconds after the signal is then still protected, or already clear, at the blow.
+ */
+export const DODGE_CUE = 0.4;
 
 export function advancePlayerAttack(state, dt) {
   state.cooldown = Math.max(0, state.cooldown - dt);

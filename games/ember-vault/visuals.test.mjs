@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
 import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
-import { createEnemyAttack, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
+import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
@@ -110,34 +110,41 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
 });
 
-test("every attack shows the same cue at the moment its area stops following the player", () => {
-  const enemy = { id: "enemy", hp: 100, maxHp: 100 }, camera = new PerspectiveCamera();
+test("every attack shows the same cue the same time before its blow, after a countdown", () => {
+  const enemy = { id: "enemy", hp: 100, maxHp: 100 }, camera = new PerspectiveCamera(), gaps = new Map();
   for (const [kind, { attacks, rest }] of Object.entries(ENEMY_ATTACKS)) for (const attack of attacks) {
     const overlays = createOverlays(), state = createEnemyAttack(), at = { x: 0, z: 0 }, player = { x: 0, z: 3 };
-    let locked = null, before = -1;
+    const name = `${kind} ${attack.id}`;
+    let counted = 0, cues = 0, settled = null, before = Infinity;
     for (let time = 0; state.windup > 0 || time === 0; time += 1 / 60) {
       // Circling the enemy, so an area that still follows turns or moves on every step.
       Object.assign(player, { x: Math.sin(time * 3) * 3, z: Math.cos(time * 3) * 3 });
       updateEnemyAttack(state, 1 / 60, { attacks: [{ ...attack, from: 0, reach: 9 }], rest, enemy: at, target: player, canStart: true });
       if (state.windup <= 0) break;
-      const { lock, locked: now, snap } = windupState(state), { x, z, dx, dz } = state.area, area = [x, z, dx, dz];
+      const now = state.windup <= DODGE_CUE, { cued, cueIn, flash, locked } = windupState(state), { x, z, dx, dz } = state.area;
       overlays.update([{ enemy, pose: still, attack: state }], camera, [state]);
       const marks = [], borders = [];
       overlays.object.traverseVisible((node) => {
         if (node.geometry?.type === "ShapeGeometry") marks.push(node);
-        if (node.material?.uniforms?.uLock) borders.push(node.material.uniforms);
+        if (node.material?.uniforms?.uGap) borders.push(node.material.uniforms);
       });
-      assert.equal(marks.length > 0, now, `${kind} ${attack.id}: the mark appears with the lock`);
-      assert.deepEqual(borders.map(({ uLock, uLocked }) => [uLock.value, uLocked.value]), [[lock, Number(now)]]);
+      assert.equal(cued, now, name);
+      assert.equal(marks.length > 0, now, `${name}: the mark appears with the cue`);
+      assert.deepEqual(borders.map(({ uCued }) => uCued.value), [Number(now)], `${name}: the border turns solid with the cue`);
       if (now) {
-        if (!locked) assert.ok(snap > 0.85, `${kind} ${attack.id} flashes at the lock`);
-        assert.deepEqual(area, locked ??= area, `${kind} ${attack.id} moves after the cue`);
+        if (!cues++) assert.ok(flash > 0.85, `${name} flashes at the cue`);
+        if (!locked) assert.equal(flash, 1, `${name} stays lit during its last turn`);
+        else assert.deepEqual([x, z, dx, dz], settled ??= [x, z, dx, dz], `${name} moves after it settled`);
       } else {
-        assert.ok(!locked && snap === 0 && lock > before && lock < 1, `${kind} ${attack.id} counts down to the lock`);
-        before = lock;
+        const gap = borders[0].uGap.value, key = cueIn.toFixed(2);
+        assert.ok(flash === 0 && cueIn > 0 && cueIn < before && gap >= 1 / 3 && gap < 1, `${name} counts down to the cue`);
+        if (gaps.has(key)) assert.ok(Math.abs(gaps.get(key) - gap) < 0.02, `${name}: the same gap means the same time left`);
+        gaps.set(key, gap);
+        before = cueIn;
+        counted++;
       }
     }
-    assert.ok(locked, `${kind} ${attack.id} never locks`);
+    assert.ok(counted > 3 && cues && settled, `${name} counts down, cues and settles`);
     overlays.dispose();
   }
 });
@@ -149,7 +156,7 @@ test("the wind-up mark stays clear above the health bar from every camera angle"
     camera.position.set(10, Math.sin(pitch) * 18, 12 + Math.cos(pitch) * 18);
     camera.lookAt(10, 0, 12);
     camera.updateMatrixWorld(true);
-    for (const boss of [true, false]) for (const windup of [attack.windup - attack.track, 0.3]) {
+    for (const boss of [true, false]) for (const windup of [DODGE_CUE, 0.2]) {
       const overlays = createOverlays();
       overlays.update([{ enemy: { id: "gatekeeper", boss, hp: 50, maxHp: 100 }, pose: still, attack: { attack, area, windup } }], camera);
       overlays.object.updateMatrixWorld(true);
@@ -163,7 +170,7 @@ test("the wind-up mark stays clear above the health bar from every camera angle"
       });
       const height = Math.max(...mark) - Math.min(...mark);
       assert.ok(bar.length && Math.min(...mark) > Math.max(...bar), `boss ${boss} at ${pitch}`);
-      assert.ok(height < (windup === 0.3 ? 0.08 : 0.14), `it takes ${height / 2} of the screen's height`);
+      assert.ok(height < (windup === 0.2 ? 0.08 : 0.14), `it takes ${height / 2} of the screen's height`);
     }
   }
 });

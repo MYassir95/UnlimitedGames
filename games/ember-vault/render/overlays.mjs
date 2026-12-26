@@ -3,7 +3,7 @@ import { overheadHeight, windupState } from "../visuals.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
-const EDGE = 0.18, DASH = 0.9, ROUND = 72;
+const EDGE = 0.18, DASH = 1.5, ROUND = 72;
 
 function arc(radius, from, to, steps, [x, z] = [0, 0]) {
   return Array.from({ length: steps + 1 }, (_, i) => {
@@ -67,29 +67,37 @@ export function warningGeometry(shape) {
   area.setAttribute("share", new THREE.Float32BufferAttribute(triangles.map(([, , share]) => share), 1));
   edge.setAttribute("position", new THREE.Float32BufferAttribute(strips.flatMap(([x, z]) => [x, 0, z]), 3));
   edge.setAttribute("strip", new THREE.Float32BufferAttribute(strips.flatMap(([, , along, across]) => [along, across]), 2));
+  area.userData.size = triangles.reduce((sum, [x, z], i) => {
+    if (i % 3) return sum;
+    const [[bx, bz], [cx, cz]] = [triangles[i + 1], triangles[i + 2]];
+    return sum + Math.abs((bx - x) * (cz - z) - (bz - z) * (cx - x)) / 2;
+  }, 0);
   return { area, edge };
 }
 
 const LIT = "vec3(1.0, 0.86, 0.62)";
 
-/** Fills outwards from the attacker: the bright part reaches the border at the moment of the hit. It flashes and stays stronger once locked. */
+/** Fills outwards from the attacker: the bright part reaches the border at the moment of the hit. It flashes at the cue to dodge and stays stronger after it. */
 const areaMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { uFill: { value: 0 }, uLocked: { value: 0 }, uSnap: { value: 0 }, uFloor: { value: new THREE.Color("#d8301c") }, uBright: { value: new THREE.Color("#ff4a26") } },
+  uniforms: { uFill: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uFloor: { value: new THREE.Color("#d8301c") }, uBright: { value: new THREE.Color("#ff4a26") } },
   vertexShader: "attribute float share; varying float vShare; void main() { vShare = share; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill, uLocked, uSnap; uniform vec3 uFloor, uBright; varying float vShare; void main() {
-    float reached = step(vShare, uFill); vec4 color = vec4(mix(uFloor, uBright, reached), mix(0.3, mix(0.42, 0.62, uLocked), reached));
-    gl_FragColor = mix(color, vec4(LIT, 0.85), uSnap);
+  fragmentShader: `uniform float uFill, uCued, uFlash; uniform vec3 uFloor, uBright; varying float vShare; void main() {
+    float reached = step(vShare, uFill); vec4 color = vec4(mix(uFloor, uBright, reached), mix(0.3, mix(0.42, 0.62, uCued), reached));
+    gl_FragColor = mix(color, vec4(LIT, 0.85), uFlash);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`.replace("LIT", LIT) });
 
-/** Thin dashes while the area follows the player. They close up as the lock nears, then the border snaps to a thick, solid line. */
+/**
+ * Thin dashes until the cue to dodge. Their gaps narrow at the same pace for every attack and are still a third open when
+ * the border snaps solid. `uCrowd` keeps ordinary enemies' solid borders thinner and darker, as several often overlap.
+ */
 const edgeMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { uLock: { value: 0 }, uLocked: { value: 0 }, uSnap: { value: 0 }, uFollowing: { value: new THREE.Color("#ff5a34") }, uFixed: { value: new THREE.Color("#ff7a4a") } },
+  uniforms: { uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 }, uWaiting: { value: new THREE.Color("#ff5a34") }, uSolid: { value: new THREE.Color("#ff7a4a") } },
   vertexShader: "attribute vec2 strip; varying vec2 vStrip; void main() { vStrip = strip; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uLock, uLocked, uSnap; uniform vec3 uFollowing, uFixed; varying vec2 vStrip; void main() {
-    if (uLocked < 0.5 && (vStrip.y > 0.45 || abs(fract(vStrip.x) - 0.5) * 2.0 > mix(0.3, 1.0, uLock))) discard;
-    gl_FragColor = vec4(mix(mix(uFollowing, uFixed, uLocked), LIT, uSnap), mix(0.7, 1.0, uLocked));
+  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; uniform vec3 uWaiting, uSolid; varying vec2 vStrip; void main() {
+    if (vStrip.y > mix(0.45, mix(1.0, 0.6, uCrowd), uCued) || (uCued < 0.5 && abs(fract(vStrip.x) - 0.5) * 2.0 > 1.0 - uGap)) discard;
+    gl_FragColor = vec4(mix(mix(uWaiting, uSolid, uCued), LIT, uFlash), mix(0.7, mix(1.0, 0.75, uCrowd), uCued));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`.replace("LIT", LIT) });
@@ -137,7 +145,7 @@ export function createOverlays() {
   function drawGround(attacks) {
     let used = 0;
     for (const state of attacks) {
-      const { active, fill, lock, locked, snap } = windupState(state);
+      const { active, fill, cueIn, cued, flash } = windupState(state);
       if (!active) continue;
       const { x, z, dx, dz, shape } = state.area, ground = grounds[used++] ?? makeGround();
       if (!shapes.has(shape)) shapes.set(shape, warningGeometry(shape));
@@ -149,11 +157,12 @@ export function createOverlays() {
       ground.area.geometry = area;
       const { uniforms } = ground.area.material, lines = ground.edge.material.uniforms;
       uniforms.uFill.value = fill;
-      uniforms.uLocked.value = lines.uLocked.value = Number(locked);
-      // Ordinary enemies flash mostly along the border, so a crowd stays calm.
-      uniforms.uSnap.value = snap * (state.boss ? 0.8 : 0.25);
-      lines.uSnap.value = snap;
-      lines.uLock.value = lock;
+      uniforms.uCued.value = lines.uCued.value = Number(cued);
+      // The larger the area, the fainter its flash, so none of them lights up the whole screen.
+      uniforms.uFlash.value = flash * (state.boss ? 0.6 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
+      lines.uFlash.value = flash * (state.boss ? 1 : 0.3);
+      lines.uCrowd.value = state.boss ? 0 : 1;
+      lines.uGap.value = 1 / 3 + 0.45 * Math.min(1, cueIn / 0.6);
       ground.edge.geometry = edge;
     }
     for (let i = used; i < grounds.length; i++) grounds[i].root.visible = false;
@@ -165,7 +174,7 @@ export function createOverlays() {
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
-        if (enemy.hp <= 0 || (!windup.locked && !hurt)) continue;
+        if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
@@ -175,9 +184,9 @@ export function createOverlays() {
         const share = Math.max(0.01, enemy.hp / enemy.maxHp);
         entry.health.scale.set(width * share, 0.1, 1);
         entry.health.position.x = -width * (1 - share) / 2;
-        entry.warning.visible = windup.locked;
+        entry.warning.visible = windup.cued;
         // Above the bar on screen, whatever the camera's angle. It lands large and settles.
-        const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.snap * (enemy.boss ? 0.7 : 0.35));
+        const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
         entry.warning.position.y = 0.16 + size * 0.35;
         entry.warning.scale.setScalar(size);
       }
