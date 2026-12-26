@@ -64,41 +64,11 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
   const capes = [1, 2, 3, 4].map((n) => named[`cape_${n}`]);
   const capeRest = capes.map((bone) => puppet.facing(bone, new THREE.Quaternion()));
   let last = null, travelled = start, phase = start, stride = 0, twist = 0, reversed = false, attackWeight = 0, before = null, carry = 0;
+  const cape = { tilt: 0.05, sway: 0, tiltSpeed: 0, swaySpeed: 0 };
   const strides = { walk: strideOf(motion, figure.walk ?? "walk"), run: strideOf(motion, "run") };
   const travel = { x: 0, z: 0, fromX: 0, fromZ: 0 }, toes = new THREE.Vector3();
   const feet = ["l", "r"].map((side) => ({ side, yaw: 0, from: 0, step: 1, ahead: 0, along: 0, swing: 0, turned: 0, at: new THREE.Vector3(), sole: new THREE.Quaternion() }));
   let twistSpeed = 0, back = 0, faced = 0, turning = 0, calm = 0;
-  const cape = { tilt: 0.05, sway: 0, tiltSpeed: 0, swaySpeed: 0 };
-
-  function locomotion(pose, time, dt, first) {
-    const moving = smoothstep(pose.speed, 0.12, 1), running = figure.walkOnly ? 0 : smoothstep(pose.speed, 1.9, 3.4);
-    head(pose, dt, first);
-    const angle = wrap(Math.atan2(travel.x, travel.z) - pose.yaw);
-    if (Math.abs(angle) > 1.95) reversed = true;
-    else if (Math.abs(angle) < 1.5) reversed = false;
-    const heading = reversed ? angle - Math.sign(angle) * Math.PI : angle;
-    const wanted = clamp(heading, -HIP_LIMIT, HIP_LIMIT) * moving;
-    // A spring, so the hips swing over smoothly when the figure starts walking backwards.
-    const lag = twist - wanted, pull = Math.exp(-16 * dt), push = (twistSpeed + 16 * lag) * dt;
-    twistSpeed = first ? 0 : clamp((twistSpeed - 16 * push) * pull, -10, 10);
-    twist = first ? wanted : twist + clamp((lag + push) * pull - lag, -10 * dt, 10 * dt);
-    back = first ? Number(reversed) : clamp(back + (reversed ? dt : -dt) / 0.16, 0, 1);
-    let covered = (pose.stride - stride) / STRIDE_PER_METRE;
-    if (first || Math.abs(covered) > 2) covered = 0;
-    stride = pose.stride;
-    travelled += covered / ((figure.cycle ?? (CYCLE.walk + (CYCLE.run - CYCLE.walk) * running)) * size);
-    phase = travelled - Math.floor(travelled);
-    const walk = figure.walk ?? "walk";
-    puppet.lay(figure.idle, time * FRAME_RATE * (figure.idlePace ?? 1) + offset, all(1));
-    if (figure.ease) puppet.lay("idle", time * FRAME_RATE + offset, figure.ease);
-    for (const foot of feet) foot.ahead = foot.along = 0;
-    stepOut(walk, strides.walk, moving);
-    stepOut("run", strides.run, moving * running);
-    // A drawn weapon stays closer to its guard than an empty hand would.
-    if (figure.carry) puppet.lay(figure.idle, time * FRAME_RATE + offset, [0, moving * figure.carry[0], moving * figure.carry[1]]);
-    if (figure.upright) for (const name of SPINE) puppet.turn(named[name], turn.setFromAxisAngle(X, -figure.upright * (0.35 + 0.65 * moving) * (1 - smoothstep(pose.death, 0, 0.1)) / SPINE.length));
-    return moving;
-  }
 
   /** Follows the direction of travel in the world, so turning the body does not disturb it. */
   function head(pose, dt, first) {
@@ -204,6 +174,36 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       puppet.turn(named[`thigh_${side}`], turn.setFromAxisAngle(Y, (turned - hips) * 0.6));
       puppet.reach(side, at, sole);
     }
+  }
+
+  function locomotion(pose, time, dt, first) {
+    const moving = smoothstep(pose.speed, 0.12, 1), running = figure.walkOnly ? 0 : smoothstep(pose.speed, 1.9, 3.4);
+    head(pose, dt, first);
+    const angle = wrap(Math.atan2(travel.x, travel.z) - pose.yaw);
+    if (Math.abs(angle) > 1.95) reversed = true;
+    else if (Math.abs(angle) < 1.5) reversed = false;
+    const heading = reversed ? angle - Math.sign(angle) * Math.PI : angle;
+    const wanted = clamp(heading, -HIP_LIMIT, HIP_LIMIT) * moving;
+    // A spring, so the hips swing over smoothly when the figure starts walking backwards.
+    const lag = twist - wanted, pull = Math.exp(-16 * dt), push = (twistSpeed + 16 * lag) * dt;
+    twistSpeed = first ? 0 : clamp((twistSpeed - 16 * push) * pull, -10, 10);
+    twist = first ? wanted : twist + clamp((lag + push) * pull - lag, -10 * dt, 10 * dt);
+    back = first ? Number(reversed) : clamp(back + (reversed ? dt : -dt) / 0.16, 0, 1);
+    let covered = (pose.stride - stride) / STRIDE_PER_METRE;
+    if (first || Math.abs(covered) > 2) covered = 0;
+    stride = pose.stride;
+    travelled += covered / ((figure.cycle ?? (CYCLE.walk + (CYCLE.run - CYCLE.walk) * running)) * size);
+    phase = travelled - Math.floor(travelled);
+    const walk = figure.walk ?? "walk";
+    puppet.lay(figure.idle, time * FRAME_RATE * (figure.idlePace ?? 1) + offset, all(1));
+    if (figure.ease) puppet.lay("idle", time * FRAME_RATE + offset, figure.ease);
+    for (const foot of feet) foot.ahead = foot.along = 0;
+    stepOut(walk, strides.walk, moving);
+    stepOut("run", strides.run, moving * running);
+    // A drawn weapon stays closer to its guard than an empty hand would.
+    if (figure.carry) puppet.lay(figure.idle, time * FRAME_RATE + offset, [0, moving * figure.carry[0], moving * figure.carry[1]]);
+    if (figure.upright) for (const name of SPINE) puppet.turn(named[name], turn.setFromAxisAngle(X, -figure.upright * (0.35 + 0.65 * moving) * (1 - smoothstep(pose.death, 0, 0.1)) / SPINE.length));
+    return moving;
   }
 
   function strike(pose, windup, moving, dt, first) {
