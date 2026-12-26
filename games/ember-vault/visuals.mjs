@@ -1,4 +1,4 @@
-import { isCommitted, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { DODGE_CUE, isCommitted, PLAYER_IMPACT_DELAY } from "./combat.mjs";
 
 const SNAP = 0.16;
 
@@ -9,14 +9,19 @@ export function projectileHeight({ kind, range, remaining }) {
 }
 
 /**
- * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands. `lock` reaches 1 when
- * the area stops following the player, the moment to dodge; `locked` is true from then on, and `snap` falls from 1 to 0 just after.
+ * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands.
+ * The moment to dodge is always DODGE_CUE seconds before the blow: `cueIn` is the time left until then and `cued` is true
+ * from then on. `flash` is 1 at that moment and fades, but holds while the area is still turning on its last aim.
+ * When the area stops following the player is a separate moment, which differs by attack: `lock` reaches 1 then, `locked`
+ * is true from then on, and `snap` falls from 1 to 0 just after.
  */
 export function windupState(state) {
-  if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0 };
+  if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0, cueIn: 0, cued: false, flash: 0 };
   const { windup, attack } = state, locked = isCommitted(state), elapsed = attack.windup - windup;
+  const cued = windup <= DODGE_CUE, fade = (since) => Math.min(1, Math.max(0, 1 - since / SNAP));
   return { active: true, fill: 1 - windup / attack.windup,
-    locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? Math.max(0, 1 - (elapsed - attack.track) / SNAP) : 0,
+    locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? fade(elapsed - attack.track) : 0,
+    cued, cueIn: Math.max(0, windup - DODGE_CUE), flash: cued ? fade(Math.min(DODGE_CUE - windup, elapsed - attack.track)) : 0,
     progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
 }
 

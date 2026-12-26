@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ENEMY_ATTACKS, insideArea } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, createDodge, createEnemyAttack,
-  createHitStop, DODGE, isAttacking, isCommitted, isDodging, isInvulnerable, knockback, leapStep, moveFar, PLAYER_IMPACT_DELAY,
+  createHitStop, DODGE, DODGE_CUE, isAttacking, isCommitted, isDodging, isInvulnerable, knockback, leapStep, moveFar, PLAYER_IMPACT_DELAY,
   refitBossHealth, requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { CLASSES } from "./data.mjs";
 
@@ -117,6 +117,25 @@ test("the Gatekeeper's slam cannot be walked out of, but a dodge avoids it", () 
         assert.ok(!hit || safe, `${name} dodges ${after} s after the lock from ${distance}`);
       }
     }
+  }
+});
+
+test("a dodge a quarter of a second after the cue protects from every attack, and one at the start of the warning does not", () => {
+  const protectedAtBlow = (attack, isTime) => {
+    const dodge = createDodge();
+    let safe = false;
+    fight({ attacks: [{ ...attack, from: 0, reach: 9 }], target: { x: 0, z: 1 }, seconds: attack.windup + 2 / 60, step: (_, target, { windup }) => {
+      if (windup <= 0) return;
+      if (dodge.elapsed === Infinity && isTime(windup)) { requestDodge(dodge); startDodge(dodge, { x: 1, z: 0 }); }
+      advanceDodge(dodge, 1 / 60);
+      safe = isInvulnerable(dodge);
+    } });
+    return safe;
+  };
+  for (const { attacks } of Object.values(ENEMY_ATTACKS)) for (const attack of attacks) {
+    assert.ok(attack.windup > DODGE_CUE, `${attack.id} warns before its cue`);
+    for (const reaction of [0.2, 0.25, 0.3, 0.35]) assert.ok(protectedAtBlow(attack, (left) => left <= DODGE_CUE - reaction), `${attack.id} after ${reaction} s`);
+    assert.ok(!protectedAtBlow(attack, () => true), `${attack.id} at the start`);
   }
 });
 
