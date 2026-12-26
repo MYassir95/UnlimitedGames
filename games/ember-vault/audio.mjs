@@ -77,9 +77,9 @@ export function readAudioSettings(saved = {}) {
 
 /**
  * Plays the game's sound from its events. poseOf(id) returns an animated pose; actorOf(id) returns position and
- * boss or elite flags. Every failure leaves the game silent rather than stopped.
+ * boss or elite flags; stepsOf() counts the feet the drawn hero has put down. Every failure leaves the game silent rather than stopped.
  */
-export function createGameAudio({ bus, poseOf, actorOf, random = Math.random, assets = createAssetLoader(),
+export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, random = Math.random, assets = createAssetLoader(),
   target = globalThis.window, now = () => performance.now() }) {
   const system = createAudioSystem(bus, { assets, limiter: true });
   const buffers = new Map();
@@ -277,9 +277,8 @@ export function createGameAudio({ bus, poseOf, actorOf, random = Math.random, as
   function updateSteps() {
     const pose = poseOf("hero");
     if (!pose) { foot = null; return; }
-    // The gait puts a foot down each time the stride passes a quarter turn beyond a half turn.
-    const next = Math.floor(pose.stride / Math.PI - 0.5);
-    if (foot !== null && next !== foot && pose.speed > 0.4) play("step");
+    const next = stepsOf();
+    if (foot !== null && next !== null && next !== foot && pose.speed > 0.4) play("step");
     foot = next;
   }
 

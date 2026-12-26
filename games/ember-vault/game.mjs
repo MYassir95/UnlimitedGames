@@ -78,9 +78,9 @@ let visualTime = 0;
 const flashes = new Map();
 const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
 const actorOf = (id) => data?.zone && [...data.zone.enemies, data.zone.boss].find((enemy) => enemy.id === id);
-const effects = createCombatEffects({ bus, poseOf, actorOf });
+const effects = createCombatEffects({ bus, poseOf, actorOf, weaponOf: () => view.hero });
 Object.assign(preferences, readAudioSettings(preferences));
-const audio = createGameAudio({ bus, poseOf, actorOf });
+const audio = createGameAudio({ bus, poseOf, actorOf, stepsOf: () => view.hero?.steps ?? null });
 audio.apply(preferences);
 
 function openView() {
@@ -826,7 +826,7 @@ function update(dt) {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
       const direction = target ? aimDirection(p, target, aim) : aim;
       const projectile = { kind: data.classId, x: p.x, z: p.z, dx: direction.x, dz: direction.z,
-        speed: 18, remaining: attributes.range, damage: attributes.damage };
+        speed: 18, range: attributes.range, remaining: attributes.range, damage: attributes.damage };
       projectiles.push(projectile);
       bus.emit("vault:projectile:spawn", { ...projectile });
     }

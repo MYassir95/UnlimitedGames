@@ -1,0 +1,35 @@
+# Figure sources
+
+These Blender scripts build every hero and enemy in `assets/models/`. The game
+does not load this folder; it is only needed to change a figure.
+
+You need Blender 5.3 or newer, Node.js, and a folder with the npm packages listed
+at the top of `pack.mjs`. The CC0 packs in [CREDITS.md](../../CREDITS.md) are not
+stored here. Unpack them like this:
+
+| Folder in `$FIGURE_WORK` | Contents |
+|---|---|
+| `packs/ual/`, `packs/ual2/` | Universal Animation Library 1 (`Unreal-Godot/UAL1_Standard.glb`) and 2 (`UAL2.glb`) |
+| `packs/base/` | Universal Base Characters; male glTF files in `g/`, hair in `hair/` |
+| `packs/outfits/g/` | Modular Character Outfits, glTF version, with its `Modular Parts/` |
+| `oga/` | `fgc_skeleton.blend` and `skull/skull-obj/` from OpenGameArt |
+
+```sh
+export FIGURE_WORK=/path/to/work FIGURE_TOOLS=/path/to/npm-folder
+blender -b --python build.py -- warden shot v=f,b     # quick preview images
+blender -b --python build.py -- warden bake 1024      # model and maps
+node pack.mjs warden 1024                             # heroes 1024, enemies 768
+blender -b --python build.py -- motion && node pack.mjs motion
+```
+
+- Each figure has its own script, such as `warden.py`. `kit.py` holds the mesh and
+  material helpers; `body.py`, `people.py`, `bones.py`, `armour.py`, `robe.py` and
+  `weapons.py` hold parts that figures share.
+- `rig.py` fits the shared skeleton and imports the library clips. `author.py` makes
+  the clips the libraries lack: bow, staff, cleave, smash, pound and heavy stances.
+- `motion.glb` holds all clips once, for every figure.
+- Figures are about 1.83 m tall, face -Y in Blender and hold the weapon in the right
+  hand (-X) along the `weapon` bone. In game they face +z.
+- Clip frames, reach and stance per figure are set in `render/figures.mjs`. After a
+  change there, run the tests: they check that blows land at the damage moment and
+  that steps and falls match their sounds.

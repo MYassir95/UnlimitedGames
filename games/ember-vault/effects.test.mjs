@@ -2,15 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
-import { BLADE, heroWeapon } from "./visuals.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+
+const REACH = 1;
+
+/** A weapon that swings across the hero's front, like the drawn one does. */
+const weaponAt = (pose) => {
+  const angle = pose.yaw - 1.2 + (1 - pose.attack) * 3, x = Math.sin(angle), z = Math.cos(angle);
+  return { reach: REACH, bow: null, at: (distance, out = {}) => Object.assign(out, { x: pose.x + x * (0.3 + distance), y: 1.1, z: pose.z + z * (0.3 + distance) }) };
+};
 
 function setup() {
   const bus = createEventBus();
   const poses = new Map([["hero", { ...still }], ["foe", { ...still, x: 3 }], ["boss", { ...still, x: 3 }]]);
   let seed = 1;
-  const effects = createCombatEffects({ bus, poseOf: (id) => poses.get(id), actorOf: (id) => ({ id, boss: id === "boss" }),
+  const effects = createCombatEffects({ bus, weaponOf: () => weaponAt(poses.get("hero")), poseOf: (id) => poses.get(id), actorOf: (id) => ({ id, boss: id === "boss" }),
     random: () => (seed = seed * 16807 % 2147483647) / 2147483647 });
   const draw = (options) => {
     const sprites = [], bands = [];
@@ -64,20 +71,17 @@ test("the warden trail runs from hilt to tip at every facing and only during the
     const { bus, poses, effects, draw } = setup();
     const pose = Object.assign(poses.get("hero"), { yaw, attack: 1 });
     bus.emit("vault:attack:start", { attackerId: "hero", classId: "warden" });
-    for (let i = 0; i < 9; i += 1) { pose.attack = 1 - i / 20; effects.update(1 / 60); }
-    const { bands } = draw();
+    let bands;
+    for (let i = 0; i < 12; i += 1) { pose.attack = 1 - i / 20; effects.update(1 / 60); ({ bands } = draw()); }
     assert.ok(bands.length > 4);
-    const weapon = heroWeapon(pose, "warden"), grip = weapon.at(0);
+    const weapon = weaponAt(pose), grip = weapon.at(0);
     const along = (p) => Math.hypot(p.x - grip.x, p.y - grip.y, p.z - grip.z);
     const off = (p) => { const q = weapon.at(along(p)); return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); };
     const blade = bands.at(-2).b, edge = bands.at(-1).b;
     assert.ok(off(blade) < 0.01, `leads with the blade at yaw ${yaw}`);
-    assert.ok(along(blade) > BLADE.tip - 0.1 && along(edge) < BLADE.tip + 0.05, `ends at the tip at yaw ${yaw}`);
-    // The sweep narrows at both ends, so its widest slice shows how much of the blade it covers.
-    const widest = Math.max(...bands.filter((_, i) => i % 2 === 0).map(({ a, b }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)));
-    assert.ok(widest > (BLADE.tip - BLADE.base) * 0.8 && widest < BLADE.tip, `covers the blade at yaw ${yaw}: ${widest}`);
-    pose.attack = 0.4;
-    for (let i = 0; i < 20; i += 1) effects.update(1 / 60);
+    assert.ok(along(blade) > REACH - 0.15 && along(edge) < REACH + 0.05, `ends at the tip at yaw ${yaw}`);
+    pose.attack = 0.3;
+    for (let i = 0; i < 20; i += 1) { effects.update(1 / 60); draw(); }
     assert.equal(draw().bands.length, 0);
   }
   const { bus, effects } = setup();

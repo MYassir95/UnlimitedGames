@@ -3,12 +3,13 @@ import { EffectComposer } from "../vendor/three/addons/postprocessing/EffectComp
 import { OutputPass } from "../vendor/three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "../vendor/three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "../vendor/three/addons/postprocessing/UnrealBloomPass.js";
-import { actorSize, windupState } from "../visuals.mjs";
-import { createProceduralActor, enemyKind } from "./actors.mjs";
+import { actorSize, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
 import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./materials.mjs";
+import { createFigureActor } from "./figure-actor.mjs";
+import { enemyKind, FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
 import { createArrow, createBolt } from "./props.mjs";
 
@@ -102,7 +103,9 @@ export function createVaultView(canvas, { onProgress } = {}) {
 
   function actorFor(id, actor, kind, hostile) {
     if (!actors.has(id)) {
-      const view = createProceduralActor({ kind, hostile, actor, material: materials.actor({ hostile }) });
+      const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
+      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion,
+        materials: [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })] });
       actors.set(id, view);
       scene.add(view.object);
     }
@@ -144,9 +147,11 @@ export function createVaultView(canvas, { onProgress } = {}) {
     sphere.radius = 4;
     const seen = pose.death < 1 && frustum.intersectsSphere(sphere);
     if (!seen) { if (known) known.object.visible = false; return false; }
-    const view = known ?? actorFor(id, actor, kind, hostile), uniforms = view.mesh.material.userData.uniforms;
-    uniforms.uFlash.value = flash ? 1 : 0;
-    uniforms.uDissolve.value = Math.max(0, (pose.death - 0.5) / 0.5);
+    const view = known ?? actorFor(id, actor, kind, hostile), dissolve = Math.max(0, (pose.death - 0.5) / 0.5);
+    for (const { material: { userData: { uniforms } } } of view.meshes) {
+      uniforms.uFlash.value = flash ? 1 : 0;
+      uniforms.uDissolve.value = dissolve;
+    }
     view.update(pose, { time, windup });
     return true;
   }
@@ -157,7 +162,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       const isArrow = projectile.kind === "ranger", pool = isArrow ? arrows : bolts, index = isArrow ? used.ranger++ : used.bolt++;
       if (!pool[index]) scene.add(pool[index] = isArrow ? createArrow() : createBolt());
       pool[index].visible = true;
-      pool[index].position.set(projectile.x, 1.05, projectile.z);
+      pool[index].position.set(projectile.x, projectileHeight(projectile), projectile.z);
       pool[index].rotation.y = Math.atan2(projectile.dx, projectile.dz);
     }
     for (let i = used.ranger; i < arrows.length; i++) arrows[i].visible = false;
@@ -173,6 +178,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
   return {
     ready, renderer,
     get size() { return size; },
+    /** The hero as last drawn: `steps` taken, and the held weapon through `reach`, `at` and `bow`. Null until it is on screen. */
+    get hero() { return actors.get("hero") ?? null; },
     resize({ width, height, dpr }) {
       Object.assign(size, { width, height });
       density = dpr;

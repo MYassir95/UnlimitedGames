@@ -56,7 +56,7 @@ export function createOverlays() {
         entry.warning.visible = entry.ground.visible = windup.active;
         entry.warning.position.y = heights.warning + (hurt ? 0.16 : 0);
         entry.warning.quaternion.copy(camera.quaternion);
-        entry.warning.scale.setScalar(enemy.boss ? 1.5 : 1.15);
+        entry.warning.scale.setScalar(enemy.boss ? 1.9 : 1.25);
         entry.ground.scale.set(heights.disc, 1, heights.disc);
         entry.fill.scale.set(windup.progress, 1, windup.progress);
       }
