@@ -1,137 +1,128 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
+import { ENEMY_WINDUP, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { animationState, createProceduralActor, enemyKind } from "./render/actors.mjs";
+import { createSoftBatch } from "./render/batch.mjs";
+import { createOverlays } from "./render/overlays.mjs";
+import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
+import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
-import { drawVault } from "./visuals.mjs";
+import { BLADE, heroWeapon, windupState } from "./visuals.mjs";
+import { floorField } from "./zone.mjs";
 
-const zone = generateFloor({ seed: "visual-hands", floor: 1 });
-const boss = { id: "boss", x: 30, z: 30, hp: 0 };
+const HEROES = ["warden", "arcanist", "ranger"];
+const ENEMIES = ["husk", "cultist", "elite", "gatekeeper", "hollow-king", "vault-heart"];
+const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
+const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
+const actors = new Map();
 
-function render(kind, pose, enemy = null, enemyAttacks = new Map(), drawEffects = null) {
-  const calls = [];
-  const renderer = { beginFrame: () => true, drawMesh: (_mesh, transform, material) => calls.push({ transform, material }) };
-  const player = { x: pose.x, z: pose.z, hp: 100 };
-  const data = { player, classId: kind, zone: { treasure: { claimed: true }, shop: { claimed: true },
-    bossDefeated: false, enemies: enemy ? [enemy] : [], boss } };
-  const animations = new Map([["hero", { sample: () => pose }]]);
-  if (enemy) animations.set(enemy.id, { sample: () => ({ ...pose, x: enemy.x, z: enemy.z }) });
-  drawVault(renderer, { yaw: 0 }, data, zone, 0, true, new Map(), animations, 1, [], enemyAttacks, drawEffects && (() => drawEffects(calls)));
-  return calls;
+/** Poses an actor and reads points in its own space: negative x is its right, positive z its front. */
+function pose(kind, changes = {}, state) {
+  if (!actors.has(kind)) actors.set(kind, createProceduralActor({ kind, hostile: !HEROES.includes(kind), material: new MeshBasicMaterial() }));
+  const actor = actors.get(kind), at = { ...still, ...changes };
+  actor.update(at, state);
+  actor.object.updateMatrixWorld(true);
+  const world = (name, y = 0) => actor.anchors[name].localToWorld(new Vector3(0, y, 0));
+  const local = (name, y) => {
+    const p = world(name, y), dx = p.x - at.x, dz = p.z - at.z, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+    return { x: dx * c - dz * s, y: p.y, z: dx * s + dz * c };
+  };
+  return { world, local, visible: actor.object.visible, at };
 }
 
-function localX(position, pose) {
-  return (position.x - pose.x) * Math.cos(pose.yaw) - (position.z - pose.z) * Math.sin(pose.yaw);
-}
-
-function localZ(position, pose) {
-  return (position.x - pose.x) * Math.sin(pose.yaw) + (position.z - pose.z) * Math.cos(pose.yaw);
-}
-
-test("weapons and striking arms remain on the intended sides at different facings", () => {
-  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
-    for (const attack of [0, 0.5]) {
-      const pose = { x: 10, z: 10, yaw, speed: 3, forward: 1, strafe: 0, stride: Math.PI / 2, attack, hit: 0, death: 0 };
-      for (const [kind, color] of [["warden", "#62727a"], ["arcanist", "#675572"], ["ranger", "#536348"]]) {
-        const calls = render(kind, pose);
-        const arms = calls.filter(({ material, transform }) => material === color && transform.scale?.x === 0.16);
-        assert.equal(arms.length, 2);
-        const right = arms.find(({ transform }) => localX(transform.position, pose) < 0);
-        assert.ok(right);
-        const weapon = calls.find(({ material, transform }) => material === (kind === "arcanist" ? "#a98b62" : "#b8aaa0") && transform.scale?.x === 0.045);
-        assert.ok(localX(weapon.transform.position, pose) < 0, `${kind} right hand at yaw ${yaw}`);
-        if (kind === "arcanist") {
-          const flame = calls.find(({ transform }) => transform.scale?.x === 0.11);
-          assert.ok(localX(flame.transform.position, pose) < 0);
-        }
-        if (kind === "ranger") {
-          const bow = calls.find(({ material }) => material === "#ae8c60");
-          assert.ok(localX(bow.transform.position, pose) > 0, `bow in left hand at yaw ${yaw}`);
-        }
-      }
+test("weapons and striking arms stay on the right at every facing", () => {
+  for (const yaw of YAWS) for (const attack of [0, 0.5]) {
+    for (const kind of [...HEROES, ...ENEMIES]) {
+      const { local } = pose(kind, { yaw, attack, speed: 3, forward: 1, stride: Math.PI / 2 });
+      const label = `${kind} at yaw ${yaw}, attack ${attack}`;
+      assert.ok(local("handR").x < -0.05, `${label}: striking hand`);
+      assert.ok(local("weapon").x < -0.05, `${label}: weapon`);
+      if (kind === "ranger") assert.ok(local("handL").x > 0.05, `${label}: bow hand`);
     }
   }
 });
 
-test("hostile striking arm is on the right", () => {
-  const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0.5, hit: 0, death: 0 };
-  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
-  const calls = render("warden", pose, enemy);
-  const arms = calls.filter(({ material, transform }) => material === "#76574b" && transform.scale?.x === 0.16);
-  const striking = arms.find(({ transform }) => transform.rotation.x < 0);
-  assert.ok(localX(striking.transform.position, { ...pose, x: enemy.x, z: enemy.z }) < 0);
-});
-
-test("attacks swing hands and weapon tips forward", () => {
-  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
-    const idle = { x: 10, z: 10, yaw, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
-    const attacking = { ...idle, attack: 0.5 };
-    for (const [kind, color] of [["warden", "#62727a"], ["arcanist", "#675572"], ["ranger", "#536348"], ["enemy", "#76574b"]]) {
-      const enemy = kind === "enemy" ? { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 } : null;
-      const actorPose = enemy ? { ...idle, x: enemy.x, z: enemy.z } : idle;
-      const armAt = (pose) => render(kind, pose, enemy).find(({ material, transform }) =>
-        material === color && transform.scale?.x === 0.16 && localX(transform.position, actorPose) < 0).transform;
-      const handZ = (arm) => localZ(arm.position, actorPose) - arm.scale.y * Math.sin(arm.rotation.x);
-      const attackingHandZ = handZ(armAt(attacking));
-      assert.ok(attackingHandZ > handZ(armAt(idle)), `${kind} hand at yaw ${yaw}`);
-      if (!enemy) {
-        const weapon = render(kind, attacking).find(({ material }) =>
-          material === (kind === "arcanist" ? "#a98b62" : "#b8aaa0")).transform;
-        const tipZ = localZ(weapon.position, idle) + weapon.scale.y * Math.sin(weapon.rotation.x);
-        assert.ok(tipZ > attackingHandZ, `${kind} tip ahead of hand at yaw ${yaw}`);
-      }
-    }
+test("attacks carry the hand and weapon tip forward", () => {
+  for (const yaw of YAWS) for (const kind of [...HEROES, ...ENEMIES]) {
+    const rest = pose(kind, { yaw }).local("handR").z, strike = pose(kind, { yaw, attack: 0.5 }).local;
+    assert.ok(strike("handR").z > rest + 0.1, `${kind} hand at yaw ${yaw}`);
+    assert.ok(strike("tip").z > strike("handR").z, `${kind} tip at yaw ${yaw}`);
   }
 });
 
-test("walking arm hand swings with its center and opposite its leg", () => {
+test("walking arms swing opposite the leg on their side", () => {
   for (const stride of [Math.PI / 2, -Math.PI / 2]) {
-    const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 3, forward: 1, strafe: 0, stride, attack: 0, hit: 0, death: 0 };
-    const calls = render("warden", pose);
-    const arms = calls.filter(({ material, transform }) => material === "#62727a" && transform.scale?.x === 0.16);
-    const legs = calls.filter(({ material, transform }) => material === "#29282a" && transform.scale?.x === 0.17);
-    for (const arm of arms) {
-      const side = Math.sign(localX(arm.transform.position, pose));
-      const leg = legs.find(({ transform }) => Math.sign(localX(transform.position, pose)) === side);
-      const armZ = localZ(arm.transform.position, pose);
-      const handZ = armZ - arm.transform.scale.y * Math.sin(arm.transform.rotation.x);
-      assert.equal(Math.sign(handZ), Math.sign(armZ));
-      assert.equal(Math.sign(handZ), -Math.sign(localZ(leg.transform.position, pose)));
+    const ahead = (name) => pose("warden", { yaw: 1, speed: 3, forward: 1, stride }).local(name).z;
+    // The shield-side hand swings freely; the other holds the weapon.
+    assert.equal(Math.sign(ahead("handL") - pose("warden", { yaw: 1 }).local("handL").z), -Math.sign(ahead("footL")));
+    assert.equal(Math.sign(ahead("footR")), -Math.sign(ahead("footL")));
+  }
+});
+
+test("the drawn weapon matches the pose that aims trails and spells", () => {
+  for (const yaw of YAWS) for (const attack of [0, 0.75, 0.5]) for (const [kind, reach] of [["warden", BLADE.tip], ["arcanist", 0.52]]) {
+    const { world, at } = pose(kind, { yaw, attack }), expected = heroWeapon(at, kind).at(reach);
+    assert.ok(world("weapon", reach).distanceTo(new Vector3(expected.x, expected.y, expected.z)) < 1e-6, `${kind} at yaw ${yaw}`);
+  }
+});
+
+test("death falls before the body disappears", () => {
+  for (const kind of ENEMIES) {
+    const head = (death) => pose(kind, { death }).local("head");
+    assert.ok(head(0.5).y < head(0).y && head(0.5).z > head(0).z, kind);
+    assert.ok(head(0.9).y < head(0.5).y, kind);
+    assert.equal(pose(kind, { death: 1 }).visible, false);
+  }
+});
+
+test("wind-ups raise the weapon and draw their warning over combat effects", () => {
+  for (const kind of ENEMIES) {
+    assert.ok(pose(kind, {}, { windup: 1 }).local("handR").y > pose(kind).local("handR").y + 0.3, kind);
+  }
+  assert.equal(windupState({ windup: 0 }).active, false);
+  assert.equal(windupState({ windup: ENEMY_WINDUP }).progress, 0);
+  assert.equal(windupState({ windup: PLAYER_IMPACT_DELAY }).progress, 1);
+  const overlays = createOverlays(), enemy = { id: "enemy", hp: 100, maxHp: 100 };
+  const shown = (attack) => {
+    overlays.update([{ enemy, pose: still, attack }], new PerspectiveCamera());
+    const meshes = [];
+    overlays.object.traverseVisible((node) => { if (node.isMesh) meshes.push(node); });
+    return meshes;
+  };
+  assert.equal(shown(undefined).length, 0);
+  const warnings = shown({ windup: 0.3 });
+  assert.equal(warnings.length, 5);
+  assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
+});
+
+test("animation states give death and attacks priority over movement", () => {
+  const moving = { ...still, speed: 4, forward: 1 };
+  assert.equal(animationState(still), "idle");
+  assert.equal(animationState({ ...still, speed: 1 }), "walk");
+  assert.equal(animationState(moving), "run");
+  assert.equal(animationState({ ...moving, hit: 1 }), "hit");
+  assert.equal(animationState({ ...moving, hit: 1 }, { windup: 0.1 }), "attack");
+  assert.equal(animationState({ ...moving, attack: 0.5, death: 0.1 }), "death");
+  assert.equal(enemyKind({ id: "hollow-king", boss: true }), "hollow-king");
+});
+
+test("scenery is fixed by the seed, solid pieces stay off walkable ground and loose stone stays flat", () => {
+  for (const [seed, floor] of [["scenery-a", 1], ["scenery-b", 2], ["scenery-c", 3]]) {
+    const lay = () => {
+      const zone = generateFloor({ seed, floor }), niches = planAlcoves(zone, seed);
+      return { zone, items: layoutScenery(zone, buildTerrain(zone, { seed, niches }), niches, seed) };
+    };
+    const { zone, items } = lay();
+    assert.deepEqual(lay().items, items);
+    assert.ok(items.filter(({ kind }) => kind === "brazier").length > 10);
+    for (const item of items) {
+      if (item.kind === "pebble" || item.kind === "slab") assert.ok(item.height <= FLAT_DEBRIS_HEIGHT);
+      else for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4, radius = item.kind === "rock" ? item.scale * 0.8 : item.radius ?? 0.38;
+        assert.ok(floorField(zone, item.x + Math.cos(angle) * radius, item.z + Math.sin(angle) * radius) < 0.5,
+          `${item.kind} at ${item.x},${item.z}`);
+      }
     }
   }
-});
-
-test("staff flame stays at its tip during attacks and death", () => {
-  for (const death of [0, 0.5]) for (const attack of [0, 0.5]) {
-    const pose = { x: 10, z: 10, yaw: Math.PI / 3, speed: 0, forward: 0, strafe: 0, stride: 0, attack, hit: 0, death };
-    const calls = render("arcanist", pose);
-    const staff = calls.find(({ material }) => material === "#a98b62").transform;
-    const flame = calls.find(({ transform }) => transform.scale?.x === 0.11 * (1 - death)).transform.position;
-    const angle = staff.rotation.x;
-    const length = staff.scale.y;
-    assert.ok(Math.abs(flame.x - (staff.position.x + Math.sin(pose.yaw) * length * Math.sin(angle))) < 1e-10);
-    assert.ok(Math.abs(flame.y - (staff.position.y + length * Math.cos(angle))) < 1e-10);
-    assert.ok(Math.abs(flame.z - (staff.position.z + Math.cos(pose.yaw) * length * Math.sin(angle))) < 1e-10);
-  }
-});
-
-test("enemy windup is visible and death falls before disappearing", () => {
-  const pose = { x: 10, z: 10, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
-  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
-  const calls = render("warden", pose, enemy, new Map([[enemy.id, { windup: 0.2 }]]));
-  assert.ok(calls.some(({ transform }) => transform.scale?.x === 0.065));
-  const head = (death) => render("warden", { ...pose, death }, { ...enemy, hp: 0 })
-    .find(({ material }) => material === "#a98772")?.transform.position;
-  assert.ok(head(0.5).y < head(0).y);
-  assert.ok(head(0.5).z > head(0).z);
-  assert.equal(head(1), undefined);
-});
-
-test("wind-up warnings are drawn after combat effects", () => {
-  const pose = { x: 10, z: 10, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
-  const enemy = { id: "enemy", x: 15, z: 15, hp: 100, maxHp: 100 };
-  const calls = render("warden", pose, enemy, new Map([["enemy", { windup: 0.3, cooldown: 1 }]]), (list) => list.push("effects"));
-  const effects = calls.indexOf("effects");
-  assert.ok(effects > 0);
-  assert.equal(calls.slice(effects + 1).length, 3);
-  assert.equal(calls[effects + 1].material, "#a94830");
-  assert.ok(!calls.slice(0, effects).some(({ material }) => material === "#a94830"));
 });

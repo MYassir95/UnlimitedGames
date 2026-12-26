@@ -1,0 +1,242 @@
+import * as THREE from "../vendor/three/three.module.js";
+import { EffectComposer } from "../vendor/three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "../vendor/three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "../vendor/three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "../vendor/three/addons/postprocessing/UnrealBloomPass.js";
+import { actorSize, windupState } from "../visuals.mjs";
+import { createProceduralActor, enemyKind } from "./actors.mjs";
+import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
+import { createSoftBatch } from "./batch.mjs";
+import { buildEnvironment } from "./environment.mjs";
+import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./materials.mjs";
+import { createOverlays } from "./overlays.mjs";
+import { createArrow, createBolt } from "./props.mjs";
+
+const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
+const SHADOW_REACH = 21;
+const restingPose = (actor) => ({ x: actor.x, z: actor.z, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: actor.hp <= 0 ? 1 : 0 });
+
+/** Dim cool surroundings with a warm side, so metal and wet stone have something to reflect. */
+function createSurroundings(renderer) {
+  const scene = new THREE.Scene(), generator = new THREE.PMREMGenerator(renderer);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: "varying vec3 vDirection; void main() { vDirection = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `varying vec3 vDirection; void main() {
+      vec3 d = normalize(vDirection); vec3 color = mix(vec3(0.05, 0.045, 0.045), vec3(0.2, 0.27, 0.4), smoothstep(-0.2, 0.9, d.y));
+      color += vec3(1.5, 0.62, 0.22) * pow(max(0.0, dot(d, normalize(vec3(0.8, 0.12, 0.4)))), 10.0);
+      color += vec3(1.1, 0.45, 0.16) * pow(max(0.0, dot(d, normalize(vec3(-0.7, 0.1, -0.6)))), 14.0);
+      color += vec3(0.7, 0.9, 1.25) * pow(max(0.0, dot(d, normalize(vec3(-0.35, 0.85, 0.3)))), 24.0);
+      gl_FragColor = vec4(color, 1.0); }`,
+  }));
+  scene.add(sky);
+  const target = generator.fromScene(scene, 0.03);
+  generator.dispose();
+  sky.geometry.dispose();
+  sky.material.dispose();
+  return target;
+}
+
+/**
+ * Draws the vault. Game state goes in through `render`; nothing here writes back to it.
+ * The caller's template camera stays authoritative, so picking and damage numbers line up.
+ */
+export function createVaultView(canvas, { onProgress } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 1, 120), shared = createSharedUniforms();
+  scene.background = shared.uFog.value;
+  const surroundings = createSurroundings(renderer);
+  scene.environment = surroundings.texture;
+  scene.environmentIntensity = 0.62;
+  const moon = new THREE.DirectionalLight("#a9c1e6", 1.75), hero = new THREE.PointLight("#ffb27a", 13, 9, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(2048, 2048);
+  Object.assign(moon.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 70 });
+  moon.shadow.bias = -0.0006;
+  moon.shadow.normalBias = 0.035;
+  moon.shadow.radius = 3;
+  scene.add(moon, moon.target, hero, feature);
+  const batch = createSoftBatch({ maxQuads: 512 }), overlays = createOverlays();
+  scene.add(batch.object, overlays.object);
+  const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
+  const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
+  const moonOffset = new THREE.Vector3(-14, 27, 9), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  let high = true, density = 1, assets = null, materials = null, environment = null, composer = null, current = null, disposed = false;
+
+  function fit() {
+    const budget = Math.sqrt((high ? HIGH_PIXELS : LOW_PIXELS) / (size.width * size.height));
+    const ratio = Math.min(high ? density : 1, budget);
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(size.width, size.height, false);
+    camera.aspect = size.width / size.height;
+    composer?.dispose();
+    composer = null;
+    if (!high) return;
+    const buffer = new THREE.WebGLRenderTarget(size.width * ratio, size.height * ratio, { type: THREE.HalfFloatType, samples: 4 });
+    composer = new EffectComposer(renderer, buffer);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.width * ratio / 2, size.height * ratio / 2), 0.32, 0.55, 1.1));
+    composer.addPass(new OutputPass());
+  }
+
+  function clearActors() {
+    for (const view of actors.values()) { view.object.removeFromParent(); view.dispose(); }
+    actors.clear();
+  }
+
+  function rebuild() {
+    clearActors();
+    environment?.dispose();
+    environment = null;
+    if (!assets || !current) return;
+    materials?.dispose();
+    materials = createMaterials(shared, assets.textures, { high });
+    for (const texture of Object.values(assets.textures)) texture.anisotropy = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
+    environment = buildEnvironment({ ...current, assets, materials, shared, high });
+    scene.add(environment.group);
+  }
+
+  function actorFor(id, actor, kind, hostile) {
+    if (!actors.has(id)) {
+      const view = createProceduralActor({ kind, hostile, actor, material: materials.actor({ hostile }) });
+      actors.set(id, view);
+      scene.add(view.object);
+    }
+    return actors.get(id);
+  }
+
+  function placeCamera(source) {
+    const flat = Math.cos(source.pitch) * source.distance;
+    forward.set(Math.sin(source.yaw), 0, Math.cos(source.yaw));
+    target.copy(source.target);
+    eye.copy(target).addScaledVector(forward, -flat);
+    eye.y += Math.sin(source.pitch) * source.distance;
+    camera.position.copy(eye);
+    camera.lookAt(target);
+    if (camera.fov !== source.fov) camera.fov = source.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    shared.uForward.value.set(forward.x, forward.z);
+    shared.uFocus.value.copy(target);
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  }
+
+  /** Moves the shadow area in whole shadow texels, which stops shadow edges crawling as the player walks. */
+  function placeMoon() {
+    const texel = SHADOW_REACH * 2 / moon.shadow.mapSize.x;
+    lightUp.copy(moonOffset).normalize();
+    lightRight.set(0, 1, 0).cross(lightUp).normalize();
+    lightUp.cross(lightRight);
+    const a = Math.round(target.dot(lightRight) / texel) * texel - target.dot(lightRight), b = Math.round(target.dot(lightUp) / texel) * texel - target.dot(lightUp);
+    moon.target.position.copy(target).addScaledVector(lightRight, a).addScaledVector(lightUp, b);
+    moon.position.copy(moon.target.position).add(moonOffset);
+    moon.target.updateMatrixWorld();
+  }
+
+  function drawActor(id, actor, kind, hostile, pose, { time, windup, flash }) {
+    sphere.center.set(pose.x, 1, pose.z);
+    const known = actors.get(id);
+    // A little beyond the screen edge, so shadows do not pop in.
+    sphere.radius = 4;
+    const seen = pose.death < 1 && frustum.intersectsSphere(sphere);
+    if (!seen) { if (known) known.object.visible = false; return false; }
+    const view = known ?? actorFor(id, actor, kind, hostile), uniforms = view.mesh.material.userData.uniforms;
+    uniforms.uFlash.value = flash ? 1 : 0;
+    uniforms.uDissolve.value = Math.max(0, (pose.death - 0.5) / 0.5);
+    view.update(pose, { time, windup });
+    return true;
+  }
+
+  function drawProjectiles(projectiles) {
+    const used = { ranger: 0, bolt: 0 };
+    for (const projectile of projectiles) {
+      const isArrow = projectile.kind === "ranger", pool = isArrow ? arrows : bolts, index = isArrow ? used.ranger++ : used.bolt++;
+      if (!pool[index]) scene.add(pool[index] = isArrow ? createArrow() : createBolt());
+      pool[index].visible = true;
+      pool[index].position.set(projectile.x, 1.05, projectile.z);
+      pool[index].rotation.y = Math.atan2(projectile.dx, projectile.dz);
+    }
+    for (let i = used.ranger; i < arrows.length; i++) arrows[i].visible = false;
+    for (let i = used.bolt; i < bolts.length; i++) bolts[i].visible = false;
+  }
+
+  const ready = loadVaultAssets(createAssetLoader({ onProgress })).then((loaded) => {
+    if (disposed) return;
+    assets = loaded;
+    rebuild();
+  });
+
+  return {
+    ready, renderer,
+    get size() { return size; },
+    resize({ width, height, dpr }) {
+      Object.assign(size, { width, height });
+      density = dpr;
+      fit();
+    },
+    setQuality(value) {
+      if (high === value) return;
+      high = value;
+      moon.castShadow = high;
+      fit();
+      rebuild();
+    },
+    enterZone(floor, seed) {
+      current = { floor, seed };
+      rebuild();
+    },
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), drawEffects = null }) {
+      if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
+      placeCamera(source);
+      placeMoon();
+      shared.uTime.value = time;
+      const zone = data?.zone, seen = [], blockers = shared.uActors.value;
+      let blocked = 0;
+      const block = (pose, actor) => {
+        if (blocked < SHADOW_ACTORS) blockers[blocked++].set(pose.x, pose.z, actorSize(actor), 1 - Math.min(1, pose.death * 1.4));
+      };
+      if (zone) {
+        const pose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
+        drawActor("hero", null, data.classId, false, pose, { time, windup: 0, flash: flashes.has("hero") });
+        block(pose, null);
+        hero.position.set(pose.x, 2.5, pose.z);
+        const near = [];
+        for (const enemy of [...zone.enemies, zone.boss]) {
+          const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
+          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, flash: flashes.has(enemy.id) })) continue;
+          seen.push({ enemy, pose: enemyPose, attack });
+          near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
+        }
+        near.sort((a, b) => a.distance - b.distance).forEach((entry) => block(entry.pose, entry.enemy));
+      }
+      hero.visible = Boolean(zone);
+      for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
+      drawProjectiles(projectiles);
+      overlays.update(seen, camera);
+      const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
+      const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
+      feature.intensity = lit ? 7 : 0;
+      if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
+      shared.uArena.value.w = zone?.bossDefeated ? 0.15 : zone?.arenaLocked ? 1.25 : 0.7;
+      batch.clear();
+      drawEffects?.(batch);
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+    },
+    dispose() {
+      disposed = true;
+      clearActors();
+      environment?.dispose();
+      materials?.dispose();
+      composer?.dispose();
+      batch.dispose();
+      overlays.dispose();
+      surroundings.dispose();
+      renderer.dispose();
+    },
+  };
+}

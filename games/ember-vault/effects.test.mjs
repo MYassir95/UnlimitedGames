@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
-import { heroWeapon } from "./visuals.mjs";
+import { BLADE, heroWeapon } from "./visuals.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 
@@ -59,7 +59,7 @@ test("a hit on the hero throws sparks away from the attacker", () => {
   assert.ok(sprites.reduce((sum, s) => sum + s.x, 0) / sprites.length < 0);
 });
 
-test("the warden trail follows the weapon arc at every facing and only during the strike", () => {
+test("the warden trail runs from hilt to tip at every facing and only during the strike", () => {
   for (const yaw of [0, Math.PI / 2, Math.PI, -0.7]) {
     const { bus, poses, effects, draw } = setup();
     const pose = Object.assign(poses.get("hero"), { yaw, attack: 1 });
@@ -67,13 +67,15 @@ test("the warden trail follows the weapon arc at every facing and only during th
     for (let i = 0; i < 9; i += 1) { pose.attack = 1 - i / 20; effects.update(1 / 60); }
     const { bands } = draw();
     assert.ok(bands.length > 4);
-    const weapon = heroWeapon(pose);
-    const axis = [weapon.at(0), weapon.at(1)];
-    const head = bands.at(-2).b;
-    const forward = Math.sin(yaw) * head.x + Math.cos(yaw) * head.z;
-    const lift = 1.9 * 0.62 * Math.cos(yaw);
-    const expected = Math.sin(yaw) * (axis[0].x + (axis[1].x - axis[0].x) * 0.988) + Math.cos(yaw) * (axis[0].z + (axis[1].z - axis[0].z) * 0.988);
-    assert.ok(Math.abs(forward - lift - expected) < 0.05, `yaw ${yaw}`);
+    const weapon = heroWeapon(pose, "warden"), grip = weapon.at(0);
+    const along = (p) => Math.hypot(p.x - grip.x, p.y - grip.y, p.z - grip.z);
+    const off = (p) => { const q = weapon.at(along(p)); return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); };
+    const blade = bands.at(-2).b, edge = bands.at(-1).b;
+    assert.ok(off(blade) < 0.01, `leads with the blade at yaw ${yaw}`);
+    assert.ok(along(blade) > BLADE.tip - 0.1 && along(edge) < BLADE.tip + 0.05, `ends at the tip at yaw ${yaw}`);
+    // The sweep narrows at both ends, so its widest slice shows how much of the blade it covers.
+    const widest = Math.max(...bands.filter((_, i) => i % 2 === 0).map(({ a, b }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)));
+    assert.ok(widest > (BLADE.tip - BLADE.base) * 0.8 && widest < BLADE.tip, `covers the blade at yaw ${yaw}: ${widest}`);
     pose.attack = 0.4;
     for (let i = 0; i < 20; i += 1) effects.update(1 / 60);
     assert.equal(draw().bands.length, 0);

@@ -1,0 +1,258 @@
+import * as THREE from "../vendor/three/three.module.js";
+import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { NOISE } from "./materials.mjs";
+import { createNoise } from "./terrain.mjs";
+
+function painted(geometry, color) {
+  const paint = new THREE.Color(color), flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const colors = new Float32Array(flat.attributes.position.count * 3);
+  for (let i = 0; i < colors.length; i += 3) paint.toArray(colors, i);
+  flat.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return flat;
+}
+
+const place = (geometry, x, y, z, rx = 0, ry = 0, rz = 0) => geometry
+  .applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+
+/** A wrought-iron tripod brazier. The flame sits at about 1.3 units. */
+export function brazierGeometry() {
+  const iron = "#5b5350", dark = "#3a3432", parts = [];
+  const bowl = [[0.05, 0.98], [0.2, 1.0], [0.31, 1.1], [0.37, 1.24], [0.4, 1.25], [0.4, 1.29], [0.34, 1.29], [0.28, 1.16], [0, 1.12]].map(([r, y]) => new THREE.Vector2(r, y));
+  parts.push(painted(new THREE.LatheGeometry(bowl, 20), iron));
+  parts.push(painted(place(new THREE.TorusGeometry(0.4, 0.022, 6, 24), 0, 1.27, 0, Math.PI / 2), dark));
+  parts.push(painted(place(new THREE.TorusGeometry(0.2, 0.016, 6, 18), 0, 0.55, 0, Math.PI / 2), dark));
+  for (let i = 0; i < 3; i++) {
+    const angle = i / 3 * Math.PI * 2, reach = (r, y) => new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    const curve = new THREE.CatmullRomCurve3([reach(0.36, 1.2), reach(0.27, 0.95), reach(0.18, 0.58), reach(0.26, 0.24), reach(0.42, 0.02)]);
+    parts.push(painted(new THREE.TubeGeometry(curve, 14, 0.024, 6), iron));
+    parts.push(painted(place(new THREE.ConeGeometry(0.03, 0.17, 6), reach(0.42, 0).x, 1.35, reach(0.42, 0).z), dark));
+  }
+  return mergeGeometries(parts);
+}
+
+/** Broken columns are baked in place, so stone texture keeps one scale whatever their height. */
+export function columnGeometry(item, seed) {
+  const noise = createNoise(`${seed}:column:${item.x.toFixed(2)}:${item.z.toFixed(2)}`);
+  const radius = item.scale, height = item.height, around = 40, levels = Math.max(6, Math.round(height / 0.14));
+  const position = [], uv = [], index = [];
+  const flutes = radius > 0.3 ? 14 : 10;
+  const lean = noise(item.x, item.z) * 20, drop = Math.min(0.34, height * 0.3);
+  const topAt = (angle) => height - drop * (0.5 + 0.5 * Math.cos(angle - lean)) - 0.05 * noise(Math.cos(angle) * 5, Math.sin(angle) * 5);
+  for (let row = 0; row <= levels + 2; row++) for (let i = 0; i <= around; i++) {
+    const angle = i / around * Math.PI * 2, cap = Math.max(0, row - levels), t = Math.min(1, row / levels), rise = topAt(i === around ? 0 : angle);
+    const y = rise * t;
+    const base = y < 0.12 ? 1.28 : y < 0.2 ? 1.14 : 1;
+    const flute = y > 0.22 ? 1 - 0.055 * Math.abs(Math.sin(angle * flutes / 2)) ** 0.6 : 1;
+    const seam = y > 0.3 && Math.abs((y % 0.62) - 0.31) > 0.295 ? 0.965 : 1;
+    const worn = 1 + 0.05 * noise(Math.cos(angle) * 2.4 + y, Math.sin(angle) * 2.4 + y * 1.3);
+    const r = radius * base * flute * seam * worn * (cap === 0 ? 1 : cap === 1 ? 0.55 : 0.001);
+    const depth = cap ? 0.03 * noise(Math.cos(angle) * 3 + 20, Math.sin(angle) * 3) : 0, middle = height - drop / 2;
+    position.push(item.x + Math.cos(angle) * r, item.y + (cap === 2 ? middle : cap ? middle + (y - middle) * 0.55 - depth : y), item.z + Math.sin(angle) * r);
+    uv.push(i / around * Math.max(1, Math.round(radius * 4.5)), (y + cap * radius * 0.5) / 1.6);
+  }
+  const wide = around + 1;
+  for (let row = 0; row < levels + 2; row++) for (let i = 0; i < around; i++) {
+    const a = row * wide + i;
+    index.push(a, a + wide, a + 1, a + 1, a + wide, a + wide + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function pebbleGeometries() {
+  return [1, 2, 3].map((seed) => {
+    const noise = createNoise(`pebble:${seed}`), geometry = new THREE.IcosahedronGeometry(1, 2), p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = 0.72 + 0.5 * noise(x * 1.9 + z, y * 1.9 - z) + 0.16 * noise(x * 5 - z, y * 5 + z);
+      p.setXYZ(i, x * r, y * r, z * r);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+}
+
+const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide };
+const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
+
+/** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. */
+export function createFlames(points, shared, { high }) {
+  const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const flame = new THREE.InstancedBufferGeometry();
+  flame.index = quad.index;
+  flame.attributes.position = quad.attributes.position;
+  flame.attributes.uv = quad.attributes.uv;
+  flame.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p, i) => [p.x, p.y, p.z, i * 1.37])), 4));
+  flame.instanceCount = points.length;
+  const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
+    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus },
+    vertexShader: /* glsl */`attribute vec4 place; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
+      void main() {
+        vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(place.xz - uFocus.xz));
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        up = normalize(mix(up, vec3(0.0, 1.0, 0.0), 0.55));
+        vec3 at = place.xyz + right * position.x * 0.95 + up * position.y * 1.15;
+        gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+      }`,
+    fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime; ${NOISE}
+      void main() {
+        vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y); float t = uTime * 1.7 + vSeed * 5.0;
+        float sway = (noise2(vec2(p.y * 2.2 - t * 1.4, vSeed)) - 0.5) * 0.62 * p.y;
+        float tongues = noise2(vec2(p.x * 3.4 + vSeed * 3.0, p.y * 2.6 - t * 2.3)) * 0.62 + noise2(vec2(p.x * 7.0, p.y * 5.2 - t * 3.6)) * 0.38;
+        float width = mix(0.7, 0.12, p.y) * smoothstep(-0.05, 0.16, p.y);
+        float body = 1.0 - abs(p.x + sway) / max(width, 0.001);
+        float heat = clamp(body, 0.0, 1.0) * (1.2 - p.y * 0.35) - (1.0 - tongues) * (0.3 + p.y * 1.25) - p.y * p.y * 0.28;
+        float shape = smoothstep(0.0, 0.3, heat);
+        vec3 color = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.5, 0.12), smoothstep(0.05, 0.4, heat));
+        color = mix(color, vec3(1.0, 0.86, 0.5), smoothstep(0.38, 0.8, heat));
+        float halo = pow(max(0.0, 1.0 - length(vec2(p.x * 0.95, (p.y - 0.28) * 1.35))), 2.4) * 0.16;
+        gl_FragColor = vec4(color * shape * (1.3 + heat * 2.6) + vec3(1.0, 0.36, 0.09) * halo, shape * 0.55) * (1.0 - vFar * 0.75);
+        ${OUTPUT}
+      }`,
+  }));
+  flames.frustumCulled = false;
+  flames.renderOrder = 10;
+  const group = new THREE.Group();
+  group.add(flames);
+  if (high) {
+    const each = 7, sparks = new THREE.BufferGeometry(), origin = [], seed = [];
+    points.forEach((p, i) => { for (let k = 0; k < each; k++) { origin.push(p.x, p.y + 0.3, p.z); seed.push((i * 7.31 + k * 1.93) % 17); } });
+    sparks.setAttribute("position", new THREE.Float32BufferAttribute(origin, 3));
+    sparks.setAttribute("seed", new THREE.Float32BufferAttribute(seed, 1));
+    const embers = new THREE.Points(sparks, new THREE.ShaderMaterial({
+      ...GLOW, uniforms: { uTime: shared.uTime, uScale: { value: 1 } },
+      vertexShader: /* glsl */`attribute float seed; uniform float uTime, uScale; varying float vLife;
+        void main() {
+          float life = fract(uTime * (0.22 + fract(seed * 0.37) * 0.16) + seed * 0.61); vLife = life;
+          vec3 at = position + vec3(sin(seed * 9.0 + life * 5.0) * (0.12 + life * 0.5), life * 2.3, cos(seed * 5.0 + life * 4.0) * (0.12 + life * 0.5));
+          gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+          gl_PointSize = uScale * (0.045 - life * 0.022) / gl_Position.w;
+        }`,
+      fragmentShader: /* glsl */`varying float vLife;
+        void main() {
+          float fall = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
+          gl_FragColor = vec4(vec3(1.0, 0.42, 0.1) * fall * 5.0 * (1.0 - vLife) * smoothstep(0.0, 0.1, vLife), 0.0);
+          ${OUTPUT}
+        }`,
+    }));
+    embers.frustumCulled = false;
+    embers.renderOrder = 11;
+    group.add(embers);
+    group.userData.scale = embers.material.uniforms.uScale;
+  }
+  return group;
+}
+
+/** A slow veil of ground mist that catches the torchlight. */
+export function createMist(shared) {
+  const mist = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...GLOW, uniforms: { ...shared },
+    vertexShader: "varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }",
+    fragmentShader: /* glsl */`varying vec3 vWorld; uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch, uFocus; uniform float uTime; ${NOISE}
+      void main() {
+        vec4 torch = texture2D(uBake, (vWorld.xz - uBakeRect.xy) * uBakeRect.zw);
+        vec2 p = vWorld.xz * 0.16; float t = uTime * 0.035;
+        float n = noise2(p + vec2(t * 2.0, t)) * 0.55 + noise2(p * 2.3 - vec2(t * 3.0, t * 1.4)) * 0.3 + noise2(p * 5.1 + t * 4.0) * 0.15;
+        float amount = smoothstep(0.42, 0.85, n) * 0.2 * smoothstep(40.0, 18.0, length(vWorld.xz - uFocus.xz));
+        vec3 light = vec3(0.045, 0.06, 0.085) + uTorch * min(torch.z, 0.8) * 0.055;
+        gl_FragColor = vec4(light * amount * 2.0, amount * 0.7);
+        ${OUTPUT}
+      }`,
+  }));
+  mist.position.y = 0.55;
+  mist.frustumCulled = false;
+  mist.renderOrder = 5;
+  return mist;
+}
+
+/** Relics and the shop's ware float above a flush stone seal, because actors can walk through them. */
+export function createRelic(color, shared) {
+  const group = new THREE.Group(), glow = new THREE.Color(color);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.8),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.1, roughness: 0.15, metalness: 0.2, flatShading: true }));
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.016, 8, 40), new THREE.MeshStandardMaterial({ color: "#b08d57", roughness: 0.35, metalness: 0.9 }));
+  const cage2 = cage.clone();
+  const seal = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: glow } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; uniform vec3 uColor;
+      void main() {
+        float d = length(vUv), a = atan(vUv.y, vUv.x) + uTime * 0.15;
+        float ring = smoothstep(0.03, 0.0, abs(d - 0.72)) + smoothstep(0.02, 0.0, abs(d - 0.6)) * 0.7;
+        ring += smoothstep(0.035, 0.0, abs(d - 0.66)) * step(0.6, fract(a * 12.0 / 6.28318));
+        float glow = pow(max(0.0, 1.0 - d), 2.0) * 0.4;
+        gl_FragColor = vec4(uColor * (ring * 1.1 + glow) * (0.85 + 0.15 * sin(uTime * 2.0)), 0.0);
+        ${OUTPUT}
+      }`,
+  }));
+  seal.position.y = 0.045;
+  seal.renderOrder = 4;
+  gem.castShadow = cage.castShadow = cage2.castShadow = true;
+  group.add(gem, cage, cage2, seal);
+  group.userData.update = (time) => {
+    const y = 1 + Math.sin(time * 1.8) * 0.07;
+    gem.position.y = cage.position.y = cage2.position.y = y;
+    gem.rotation.y = time * 0.8;
+    cage.rotation.set(time * 0.5, time * 0.9, 0);
+    cage2.rotation.set(Math.PI / 2 - time * 0.4, 0, time * 0.7);
+  };
+  return group;
+}
+
+export function createPortal(shared) {
+  const group = new THREE.Group();
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 4.8).translate(0, 2.05, 0), new THREE.ShaderMaterial({
+    ...GLOW, uniforms: { uTime: shared.uTime },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; ${NOISE}
+      void main() {
+        float d = length(vUv), a = atan(vUv.y, vUv.x);
+        float swirl = noise2(vec2(cos(a + d * 4.0 - uTime * 0.9), sin(a + d * 4.0 - uTime * 0.9)) * (1.6 + d * 2.0) + vec2(d * 3.0 + uTime * 0.7, 3.0));
+        float edge = 0.8 + 0.07 * (noise2(vec2(cos(a), sin(a)) * 3.0 + uTime * 0.8) - 0.5) * 2.0;
+        float inside = smoothstep(edge, edge - 0.08, d), rim = smoothstep(0.13, 0.0, abs(d - edge));
+        vec3 color = vec3(0.08, 0.3, 0.42) * inside * (0.25 + swirl * 1.5) + vec3(0.36, 0.85, 1.0) * rim * (0.75 + swirl * 1.25);
+        color += vec3(0.25, 0.7, 0.9) * pow(max(0.0, 1.0 - d * 1.5), 2.0) * 0.8;
+        gl_FragColor = vec4(color + vec3(0.1, 0.32, 0.42) * pow(max(0.0, 1.0 - d), 1.5) * 0.4, inside * 0.72);
+        ${OUTPUT}
+      }`,
+  }));
+  // Leaning back towards the raised camera keeps the tall oval from flattening into a disc.
+  veil.rotation.order = "YXZ";
+  veil.rotation.x = -0.5;
+  veil.renderOrder = 12;
+  const seal = createRelic("#4fb9dc", shared).children[3];
+  seal.scale.setScalar(1.5);
+  group.add(veil, seal);
+  group.userData.update = (_time, yaw) => { veil.rotation.y = yaw + Math.PI; };
+  return group;
+}
+
+export function createArrow() {
+  const wood = painted(place(new THREE.CylinderGeometry(0.018, 0.018, 0.78, 6), 0, 0, 0, Math.PI / 2), "#8d6f4a");
+  const head = painted(place(new THREE.ConeGeometry(0.05, 0.16, 4), 0, 0, 0.46, Math.PI / 2), "#c9d0d6");
+  const vane = (turn) => painted(place(new THREE.BoxGeometry(0.004, 0.11, 0.2), 0, 0, -0.32, 0, 0, turn), "#d8cdb4");
+  return new THREE.Mesh(mergeGeometries([wood, head, vane(0), vane(Math.PI / 2)]),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, emissive: "#6a5a3c", emissiveIntensity: 0.7 }));
+}
+
+/** Soft-edged so it reads as light rather than a pebble, with or without bloom and the combat effects around it. */
+export function createBolt() {
+  return new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14).scale(0.85, 0.85, 1.5), new THREE.ShaderMaterial({
+    ...GLOW, side: THREE.FrontSide,
+    vertexShader: `varying float vFace;
+      void main() {
+        vec4 at = modelViewMatrix * vec4(position, 1.0);
+        vFace = dot(normalize(normalMatrix * normal), normalize(-at.xyz));
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `varying float vFace;
+      void main() {
+        float glow = max(0.0, vFace), core = smoothstep(0.82, 0.97, glow);
+        gl_FragColor = vec4(vec3(0.36, 0.16, 1.0) * pow(glow, 3.0) * 1.3 + vec3(1.5, 1.2, 2.2) * core, core * 0.6);
+        ${OUTPUT}
+      }`,
+  }));
+}

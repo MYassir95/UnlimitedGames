@@ -2,8 +2,8 @@
 
 Descend through continuous procedural zones as one of three exiles, defeat each floor's
 guardian, and carry knowledge back after victory or permanent death. Combat is
-real-time in a mouse-controlled, tilted 3D view. Procedural stone and primitive characters keep
-the presentation asset-free.
+real-time in a mouse-controlled, tilted 3D view. Three.js renders textured stone, real
+shadows and torchlight; characters are still built from code.
 
 ## Slice
 
@@ -39,7 +39,7 @@ smoothed contour build each continuous zone, with connected points of
 interest and grid navigation. Static surfaces and rocks are batched and remain
 drawn across camera rotations. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
-provides the 3D camera and RPG services, while core supplies the renderer,
+provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
@@ -57,6 +57,24 @@ only writes sprites and bands into a batch, so the renderer can change without
 touching it. It is capped by `EFFECT_LIMITS`, freezes during hit stop, and does
 nothing while high effects are off. Wind-up warnings own saturated red-orange
 and are drawn after the effects, so effects never tint or cover them.
+
+## Rendering
+
+`render/view.mjs` draws the game state with the vendored Three.js and never
+changes it. The ARPG kit's camera stays authoritative, so picking and damage
+numbers match the picture.
+
+- `terrain.mjs` builds the ground and cliffs from the collision contour.
+  `scenery.mjs` places props from the zone and seed alone, never the player's
+  position, so nothing appears or disappears while walking. Solid props stand
+  clear of walkable ground; loose stone on it stays flat.
+- `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
+  flames, portal and scenery meshes, and `overlays.mjs` the health bars and wind-up
+  warnings, which draw after everything else.
+- `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch.
+- Every actor view is `{ object, anchors, update(pose, state), dispose }`.
+  `createProceduralActor` is used now; `createGltfActor` plays skinned glTF clips
+  through the same interface, with `createAssetLoader` loading the files.
 
 ## Deferred
 

@@ -3,26 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ember Vault</title>
+  <title>Game</title>
   <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+  <link rel="modulepreload" href="./vendor/three/three.module.js">
+  <link rel="modulepreload" href="./vendor/three/three.core.js">
 </head>
 <body>
   <main>
-    <header><div><h1>Ember Vault</h1><p>Descend. Break the guardians. Carry the embers home.</p></div><button id="quality" type="button" aria-pressed="true">Effects: High</button></header>
-    <div id="error" role="alert"></div>
-    <section class="frame">
-      <canvas id="game" aria-label="Three dimensional zone"></canvas>
-      <div class="atmosphere" aria-hidden="true"></div>
-      <div id="numbers" aria-hidden="true"></div>
-      <div id="hud" hidden>
-        <div id="status"></div>
+    <h1 id="title" class="visually-hidden"></h1>
+    <canvas id="game" aria-label="Three dimensional zone"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div id="numbers" aria-hidden="true"></div>
+    <div id="hud" hidden>
+      <div id="status"></div>
+      <div id="corner">
         <div id="map" aria-label="Floor minimap"></div>
-        <div id="actions"></div>
-        <p id="message" aria-live="polite"></p>
+        <button id="menu" type="button">Menu</button>
       </div>
-      <div id="overlay"></div>
-    </section>
-    <p>WASD / arrows or left click to move. Face and attack toward the cursor with Space or click an enemy. Drag right or middle mouse to rotate, scroll to zoom, and press R to reset.</p>
+      <p id="message" aria-live="polite"></p>
+      <div id="hint" hidden>
+        <p><b>WASD</b> move · <b>Space</b> or <b>click</b> attack · <b>right-drag</b> turns the camera · <b>scroll</b> zooms</p>
+        <button type="button">Got it</button>
+      </div>
+      <div id="actions"></div>
+    </div>
+    <div id="overlay"></div>
+    <div id="error" role="alert"></div>
   </main>
   <script type="module" src="./game.mjs"></script>
 </body>

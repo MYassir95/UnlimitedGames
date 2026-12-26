@@ -1,5 +1,5 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
-import { heroWeapon } from "./visuals.mjs";
+import { BLADE, heroWeapon } from "./visuals.mjs";
 
 export const EFFECT_LIMITS = Object.freeze({ particles: 192, quads: 288 });
 
@@ -49,13 +49,13 @@ for (const group of ["warden", "ranger", "arcanist", "hero", "release", "flight"
 }
 for (const key of ["finish", "dust", "embers"]) STYLES[key] = defineSoftStyle(STYLES[key]);
 
-const SWING = { color: "#a9cdf5", opacity: 0.85, tipColor: "#e6f2ff", tipOpacity: 1, tipWidth: 0.13, lift: 1.9 };
+const SWING = { color: "#8fbaf0", opacity: 0.3, tipColor: "#e6f2ff", tipOpacity: 0.75, tipWidth: 0.07 };
 const FALL_LANDS = 0.55;
 
-function weaponEdge(pose) {
-  const weapon = heroWeapon(pose);
-  const along = (amount) => weapon.at(weapon.half * amount);
-  return { inner: along(0.2), outer: along(1.9), tip: along(1) };
+function bladeEdge(pose) {
+  const weapon = heroWeapon(pose, "warden");
+  // The bright edge is centred just inside the tip, so its width ends at the tip.
+  return { inner: weapon.at(BLADE.base), outer: weapon.at(BLADE.tip - 0.05) };
 }
 
 // poseOf(id, alpha) returns an animated pose; actorOf(id) returns its boss and elite flags.
@@ -84,7 +84,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, random = Math.random
       if (kind === "ranger") {
         particles.emit(STYLES.release.ranger, { x: x + dx * 0.45, y: 1.05, z: z + dz * 0.45, direction });
       } else {
-        const origin = pose ? weaponEdge(pose).tip : { x, y: 1.3, z };
+        const staff = pose && heroWeapon(pose);
+        const origin = staff ? staff.at(staff.half) : { x, y: 1.3, z };
         particles.emit(STYLES.release.bloom, origin);
         particles.emit(STYLES.release.arcanist, { ...origin, direction });
       }
@@ -150,13 +151,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, random = Math.random
     update(dt) {
       if (!enabled) return;
       particles.update(dt);
-      swing.update(dt);
+      // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
+      swing.update(swinging ? dt : dt * 3);
       if (swinging) {
         const pose = poseOf("hero");
         // The weapon reaches full extension at attack 0.5, then returns; only the strike leaves a trail.
         if (!pose || pose.attack < 0.499) swinging = false;
         else {
-          const { inner, outer } = weaponEdge(pose);
+          const { inner, outer } = bladeEdge(pose);
           swing.push(inner, outer);
         }
       }
@@ -166,7 +168,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, random = Math.random
       if (!enabled) return;
       batch.begin(viewProjection);
       const pose = swinging ? poseOf("hero", alpha) : null;
-      swing.write(batch, { ...SWING, head: pose && pose.attack >= 0.499 ? weaponEdge(pose) : null });
+      swing.write(batch, { ...SWING, head: pose && pose.attack >= 0.499 ? bladeEdge(pose) : null });
       for (const { kind, x, z, dx, dz } of projectiles) {
         if (kind === "ranger") batch.sprite(x - dx * 0.55, 1.05, z - dz * 0.55, 0.06, 0.75, [0.91, 0.93, 0.74], 0.6, 0, { x: dx, y: 0, z: dz });
         else {

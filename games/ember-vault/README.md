@@ -1,8 +1,10 @@
 # Ember Vault
 
 Serve the repository root with `python3 -m http.server 8000`, then open
-`http://localhost:8000/games/ember-vault/`. No installation or assets are
-required. See [DESIGN.md](DESIGN.md) for scope and progression rules.
+`http://localhost:8000/games/ember-vault/`. No installation is
+needed; Three.js, textures and models are stored in this folder. See
+[DESIGN.md](DESIGN.md) for scope, progression and rendering, and
+[CREDITS.md](CREDITS.md) for sources and licences.
 
 Move with WASD, arrows, or left-click. Your character faces the cursor; click
 an enemy or hold Space to attack toward it. WASD stays camera-relative while
@@ -34,10 +36,14 @@ damage and the ember reward, with current multipliers shown in the meta tree.
 Treasure and shop items have weighted rarities; some gain bonuses when paired
 with another item. Their effects and synergies are shown on the item.
 
-Use **Effects: High/Low** above the game to reduce decorative geometry,
-swing trails, impact and death effects, and screen shake. This setting is saved
-with the class preferences.
-The game's fog is a screen overlay; no external art or fonts are loaded.
+The game fills the browser window. Controls are listed under **Menu**, which
+also holds the quality setting. **High quality** adds shadows, bloom, mist, swing
+trails, impact and death effects, and screen shake. **Low quality** turns those
+off and renders fewer pixels for modest laptops. The choice is saved with the
+class preferences. Nothing is loaded from other sites.
+
+"Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
+`game.mjs`.
 
 Run the game tests from the repository root with
 `node --test games/ember-vault/*.test.mjs`.
