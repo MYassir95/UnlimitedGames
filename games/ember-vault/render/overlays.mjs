@@ -86,7 +86,7 @@ export function createOverlays() {
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
   // A drawn blade catching the light: a tall four-pointed star.
-  const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.36], [0.045, 0.045], [0.2, 0], [0.045, -0.045], [0, -0.36], [-0.045, -0.045], [-0.2, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.26], [0.045, 0.045], [0.17, 0], [0.045, -0.045], [0, -0.26], [-0.045, -0.045], [-0.17, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
   const paints = {
     frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
     following: flat("#ff5a34", { opacity: 0.6, depthTest: true, side: THREE.DoubleSide }), fixed: flat("#ffb074", { depthTest: true, side: THREE.DoubleSide }),
@@ -102,7 +102,7 @@ export function createOverlays() {
     const root = new THREE.Group(), board = new THREE.Group(), warning = new THREE.Group();
     const entry = { root, board, warning,
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
-    mesh(mark, "shade", 36, warning).scale.set(1.7, 1.35, 1);
+    mesh(mark, "shade", 36, warning).scale.set(1.5, 1.2, 1);
     mesh(mark, "mark", 37, warning);
     root.add(board, warning);
     object.add(root);
@@ -159,9 +159,9 @@ export function createOverlays() {
         entry.warning.visible = windup.active;
         // Above the bar on screen, whatever the camera's angle.
         const size = enemy.boss ? 0.8 : 0.62;
-        entry.warning.position.y = 0.16 + size * 0.35;
+        entry.warning.position.y = 0.12 + size * 0.45;
         // It flares as the wind-up begins and again at the end.
-        entry.warning.scale.setScalar(size * (1 + 0.35 * Math.abs(windup.progress * 2 - 1) ** 3));
+        entry.warning.scale.setScalar(size * (1 + 0.25 * Math.abs(windup.progress * 2 - 1) ** 3));
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },
