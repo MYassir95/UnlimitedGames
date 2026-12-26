@@ -15,7 +15,7 @@ for s,x in SIDE: bone('pauldron_'+s,'clavicle_'+s,(x*.21,.045,1.445),(x*.33,.045
 bpy.ops.object.mode_set(mode='OBJECT')
 if body.name in bpy.data.objects: bpy.data.objects.remove(body)
 
-CLIPS={'ual/Unreal-Godot/UAL1_Standard.glb':{'Idle_Loop':'idle','Sword_Idle':'guard','Walk_Loop':'walk','Jog_Fwd_Loop':'run','Sword_Attack':'slash','Hit_Chest':'hit','Death01':'death'},
+CLIPS={'ual/Unreal-Godot/UAL1_Standard.glb':{'Idle_Loop':'idle','Sword_Idle':'guard','Walk_Loop':'walk','Jog_Fwd_Loop':'run','Sword_Attack':'slash','Hit_Chest':'hit','Death01':'death','Roll':'roll'},
     'ual2/UAL2.glb':{'Zombie_Walk_Fwd_Loop':'shamble','Zombie_Idle_Loop':'lurk','Zombie_Scratch':'rake'}}
 def load_motion():
     """Copies the CC0 clips onto this rig: rotations everywhere, positions only for the pelvis, so nothing stretches."""

@@ -3,13 +3,14 @@ import { EffectComposer } from "../vendor/three/addons/postprocessing/EffectComp
 import { OutputPass } from "../vendor/three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "../vendor/three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "../vendor/three/addons/postprocessing/UnrealBloomPass.js";
+import { enemyKind } from "../attacks.mjs";
 import { actorSize, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
 import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./materials.mjs";
 import { createFigureActor } from "./figure-actor.mjs";
-import { enemyKind, FIGURES } from "./figures.mjs";
+import { FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
 import { createArrow, createBolt } from "./props.mjs";
 
@@ -140,7 +141,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     moon.target.updateMatrixWorld();
   }
 
-  function drawActor(id, actor, kind, hostile, pose, { time, windup, flash }) {
+  function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
     sphere.center.set(pose.x, 1, pose.z);
     const known = actors.get(id);
     // A little beyond the screen edge, so shadows do not pop in.
@@ -152,7 +153,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       uniforms.uFlash.value = flash ? 1 : 0;
       uniforms.uDissolve.value = dissolve;
     }
-    view.update(pose, { time, windup });
+    view.update(pose, state);
     return true;
   }
 
@@ -196,7 +197,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       current = { floor, seed };
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       placeCamera(source);
       placeMoon();
@@ -208,13 +209,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, windup: 0, flash: flashes.has("hero") });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: flashes.has("hero") });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, flash: flashes.has(enemy.id) })) continue;
+          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: flashes.has(enemy.id) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
@@ -223,7 +224,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
-      overlays.update(seen, camera);
+      overlays.update(seen, camera, zone ? enemyAttacks.values() : []);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;

@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
-import { ENEMY_WINDUP, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
+import { PLAYER_IMPACT_DELAY } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
-import { enemyKind, FIGURES } from "./render/figures.mjs";
+import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
 import { parseMotion } from "./render/motion.mjs";
-import { createOverlays } from "./render/overlays.mjs";
+import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
@@ -93,18 +94,19 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
     assert.ok(pose(kind, {}, { windup: 1 }).local("handR").y > pose(kind).local("handR").y + 0.3, kind);
   }
   assert.equal(windupState({ windup: 0 }).active, false);
-  assert.equal(windupState({ windup: ENEMY_WINDUP }).progress, 0);
-  assert.equal(windupState({ windup: PLAYER_IMPACT_DELAY }).progress, 1);
+  const [attack] = ENEMY_ATTACKS.husk.attacks, area = { x: 10, z: 12, dx: 0, dz: 1, shape: attack.shape };
+  assert.equal(windupState({ attack, windup: attack.windup }).progress, 0);
+  assert.equal(windupState({ attack, windup: PLAYER_IMPACT_DELAY }).progress, 1);
   const overlays = createOverlays(), enemy = { id: "enemy", hp: 100, maxHp: 100 };
-  const shown = (attack) => {
-    overlays.update([{ enemy, pose: still, attack }], new PerspectiveCamera());
+  const shown = (state) => {
+    overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), state ? [state] : []);
     const meshes = [];
     overlays.object.traverseVisible((node) => { if (node.isMesh) meshes.push(node); });
     return meshes;
   };
   assert.equal(shown(undefined).length, 0);
-  const warnings = shown({ windup: 0.3 });
-  assert.equal(warnings.length, 5);
+  const warnings = shown({ attack, area, windup: 0.3 });
+  assert.ok(warnings.length > 2);
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
 });
 
@@ -113,7 +115,47 @@ test("every enemy id keeps one figure, and bosses and elites have their own", ()
   assert.equal(enemyKind({ id: "pack-0-0", elite: true }), "elite");
   const pack = Array.from({ length: 24 }, (_, i) => enemyKind({ id: `pack-${i >> 2}-${i & 3}` }));
   assert.deepEqual([...new Set(pack)].sort(), ["cultist", "husk"]);
-  for (const kind of [...HEROES, ...ENEMIES]) assert.ok(motion.clips[FIGURES[kind].attack.clip], kind);
+  for (const kind of [...HEROES, ...ENEMIES]) assert.ok(motion.clips[FIGURES[kind].idle], kind);
+  for (const { clip } of [ROLL, ...Object.values(SWINGS), ...HEROES.map((kind) => FIGURES[kind].attack)]) assert.ok(motion.clips[clip], clip);
+  for (const { attacks } of Object.values(ENEMY_ATTACKS)) for (const { id, swing } of attacks) assert.ok(SWINGS[swing], id);
+});
+
+test("ground warnings cover exactly the area that is hit", () => {
+  const inTriangles = (positions, x, z) => {
+    for (let i = 0; i < positions.count; i += 3) {
+      const side = [0, 1, 2].map((k) => {
+        const a = i + k, b = i + (k + 1) % 3;
+        return (positions.getX(b) - positions.getX(a)) * (z - positions.getZ(a)) - (positions.getZ(b) - positions.getZ(a)) * (x - positions.getX(a));
+      });
+      if (side.every((value) => value >= 0) || side.every((value) => value <= 0)) return true;
+    }
+    return false;
+  };
+  for (const [kind, { attacks }] of Object.entries(ENEMY_ATTACKS)) for (const { id, shape } of attacks) {
+    const { area, edge } = warningGeometry(shape), facing = 0.7, dx = Math.sin(facing), dz = Math.cos(facing);
+    let inside = 0;
+    for (let i = 0; i < 1500; i++) {
+      const x = ((i * 0.618034) % 1 - 0.5) * 24, z = ((i * 0.754878) % 1 - 0.5) * 24;
+      // The warning is a many-sided polygon, so allow for the sliver between it and the true curve.
+      const hit = (scale) => insideArea({ x: 5, z: -3, dx, dz, shape }, { x: 5 + (x * dz + z * dx) * scale, z: -3 + (z * dz - x * dx) * scale });
+      if (hit(0.995) !== hit(1.005)) continue;
+      assert.equal(inTriangles(area.attributes.position, x, z), hit(1), `${kind} ${id} at ${x}, ${z}`);
+      inside += hit(1);
+    }
+    assert.ok(inside > 3, `${kind} ${id}`);
+    for (let i = 0; i < edge.attributes.position.count; i++) {
+      const x = edge.attributes.position.getX(i) * 0.999, z = edge.attributes.position.getZ(i) * 0.999;
+      if (shape.type === "cone" || shape.type === "ring" || shape.points) continue;
+      assert.ok(insideArea({ x: 0, z: 0, dx: 0, dz: 1, shape }, { x, z: z + 1e-6 }), `${kind} ${id} border`);
+    }
+  }
+});
+
+test("a dodge rolls the body low, head over heels, facing the way it travels", () => {
+  for (const kind of HEROES) {
+    const rolling = pose(kind, {}, { dodge: { progress: 0.5, yaw: 0 } });
+    assert.ok(rolling.local("head").y < pose(kind).local("head").y - 0.6, kind);
+  }
 });
 
 test("scenery is fixed by the seed, solid pieces stay off walkable ground and loose stone stays flat", () => {

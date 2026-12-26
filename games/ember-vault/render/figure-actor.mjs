@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { actorSize } from "../visuals.mjs";
-import { FIGURES } from "./figures.mjs";
+import { FIGURES, ROLL, SWINGS } from "./figures.mjs";
 import { createPuppet, FRAME_RATE } from "./motion.mjs";
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -54,7 +54,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
   const legs = new THREE.Quaternion(), turn = new THREE.Quaternion(), hang = new THREE.Quaternion(), swung = new THREE.Quaternion(), side = new THREE.Vector3(), down = new THREE.Vector3();
   const capes = [1, 2, 3, 4].map((n) => named[`cape_${n}`]);
   const capeRest = capes.map((bone) => puppet.facing(bone, new THREE.Quaternion()));
-  let last = null, travelled = start, phase = start, stride = 0, twist = 0, reversed = false, attackWeight = 0, before = null, carry = 0;
+  let last = null, travelled = start, phase = start, stride = 0, twist = 0, reversed = false, attackWeight = 0, before = null, carry = 0, lastSwing = SWINGS.cleave;
   const cape = { tilt: 0.05, sway: 0, tiltSpeed: 0, swaySpeed: 0 };
 
   function locomotion(pose, time, dt, first) {
@@ -85,8 +85,9 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     return moving;
   }
 
-  function strike(pose, windup, moving, dt, first) {
-    const { clip, keys, fade } = figure.attack, attacking = pose.attack > 0;
+  function strike(pose, windup, swing, moving, dt, first) {
+    if (hostile && swing) lastSwing = SWINGS[swing];
+    const { clip, keys, fade } = hostile ? lastSwing : figure.attack, attacking = pose.attack > 0;
     const progress = hostile ? (attacking ? 2 - pose.attack : windup) : 1 - pose.attack;
     const active = attacking || (hostile && windup > 0);
     const wanted = active ? smoothstep(progress, 0, fade[0]) * (1 - smoothstep(progress, fade[1], hostile ? 2 : 1)) : 0;
@@ -95,7 +96,15 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     if (figure.arrow) named.weapon.scale.setScalar(attacking && progress > 0.5 && progress < 0.86 ? 1e-3 : 1);
     if (attackWeight <= 0) return;
     const frame = active ? frameAt(keys, progress) : frameAt(keys, hostile ? 2 : 1);
-    puppet.lay(clip, frame, [attackWeight * (1 - moving), attackWeight, attackWeight], !figure.attack.once);
+    puppet.lay(clip, frame, [attackWeight * (1 - moving), attackWeight, attackWeight]);
+  }
+
+  function roll({ progress, yaw }, pose) {
+    const weight = smoothstep(progress, 0, ROLL.fade[0]) * (1 - smoothstep(progress, ROLL.fade[1], ROLL.fade[2]));
+    puppet.lay(ROLL.clip, frameAt(ROLL.keys, progress), all(weight), false);
+    // The body turns to the direction of travel at once; by the end the gameplay facing has caught up.
+    const turned = Math.atan2(Math.sin(yaw - pose.yaw), Math.cos(yaw - pose.yaw)) * smoothstep(progress, 0, 0.15);
+    if (progress < 1) object.rotation.y = pose.yaw + turned;
   }
 
   function followCloth(pose, time, dt, first, moving) {
@@ -150,7 +159,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0 } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
       object.position.set(pose.x, 0, pose.z);
@@ -161,11 +170,12 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       if (!first && ((before.attack > 0.02 && pose.attack > before.attack + 0.2) || (before.death === 0 && pose.death > 0))) { puppet.hold(); carry = 1; }
       before = { attack: pose.attack, death: pose.death };
       const moving = locomotion(pose, time, dt, first);
-      strike(pose, windup, moving, dt, first);
+      strike(pose, windup, swing, moving, dt, first);
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);
         puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);
       }
+      if (dodge) roll(dodge, pose);
       if (pose.death > 0) puppet.lay("death", frameAt(FALL, pose.death), all(smoothstep(pose.death, 0, 0.12)), false);
       carry = first ? 0 : Math.max(0, carry - dt * 12);
       puppet.blend(smoothstep(carry, 0, 1));

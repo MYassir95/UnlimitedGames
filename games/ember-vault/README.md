@@ -6,13 +6,30 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
-Move with WASD, arrows, or left-click. Your character faces the cursor; click
-an enemy or hold Space to attack toward it. WASD stays camera-relative while
-you aim, including when strafing or walking backward.
+The title screen and **Menu** offer two control layouts, saved with your other
+preferences:
+
+| | WASD to move | Click to move |
+| --- | --- | --- |
+| Move | WASD or arrows | Left click, or hold to keep walking |
+| Attack | Left click or E, or hold either | Click an enemy to walk up and attack it |
+| Attack without moving | The same | Shift + left click or E, or hold either |
+| Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
+
+Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
-travel to their targets and stop at walls. Enemy attacks have a short visible
-wind-up, so moving out of reach can avoid them. Impacts briefly pause the action
-and push enemies back; guardians resist knockback.
+travel to their targets and stop at walls. Impacts briefly pause the action
+and push enemies back; guardians resist knockback, and ignore it while attacking.
+
+A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
+seconds, and the Dodge meter beside your health refills 0.8 seconds after it
+starts. It interrupts your own swing unless the blow has already landed.
+
+Every enemy attack first marks the ground it will hit. The mark's edge is faint
+while the attack still follows you and turns solid once it is fixed: step or dodge
+out of it, then strike while the enemy recovers. Each guardian has its own attacks,
+which come round in a set order, and trading blows with one loses.
+
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.
@@ -37,7 +54,7 @@ Treasure and shop items have weighted rarities; some gain bonuses when paired
 with another item. Their effects and synergies are shown on the item.
 
 The game fills the browser window. Controls are listed under **Menu**, which
-also holds the quality setting. **High quality** adds shadows, bloom, mist, swing
+also holds the control layout and quality settings. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. Nothing is loaded from other sites.
