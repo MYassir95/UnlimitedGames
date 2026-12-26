@@ -19,7 +19,9 @@ import { advancePlayerAttack, advanceProjectile, canStandInZone, createHitStop, 
   startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { treeView } from "./tree-view.mjs";
 import { createCombatEffects } from "./effects.mjs";
+import { createGameAudio, readAudioSettings } from "./audio.mjs";
 import { drawMinimap } from "./minimap.mjs";
+import { planAlcoves } from "./render/scenery.mjs";
 import { createVaultView } from "./render/view.mjs";
 
 /** Working title: the page heading, tab and menu all read it from here. */
@@ -74,9 +76,12 @@ let lastMessage = "";
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
 let visualTime = 0;
 const flashes = new Map();
-const effects = createCombatEffects({ bus,
-  poseOf: (id, alpha = 1) => animations.get(id)?.sample(alpha),
-  actorOf: (id) => data?.zone && [...data.zone.enemies, data.zone.boss].find((enemy) => enemy.id === id) });
+const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
+const actorOf = (id) => data?.zone && [...data.zone.enemies, data.zone.boss].find((enemy) => enemy.id === id);
+const effects = createCombatEffects({ bus, poseOf, actorOf });
+Object.assign(preferences, readAudioSettings(preferences));
+const audio = createGameAudio({ bus, poseOf, actorOf });
+audio.apply(preferences);
 
 function openView() {
   try {
@@ -195,6 +200,32 @@ function qualityChoice(parent) {
   parent.append(row);
 }
 
+function soundChoice(parent) {
+  const group = document.createElement("div");
+  group.className = "sound";
+  for (const [label, key] of [["Music", "musicVolume"], ["Effects", "effectsVolume"]]) {
+    const row = document.createElement("label"), name = document.createElement("span"), slider = document.createElement("input");
+    name.textContent = label;
+    Object.assign(slider, { type: "range", min: 0, max: 100, step: 5, value: Math.round(preferences[key] * 100) });
+    slider.addEventListener("input", () => {
+      preferences[key] = slider.valueAsNumber / 100;
+      audio.apply(preferences);
+    });
+    slider.addEventListener("change", saveMeta);
+    row.append(name, slider);
+    group.append(row);
+  }
+  const mute = button(group, "Mute all sound", () => {
+    preferences.muted = !preferences.muted;
+    audio.apply(preferences);
+    saveMeta();
+    mark();
+  });
+  const mark = () => mute.setAttribute("aria-pressed", String(preferences.muted));
+  mark();
+  parent.append(group);
+}
+
 function controlsList(parent) {
   const list = document.createElement("dl");
   list.className = "controls";
@@ -219,6 +250,7 @@ function showTitle() {
     } else showHome();
   }).classList.add("primary");
   qualityChoice(section);
+  soundChoice(section);
 }
 
 function showMenu() {
@@ -228,6 +260,7 @@ function showMenu() {
     button(section, "Resume", () => overlay.replaceChildren()).classList.add("primary");
     controlsList(section);
     qualityChoice(section);
+    soundChoice(section);
   }
 }
 menuButton.addEventListener("click", showMenu);
@@ -402,6 +435,11 @@ function newZoneState() {
     treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
 }
 
+function enterZone(zone, seed) {
+  view.enterZone(zone, seed);
+  audio.enterZone(planAlcoves(zone, seed).filter(({ kind }) => kind === "brazier"));
+}
+
 scenes.add("run", {
   enter(context) {
     floor = context.floor;
@@ -462,7 +500,7 @@ scenes.add("run", {
     for (const enemy of [...data.zone.enemies, data.zone.boss]) {
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
     }
-    view.enterZone(floor, `${context.state.seed}:${context.state.floor}`);
+    enterZone(floor, `${context.state.seed}:${context.state.floor}`);
     camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z });
     hud.hidden = false;
     showHint();
@@ -473,7 +511,7 @@ scenes.add("run", {
   },
 });
 scenes.add("gameOver", { enter(context) { showOutcome(false, context.state.floor); } });
-scenes.add("victory", { enter(context) { showOutcome(true, context.state.floor); } });
+scenes.add("victory", { enter(context) { audio.play("victory"); showOutcome(true, context.state.floor); } });
 
 bus.on("rpg:health:changed", ({ targetId, health }) => {
   if (!data) return;
@@ -548,7 +586,10 @@ function nextFloor() {
   unlock("floor", { floor: run.state.floor });
   checkpoint();
   if (run.state.floor >= run.state.maxFloors) finishRun(true);
-  else run.advanceFloor();
+  else {
+    audio.play("portal");
+    run.advanceFloor();
+  }
 }
 
 function takeItem(kind) {
@@ -560,6 +601,7 @@ function takeItem(kind) {
   const previousHealth = stats().health;
   data.player.gold -= price;
   state.claimed = true;
+  audio.play("item");
   const item = ITEMS.find((entry) => entry.id === state.item);
   if (!data.player.items.includes(item.id)) {
     data.player.items.push(item.id);
@@ -888,6 +930,8 @@ function update(dt) {
 
 function render(alpha) {
   const target = camera.target;
+  audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused: !hud.hidden && overlay.children.length > 0,
+    boss: run.state?.status === "active" && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
   if (preferences.highEffects && shake.trauma > 0) {
     camera.setTarget({ x: target.x + shake.offset.x * 0.15, y: target.y + shake.offset.y * 0.15, z: target.z + shake.offset.z * 0.15 });
   }
@@ -908,13 +952,14 @@ run.restore();
 if (!data?.zone) {
   // The menu needs a room behind it before any run exists.
   const hall = generateFloor({ seed: "threshold", floor: 1 });
-  view.enterZone(hall, "threshold");
+  enterZone(hall, "threshold");
   camera.followImmediately({ ...worldAt(hall.entrance), y: 0 });
 }
 showTitle();
 warnStorage();
 const loop = createGameLoop({ update, render });
 loop.start();
+audio.load();
 window.addEventListener("pagehide", () => {
   checkpoint();
   loop.stop();
@@ -922,6 +967,7 @@ window.addEventListener("pagehide", () => {
   input.dispose();
   runtime?.dispose();
   effects.dispose();
+  audio.dispose();
   shake.dispose();
   meta.dispose();
   view.dispose();

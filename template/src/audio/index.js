@@ -9,6 +9,7 @@ export function createAudioSystem(bus, options = {}) {
     volumes = {},
     muted = {},
     music = false,
+    limiter = false,
   } = options;
   const AudioContextClass = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   const documentRef = globalThis.document;
@@ -18,6 +19,7 @@ export function createAudioSystem(bus, options = {}) {
   };
   let context = null;
   let masterGain = null;
+  const voices = new Set();
   let enabled = true;
   let musicEnabled = Boolean(music);
   let generatedMusicSource = null;
@@ -97,7 +99,7 @@ export function createAudioSystem(bus, options = {}) {
       context = new AudioContextClass();
       masterGain = context.createGain();
       masterGain.gain.value = enabled ? 1 : 0;
-      masterGain.connect(context.destination);
+      masterGain.connect(limiter ? createLimiter(context) : context.destination);
       for (const channel of CHANNELS) {
         const gain = context.createGain();
         channelState[channel].gain = gain;
@@ -120,6 +122,21 @@ export function createAudioSystem(bus, options = {}) {
       return null;
     }
     return context;
+  }
+
+  function createLimiter(audioContext) {
+    const compressor = audioContext.createDynamicsCompressor();
+    compressor.threshold.value = -6;
+    compressor.knee.value = 0;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0.002;
+    compressor.release.value = 0.12;
+    // Web Audio always adds make-up gain, (1 / gain at full scale) ^ 0.6; undo it so quiet sound passes unchanged.
+    const makeUp = audioContext.createGain();
+    makeUp.gain.value = 10 ** ((-6 * (1 - 1 / 12) * 0.6) / 20);
+    compressor.connect(makeUp);
+    makeUp.connect(audioContext.destination);
+    return compressor;
   }
 
   function createMusicBuffer() {
@@ -482,6 +499,80 @@ export function createAudioSystem(bus, options = {}) {
     }
   }
 
+  function playBuffer(buffer, {
+    channel = "sfx",
+    gain = 1,
+    rate = 1,
+    pan = 0,
+    loop = false,
+    loopStart = 0,
+    loopEnd = 0,
+    offset = 0,
+    delay = 0,
+    fadeIn = 0,
+    onEnded = null,
+  } = {}) {
+    if (!CHANNELS.has(channel)) throw new RangeError(`Unknown audio channel "${channel}"`);
+    if (disposed || !buffer || !context || context.state !== "running") return null;
+    const audioContext = context;
+    let source = null;
+    let level = null;
+    let panner = null;
+    const release = () => {
+      voices.delete(voice);
+      source?.disconnect();
+      level?.disconnect();
+      panner?.disconnect();
+    };
+    const voice = {
+      startedAt: audioContext.currentTime + delay,
+      setGain(value, seconds = 0.05) {
+        level.gain.setTargetAtTime(value, audioContext.currentTime, Math.max(0.001, seconds / 3));
+      },
+      setPan(value) {
+        if (panner) panner.pan.value = Math.max(-1, Math.min(1, value));
+      },
+      stop(fade = 0.02) {
+        if (!voices.has(voice)) return;
+        voices.delete(voice);
+        level.gain.cancelScheduledValues(audioContext.currentTime);
+        level.gain.setTargetAtTime(0, audioContext.currentTime, Math.max(0.001, fade / 5));
+        source.stop(audioContext.currentTime + fade);
+      },
+    };
+    try {
+      source = audioContext.createBufferSource();
+      level = audioContext.createGain();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      source.loop = Boolean(loop);
+      if (loop && loopEnd > loopStart) {
+        source.loopStart = loopStart;
+        source.loopEnd = loopEnd;
+      }
+      level.gain.setValueAtTime(fadeIn > 0 ? 0 : gain, audioContext.currentTime);
+      if (fadeIn > 0) level.gain.setTargetAtTime(gain, voice.startedAt, fadeIn / 3);
+      if (typeof audioContext.createStereoPanner === "function") {
+        panner = audioContext.createStereoPanner();
+        voice.setPan(pan);
+        level.connect(panner);
+      }
+      source.connect(level);
+      (panner ?? level).connect(channelState[channel].gain);
+      source.onended = () => {
+        release();
+        onEnded?.();
+      };
+      voices.add(voice);
+      source.start(voice.startedAt, offset);
+      return voice;
+    } catch (error) {
+      release();
+      emitError(error, { channel, operation: "play-buffer" });
+      return null;
+    }
+  }
+
   function scheduleSound(name, contextTime) {
     if (typeof contextTime !== "number" || !Number.isFinite(contextTime)) {
       throw new TypeError("Scheduled audio time must be a finite AudioContext time");
@@ -605,7 +696,10 @@ export function createAudioSystem(bus, options = {}) {
       if (musicEnabled) startMusic();
       else stopMusic();
     },
+    unlock: resumeContext,
+    getTime: () => context?.currentTime ?? 0,
     playSound,
+    playBuffer,
     scheduleSound,
     createTestSong,
     loadMusic,
@@ -627,6 +721,7 @@ export function createAudioSystem(bus, options = {}) {
       documentRef?.removeEventListener?.("visibilitychange", onVisibilityChange);
       stopMusic();
       stopSongSource();
+      for (const voice of [...voices]) voice.stop(0);
       songState = "stopped";
       const audioContext = context;
       context = null;

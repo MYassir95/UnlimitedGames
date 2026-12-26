@@ -76,9 +76,25 @@ numbers match the picture.
   `createProceduralActor` is used now; `createGltfActor` plays skinned glTF clips
   through the same interface, with `createAssetLoader` loading the files.
 
+## Sound
+
+`audio.mjs` plays everything through the template's audio module. It listens to
+the combat events above, so sound does not depend on the quality setting;
+`game.mjs` only tells it about new zones, each drawn frame, saved volumes and the
+moments without an event (portal, item, victory).
+
+- `CUES` sets each effect's level, number of variants, pitch range and how many
+  copies may overlap. At most 24 effects play at once; the oldest gives way.
+- Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
+  silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
+- `LOOPS` holds the music, cavern and torch beds. Each file has spare audio around
+  its loop points, so browsers that pad MP3s differently still loop cleanly.
+- Files are requested after the title menu appears and decoded after the first
+  click or key. A file that fails leaves only that sound silent.
+
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, animations/audio, advanced loot affixes, controller
+large production trees, animations, advanced loot affixes, controller
 support, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

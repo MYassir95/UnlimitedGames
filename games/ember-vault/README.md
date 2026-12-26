@@ -2,7 +2,7 @@
 
 Serve the repository root with `python3 -m http.server 8000`, then open
 `http://localhost:8000/games/ember-vault/`. No installation is
-needed; Three.js, textures and models are stored in this folder. See
+needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
@@ -41,6 +41,10 @@ also holds the quality setting. **High quality** adds shadows, bloom, mist, swin
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. Nothing is loaded from other sites.
+
+The title screen and **Menu** also hold separate **Music** and **Effects** volumes
+and **Mute all sound**, saved the same way. Sound starts with the first click or
+key, gets quieter while a menu is open and stops while the tab is hidden.
 
 "Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
 `game.mjs`.
