@@ -30,7 +30,20 @@ Settings > Pages > Source: GitHub Actions. Links are relative, so the site
 works under the repository's URL prefix without a bundler.
 
 To inspect the deployment files locally, run `npm run build:pages`; the output
-is in the ignored `_site/` folder. Run launcher/index tests with `npm test`.
+is in the ignored `_site/` folder.
+
+## Tests
+
+```sh
+npm test                      # scripts in this repository
+npm test --prefix template    # shared modules
+npm run test:games            # every game
+```
+
+`test:games` runs each file in `games/` whose name ends in `.test.js` or
+`.test.mjs`, so a new game's tests need no setup. It fails if it finds none.
+GitHub runs all three on every push and pull request, and again before each
+deployment: if one fails, nothing is published, tagged or released.
 
 ## Game versions
 

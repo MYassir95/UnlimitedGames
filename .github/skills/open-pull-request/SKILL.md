@@ -20,13 +20,13 @@ Run everything from the repository root.
    Merge rather than rebase once the branch is pushed, because a rebase would need
    a force-push. If a conflict is in another role's work, ask that role.
 
-2. **Run the tests.** CI runs only the first two commands, so a broken game test
-   goes unnoticed unless you run the third.
+2. **Run the tests.** CI runs the same three commands on the PR and before each
+   deployment.
 
    ```sh
    npm test
    npm test --prefix template
-   node --test games/*/*.test.mjs
+   npm run test:games
    ```
 
 3. **Review the diff** with `git diff origin/main...HEAD`. Look for unrelated files,

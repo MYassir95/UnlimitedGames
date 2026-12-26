@@ -8,6 +8,7 @@
   "scripts": {
     "play": "node scripts/play.mjs",
     "build:pages": "node scripts/build-pages.mjs",
-    "test": "node --test scripts/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs",
+    "test:games": "node scripts/test-games.mjs"
   }
 }
