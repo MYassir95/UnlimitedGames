@@ -1,4 +1,6 @@
-import { PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { isCommitted, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+
+const SNAP = 0.16;
 
 /** Shots leave from the bow or crystal and settle to chest height within a few metres. Only the drawing uses this. */
 export function projectileHeight({ kind, range, remaining }) {
@@ -6,11 +8,15 @@ export function projectileHeight({ kind, range, remaining }) {
   return 1.05 + (kind === "ranger" ? 0.36 : 0.62) * (1 - t * t * (3 - 2 * t));
 }
 
-/** A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands. */
+/**
+ * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands. `lock` reaches 1 when
+ * the area stops following the player, the moment to dodge; `locked` is true from then on, and `snap` falls from 1 to 0 just after.
+ */
 export function windupState(state) {
-  if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0 };
-  const { windup, attack } = state;
+  if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0 };
+  const { windup, attack } = state, locked = isCommitted(state), elapsed = attack.windup - windup;
   return { active: true, fill: 1 - windup / attack.windup,
+    locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? Math.max(0, 1 - (elapsed - attack.track) / SNAP) : 0,
     progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
 }
 

@@ -25,9 +25,11 @@ A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
 seconds, and the Dodge meter beside your health refills 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
-Every enemy attack first marks the ground it will hit. The mark's edge is faint
-while the attack still follows you and turns solid once it is fixed: step or dodge
-out of it, then strike while the enemy recovers. Each guardian has its own attacks,
+Every enemy attack first marks the ground it will hit. While the attack still follows
+you, the mark has a thin dashed edge whose gaps close as a countdown. When they meet,
+the edge snaps thick and solid, the mark flashes and a "!" appears over the enemy: the
+area is now fixed, so step or dodge out of it, then strike while the enemy recovers.
+Dodging before the "!" is usually too early. Each guardian has its own attacks,
 which come round in a set order, and trading blows with one loses.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
