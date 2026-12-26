@@ -163,7 +163,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
       portal.visible = Boolean(zone?.bossDefeated);
       if (portal.visible) {
         portal.userData.update(time, yaw);
-        if (Math.hypot(center.x - focus.x, center.z - focus.z) < 26) lit = { position: portal.position, color: "#6fd2f2" };
+        if (Math.hypot(center.x - focus.x, center.z - focus.z) < 26) lit = { position: portal.position, color: "#8db4bd" };
       }
       return lit;
     },

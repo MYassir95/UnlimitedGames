@@ -79,6 +79,22 @@ export function warningGeometry(shape) {
 const HEAT = /* glsl */`vec3 heatOf(float t) { t = clamp(t, 0.0, 1.25); return vec3(2.1 * t, 0.95 * pow(t, 2.7), 0.26 * pow(t, 5.0)); }`;
 
 /**
+ * The glow in post.mjs starts at a luminance of 1.1 and spreads over the figures standing in a warning, which turns
+ * them pale just when they matter most. All warning light therefore stays below it.
+ */
+const WARNING_LIGHT = { edge: 1.05, area: 0.72 };
+const DIM = /* glsl */`vec3 dimmed(vec3 light, float most) { return light * min(1.0, most / max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 0.001)); }`;
+
+/**
+ * Ends a shader whose colour is light already weighted by its alpha. Without post-processing, colours are blended after
+ * conversion for the screen, where faint light would come out far too bright, so there the weight is applied last.
+ */
+const WEIGHTED = /* glsl */`gl_FragColor.rgb /= max(gl_FragColor.a, 0.001);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb *= gl_FragColor.a;`;
+
+/**
  * Finds the gaps in the paving, so that heat rises through the stones that are really there. It repeats how the
  * floor in materials.mjs lays its stones: the arena's rings of slabs, and the paving texture everywhere else. If
  * that layout changes, this has to follow it. Gives how deep in a gap a point is, and how close to one.
@@ -122,20 +138,19 @@ const GROUND = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
 const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
   uniforms: { ...ground, uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 } },
   vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${PAVING} void main() {
+  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${PAVING} void main() {
     float ragged = vShare + (noise2(vGround * 2.6) - 0.5) * 0.07 * (1.0 - uFill);
     float reached = 1.0 - smoothstep(uFill - 0.02, uFill + 0.02, ragged), front = reached * smoothstep(uFill - 0.16, uFill, ragged);
     vec2 gaps = gapsAt(vGround);
     float soot = noise2(vGround * 1.3) * 0.6 + noise2(vGround * 5.3 + 3.0) * 0.4;
     float stir = 0.72 + 0.28 * sin(uTime * 4.0 + noise2(vGround * 1.1) * 9.0) * noise2(vGround * 3.1 - uTime * 0.6);
-    float seam = mix(0.27 + 0.13 * uNear, mix(0.5, 0.82, reached) + 0.16 * front, uCued) * stir + 0.45 * uFlash;
+    float seam = mix(0.27 + 0.13 * uNear, mix(0.5, 0.82, reached) + 0.16 * front, uCued) * stir + 0.2 * uFlash;
     float warm = mix(0.1 + 0.03 * uNear, mix(0.13, 0.2, reached) + 0.14 * front, uCued) * (1.0 - 0.25 * uCalm);
     vec3 light = heatOf(seam) * gaps.x + vec3(1.0, 0.115, 0.022) * warm * (0.45 + 0.5 * soot + 1.1 * gaps.y);
-    light += vec3(1.5, 0.6, 0.17) * uFlash * (0.3 + 0.7 * gaps.y);
+    light = dimmed(light + vec3(1.5, 0.6, 0.17) * uFlash * (0.5 + 0.5 * gaps.y), ${WARNING_LIGHT.area});
     float charred = mix(0.4 + 0.1 * uNear, 0.6, uCued) * (1.0 - 0.2 * uCalm) * (0.7 + 0.6 * soot);
     gl_FragColor = vec4(light, clamp(max(charred, gaps.x * 0.9), 0.0, 0.95));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    ${WEIGHTED}
   }` });
 
 /**
@@ -148,22 +163,53 @@ const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
 const edgeMaterial = () => new THREE.ShaderMaterial({ ...GROUND,
   uniforms: { uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 } },
   vertexShader: "attribute vec2 strip; varying vec2 vStrip; varying vec2 vGround; void main() { vStrip = strip; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} void main() {
+  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} void main() {
     float far = abs(vStrip.x * 2.0 - 1.0), run = 1.0 - uGap, seam = max(uCued, step(far, run)), tip = seam * (1.0 - uCued) * smoothstep(run - 0.07, run, far);
     float ragged = noise2(vGround * 3.3) * 0.6 + noise2(vGround * 10.0 + 4.0) * 0.4, inward = vStrip.y * ${EDGE.toFixed(2)};
-    float width = mix(mix(0.045, 0.075, seam), mix(0.135, 0.09, uCrowd), uCued) * (0.6 + 0.8 * ragged);
+    float width = mix(mix(0.045, 0.075, seam), mix(0.155, 0.09, uCrowd), uCued) * (0.6 + 0.8 * ragged);
     float core = 1.0 - smoothstep(width * 0.6, width, inward), spill = exp(-inward / mix(0.05, 0.11, uCued)) * (1.0 - smoothstep(0.6, 1.0, vStrip.y));
     float heat = mix(0.36, mix(0.66, mix(0.98, 0.84, uCrowd), uCued), seam) * (0.86 + 0.28 * ragged) + max(0.3 * tip, 0.18 * uFlash);
     float charred = 0.72 * (1.0 - smoothstep(0.35, 1.0, vStrip.y + (ragged - 0.5) * 0.5));
-    gl_FragColor = vec4(heatOf(heat) * core + heatOf(heat * 0.6) * spill * 0.4 * (1.0 - core), max(core, charred));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    // White-hot at the cue by its colour rather than by its brightness.
+    vec3 line = mix(heatOf(heat), vec3(1.28, 1.02, 0.7), uCued * (1.0 - uCrowd) * (0.7 + 0.3 * uFlash));
+    vec3 light = dimmed(line, ${WARNING_LIGHT.edge}) * core + heatOf(heat * 0.6) * spill * 0.4 * (1.0 - core);
+    gl_FragColor = vec4(light, max(core, charred));
+    ${WEIGHTED}
   }` });
+
+/** The hero's body and the "!" at size 1 with its dark outline, in metres. */
+const HERO = { half: 0.6, height: 2.1, margin: 0.35 }, MARK = { half: 0.125, top: 0.3, bottom: 0.36 }, spot = new THREE.Vector3();
+
+/**
+ * How far a "!" drawn `up` metres above `root` moves sideways on screen to leave the hero uncovered. It slides along
+ * at the height of its attacker's head, so it still belongs to the attacker. Keeps to `side` (-1 or 1) unless the
+ * other one is clearly shorter, so it doesn't flicker between the two.
+ */
+function besideHero(root, up, size, hero, camera, side) {
+  const view = camera.matrixWorldInverse;
+  spot.copy(root).applyMatrix4(view);
+  const depth = -spot.z, x = spot.x, y = spot.y + up, half = MARK.half * size;
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  for (const height of [0, HERO.height]) {
+    spot.set(hero.x, height, hero.z).applyMatrix4(view);
+    if (depth <= 0 || spot.z >= -0.1) return 0;
+    // Everything as large as it looks at the mark's own distance.
+    const scale = depth / -spot.z;
+    left = Math.min(left, (spot.x - HERO.half) * scale);
+    right = Math.max(right, (spot.x + HERO.half) * scale);
+    low = Math.min(low, (spot.y - HERO.margin) * scale);
+    high = Math.max(high, (spot.y + HERO.margin) * scale);
+  }
+  if (x + half <= left || x - half >= right) return 0;
+  const near = 1 - THREE.MathUtils.smoothstep(Math.max(low - y - MARK.top * size, y - MARK.bottom * size - high), 0, 0.3);
+  const over = right + half - x, under = left - half - x, lead = side * 0.25;
+  return near * (over - lead < -under + lead ? over : under);
+}
 
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
 export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {}) {
   const ground = { uArena, uPaving: { value: null }, uLoose: { value: 0 } };
-  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map();
+  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
   const mark = new THREE.ShapeGeometry([
     new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.04, -0.1], [-0.04, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
@@ -235,11 +281,13 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {})
       ground.uPaving.value = texture;
       ground.uLoose.value = Number(loose);
     },
-    update(enemies, camera, attacks = [], time = 0) {
+    /** `hero` is where the hero is drawn, so that no "!" covers him. */
+    update(enemies, camera, attacks = [], time = 0, hero = null) {
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
+        if (!windup.cued) sides.delete(enemy.id);
         if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
@@ -251,9 +299,12 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {})
         entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.cued;
+        if (!windup.cued) continue;
         // Above the bar on screen, whatever the camera's angle. It lands large and settles.
         const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
-        entry.warning.position.y = 0.16 + size * 0.35;
+        const up = 0.16 + size * 0.35, aside = hero ? besideHero(entry.root.position, up, size, hero, camera, sides.get(enemy.id) ?? 0) : 0;
+        if (aside) sides.set(enemy.id, Math.sign(aside));
+        entry.warning.position.set(aside, up, 0);
         entry.warning.scale.setScalar(size);
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;

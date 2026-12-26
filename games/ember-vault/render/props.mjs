@@ -266,22 +266,26 @@ export function createPortal(shared) {
     fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; ${NOISE}
       void main() {
         float d = length(vUv), a = atan(vUv.y, vUv.x);
-        float swirl = noise2(vec2(cos(a + d * 4.0 - uTime * 0.9), sin(a + d * 4.0 - uTime * 0.9)) * (1.6 + d * 2.0) + vec2(d * 3.0 + uTime * 0.7, 3.0));
-        float edge = 0.8 + 0.07 * (noise2(vec2(cos(a), sin(a)) * 3.0 + uTime * 0.8) - 0.5) * 2.0;
-        float inside = 1.0 - smoothstep(edge - 0.1, edge, d), wisp = smoothstep(0.35, 0.8, swirl);
-        float rim = (1.0 - smoothstep(0.0, 0.03 + 0.06 * swirl, abs(d - edge))) * (0.3 + 0.7 * swirl);
-        // A dark opening with cold mist turning in it; the light comes from deep inside and frays at the rim.
-        vec3 color = vec3(0.05, 0.12, 0.15) * inside * (0.3 + wisp * 1.6) + vec3(0.42, 0.68, 0.74) * rim * 0.85;
-        color += vec3(0.2, 0.42, 0.48) * pow(max(0.0, 1.0 - d * 1.5), 2.0) * (0.35 + 0.4 * wisp);
-        gl_FragColor = vec4(color, inside * 0.86);
+        float turn = a + d * 2.6 - uTime * 0.5;
+        float swirl = noise2(vec2(cos(turn), sin(turn)) * (1.4 + d * 2.0) + vec2(d * 2.0 + uTime * 0.35, 3.0)) * 0.6 + noise2(vUv * vec2(3.2, 5.6) + vec2(sin(turn), uTime * -0.4)) * 0.4;
+        float edge = 0.8 + 0.14 * (noise2(vUv * vec2(2.6, 4.2) + vec2(0.0, uTime * 0.3)) - 0.5) + 0.07 * (noise2(vUv * vec2(8.0, 13.0) - vec2(0.0, uTime * 0.6)) - 0.5);
+        float inside = 1.0 - smoothstep(edge - 0.12, edge + 0.03, d), wisp = smoothstep(0.38, 0.8, swirl);
+        float rim = smoothstep(edge - 0.2, edge - 0.03, d) * (1.0 - smoothstep(edge - 0.03, edge + 0.07, d)) * (0.3 + 0.9 * wisp);
+        // A dark opening with grey mist turning in it; a little cold light comes from deep inside and frays at the rim.
+        vec3 color = vec3(0.05, 0.075, 0.083) * inside * (0.25 + wisp * 1.3) + vec3(0.4, 0.55, 0.58) * rim * 0.62;
+        color += vec3(0.17, 0.27, 0.29) * pow(max(0.0, 1.0 - d * 1.4), 2.0) * (0.4 + 0.5 * wisp);
+        // Weighted by its alpha last, or the faint mist would come out too bright without post-processing.
+        float cover = max(inside * 0.88, rim * 0.5);
+        gl_FragColor = vec4(color / max(cover, 0.001), cover);
         ${OUTPUT}
+        gl_FragColor.rgb *= cover;
       }`,
   }));
   // Leaning back towards the raised camera keeps the tall oval from flattening into a disc.
   veil.rotation.order = "YXZ";
   veil.rotation.x = -0.5;
   veil.renderOrder = 12;
-  const seal = createRelic("#4fb9dc", shared).children[3];
+  const seal = createRelic("#6d98a3", shared).children[3];
   seal.scale.setScalar(1.5);
   group.add(veil, seal);
   group.userData.update = (_time, yaw) => { veil.rotation.y = yaw + Math.PI; };

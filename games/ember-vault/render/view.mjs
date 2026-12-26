@@ -213,12 +213,12 @@ export function createVaultView(canvas, { onProgress } = {}) {
       placeMoon();
       shared.uTime.value = time;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
-      let blocked = 0;
+      let blocked = 0, heroPose = null;
       const block = (pose, actor) => {
         if (blocked < SHADOW_ACTORS) blockers[blocked++].set(pose.x, pose.z, actorSize(actor), 1 - Math.min(1, pose.death * 1.4));
       };
       if (zone) {
-        const pose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
+        const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
         drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: flashes.has("hero") });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
@@ -234,7 +234,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
-      overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time);
+      overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
