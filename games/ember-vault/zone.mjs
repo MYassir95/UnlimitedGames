@@ -105,7 +105,8 @@ export function migrateLegacyZone(data, zoneState, zone, legacyFloor) {
     zoneState.boss.hp = 0;
     zoneState.bossDefeated = true;
   } else if (boss) {
-    zoneState.boss.hp = Math.min(zoneState.boss.maxHp, boss.hp);
+    // Bosses have more health than they did then, so the wound is carried over as a share.
+    zoneState.boss.hp = zoneState.boss.maxHp * Math.min(1, boss.hp / (boss.maxHp || zoneState.boss.maxHp));
   }
   for (const kind of ["treasure", "shop"]) {
     const legacy = old.find((room) => room.kind === kind);

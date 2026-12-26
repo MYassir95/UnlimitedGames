@@ -1,5 +1,8 @@
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
 
+/** Shift and Caps Lock change a letter's `key`, so letters are compared without case or a release could be missed. */
+const foldKey = (key) => (typeof key === "string" && key.length === 1 ? key.toLowerCase() : key);
+
 function normalizeBinding(binding) {
   if (typeof binding === "string") return { type: "key", key: binding };
   if (!binding || typeof binding !== "object") throw new TypeError("Input binding must be a key or binding object");
@@ -88,7 +91,7 @@ export function createInput(canvas, {
   }
 
   function bindingIsDown(binding) {
-    if (binding.type === "key") return heldKeys.has(binding.key);
+    if (binding.type === "key") return heldKeys.has(foldKey(binding.key));
     if (binding.type === "gamepad-button") {
       return gamepadButtons.get(gamepadKey(binding.gamepadIndex, binding.button)) ?? false;
     }
@@ -121,12 +124,13 @@ export function createInput(canvas, {
 
   function keyDown(event) {
     if (GAME_KEYS.has(event.key)) event.preventDefault();
-    const isNewPress = !heldKeys.has(event.key);
+    const key = foldKey(event.key);
+    const isNewPress = !heldKeys.has(key);
     if (isNewPress) {
       for (const action of actionBindings.keys()) actionsBeforeKey.set(action, isActionDown(action));
-      pressedKeys.add(event.key);
+      pressedKeys.add(key);
     }
-    heldKeys.add(event.key);
+    heldKeys.add(key);
     const timestamp = recordEvent("keydown", event, {
       key: event.key,
       code: event.code,
@@ -138,9 +142,16 @@ export function createInput(canvas, {
 
   function keyUp(event) {
     for (const action of actionBindings.keys()) actionsBeforeKey.set(action, isActionDown(action));
-    heldKeys.delete(event.key);
+    heldKeys.delete(foldKey(event.key));
     const timestamp = recordEvent("keyup", event, { key: event.key, code: event.code });
     recordActionTransitions(timestamp, "keyboard");
+  }
+
+  /** Keys released while another window has focus never send keyup. */
+  function releaseKeys(event) {
+    for (const action of actionBindings.keys()) actionsBeforeKey.set(action, isActionDown(action));
+    heldKeys.clear();
+    recordActionTransitions(recordEvent("blur", event), "keyboard");
   }
 
   function updatePointer(event, type, trackMovement = false) {
@@ -250,6 +261,7 @@ export function createInput(canvas, {
 
   listen(globalThis.window ?? canvas, "keydown", keyDown);
   listen(globalThis.window ?? canvas, "keyup", keyUp);
+  if (globalThis.window) listen(globalThis.window, "blur", releaseKeys);
   listen(canvas, "pointerdown", pointerDown);
   listen(canvas, "pointerup", pointerUp);
   listen(canvas, "pointercancel", pointerUp);
@@ -257,10 +269,10 @@ export function createInput(canvas, {
 
   return {
     isDown(key) {
-      return heldKeys.has(key);
+      return heldKeys.has(foldKey(key));
     },
     wasPressed(key) {
-      return pressedKeys.has(key);
+      return pressedKeys.has(foldKey(key));
     },
     isActionDown,
     wasActionPressed(action) {

@@ -1,4 +1,6 @@
-import { ENEMY_WINDUP, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { DODGE_CUE, isCommitted, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+
+const SNAP = 0.16;
 
 /** Shots leave from the bow or crystal and settle to chest height within a few metres. Only the drawing uses this. */
 export function projectileHeight({ kind, range, remaining }) {
@@ -6,20 +8,28 @@ export function projectileHeight({ kind, range, remaining }) {
   return 1.05 + (kind === "ranger" ? 0.36 : 0.62) * (1 - t * t * (3 - 2 * t));
 }
 
-/** Warning state for an enemy: visible from the first moment of its wind-up, progress reaches 1 as it commits. */
-export function windupState(attack) {
-  const active = attack?.windup > 0;
-  const progress = attack?.windup > PLAYER_IMPACT_DELAY
-    ? 1 - (attack.windup - PLAYER_IMPACT_DELAY) / (ENEMY_WINDUP - PLAYER_IMPACT_DELAY) : Number(Boolean(active));
-  return { active, progress };
+/**
+ * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands.
+ * The moment to dodge is always DODGE_CUE seconds before the blow: `cueIn` is the time left until then and `cued` is true
+ * from then on. `flash` is 1 at that moment and fades, but holds while the area is still turning on its last aim.
+ * When the area stops following the player is a separate moment, which differs by attack: `lock` reaches 1 then, `locked`
+ * is true from then on, and `snap` falls from 1 to 0 just after.
+ */
+export function windupState(state) {
+  if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0, cueIn: 0, cued: false, flash: 0 };
+  const { windup, attack } = state, locked = isCommitted(state), elapsed = attack.windup - windup;
+  const cued = windup <= DODGE_CUE, fade = (since) => Math.min(1, Math.max(0, 1 - since / SNAP));
+  return { active: true, fill: 1 - windup / attack.windup,
+    locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? fade(elapsed - attack.track) : 0,
+    cued, cueIn: Math.max(0, windup - DODGE_CUE), flash: cued ? fade(Math.min(DODGE_CUE - windup, elapsed - attack.track)) : 0,
+    progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
 }
 
 export function actorSize(actor) {
   return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
 }
 
-/** Overhead anchor heights in world units, clear of the tallest silhouette in each tier. */
-export function overheadHeights(actor) {
-  return actor?.boss ? { bar: 3.8, warning: 4.1, disc: 1.6 }
-    : actor?.elite ? { bar: 2.45, warning: 2.8, disc: 0.82 } : { bar: 2.15, warning: 2.45, disc: 0.82 };
+/** Height of the health bar in world units, clear of the tallest silhouette in each tier. */
+export function overheadHeight(actor) {
+  return actor?.boss ? 3.8 : actor?.elite ? 2.45 : 2.15;
 }

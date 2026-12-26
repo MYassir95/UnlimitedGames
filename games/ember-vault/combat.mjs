@@ -1,8 +1,15 @@
+import { insideArea } from "./attacks.mjs";
 import { floorField, insideArena } from "./zone.mjs";
 
+/** Seconds from starting a swing to its blow, for the hero's attacks and for the last part of an enemy's. */
 export const PLAYER_IMPACT_DELAY = 1 / 6;
-export const ENEMY_WINDUP = 0.35;
-export const ENEMY_RANGE = 1.2;
+/** `cooldown` runs from the start of the dodge; a press up to `buffer` seconds early still counts. */
+export const DODGE = { duration: 0.32, invulnerable: 0.22, cooldown: 0.8, distance: 3.6, buffer: 0.25 };
+/**
+ * Every enemy attack signals "dodge now" this many seconds before it lands, whenever its area stops following the player.
+ * A dodge started 0.15 to 0.35 seconds after the signal is then still protected, or already clear, at the blow.
+ */
+export const DODGE_CUE = 0.4;
 
 export function advancePlayerAttack(state, dt) {
   state.cooldown = Math.max(0, state.cooldown - dt);
@@ -34,18 +41,121 @@ export function createHitStop() {
   };
 }
 
-export function updateEnemyAttack(state, dt, inRange) {
+/** Drops a swing that has not landed yet and gives its cooldown back, so a dodge never waits for one. */
+export function cancelPlayerAttack(state) {
+  if (state.pending <= 0) return false;
+  state.pending = 0;
+  state.cooldown = 0;
+  return true;
+}
+
+export function createDodge() {
+  return { elapsed: Infinity, cooldown: 0, wanted: 0, dx: 0, dz: 1 };
+}
+
+export const isDodging = (state) => state.elapsed < DODGE.duration;
+export const isInvulnerable = (state) => isDodging(state) && state.elapsed <= DODGE.invulnerable;
+
+export function requestDodge(state) {
+  state.wanted = DODGE.buffer;
+}
+
+/** Starts a requested dodge as soon as the cooldown allows. */
+export function startDodge(state, direction) {
+  if (state.wanted <= 0 || state.cooldown > 0 || isDodging(state)) return false;
+  Object.assign(state, { elapsed: 0, cooldown: DODGE.cooldown, wanted: 0, dx: direction.x, dz: direction.z });
+  return true;
+}
+
+/** Advances the timers and returns how far the dodge travels in this step: fast at first, easing out. */
+export function advanceDodge(state, dt) {
+  state.cooldown = Math.max(0, state.cooldown - dt);
+  state.wanted = Math.max(0, state.wanted - dt);
+  if (!isDodging(state)) { state.elapsed += dt; return 0; }
+  const travelled = (time) => { const t = Math.min(1, time / DODGE.duration); return DODGE.distance * t * (1.6 - 0.6 * t); };
+  const before = travelled(state.elapsed);
+  state.elapsed += dt;
+  return travelled(state.elapsed) - before;
+}
+
+/** Moves in short steps, so even a fast actor cannot pass through a wall or out of the locked arena. */
+export function moveFar(actor, direction, distance, move, arenaBound) {
+  const steps = Math.ceil(distance / 0.1);
+  for (let i = 0; i < steps; i++) move(actor, direction.x * distance / steps, direction.z * distance / steps, arenaBound);
+}
+
+export function createEnemyAttack(cooldown = 0) {
+  return { cooldown, attack: null, area: null, windup: 0, recovery: 0, leap: 0, last: -1, animated: false };
+}
+
+/** True from the start of a wind-up until the enemy may move again. */
+export const isAttacking = (state) => Boolean(state?.attack);
+/** True once the area no longer follows the player. */
+export const isCommitted = ({ attack, windup }) => Boolean(attack) && windup <= attack.windup - attack.track;
+
+function aimArea(state, enemy, target) {
+  const { attack, area } = state, atTarget = attack.at === "target";
+  if (!isCommitted(state)) {
+    const x = target.x - enemy.x, z = target.z - enemy.z, distance = Math.hypot(x, z);
+    if (distance > 0.001) { area.dx = x / distance; area.dz = z / distance; }
+    if (atTarget) { area.x = target.x; area.z = target.z; }
+  }
+  // The area stays with an enemy that is knocked back, until it leaps.
+  if (!atTarget && state.windup > PLAYER_IMPACT_DELAY) { area.x = enemy.x; area.z = enemy.z; }
+}
+
+function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
+  const { area } = state;
+  Object.assign(state, { attack, windup: attack.windup, recovery: 0, leap: 0, animated: false,
+    area: { x: enemy.x, z: enemy.z, dx: area?.dx ?? 0, dz: area?.dz ?? 1, shape: attack.shape } });
+  const x = target.x - enemy.x, z = target.z - enemy.z, distance = Math.hypot(x, z);
+  if (!keepFacing && distance > 0.001) Object.assign(state.area, { dx: x / distance, dz: z / distance });
+  if (attack.at === "target") Object.assign(state.area, { x: target.x, z: target.z });
+}
+
+/**
+ * Runs one enemy's attack. Returns "start" when a wind-up begins, "swing" when the blow itself starts,
+ * "impact" at the instant the area is hit, and null otherwise. `state.leap` is then the distance still to cover.
+ */
+export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.windup > 0) {
     state.windup = Math.max(0, state.windup - dt);
-    return state.windup === 0 ? "impact" : null;
+    aimArea(state, enemy, target);
+    if (state.windup === 0) { state.recovery = state.attack.recovery; return "impact"; }
+    if (state.windup > PLAYER_IMPACT_DELAY || state.animated) return null;
+    state.animated = true;
+    const { leap } = state.attack;
+    state.leap = leap === "target" ? Math.hypot(state.area.x - enemy.x, state.area.z - enemy.z) : leap ?? 0;
+    return "swing";
   }
-  if (inRange && state.cooldown <= 0) {
-    state.cooldown = 1;
-    state.windup = ENEMY_WINDUP;
+  if (state.attack) {
+    state.recovery -= dt;
+    if (state.recovery > 0) return null;
+    const next = attacks.find(({ id }) => id === state.attack.chain);
+    if (next) { beginEnemyAttack(state, next, enemy, target, true); return "start"; }
+    Object.assign(state, { attack: null, area: null, cooldown: rest });
+    return null;
+  }
+  if (!canStart || state.cooldown > 0) return null;
+  const distance = Math.hypot(target.x - enemy.x, target.z - enemy.z);
+  // Attacks come round in a fixed order, skipping those that do not suit the distance, so they can be learnt.
+  for (let i = 1; i <= attacks.length; i++) {
+    const index = (state.last + i) % attacks.length, attack = attacks[index];
+    if (distance < (attack.from ?? 0) || distance > attack.reach) continue;
+    state.last = index;
+    beginEnemyAttack(state, attack, enemy, target);
     return "start";
   }
   return null;
+}
+
+/** How far a leaping enemy moves in this step, so that it arrives as the blow lands. */
+export function leapStep(state, dt) {
+  if (state.leap <= 0) return 0;
+  const step = state.windup > 0 ? Math.min(state.leap, state.leap * dt / (state.windup + dt)) : state.leap;
+  state.leap = state.windup > 0 ? state.leap - step : 0;
+  return step;
 }
 
 export function clearLine(zone, from, to) {
@@ -58,8 +168,16 @@ export function clearLine(zone, from, to) {
   return true;
 }
 
-export function enemyCanHit(zone, enemy, player) {
-  return Math.hypot(player.x - enemy.x, player.z - enemy.z) <= ENEMY_RANGE && clearLine(zone, enemy, player);
+/** Whether a finished wind-up reaches the player: inside the warned area, with no wall in between. */
+export function areaHits(zone, area, player) {
+  return insideArea(area, player) && clearLine(zone, area, player);
+}
+
+/** Gives a boss from an older save today's health, keeping the share it had left. */
+export function refitBossHealth(boss, maxHp) {
+  if (boss.maxHp === maxHp) return;
+  boss.hp = boss.hp > 0 ? Math.min(1, boss.hp / boss.maxHp) * maxHp : 0;
+  boss.maxHp = maxHp;
 }
 
 export function canStandInZone(zone, x, z, arenaBound = false) {
@@ -87,6 +205,5 @@ export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
 
 export function knockback(actor, direction, move) {
   const distance = actor.boss ? 0.2 : actor.elite ? 0.55 : 0.85;
-  const steps = Math.ceil(distance / 0.1);
-  for (let i = 0; i < steps; i++) move(actor, direction.x * distance / steps, direction.z * distance / steps, Boolean(actor.boss));
+  moveFar(actor, direction, distance, move, Boolean(actor.boss));
 }

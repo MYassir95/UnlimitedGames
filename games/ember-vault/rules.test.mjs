@@ -145,6 +145,10 @@ test("legacy run migration preserves inventory, claimed rewards and guardian pro
   migrateLegacyZone(data, alive, zone, legacy);
   assert.equal(alive.boss.hp, 37);
   assert.equal(alive.bossDefeated, false);
+  data.rooms[boss.id].enemies[0].maxHp = 74;
+  const tougher = { boss: { id: "gatekeeper", hp: 850, maxHp: 850 }, bossDefeated: false, treasure: {}, shop: {} };
+  migrateLegacyZone(data, tougher, zone, legacy);
+  assert.equal(tougher.boss.hp, 425);
 });
 
 test("tree purchases require prerequisites and effects stack without changing the base", () => {

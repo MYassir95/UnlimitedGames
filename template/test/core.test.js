@@ -269,6 +269,35 @@ test("input records DOM event timestamps and supports actions, pointer spaces, a
   assert.equal(listeners.size, 0);
 });
 
+test("held keys survive Shift and Caps Lock, and are let go when the window loses focus", () => {
+  const listeners = new Map();
+  const target = {
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    removeEventListener: (type) => listeners.delete(type),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+  };
+  const previous = globalThis.window;
+  globalThis.window = target;
+  try {
+    const input = createInput(target, { getSize: () => ({ width: 100, height: 100 }), bindings: { left: ["a"] } });
+    const send = (type, key) => listeners.get(type)({ key, code: "KeyA", preventDefault() {} });
+    send("keydown", "a");
+    send("keyup", "A");
+    assert.equal(input.isActionDown("left"), false);
+    send("keydown", "A");
+    assert.equal(input.isActionDown("left"), true);
+    assert.equal(input.isDown("a"), true);
+    listeners.get("blur")({});
+    assert.equal(input.isActionDown("left"), false);
+    assert.equal(input.events.filter(({ type, action }) => type === "actionup" && action === "left").length, 2);
+    input.dispose();
+    assert.equal(listeners.size, 0);
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+});
+
 test("save store migrates versioned slots and safely falls back to memory", () => {
   const values = new Map([["slot-data", JSON.stringify({
     version: 1,

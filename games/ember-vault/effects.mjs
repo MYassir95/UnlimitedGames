@@ -105,6 +105,10 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       swinging = true;
       blade = null;
     }),
+    on("vault:dodge:start", () => {
+      swing.clear();
+      swinging = false;
+    }),
     on("vault:projectile:spawn", ({ kind, x, z, dx, dz }) => {
       const direction = { x: dx, y: 0, z: dz }, weapon = weaponOf();
       if (kind === "ranger") {

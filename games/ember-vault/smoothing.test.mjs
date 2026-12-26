@@ -44,6 +44,50 @@ test("a shot is drawn back along its path without changing the real one", () => 
   assert.equal(shot.x, 5);
 });
 
+const slam = { id: "slam", windup: 1 };
+const winding = (windup, area, attack = slam) => new Map([["boss", { attack, windup, area: { x: 0, z: 0, dx: 0, dz: 1, ...area } }]]);
+
+test("a warning moves, turns and fills between steps, and lands exactly on the real area", () => {
+  const smoothing = createSmoothing(), now = winding(0.4, { x: 2, dx: Math.sin(-3), dz: Math.cos(-3) });
+  smoothing.pose(winding(0.5, { x: 1, dx: Math.sin(3), dz: Math.cos(3) }));
+  const { windup, area } = smoothing.attacks(now, 0.5).get("boss");
+  near(windup, 0.45);
+  near(area.x, 1.5);
+  near(area.dz, -1); // The short way round, through straight behind.
+  const landed = smoothing.attacks(now, 1).get("boss"), real = now.get("boss");
+  for (const key of ["x", "z", "dx", "dz"]) near(landed.area[key], real.area[key]);
+  assert.equal(real.windup, 0.4);
+});
+
+test("a warning stays until its blow lands on screen, then goes", () => {
+  const smoothing = createSmoothing(), struck = winding(0);
+  smoothing.pose(winding(0.01));
+  assert.ok(smoothing.attacks(struck, 0.5).get("boss").windup > 0);
+  assert.equal(smoothing.attacks(struck, 1).get("boss").windup, 0);
+  smoothing.pose(struck);
+  assert.equal(smoothing.attacks(struck, 0.5).get("boss").windup, 0);
+});
+
+test("a new warning appears in place instead of sliding from the last one", () => {
+  const smoothing = createSmoothing();
+  smoothing.pose(winding(0.01, { x: 1 }));
+  for (const next of [winding(1, { x: 9 }), winding(0.005, { x: 9 }, { id: "wave", windup: 1 })])
+    assert.equal(smoothing.attacks(next, 0.1).get("boss").area.x, 9);
+  smoothing.snap();
+  assert.equal(smoothing.attacks(winding(0.005, { x: 9 }), 0.1).get("boss").area.x, 9);
+});
+
+test("a dodge roll advances between steps and a second one starts from the beginning", () => {
+  const smoothing = createSmoothing();
+  assert.equal(smoothing.dodge({ elapsed: Infinity }, 0.5), Infinity);
+  smoothing.pose(new Map(), { elapsed: Infinity });
+  near(smoothing.dodge({ elapsed: 0.1 }, 0.5), 0.05);
+  smoothing.pose(new Map(), { elapsed: 0.1 });
+  near(smoothing.dodge({ elapsed: 0.2 }, 0.5), 0.15);
+  smoothing.pose(new Map(), { elapsed: 0.9 });
+  near(smoothing.dodge({ elapsed: 0.1 }, 0.5), 0.05);
+});
+
 /** Plays `seconds` of frames whose length depends on the current scale; returns how often it changed. */
 function play(pacer, cost, seconds) {
   let changes = 0;

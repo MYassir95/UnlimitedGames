@@ -36,9 +36,9 @@ export const RELICS = [
 ];
 
 export const BOSSES = [
-  { id: "gatekeeper", name: "The Gatekeeper", health: 100, damage: 10, speed: 1.15, xp: 30, color: "#d67f53" },
-  { id: "hollow-king", name: "Hollow King", health: 145, damage: 13, speed: 1.3, xp: 40, color: "#d25d78" },
-  { id: "vault-heart", name: "Vault Heart", health: 190, damage: 16, speed: 1.45, xp: 50, color: "#d99bdb" },
+  { id: "gatekeeper", name: "The Gatekeeper", health: 1100, damage: 10, speed: 1.15, xp: 30, color: "#d67f53" },
+  { id: "hollow-king", name: "Hollow King", health: 1400, damage: 13, speed: 1.3, xp: 40, color: "#d25d78" },
+  { id: "vault-heart", name: "Vault Heart", health: 1700, damage: 16, speed: 1.45, xp: 50, color: "#d99bdb" },
 ];
 
 export const UNLOCK_RULES = [
