@@ -226,19 +226,21 @@ export function createShafts(shafts, shared) {
 export function createRelic(color, shared) {
   const group = new THREE.Group(), glow = new THREE.Color(color);
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.8),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.1, roughness: 0.15, metalness: 0.2, flatShading: true }));
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.2, metalness: 0.2, flatShading: true }));
   const cage = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.016, 8, 40), new THREE.MeshStandardMaterial({ color: "#b08d57", roughness: 0.35, metalness: 0.9 }));
   const cage2 = cage.clone();
   const seal = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: glow } },
     vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; uniform vec3 uColor;
+    fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; uniform vec3 uColor; ${NOISE}
       void main() {
         float d = length(vUv), a = atan(vUv.y, vUv.x) + uTime * 0.15;
-        float ring = smoothstep(0.03, 0.0, abs(d - 0.72)) + smoothstep(0.02, 0.0, abs(d - 0.6)) * 0.7;
-        ring += smoothstep(0.035, 0.0, abs(d - 0.66)) * step(0.6, fract(a * 12.0 / 6.28318));
-        float glow = pow(max(0.0, 1.0 - d), 2.0) * 0.4;
-        gl_FragColor = vec4(uColor * (ring * 1.1 + glow) * (0.85 + 0.15 * sin(uTime * 2.0)), 0.0);
+        float ring = (1.0 - smoothstep(0.0, 0.026, abs(d - 0.72))) + (1.0 - smoothstep(0.0, 0.018, abs(d - 0.6))) * 0.7;
+        ring += (1.0 - smoothstep(0.0, 0.03, abs(d - 0.66))) * step(0.6, fract(a * 12.0 / 6.28318));
+        // Old carving: worn away in places, dark where it is cut, with only a little light left in it.
+        float worn = smoothstep(0.34, 0.62, noise2(vUv * 4.3 + 7.0) * 0.65 + noise2(vUv * 13.0) * 0.35), breath = 0.8 + 0.2 * sin(uTime * 1.3 + noise2(vUv * 2.0) * 6.0);
+        float glow = pow(max(0.0, 1.0 - d), 2.0) * 0.12, cut = min(ring, 1.0) * worn;
+        gl_FragColor = vec4(uColor * (cut * 0.42 + glow) * breath, min(ring, 1.0) * (0.25 + 0.35 * worn));
         ${OUTPUT}
       }`,
   }));
@@ -266,10 +268,12 @@ export function createPortal(shared) {
         float d = length(vUv), a = atan(vUv.y, vUv.x);
         float swirl = noise2(vec2(cos(a + d * 4.0 - uTime * 0.9), sin(a + d * 4.0 - uTime * 0.9)) * (1.6 + d * 2.0) + vec2(d * 3.0 + uTime * 0.7, 3.0));
         float edge = 0.8 + 0.07 * (noise2(vec2(cos(a), sin(a)) * 3.0 + uTime * 0.8) - 0.5) * 2.0;
-        float inside = smoothstep(edge, edge - 0.08, d), rim = smoothstep(0.13, 0.0, abs(d - edge));
-        vec3 color = vec3(0.08, 0.3, 0.42) * inside * (0.25 + swirl * 1.5) + vec3(0.36, 0.85, 1.0) * rim * (0.75 + swirl * 1.25);
-        color += vec3(0.25, 0.7, 0.9) * pow(max(0.0, 1.0 - d * 1.5), 2.0) * 0.8;
-        gl_FragColor = vec4(color + vec3(0.1, 0.32, 0.42) * pow(max(0.0, 1.0 - d), 1.5) * 0.4, inside * 0.72);
+        float inside = 1.0 - smoothstep(edge - 0.1, edge, d), wisp = smoothstep(0.35, 0.8, swirl);
+        float rim = (1.0 - smoothstep(0.0, 0.03 + 0.06 * swirl, abs(d - edge))) * (0.3 + 0.7 * swirl);
+        // A dark opening with cold mist turning in it; the light comes from deep inside and frays at the rim.
+        vec3 color = vec3(0.05, 0.12, 0.15) * inside * (0.3 + wisp * 1.6) + vec3(0.42, 0.68, 0.74) * rim * 0.85;
+        color += vec3(0.2, 0.42, 0.48) * pow(max(0.0, 1.0 - d * 1.5), 2.0) * (0.35 + 0.4 * wisp);
+        gl_FragColor = vec4(color, inside * 0.86);
         ${OUTPUT}
       }`,
   }));
@@ -292,20 +296,22 @@ export function createArrow() {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, emissive: "#6a5a3c", emissiveIntensity: 0.7 }));
 }
 
-/** Soft-edged so it reads as light rather than a pebble, with or without bloom and the combat effects around it. */
-export function createBolt() {
+/** A small pale core inside a churning, smoky shell, soft-edged so it reads as energy rather than a pebble. */
+export function createBolt(shared) {
   return new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14).scale(0.85, 0.85, 1.5), new THREE.ShaderMaterial({
-    ...GLOW, side: THREE.FrontSide,
-    vertexShader: `varying float vFace;
+    ...GLOW, side: THREE.FrontSide, uniforms: { uTime: shared.uTime },
+    vertexShader: `varying float vFace; varying vec3 vSpot;
       void main() {
+        vSpot = position;
         vec4 at = modelViewMatrix * vec4(position, 1.0);
         vFace = dot(normalize(normalMatrix * normal), normalize(-at.xyz));
         gl_Position = projectionMatrix * at;
       }`,
-    fragmentShader: `varying float vFace;
+    fragmentShader: `varying float vFace; varying vec3 vSpot; uniform float uTime; ${NOISE}
       void main() {
-        float glow = max(0.0, vFace), core = smoothstep(0.82, 0.97, glow);
-        gl_FragColor = vec4(vec3(0.36, 0.16, 1.0) * pow(glow, 3.0) * 1.3 + vec3(1.5, 1.2, 2.2) * core, core * 0.6);
+        float churn = noise2(vSpot.xy * 9.0 + vec2(vSpot.z * 7.0 + uTime * 7.0, uTime * 3.0)) * 0.6 + noise2(vSpot.zy * 19.0 - uTime * 9.0) * 0.4;
+        float glow = max(0.0, vFace), shell = pow(glow, 2.2) * smoothstep(0.2, 0.75, churn + glow * 0.3), core = smoothstep(0.88, 0.99, glow + (churn - 0.5) * 0.12);
+        gl_FragColor = vec4(vec3(0.3, 0.22, 0.52) * shell * 0.8 + vec3(1.25, 1.12, 1.5) * core, max(shell * 0.45, core * 0.7));
         ${OUTPUT}
       }`,
   }));

@@ -200,9 +200,13 @@ export function createSoftBatch(gl, { maxQuads = 256 } = {}) {
   };
 }
 
+/** What a particle looks like, passed to the batch as an index. Everything but the glow is matter that needs light. */
+export const SOFT_FORMS = Object.freeze(["glow", "smoke", "chip", "splinter"]);
+
 export const SOFT_STYLE_DEFAULTS = Object.freeze({
   count: 1, speed: [0, 0], spread: Math.PI, life: [0.3, 0.3], size: [0.2, 0], aspect: 1, stretch: 0,
   gravity: 0, drag: 0, lift: 0, jitter: 0, lead: 0, color: "#ffffff", opacity: 1, solid: 0,
+  cool: null, form: "glow",
 });
 
 export function defineSoftStyle(style) {
@@ -210,7 +214,11 @@ export function defineSoftStyle(style) {
   for (const [key, value] of Object.entries(result)) {
     if (!(key in SOFT_STYLE_DEFAULTS)) throw new RangeError(`Unknown soft style option "${key}"`);
     if (key === "color") rgb(value);
-    else if (!(Array.isArray(SOFT_STYLE_DEFAULTS[key]) ? value.length === 2 && value.every(Number.isFinite) : Number.isFinite(value))) {
+    else if (key === "cool") {
+      if (value !== null) rgb(value);
+    } else if (key === "form") {
+      if (!SOFT_FORMS.includes(value)) throw new RangeError(`Unknown soft style form "${value}"`);
+    } else if (!(Array.isArray(SOFT_STYLE_DEFAULTS[key]) ? value.length === 2 && value.every(Number.isFinite) : Number.isFinite(value))) {
       throw new TypeError(`Soft style ${key} must be finite`);
     }
   }
@@ -221,8 +229,9 @@ export function defineSoftStyle(style) {
 // Emitting into a full pool replaces the oldest particles, so new feedback always shows.
 export function createSoftParticles({ capacity = 128, random = Math.random } = {}) {
   if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError("Soft particle capacity must be a positive integer");
-  const pool = Array.from({ length: capacity }, () => ({ x: 0, y: 0, z: 0, life: 0, maxLife: 1, scale: 1,
+  const pool = Array.from({ length: capacity }, () => ({ x: 0, y: 0, z: 0, life: 0, maxLife: 1, scale: 1, seed: 0,
     axis: { x: 0, y: 1, z: 0 }, vx: 0, vy: 0, vz: 0, style: SOFT_STYLE_DEFAULTS }));
+  const tint = [0, 0, 0];
   let next = 0;
   const between = ([low, high]) => low + random() * (high - low);
 
@@ -266,6 +275,7 @@ export function createSoftParticles({ capacity = 128, random = Math.random } = {
         particle.z = z + (random() - 0.5) * 2 * style.jitter * scale;
         particle.maxLife = particle.life = between(style.life);
         particle.scale = scale;
+        particle.seed = random();
         particle.style = style;
         if (style.lead) {
           step(particle, style.lead * random());
@@ -277,22 +287,32 @@ export function createSoftParticles({ capacity = 128, random = Math.random } = {
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError("Soft particle delta must be non-negative");
       for (const particle of pool) if (particle.life > 0) step(particle, dt);
     },
+    // Smoke and debris go first, so that sparks from the same blow are not hidden behind them.
     write(batch) {
-      for (const particle of pool) {
-        if (!(particle.life > 0)) continue;
-        const { style, scale } = particle;
-        const progress = 1 - particle.life / particle.maxLife;
-        const half = (style.size[0] + (style.size[1] - style.size[0]) * progress) * scale;
-        if (!(half > 0)) continue;
-        const speed = Math.hypot(particle.vx, particle.vy, particle.vz);
-        const oriented = style.aspect !== 1 || style.stretch > 0;
-        if (oriented && speed > 0.05) {
-          particle.axis.x = particle.vx / speed;
-          particle.axis.y = particle.vy / speed;
-          particle.axis.z = particle.vz / speed;
+      for (const glowing of [false, true]) {
+        for (const particle of pool) {
+          const { style, scale } = particle;
+          if (!(particle.life > 0) || (style.form === "glow") !== glowing) continue;
+          const progress = 1 - particle.life / particle.maxLife;
+          const half = (style.size[0] + (style.size[1] - style.size[0]) * progress) * scale;
+          if (!(half > 0)) continue;
+          const speed = Math.hypot(particle.vx, particle.vy, particle.vz);
+          const oriented = style.aspect !== 1 || style.stretch > 0;
+          if (oriented && speed > 0.05) {
+            particle.axis.x = particle.vx / speed;
+            particle.axis.y = particle.vy / speed;
+            particle.axis.z = particle.vz / speed;
+          }
+          let color = rgb(style.color);
+          if (style.cool) {
+            const cold = rgb(style.cool);
+            for (let i = 0; i < 3; i += 1) tint[i] = color[i] + (cold[i] - color[i]) * progress;
+            color = tint;
+          }
+          batch.sprite(particle.x, particle.y, particle.z, half, half * style.aspect + speed * style.stretch, color,
+            style.opacity * (1 - progress * progress), style.solid, oriented ? particle.axis : null,
+            SOFT_FORMS.indexOf(style.form), particle.seed, progress);
         }
-        batch.sprite(particle.x, particle.y, particle.z, half, half * style.aspect + speed * style.stretch,
-          rgb(style.color), style.opacity * (1 - progress * progress), style.solid, oriented ? particle.axis : null);
       }
     },
     clear() {

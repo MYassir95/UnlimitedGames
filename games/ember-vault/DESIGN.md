@@ -73,12 +73,15 @@ projectile kind and killing flag, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
-`effects.mjs` turns those events into swing trails, projectile glow, impacts and
-death embers. It holds state, timing, sizes and colours (`STYLES`, `SWING`) and
+`effects.mjs` turns those events into swing trails, projectile streaks, impacts,
+dodge dust, the ground thrown up by enemy blows, and falling bodies' dust and ash.
+It holds state, timing, sizes and colours (`STYLES`, `SWING`) and
 only writes sprites and bands into a batch, so the renderer can change without
 touching it. It is capped by `EFFECT_LIMITS`, freezes during hit stop, and does
-nothing while high effects are off. Wind-up warnings own saturated red-orange
-and are drawn after the effects, so effects never tint or cover them.
+nothing while high effects are off. Effects are matter first (dust, stone, wood, ash) with
+a few small sparks. Burning ground belongs to the wind-up warnings, which are drawn after
+the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
+that would read as another warning.
 
 ## Rendering
 
@@ -93,7 +96,12 @@ numbers match the picture.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
-- `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch.
+- `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. `PAVING` there repeats
+  how the floor in `materials.mjs` lays its stones, so change both together. Until the cue the gaps
+  only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
+  the exact edge of the hit, and only its inner side is ragged.
+- `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch, and lights smoke,
+  debris and blade trails with the sun, its shadows and the braziers.
 - `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by
   all enemies of that kind, moved by the clips in `motion.glb`. `figures.mjs` sets the
   clips, frames and weapon reach per figure, and `SWINGS` the motion of each enemy attack; `motion.mjs` reads and blends them.
