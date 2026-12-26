@@ -28,6 +28,8 @@ jobs:
         with:
           node-version: 20
       - run: npm test
+      - run: npm test --prefix template
+      - run: npm run test:games
       - name: Compute game versions
         id: version
         run: node scripts/version.mjs plan
