@@ -34,13 +34,14 @@ def arm_guards(STEEL,PLAIN,sides=SIDE):
         # back of the hand
         H=J['hand_'+s]
         grid('hand_'+s+'_plate',lambda u,v:(x*(lerp(.735,.822,v)),lerp(.028,.118,u),1.462+.030*math.sin(math.pi*lerp(.1,.9,u))+.004-.010*v),7,5,PLAIN,'hand_'+s,(x*.77,.07,1.42),.005)
-def leg_guards(STEEL,PLAIN,sides=SIDE):
+def leg_guards(STEEL,PLAIN,sides=SIDE,knees=True):
     for s,x in sides:
         T=[(.56,.070,.080,.066,0,.030),(.66,.082,.094,.080,0,.030),(.80,.098,.104,.098,0,.032),(.93,.108,.106,.110,0,.034)]
         lx=x*.108
         shell('cuisse_'+s,[(z,w,f,b,o,y) for z,w,f,b,o,y in T],.585,lambda t:.88+.03*math.sin(t)*x,PLAIN,'thigh_'+s,nz=8,nt=22,a0=-2.2,a1=2.2,cx=lx,extra=lambda t,v,z:.007*g(t,.2),far=.12)
         G=[(.08,.052,.062,.066,0,.060),(.14,.050,.056,.060,0,.062),(.22,.058,.064,.074,0,.058),(.34,.072,.076,.088,0,.052),(.44,.066,.076,.072,0,.045),(.50,.068,.078,.066,0,.040)]
         shell('greave_'+s,G,lambda t:.085+.02*g(t,.6),lambda t:.43+.035*g(t,.5),STEEL,'calf_'+s,nz=11,nt=24,cx=lx,extra=lambda t,v,z:.010*g(t,.18),far=.11)
+        if not knees: continue
         knee=lambda co,s=s:{'thigh_'+s:.5,'calf_'+s:.5}
         dome('knee_'+s,(lx,.018,.520),(.084,.082,.092),(0,-1,.05),(0,0,1),(-.92,.86),1.30,STEEL,knee,nu=11,nv=12,shape=lambda u,v:.12*g(v-.5,.10)+.05*g(u-.5,.2))
         dome('kneelame_'+s,(lx,.022,.560),(.080,.082,.086),(0,-1,.05),(0,0,1),(-.1,.85),1.2,PLAIN,'thigh_'+s,nu=6,nv=12)

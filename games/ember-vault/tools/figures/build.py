@@ -1,4 +1,4 @@
-"""Builds one figure: blender -b --python build.py -- <name> shot [v=f,b,h] | bake [resolution]
+"""Builds one figure: blender -b --python build.py -- <name> shot [v=f,b,h] [mood] | bake [resolution]
 
 FIGURE_WORK is a folder with the downloaded CC0 packs in packs/ (see README.md); results go to its out/."""
 import os, sys, time, re
@@ -6,7 +6,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 def run(name): exec(compile(open(os.path.join(HERE,name)).read(),name,'exec'),globals())
 args=sys.argv[sys.argv.index('--')+1:]; NAME=args[0]; MODE=args[1] if len(args)>1 else 'shot'
 LEFT_GRIPS=NAME in ('ranger','gatekeeper','hollow-king'); T0=time.time()
-run('kit.py'); run('body.py'); run('people.py'); run('weapons.py')
+run('kit.py'); run('body.py'); run('people.py'); run('weapons.py'); run('worn.py')
 if NAME=='motion': CB=[1.42,1.1,.78,.46,.13] if 'CB' not in globals() else CB; run('rig.py'); run('motion.py'); print('DONE motion'); sys.exit()
 run(NAME.replace('-','_')+'.py'); run('rig.py')
 
@@ -20,11 +20,12 @@ glow=[i for i,m in enumerate(FIG.data.materials) if m.name.startswith('glow')]
 
 def shoot():
     import json
-    light(); f=bpy.data.meshes.new('fl'); f.from_pydata([(-9,-9,0),(9,-9,0),(9,9,0),(-9,9,0)],[],[[0,1,2,3]]); bpy.context.collection.objects.link(bpy.data.objects.new('fl',f))
+    mood='mood' in args; light(mood); f=bpy.data.meshes.new('fl'); f.from_pydata([(-9,-9,0),(9,-9,0),(9,9,0),(-9,9,0)],[],[[0,1,2,3]]); bpy.context.collection.objects.link(bpy.data.objects.new('fl',f))
+    if mood: f.materials.append(quarry('flags',(.17,.155,.13)))
     m=FIG.modifiers.new('a','ARMATURE'); m.object=rig
     pose=next((a[2:] for a in args if a.startswith('p=')),'guard:0'); clip,frame=pose.split(':'); load_motion(); run('author.py'); play(clip,float(frame)); hang()
     views=next((a[2:].split(',') for a in args if a.startswith('v=')),['f','b'])
-    V={'f':((1.6,-4.4,1.7),(0,0,.95),70),'b':((-1.8,4.4,2.0),(0,0,.95),70),'h':((.9,-2.2,1.9),(0,0,1.45),85),'s':((-4.6,-.6,1.4),(0,0,.95),70),'g':((-2.2,-3.6,5.2),(0,0,.9),75),'l':((1.2,-3,.8),(0,0,.5),75),'w':((2.4,-6.4,2.2),(0,0,1.05),62)}
+    V={'f':((1.6,-4.4,1.7),(0,0,.95),70),'b':((-1.8,4.4,2.0),(0,0,.95),70),'h':((.9,-2.2,1.9),(0,0,1.45),85),'s':((-4.6,-.6,1.4),(0,0,.95),70),'g':((-2.2,-3.6,5.2),(0,0,.9),75),'r':((2.4,3.5,5.2),(0,0,.9),75),'l':((1.2,-3,.8),(0,0,.5),75),'w':((2.4,-6.4,2.2),(0,0,1.05),62)}
     for v in views: shot(f'{OUT}v_{NAME}_{v}.png',*V[v][:2],res=(760,980),lens=V[v][2],samples=40)
 
 def bake_maps(res):

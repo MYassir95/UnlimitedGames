@@ -17,6 +17,7 @@ stored here. Unpack them like this:
 ```sh
 export FIGURE_WORK=/path/to/work FIGURE_TOOLS=/path/to/npm-folder
 blender -b --python build.py -- warden shot v=f,b     # quick preview images
+blender -b --python build.py -- warden shot v=g,r p=slash:8 mood   # high camera, a pose, light like the arena
 blender -b --python build.py -- warden bake 1024      # model and maps
 node pack.mjs warden 1024                             # heroes 1024, enemies 768
 blender -b --python build.py -- motion && node pack.mjs motion
@@ -25,6 +26,10 @@ blender -b --python build.py -- motion && node pack.mjs motion
 - Each figure has its own script, such as `warden.py`. `kit.py` holds the mesh and
   material helpers; `body.py`, `people.py`, `bones.py`, `armour.py`, `robe.py` and
   `weapons.py` hold parts that figures share.
+- `worn.py` holds the weathered look: worn iron, heavy cloth, leather, dull steel, fur
+  and stone, plus layered shoulder plates, ridged knees, pelts, torn cloaks and chains.
+  The Warden and the Gatekeeper use it; the other figures still use the older parts.
+  Keep wear and rivets 1-2 cm wide, because that is about one pixel in the game.
 - `rig.py` fits the shared skeleton and imports the library clips. `author.py` makes
   the clips the libraries lack: bow, staff, cleave, smash, pound and heavy stances.
 - `motion.glb` holds all clips once, for every figure.
