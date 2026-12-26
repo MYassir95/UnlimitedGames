@@ -12,7 +12,7 @@ import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
-import { projectileHeight, windupState } from "./visuals.mjs";
+import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
@@ -175,6 +175,46 @@ test("the wind-up mark stays clear above the health bar from every camera angle"
   }
 });
 
+test("the wind-up mark never covers the hero, and stays beside its attacker's head", () => {
+  const { attacks: [attack] } = ENEMY_ATTACKS.gatekeeper, camera = new PerspectiveCamera(60, 16 / 9, 1, 120);
+  const outline = (points) => {
+    const flat = points.map((point) => point.project(camera)), xs = flat.map(({ x }) => x), ys = flat.map(({ y }) => y);
+    return { left: Math.min(...xs), right: Math.max(...xs), low: Math.min(...ys), high: Math.max(...ys) };
+  };
+  let moved = 0;
+  for (const pitch of [0.45, 0.9, 1.35]) for (const yaw of YAWS) for (const boss of [true, false]) {
+    const overlays = createOverlays();
+    for (let step = 0; step < 600; step++) {
+      // Past the attacker on every side, close and far, with the camera on the hero as in the game.
+      const angle = step * 0.31, away = 0.8 + (step % 97) / 16, hero = { x: 10 + Math.sin(angle) * away, z: 12 + Math.cos(angle) * away };
+      camera.position.set(hero.x - Math.sin(yaw) * Math.cos(pitch) * 18, Math.sin(pitch) * 18, hero.z - Math.cos(yaw) * Math.cos(pitch) * 18);
+      camera.lookAt(hero.x, 0, hero.z);
+      camera.updateMatrixWorld(true);
+      const state = { attack, area: { x: 10, z: 12, dx: 0, dz: 1, shape: attack.shape }, windup: DODGE_CUE * (1 - step % 7 / 8) };
+      const draw = (at) => {
+        overlays.update([{ enemy: { id: "attacker", boss, hp: 100, maxHp: 100 }, pose: still, attack: state }], camera, [], 0, at);
+        overlays.object.updateMatrixWorld(true);
+        const points = [];
+        overlays.object.traverseVisible((node) => {
+          if (node.geometry?.type !== "ShapeGeometry") return;
+          const { position } = node.geometry.attributes;
+          for (let i = 0; i < position.count; i++) points.push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld));
+        });
+        return outline(points);
+      };
+      const usual = draw(null), mark = draw(hero);
+      const body = outline([0, 2].flatMap((y) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(hero.x + Math.sin(i * Math.PI / 4) * 0.4, y, hero.z + Math.cos(i * Math.PI / 4) * 0.4))));
+      const covers = ({ left, right, low, high }) => left < body.right && right > body.left && low < body.high && high > body.low;
+      assert.ok(!covers(mark), `boss ${boss}, pitch ${pitch}, yaw ${yaw}, step ${step}`);
+      if (covers(usual)) moved++;
+      assert.ok(Math.abs(mark.low - usual.low) < 1e-6, "it only moves sideways");
+      assert.ok(Math.abs(mark.left - usual.left) < 0.13, `it moves ${mark.left - usual.left}`);
+    }
+    overlays.dispose();
+  }
+  assert.ok(moved > 100);
+});
+
 test("every enemy id keeps one figure, and bosses and elites have their own", () => {
   for (const id of ["gatekeeper", "hollow-king", "vault-heart"]) assert.equal(enemyKind({ id, boss: true }), id);
   assert.equal(enemyKind({ id: "pack-0-0", elite: true }), "elite");
@@ -241,4 +281,14 @@ test("scenery is fixed by the seed, solid pieces stay off walkable ground and lo
       }
     }
   }
+});
+
+test("a struck figure is brightest at the blow and fades out instead of switching off", () => {
+  const until = 5 + HIT_FLASH, at = (share) => hitFlash(until, 5 + HIT_FLASH * share);
+  assert.ok(Math.abs(at(0) - 1) < 1e-9);
+  assert.ok(at(0.25) > at(0.5) && at(0.5) > at(0.9) && at(0.9) > 0);
+  assert.equal(at(1.5), 0);
+  // Drawing runs slightly behind the game step, so the blow can still lie ahead of the drawn moment.
+  assert.equal(at(-0.1), 1);
+  assert.equal(hitFlash(undefined, 5), 0);
 });

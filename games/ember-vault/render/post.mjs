@@ -41,6 +41,10 @@ export function createPost(renderer, { width, height }) {
     fragmentShader: `uniform sampler2D uScene, uGlow; varying vec2 vUv; void main() {
       gl_FragColor = vec4(texture2D(uScene, vUv).rgb + texture2D(uGlow, vUv).rgb, 1.0);
       #include <tonemapping_fragment>
+      // Cold shadows against the low gold sun.
+      float light = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+      vec3 graded = mix(vec3(light), gl_FragColor.rgb, 0.88) * mix(vec3(0.78, 0.97, 1.18), vec3(1.03, 1.0, 0.96), smoothstep(0.015, 0.34, light));
+      gl_FragColor.rgb = pow(max(graded, 0.0), vec3(1.1)) * 1.08;
       #include <colorspace_fragment>
     }`,
   });

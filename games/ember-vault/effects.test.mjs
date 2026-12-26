@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
-import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
+import { ENEMY_ATTACKS, insideArea } from "./attacks.mjs";
+import { createCombatEffects, EFFECT_LIMITS, strikeSpots } from "./effects.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 
@@ -106,6 +107,39 @@ test("a death leaves embers and dust once, then stops", () => {
   assert.equal(effects.size, 0);
 });
 
+test("a dodge kicks dust back, scuffs along the way and then stops", () => {
+  const { bus, poses, effects, draw } = setup();
+  bus.emit("vault:dodge:start", { x: 0, z: 0, dx: 1, dz: 0, duration: 0.32 });
+  const kicked = effects.size;
+  assert.ok(kicked > 0);
+  for (let i = 0; i < 6; i += 1) effects.update(1 / 60);
+  assert.ok(draw().sprites.reduce((sum, s) => sum + s.x, 0) < 0);
+  for (let i = 6; i < 22; i += 1) { poses.get("hero").x = Math.min(3.6, i / 20 * 3.6); effects.update(1 / 60); }
+  assert.ok(effects.size > kicked && draw().sprites.some((s) => s.x > 3));
+  for (let i = 0; i < 90; i += 1) effects.update(1 / 60);
+  assert.equal(effects.size, 0);
+});
+
+test("a blow only throws up ground it hits, and more of it for a boss", () => {
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (const [kind, { attacks }] of Object.entries(ENEMY_ATTACKS)) {
+    for (const attack of attacks) {
+      const area = { x: 2, z: -1, dx: 0.6, dz: 0.8, shape: attack.shape };
+      for (const { side, ahead } of strikeSpots(attack.shape, 60, random)) {
+        const point = { x: area.x + side * area.dz + ahead * area.dx, z: area.z + ahead * area.dz - side * area.dx };
+        assert.ok(insideArea(area, point), `${kind} ${attack.id}`);
+      }
+      const sizes = [false, true].map((boss) => {
+        const { bus, effects } = setup();
+        bus.emit("vault:attack:strike", { attackerId: boss ? kind : "foe", attack: attack.id, boss, area });
+        return effects.size;
+      });
+      assert.ok(sizes[0] > 0 && sizes[0] < 6 && sizes[1] > sizes[0] && sizes[1] < 70, `${kind} ${attack.id} ${sizes}`);
+    }
+  }
+});
+
 test("low effects emit and draw nothing, and switching clears what is live", () => {
   const { bus, effects, draw, hit } = setup();
   const projectiles = [{ kind: "arcanist", x: 1, z: 0, dx: 1, dz: 0 }];
@@ -114,6 +148,9 @@ test("low effects emit and draw nothing, and switching clears what is live", () 
     bus.emit("vault:attack:start", { attackerId: "hero", classId: "warden" });
     bus.emit("vault:projectile:spawn", projectiles[0]);
     bus.emit("vault:enemy:death", { id: "foe" });
+    bus.emit("vault:dodge:start", { x: 0, z: 0, dx: 1, dz: 0, duration: 0.32 });
+    bus.emit("vault:dodge:evade", { attackerId: "foe", attack: "rake" });
+    bus.emit("vault:attack:strike", { attackerId: "foe", attack: "rake", boss: false, area: { x: 3, z: 0, dx: -1, dz: 0, shape: { type: "circle", radius: 1 } } });
     effects.update(1 / 60);
   };
   everything();

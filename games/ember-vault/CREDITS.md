@@ -16,6 +16,7 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 | `assets/textures/stone_*` | [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry) | Dimitrios Savva, Rico Cilliers |
 | `assets/models/rocks.glb` | [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen |
 | `assets/models/statue.glb` | [Gothic Statue](https://polyhaven.com/a/gothic_statue) | Benny Weimer |
+| `assets/models/cliff.glb` | [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers |
 
 ## Characters and monsters
 
@@ -29,7 +30,7 @@ each source page, and were recoloured, reshaped and reduced.
 | Source | Author | Used in |
 |---|---|---|
 | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | Quaternius | skeleton, heads, hands and hair |
-| [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit; boots and hoods of other figures |
+| [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit; hoods of other figures |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Quaternius | idle, walk, run, roll, sword, hit and death clips |
 | [Universal Animation Library 2](https://opengameart.org/content/universal-animation-library-2) | Quaternius | shambling, lurking and clawing clips |
 | [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of the undead |

@@ -71,11 +71,12 @@ export async function loadVaultAssets(loader) {
   }));
   const figures = {};
   jobs.push(...Object.keys(FIGURES).map(async (kind) => { figures[kind] = figureFrom(await loader.model(`models/${kind}.glb`)); }));
-  const [rocks, statue, motion] = await Promise.all([loader.model("models/rocks.glb"), loader.model("models/statue.glb"), loader.file("models/motion.glb"), ...jobs]);
-  const rockMeshes = meshesIn(rocks), [statueMesh] = meshesIn(statue);
+  const [rocks, statue, cliff, motion] = await Promise.all([loader.model("models/rocks.glb"), loader.model("models/statue.glb"), loader.model("models/cliff.glb"), loader.file("models/motion.glb"), ...jobs]);
+  const rockMeshes = meshesIn(rocks), [statueMesh] = meshesIn(statue), [cliffMesh] = meshesIn(cliff);
   return {
     textures, figures, motion: parseMotion(motion),
     rocks: { geometries: rockMeshes.map((mesh) => normalized(mesh, { by: "size" })), material: rockMeshes[0].material },
+    cliff: { geometry: normalized(cliffMesh, { by: "size" }), material: cliffMesh.material },
     statue: { geometry: normalized(statueMesh, { by: "height" }), material: statueMesh.material },
   };
 }

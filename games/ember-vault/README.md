@@ -25,12 +25,12 @@ A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
 seconds, and the Dodge meter beside your health refills 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
-Every enemy attack first marks the ground it will hit, with a thin dashed edge whose
-gaps narrow as a countdown. Then the edge snaps solid, the mark flashes and a "!"
-appears over the enemy: dodge now. The signal always comes 0.4 seconds before the blow,
-whatever the attack, and dodging before it is usually too early. Some attacks turn with
-you for a last moment after it, staying lit until they settle. Strike while the enemy
-recovers. Each guardian has its own attacks,
+Every enemy attack first marks the ground it will hit. The cracks only smoulder at
+first, and a hot seam runs round the edge as a countdown. Then the edge snaps thick,
+the ground ignites and a glint appears over the enemy: dodge now. The signal always
+comes 0.4 seconds before the blow, whatever the attack, and dodging before it is
+usually too early. Some attacks turn with you for a last moment after it, staying lit
+until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
 which come round in a set order, and trading blows with one loses.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to

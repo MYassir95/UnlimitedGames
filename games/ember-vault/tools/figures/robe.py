@@ -18,9 +18,10 @@ def robe(mat,hem=.05,wide=1.0,torn=.0,open_=None,nt=64,folds=13,seed=.0,lining=N
     k=dict(nz=20,nt=nt,extra=fold,lip=0,far=.02,clear=.0,check=False)
     return shell('skirt',R,lo,1.06,mat,leg_skin,**k) if open_ is None else shell('skirt',R,lo,1.06,mat,leg_skin,a0=open_-math.tau/2+math.pi,a1=math.tau/2-open_+math.pi,**k)
 def bodice(mat,nt=40): return shell('bodice',BUST,1.0,1.545,mat,chest_skin,nz=15,nt=nt,extra=lambda t,v,z:.004*math.sin(t*9+z*22)+.003*math.sin(t*4-z*31),lip=0,far=.22)
-def sleeves(mat,lining,bell=.10,x0=.15,x1=.74,droop=.13,torn=.0,nt=24):
+def sleeves(mat,lining,bell=.10,x0=.15,x1=.74,droop=.13,torn=.0,nt=24,crease=.0):
+    """Bell sleeves; crease adds slanting folds that gather at the elbow, so they do not look blown up."""
     for s,x in SIDE:
-        def flare(t,a,x=x): return .010+.022*(1-t)*g(a,1.2)+bell*sm(.35,1,t)**1.6*(.42+.58*(.5-.5*math.cos(a)))+.006*math.sin(a*6+t*9)*(.3+t)
+        def flare(t,a,x=x): return .010+.022*(1-t)*g(a,1.2)+bell*sm(.35,1,t)**1.6*(.42+.58*(.5-.5*math.cos(a)))+.006*math.sin(a*6+t*9)*(.3+t)-crease*(1+.9*math.sin(a*3+t*13+x)+.6*math.sin(a*5-t*21))*sm(.0,.15,t)*(1-.4*t)
         def skin(co,s=s): 
             q=abs(co.x); u=sm(.42,.52,q); h=sm(.64,.76,q)*.25; c=1-sm(.17,.27,q); return {'clavicle_'+s:c*.6,'spine_03':c*.4,'upperarm_'+s:(1-c)*(1-u),'lowerarm_'+s:u*(1-h),'hand_'+s:u*h}
         o=arm('sleeve_'+s,x,x0,x1,.055,mat,skin,16,nt,.012,flare)
@@ -54,3 +55,6 @@ def front_cloth(name,mat,half=(.082,.10),hemz=.36,torn=.06,y=-.185,top=1.045,nu=
     hem=[hemz+torn*abs(rag(j*.8,seed)) for j in range(nu)]
     P=[[((half[0]+(half[1]-half[0])*v)*(j/(nu-1)*2-1),y-.035*sm(0,.3,v)-.03*v+.010*math.sin(j*1.1+v*2)*v,lerp(top,hem[j],v)) for j in range(nu)] for v in [i/13 for i in range(14)]]
     return plate(name,P[::-1],mat,tab_skin,(0,.1,.75),False,0)
+def rags(name,mat,sec,z0,z1,skin,torn,seed,nt=40,nz=8,extra=None,**k):
+    """A torn hanging shell of cloth."""
+    return shell(name,sec,lambda t:z0+torn*max(0,rag(t*5.3+seed,.4))+.4*torn*abs(rag(t*9+seed,1.1)),z1,mat,skin,nz=nz,nt=nt,check=False,lip=0,extra=lambda t,v,z:.008*(1.3-v)*math.sin(t*9+seed+z*9)+(extra(t,v,z) if extra else 0),**k)

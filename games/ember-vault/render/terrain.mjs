@@ -5,7 +5,9 @@ export const WALL_HEIGHT = 2.3;
 const SUBDIVISIONS = 4;
 const STEP = TILE_SIZE / SUBDIVISIONS;
 const MARGIN = 5;
-const ROCK_REACH = 7;
+const ROCK_REACH = 8;
+/** How far the ground falls away beyond the walls. Mist hides everything below. */
+export const DROP = 13;
 const ISLAND_AREA = 15;
 const CHUNK = 16;
 
@@ -174,11 +176,20 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
       wall: { position: [], normal: [], along: [], rise: [], top: [], toward: [] } });
     return chunks.get(key);
   };
+  const crest = (x, z) => 1.5 + 1.3 * noise(x * 0.31 + 50, z * 0.31);
+  const fall = (x, z, distance) => {
+    const t = Math.max(0, Math.min(1, (distance - crest(x, z)) / 4.6)), steep = smooth(t);
+    // Ledges break the slope, so it reads as rock and not as a ramp.
+    return DROP * (steep * 0.72 + Math.round(steep * 6 + noise(x * 0.7, z * 0.7 + 30) - 0.5) / 6 * 0.28 * Math.min(1, t * 4));
+  };
   const heights = (x, z, distance, island) => {
     if (island) return [0.06 + 0.2 * noise(x * 1.3, z * 1.3), 0.06 + 0.2 * noise(x * 1.3, z * 1.3)];
     const broken = Math.round(noise(x * 0.35 + 9, z * 0.35) * 5) / 5;
     const rise = Math.min(distance * 0.5, 1.4) * noise(x * 0.5, z * 0.5 + 20);
-    return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25, WALL_HEIGHT - 0.35 + broken * 0.7 + rise];
+    // Open to the sky, long stretches of wall have come down to a parapet. Those holding a niche still stand.
+    const held = niches.some((niche) => Math.hypot(niche.x - x, niche.z - z) < niche.radius + 1.3);
+    const standing = held ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3))), down = distance ? fall(x, z, distance) : 0;
+    return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25 - down, 0.5 + (WALL_HEIGHT - 0.85) * standing + broken * (0.35 + 0.35 * standing) + rise * (0.4 + 0.6 * standing) - down];
   };
   const nodes = new Array(nx * nz);
   const node = (i, j) => {
@@ -209,9 +220,11 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
         if (isFloor) { chunk.floor.position.push(p.x, 0, p.z); continue; }
         const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
         const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
-        const size = Math.hypot(gx, 1.2, gz);
+        const slope = p.distance ? fall(p.x, p.z, p.distance + e) - fall(p.x, p.z, p.distance - e) : 0;
+        // Away from the floor is downhill.
+        const sx = gx * 0.5 + p.dx * slope, sz = gz * 0.5 + p.dz * slope, size = Math.hypot(sx, e * 2, sz);
         chunk.rock.position.push(p.x, 0, p.z);
-        chunk.rock.normal.push(-gx / size, 1.2 / size, -gz / size);
+        chunk.rock.normal.push(-sx / size, e * 2 / size, -sz / size);
         chunk.rock.top.push(p.top[0], p.top[1]);
         chunk.rock.toward.push(p.dx, p.dz);
         chunk.rock.depth.push(p.distance);
@@ -292,7 +305,7 @@ function addWall({ points, length }, chunkAt) {
     quadOut(corner(1, back, right, u + w + 0.15), corner(1, out, right, u + w));
     quadOut(corner(-1, out, left, u - w), corner(-1, back, left, u - w - 0.15));
     const up = [0, 1, 0], cap = [corner(1, out, up, u + w), corner(1, back, up, u + w), corner(-1, back, up, u - w), corner(-1, out, up, u - w)];
-    for (const index of [0, 1, 2, 0, 2, 3]) {
+    for (const index of [0, 2, 1, 0, 3, 2]) {
       const v = cap[index];
       push(wall, v.x, v.z, up, v.along, 1, [v.top[0] + lift, v.top[1] + lift], v.toward);
     }

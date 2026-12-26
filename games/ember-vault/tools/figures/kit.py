@@ -8,10 +8,13 @@ WORK=os.environ['FIGURE_WORK'].rstrip('/')+'/'; PACKS=WORK+'packs/'; OUT=WORK+'o
 def reset(): bpy.ops.wm.read_factory_settings(use_empty=True)
 def imp(f):
     before=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f); return [o for o in bpy.data.objects if o not in before]
-def light():
+def light(mood=False):
+    """Even studio light, or with mood the arena's: one low gold key from the far left and a dim cool sky."""
     w=bpy.data.worlds.new('w'); bpy.context.scene.world=w; w.use_nodes=True
-    w.node_tree.nodes['Background'].inputs[0].default_value=(.35,.42,.55,1); w.node_tree.nodes['Background'].inputs[1].default_value=.55
-    for loc,e,c,s in [((2.5,-3.5,4),260,(1,.82,.62),1.5),((-3,2.5,3.5),300,(.55,.7,1),1.2),((-3,-3,1.5),60,(.8,.85,1),2)]:
+    w.node_tree.nodes['Background'].inputs[0].default_value=(.35,.42,.55,1); w.node_tree.nodes['Background'].inputs[1].default_value=.30 if mood else .55
+    if mood:
+        l=bpy.data.lights.new('key','SUN'); l.energy=5.2; l.color=(1,.80,.55); l.angle=.02; o=bpy.data.objects.new('key',l); o.rotation_euler=Vector((.72,-.50,-.62)).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
+    for loc,e,c,s in [((0,-2.5,2.4),26,(1,.72,.45),1.0)] if mood else [((2.5,-3.5,4),260,(1,.82,.62),1.5),((-3,2.5,3.5),300,(.55,.7,1),1.2),((-3,-3,1.5),60,(.8,.85,1),2)]:
         l=bpy.data.lights.new('a','AREA'); l.energy=e; l.color=c; l.size=s; o=bpy.data.objects.new('a',l); o.location=loc
         o.rotation_euler=(Vector((0,0,1))-Vector(loc)).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
 def shot(path,loc=(0,-5,1.2),at=(0,0,.95),res=(700,900),lens=70,samples=32):

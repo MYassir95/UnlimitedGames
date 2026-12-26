@@ -28,6 +28,7 @@ import { planAlcoves } from "./render/scenery.mjs";
 import { ROLL } from "./render/figures.mjs";
 import { createSmoothing } from "./render/smoothing.mjs";
 import { createVaultView } from "./render/view.mjs";
+import { HIT_FLASH } from "./visuals.mjs";
 
 /** Working title: the page heading, tab and menu all read it from here. */
 const GAME_TITLE = "Ember Vault";
@@ -591,7 +592,7 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
     killing: target.hp <= 0, direction, projectileKind });
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
-  flashes.set(targetId, visualTime + 0.16);
+  flashes.set(targetId, visualTime + HIT_FLASH);
   if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
   if (!(view.size.width > 0 && view.size.height > 0)) return;
   const matrix = camera.getViewProjection(view.size.width / view.size.height);
