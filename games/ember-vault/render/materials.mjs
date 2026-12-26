@@ -91,7 +91,10 @@ float dissolve() {
 }`;
 
 const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
-  float rimAmount = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
+  // A stride stretches robes until their smoothed normals turn edge-on; the true surface angle keeps the rim on real outlines.
+  vec3 toEye = normalize(vViewPosition);
+  float slope = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), toEye));
+  float rimAmount = pow(1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
   vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
   outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"} * ${cloth};
   // Brightest along the outline, so a struck figure keeps its shape.
