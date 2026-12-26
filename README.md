@@ -24,14 +24,26 @@ If the browser cannot open automatically, follow the printed URL.
 ## Play online with GitHub Pages
 
 The Pages workflow publishes a generated game index, `games/`, and the shared
-`template/src/` modules on every push to `main`. **The repository owner must
-first enable Settings > Pages > Source: GitHub Actions.** Once deployed, use
-the site link shown in Settings > Pages or the workflow's `github-pages`
-environment. Links are relative, so the site works under the repository's URL
-prefix without a bundler.
+`template/src/` modules on every push to `main`. Play the latest version at
+<https://myassir95.github.io/UnlimitedGames/>. A fork must first select
+Settings > Pages > Source: GitHub Actions. Links are relative, so the site
+works under the repository's URL prefix without a bundler.
 
 To inspect the deployment files locally, run `npm run build:pages`; the output
-is in the ignored `_site/` folder. Run launcher/index tests with `npm test`.
+is in the ignored `_site/` folder.
+
+## Tests
+
+```sh
+npm test                      # scripts in this repository
+npm test --prefix template    # shared modules
+npm run test:games            # every game
+```
+
+`test:games` runs each file in `games/` whose name ends in `.test.js` or
+`.test.mjs`, so a new game's tests need no setup. It fails if it finds none.
+GitHub runs all three on every push and pull request, and again before each
+deployment: if one fails, nothing is published, tagged or released.
 
 ## Game versions
 
@@ -68,4 +80,4 @@ python3 -m http.server 8000
 
 Open [http://localhost:8000](http://localhost:8000). Start at the level-select menu, press Space to play, use WASD or the arrow keys to move, and press `b` to open the balance panel. Music is off until enabled with the Music button.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for runtime and event contracts and [`docs/ROLES.md`](docs/ROLES.md) for module ownership.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for runtime and event contracts and [`docs/ROLES.md`](docs/ROLES.md) for roles and template modules. Agents start with [`AGENTS.md`](AGENTS.md).

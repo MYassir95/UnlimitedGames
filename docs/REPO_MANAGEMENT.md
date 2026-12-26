@@ -1,13 +1,13 @@
 # Repository management
 
-The repository manager coordinates specialist contributions and prepares changes for review. Specialists own their modules; the repository manager owns repository-level delivery, not the technical decisions within those modules.
+The DevOps role looks after pull requests, CI, deployment and versions. The other [roles](ROLES.md) own the technical decisions in their areas. For the steps to open a pull request, use the [open-pull-request skill](../.github/skills/open-pull-request/SKILL.md).
 
 ## Branches and pushes
 
-- Name branches with a lowercase role or change type and a short kebab-case description, such as `feature/physics-raycasts`, `fix/audio-unlock`, `docs/repo-process`, or `integration/browser-game-template`.
-- Keep `main` protected. Work on a topic branch and open a pull request into `main`; do not push directly to `main`.
-- When a specialist branch is ready, the specialist or repository manager pushes it normally with `git push --set-upstream origin <branch>`. Push only reviewed, committed work. A rejected non-fast-forward push must be resolved deliberately; never force-push.
-- For integrated work, preserve each specialist's ownership and commits where practical. The repository manager may combine or cherry-pick changes only when the integration plan calls for it, and should keep the source branches available for review.
+- Name branches with a lowercase role or change type and a short kebab-case description, such as `feature/physics-raycasts`, `fix/audio-unlock`, `docs/repo-process`, or `integration/browser-game-template`. A branch name assigned by your tool is fine too.
+- Work on a topic branch and open a pull request into `main`; never push directly to `main`. GitHub does not currently block such a push, so this depends on everyone following it.
+- When a branch is ready, its role or DevOps pushes it normally with `git push --set-upstream origin <branch>`. Push only reviewed, committed work. A rejected non-fast-forward push must be resolved deliberately; never force-push.
+- For integrated work, preserve each role's ownership and commits where practical. DevOps may combine or cherry-pick changes only when the integration plan calls for it, and should keep the source branches available for review.
 
 ## Commits
 
@@ -26,12 +26,12 @@ Keep commits focused, avoid committing generated or unrelated files, and never i
 Before opening a pull request:
 
 1. Confirm the branch is based on the intended target and contains only in-scope commits.
-2. Run the relevant tests and checks; report commands and any checks that could not be run.
-3. Review the diff for accidental files, secrets, and changes outside the owning module.
+2. Run the relevant [tests](../README.md#tests) and checks; report commands and any checks that could not be run.
+3. Review the diff for accidental files, secrets, and changes outside your role.
 4. Push the branch and open a PR into `main` using [the pull request template](../.github/pull_request_template.md).
 5. Complete the PR description and checklist, including behavior changes, verification, and any known limitations.
 
-Request review from the relevant module owner and a maintainer. Address review feedback and wait for required checks and approvals before landing changes. A contributor must not approve their own pull request. Only an authorized human maintainer may merge after required reviews and checks are complete.
+Address review feedback and wait for the checks to pass. GitHub does not currently require checks or reviews before a merge, so report any failure clearly. Only the repository owner merges; a contributor must not approve their own pull request.
 
 ## Automation boundaries
 
