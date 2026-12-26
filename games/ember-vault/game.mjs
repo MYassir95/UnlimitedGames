@@ -8,20 +8,24 @@ import { createCharacterMotion } from "../../template/src/graphics/index.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { findPath, createFlowField } from "../../template/src/ai/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { ARPG_INPUT_BINDINGS, createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
+import { createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
-import { advancePlayerAttack, advanceProjectile, canStandInZone, createHitStop, enemyCanHit, ENEMY_RANGE, knockback, PLAYER_IMPACT_DELAY,
-  startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
+import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
+import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, clearLine, createDodge,
+  createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
+  requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
+import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
 import { treeView } from "./tree-view.mjs";
 import { createCombatEffects } from "./effects.mjs";
 import { createGameAudio, readAudioSettings } from "./audio.mjs";
 import { drawMinimap } from "./minimap.mjs";
 import { planAlcoves } from "./render/scenery.mjs";
+import { ROLL } from "./render/figures.mjs";
 import { createSmoothing } from "./render/smoothing.mjs";
 import { createVaultView } from "./render/view.mjs";
 
@@ -41,6 +45,7 @@ const error = document.querySelector("#error");
 const numbers = document.querySelector("#numbers");
 const menuButton = document.querySelector("#menu");
 const hint = document.querySelector("#hint");
+const dodgeMeter = document.querySelector("#dodge");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
 const bus = createEventBus();
@@ -51,7 +56,7 @@ const scenes = createSceneManager();
 const view = openView();
 const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
 const smoothing = createSmoothing();
-const input = createInput(canvas, { bindings: ARPG_INPUT_BINDINGS, getSize: () => view.size });
+const input = createInput(canvas, { getSize: () => view.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 let run;
 let runtime;
@@ -69,6 +74,9 @@ let animations = new Map();
 let deathTimer = 0;
 let playerAttack = { cooldown: 0, pending: 0 };
 let bufferedAttack = false;
+let dodge = createDodge();
+const pointer = createPointerControls();
+let routeTimer = 0;
 let projectiles = [];
 let enemyAttacks = new Map();
 let hitStop = createHitStop();
@@ -111,6 +119,24 @@ function setQuality(high) {
   document.body.classList.toggle("low-effects", !high);
 }
 setQuality(preferences.highEffects !== false);
+
+function setControls(layout) {
+  preferences.controls = layoutOf(layout);
+  input.setBindings(LAYOUTS[preferences.controls].bindings);
+  pointer.setLayout(preferences.controls);
+  path = [];
+  mouseTarget = null;
+  bufferedAttack = false;
+  dodge.wanted = 0;
+  const list = overlay.querySelector(".controls");
+  if (list) fillControls(list);
+  hint.querySelector("p").replaceChildren(...LAYOUTS[preferences.controls].hint.flatMap(([key, action], index) => {
+    const name = document.createElement("b");
+    name.textContent = key;
+    return [index ? " · " : "", name, ` ${action}`];
+  }));
+}
+setControls(preferences.controls);
 
 function warnStorage() {
   if (!store.persistent) error.textContent = `Saving is unavailable; progress lasts only until this page closes. ${store.lastError?.message ?? ""}`;
@@ -204,6 +230,19 @@ function qualityChoice(parent) {
   parent.append(row);
 }
 
+function controlsChoice(parent) {
+  const row = document.createElement("div");
+  row.className = "row layouts";
+  const buttons = Object.entries(LAYOUTS).map(([id, { label }]) => [id, button(row, label, () => {
+    setControls(id);
+    saveMeta();
+    mark();
+  })]);
+  const mark = () => buttons.forEach(([id, element]) => element.setAttribute("aria-pressed", String(id === preferences.controls)));
+  mark();
+  parent.append(row);
+}
+
 function soundChoice(parent) {
   const group = document.createElement("div");
   group.className = "sound";
@@ -230,16 +269,19 @@ function soundChoice(parent) {
   parent.append(group);
 }
 
-function controlsList(parent) {
-  const list = document.createElement("dl");
-  list.className = "controls";
-  for (const [keys, action] of [["W A S D or arrows", "Move"], ["Left click", "Move there, or attack an enemy"], ["Space", "Attack toward the cursor"],
-    ["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["R", "Reset the camera"], ["Esc", "Menu"]]) {
+function fillControls(list) {
+  list.replaceChildren(...LAYOUTS[preferences.controls].list.flatMap(([keys, action]) => {
     const term = document.createElement("dt"), detail = document.createElement("dd");
     term.textContent = keys;
     detail.textContent = action;
-    list.append(term, detail);
-  }
+    return [term, detail];
+  }));
+}
+
+function controlsList(parent) {
+  const list = document.createElement("dl");
+  list.className = "controls";
+  fillControls(list);
   parent.append(list);
 }
 
@@ -258,6 +300,7 @@ function showTitle() {
       overlay.replaceChildren();
     } else showHome();
   }).classList.add("primary");
+  controlsChoice(section);
   qualityChoice(section);
   soundChoice(section);
   versionText(section);
@@ -269,6 +312,7 @@ function showMenu() {
     section.classList.add("menu-panel");
     button(section, "Resume", () => overlay.replaceChildren()).classList.add("primary");
     controlsList(section);
+    controlsChoice(section);
     qualityChoice(section);
     soundChoice(section);
     versionText(section);
@@ -277,10 +321,10 @@ function showMenu() {
 menuButton.addEventListener("click", showMenu);
 
 function showHint() {
-  hint.hidden = Boolean(preferences.hintSeen);
+  hint.hidden = Boolean(preferences.dodgeHintSeen);
 }
 hint.querySelector("button").addEventListener("click", () => {
-  preferences.hintSeen = true;
+  preferences.dodgeHintSeen = true;
   hint.hidden = true;
   saveMeta();
 });
@@ -475,6 +519,7 @@ scenes.add("run", {
       delete data.rooms;
       delete data.current;
     }
+    refitBossHealth(data.zone.boss, BOSSES[context.state.floor - 1].health * stats().enemyMultiplier);
     for (const actor of [data.player, ...data.zone.enemies, data.zone.boss]) {
       if (!canStand(actor.x, actor.z, Boolean(actor.boss && data.zone.arenaLocked))) {
         const cells = [];
@@ -496,6 +541,8 @@ scenes.add("run", {
     deathTimer = 0;
     playerAttack = { cooldown: 0, pending: 0 };
     bufferedAttack = false;
+    dodge = createDodge();
+    pointer.release();
     projectiles = [];
     enemyAttacks = new Map();
     hitStop = createHitStop();
@@ -539,7 +586,8 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
   hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
-  if (direction && targetId !== "hero") knockback(target, direction, moveActor);
+  const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
+  if (direction && targetId !== "hero" && !braced) knockback(target, direction, moveActor);
   bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
     killing: target.hp <= 0, direction, projectileKind });
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
@@ -584,6 +632,7 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
 });
 
 function finishRun(victory) {
+  enemyAttacks.clear();
   const reward = Math.floor(run.state.floor * 3 * stats().rewardMultiplier);
   meta.grant("embers", reward, victory ? "victory" : "death");
   unlock("completion", {});
@@ -719,20 +768,24 @@ function routeTo(point) {
   if (result && canStand(point.x, point.z, data.zone.arenaLocked)) path.push({ x: point.x, z: point.z });
 }
 
-canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-canvas.addEventListener("pointerdown", (event) => {
-  if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
-  const rect = canvas.getBoundingClientRect();
-  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  if (event.button === 1 || event.button === 2) {
-    dragging = true;
-    canvas.setPointerCapture(event.pointerId);
-    event.preventDefault();
-    return;
+/** Walks to a point, straight when nothing is in the way, or as close to it as open ground allows. */
+function walkToward(point) {
+  const p = data.player, steps = Math.max(1, Math.ceil(Math.hypot(point.x - p.x, point.z - p.z) / 0.25));
+  const open = Array.from({ length: steps }, (_, i) => ({ x: p.x + (point.x - p.x) * (i + 1) / steps, z: p.z + (point.z - p.z) * (i + 1) / steps }))
+    .map((near) => (canStand(near.x, near.z, data.zone.arenaLocked) ? near : null));
+  path = [];
+  if (open.every(Boolean)) path = [open.at(-1)];
+  else for (const near of open.reverse()) {
+    if (near) routeTo(near);
+    if (path.length) return;
   }
-  if (event.button !== 0) return;
-  const ray = createPointerRay({ x: event.clientX - rect.left, y: event.clientY - rect.top,
-    width: rect.width, height: rect.height, camera });
+}
+
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+function pressPointer(event) {
+  if (!pointer.press(event)) return;
+  const rect = canvas.getBoundingClientRect();
+  const ray = createPointerRay({ ...cursor, width: rect.width, height: rect.height, camera });
   const enemies = [...data.zone.enemies, data.zone.boss].filter((enemy) => enemy.hp > 0)
     .map((enemy) => {
       const radius = enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7;
@@ -741,21 +794,47 @@ canvas.addEventListener("pointerdown", (event) => {
     });
   const hit = pickEntity(ray, enemies);
   const point = hit?.entity ?? pickGround(ray);
-  if (point) {
-    mouseTarget = hit?.entity.id ?? null;
+  if (!point) return;
+  mouseTarget = hit?.entity.id ?? null;
+  if (mouseTarget) {
+    pointer.pickEnemy();
     routeTo(point);
-  }
+  } else walkToward(point);
+}
+canvas.addEventListener("pointerdown", (event) => {
+  if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
+  const rect = canvas.getBoundingClientRect();
+  cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  if (event.button === 1 || event.button === 2) {
+    dragging = true;
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  } else if (event.button === 0) pressPointer(event);
 });
 window.addEventListener("pointermove", (event) => {
   const rect = canvas.getBoundingClientRect();
   cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  // Pressing a second mouse button arrives as a move, not as a pointerdown.
+  if (event.button === 0 && event.buttons & 1 && dragging && !overlay.children.length) pressPointer(event);
+  if (event.button > 0 && event.buttons & 6 && event.buttons & 1) dragging = true;
+  if (!(event.buttons & 6)) dragging = false;
+  pointer.sync(event);
   if (!dragging) return;
   camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
   camera.pitch = Math.max(0.45, Math.min(1.35, camera.pitch));
 });
 for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  canvas.addEventListener(name, () => { dragging = false; });
+  canvas.addEventListener(name, () => {
+    dragging = false;
+    pointer.sync({ buttons: 0 });
+  });
 }
+window.addEventListener("blur", () => {
+  dragging = false;
+  bufferedAttack = false;
+  pointer.release();
+});
+for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
   camera.distance = Math.max(10, Math.min(26, camera.distance + Math.sign(event.deltaY) * 1.5));
@@ -765,6 +844,8 @@ window.addEventListener("keydown", (event) => {
     if (overlay.querySelector(".menu-panel")) overlay.replaceChildren();
     else showMenu();
   }
+  // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
+  if (event.code === "Space" && !overlay.children.length) document.activeElement?.blur();
   if (event.code === "KeyR" && !overlay.children.length) {
     camera.yaw = 0;
     camera.pitch = 0.9;
@@ -779,8 +860,13 @@ function update(dt) {
   effects.update(dt);
   shake.update(dt);
   for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
-  if (!data || run.state?.status !== "active" || overlay.children.length) { input.endFrame(); return; }
-  smoothing.pose();
+  if (!data || run.state?.status !== "active" || overlay.children.length) {
+    pointer.release();
+    bufferedAttack = false;
+    input.endFrame();
+    return;
+  }
+  smoothing.pose(enemyAttacks, dodge);
   const p = data.player;
   const attributes = stats();
   const enemies = [...data.zone.enemies, data.zone.boss];
@@ -801,15 +887,41 @@ function update(dt) {
   }
   const rect = canvas.getBoundingClientRect();
   const point = cursor ?? { x: rect.width / 2, y: rect.height * 0.35 };
-  if (rect.width > 0 && rect.height > 0) {
-    const ground = pickGround(createPointerRay({ ...point, width: rect.width, height: rect.height, camera }));
-    if (ground) aim = aimDirection(p, ground, aim);
-  }
+  // A held cursor can leave the page. Above it there may be no ground, so its top edge counts instead.
+  const cursorGround = rect.width > 0 && rect.height > 0
+    ? pickGround(createPointerRay({ x: point.x, y: Math.max(0, point.y), width: rect.width, height: rect.height, camera })) : null;
+  if (cursorGround) aim = aimDirection(p, cursorGround, aim);
+  const toCursor = aim;
+  const attackPressed = pointer.takePress() || input.wasActionPressed("attack");
+  const holdGround = preferences.controls === "click" && (attackPressed || pointer.attacking || input.isActionDown("attack"));
+  if (holdGround) { path = []; mouseTarget = null; }
   const aimedEnemy = mouseTarget && enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0);
-  if (aimedEnemy) aim = aimDirection(p, aimedEnemy, aim);
+  if (!aimedEnemy) {
+    if (mouseTarget) path = [];
+    mouseTarget = null;
+    pointer.dropEnemy();
+  }
+  routeTimer -= dt;
+  if (pointer.walking && !holdGround && cursorGround && routeTimer <= 0) {
+    routeTimer = 0.1;
+    walkToward(cursorGround);
+  }
+  if (aimedEnemy) {
+    aim = aimDirection(p, aimedEnemy, aim);
+    if (path.length && selectAimedTarget(floor, p, aim, [aimedEnemy], attributes.range, data.zone.arenaLocked)) path = [];
+  }
   let { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
   const previousX = p.x;
   const previousZ = p.z;
+  if (input.wasActionPressed("dodge")) requestDodge(dodge);
+  if (startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
+    // A blow that has not landed yet is given up for the dodge; one that has only loses its follow-through.
+    cancelPlayerAttack(playerAttack);
+    path = [];
+    if (!pointer.holdingEnemy) mouseTarget = null;
+    bus.emit("vault:dodge:start", { x: p.x, z: p.z, dx: dodge.dx, dz: dodge.dz, duration: DODGE.duration });
+  }
+  const dodging = isDodging(dodge);
   if (dx || dz) { path = []; mouseTarget = null; }
   else if (path.length) {
     const target = path[0];
@@ -820,16 +932,22 @@ function update(dt) {
   const response = 1 - Math.exp(-12 * dt);
   velocity.x += (dx * attributes.speed - velocity.x) * response;
   velocity.z += (dz * attributes.speed - velocity.z) * response;
+  const rolled = advanceDodge(dodge, dt);
+  if (dodging) {
+    velocity = { x: dodge.dx * attributes.speed, z: dodge.dz * attributes.speed };
+    moveFar(p, { x: dodge.dx, z: dodge.dz }, rolled, moveActor, data.zone.arenaLocked);
+  }
   let stepX = velocity.x * dt, stepZ = velocity.z * dt;
   if (path.length) {
     const distance = Math.hypot(path[0].x - p.x, path[0].z - p.z);
     const step = Math.hypot(stepX, stepZ);
     if (step > distance && step > 0) { stepX *= distance / step; stepZ *= distance / step; }
   }
-  moveActor(p, stepX, stepZ, data.zone.arenaLocked);
+  if (!dodging) moveActor(p, stepX, stepZ, data.zone.arenaLocked);
   if (!data.zone.bossDefeated && !data.zone.arenaLocked && insideArena(floor, p)) {
     data.zone.arenaLocked = true;
     path = [];
+    routeTimer = 0;
     lastMessage = "The arena seals. Defeat the guardian!";
   }
   if (advancePlayerAttack(playerAttack, dt)) {
@@ -845,19 +963,17 @@ function update(dt) {
       bus.emit("vault:projectile:spawn", { ...projectile });
     }
   }
-  bufferedAttack ||= input.wasActionPressed("attack");
-  if ((input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
-    const selected = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : null;
+  bufferedAttack ||= attackPressed;
+  if (!isDodging(dodge) && (pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
     const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
     if (target || !mouseTarget) {
       startPlayerAttack(playerAttack);
       bufferedAttack = false;
       heroMotion.trigger("attack");
       bus.emit("vault:attack:start", { attackerId: "hero", classId: data.classId });
-    } else if (selected && !path.length) {
-      routeTo(selected);
+    } else if (aimedEnemy && !path.length) {
+      routeTo(aimedEnemy);
     }
-    if (mouseTarget && !selected) mouseTarget = null;
   }
   projectiles = projectiles.filter((projectile) => {
     const result = advanceProjectile(projectile, dt, floor, enemies, data.zone.arenaLocked);
@@ -883,16 +999,16 @@ function update(dt) {
     let x = p.x - enemy.x;
     let z = p.z - enemy.z;
     const distance = Math.hypot(x, z);
-    if (distance > 16) {
+    let attack = enemyAttacks.get(enemy.id);
+    if (distance > 16 && !enemy.boss && !isAttacking(attack)) {
       enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(x, z) }, dt);
       continue;
     }
-    let attack = enemyAttacks.get(enemy.id);
     if (!attack) {
-      attack = { cooldown: Math.max(0, enemy.timer ?? 0), windup: 0, animated: false };
+      attack = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, attack);
     }
-    if (!attack.windup && distance > 1 && distance > 0) {
+    if (!isAttacking(attack) && distance > 1) {
       const current = cellAt(enemy.x, enemy.z);
       if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
       if (!enemy.waypoint) {
@@ -908,24 +1024,37 @@ function update(dt) {
       const step = Math.min(enemy.speed * dt, distance - 1);
       if (length > 0) moveActor(enemy, x / length * step, z / length * step, Boolean(enemy.boss));
     }
-    const event = updateEnemyAttack(attack, dt, distance <= ENEMY_RANGE);
+    const { rest, attacks } = ENEMY_ATTACKS[enemyKind(enemy)];
+    const event = updateEnemyAttack(attack, dt, { attacks, rest, enemy, target: p, canStart: clearLine(floor, enemy, p) });
     enemy.timer = attack.cooldown;
     if (event === "start") {
-      attack.animated = false;
-      bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss) });
+      delete enemy.waypoint;
+      bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: attack.attack.id,
+        windup: attack.windup, x: enemy.x, z: enemy.z });
     }
-    if (attack.windup > 0 && attack.windup <= PLAYER_IMPACT_DELAY && !attack.animated) {
-      enemyMotion.trigger("attack");
-      attack.animated = true;
+    if (event === "swing") enemyMotion.trigger("attack");
+    const leap = leapStep(attack, dt);
+    if (leap) {
+      const direction = attack.attack.leap === "target" ? aimDirection(enemy, attack.area, attack.area) : { x: attack.area.dx, z: attack.area.dz };
+      moveFar(enemy, direction, leap, moveActor, Boolean(enemy.boss));
     }
-    if (event === "impact" && enemyCanHit(floor, enemy, p)) {
-      bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage });
+    if (event === "impact") {
+      const { attack: { id, damage }, area } = attack;
+      bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss), area: { ...area } });
+      if (areaHits(floor, area, p)) {
+        if (isInvulnerable(dodge)) bus.emit("vault:dodge:evade", { attackerId: enemy.id, attack: id });
+        else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage * damage });
+      }
       if (p.hp <= 0) deathTimer = 0.75;
     }
-    enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: Math.atan2(p.x - enemy.x, p.z - enemy.z), dead: enemy.hp <= 0 }, dt);
+    const facing = attack.area ? Math.atan2(attack.area.dx, attack.area.dz) : Math.atan2(p.x - enemy.x, p.z - enemy.z);
+    enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: facing, dead: enemy.hp <= 0 }, dt);
     if (p.hp <= 0) break;
   }
-  heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(aim.x, aim.z) }, dt);
+  const facing = isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : aim;
+  heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(facing.x, facing.z) }, dt);
+  dodgeMeter.style.setProperty("--fill", `${(1 - dodge.cooldown / DODGE.cooldown) * 100}%`);
+  dodgeMeter.classList.toggle("waiting", dodge.cooldown > 0);
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
   camera.follow({
@@ -949,7 +1078,9 @@ function render(alpha) {
   const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
   camera.setTarget({ x: drawn.target.x + shake.offset.x * sway, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway });
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
-  view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks,
+  const rolled = smoothing.dodge(dodge, drawn.alpha);
+  view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   camera.setTarget(target);
 }

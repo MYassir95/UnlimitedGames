@@ -7,10 +7,13 @@ shadows and torchlight; characters are still built from code.
 
 ## Slice
 
-- Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD, arrows,
-  or left-click; the character faces the cursor independently of movement.
-  Click an enemy or hold Space to attack toward the cursor. Drag right or middle mouse to orbit,
-  use the wheel to zoom, and press R to reset.
+- Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
+  by clicking, whichever layout the player picks; the character faces the cursor
+  independently of movement. A held click follows the cursor, and does so again once the
+  enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
+  Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
+- Fights reward reading attacks. Every enemy attack warns, commits, hits once and
+  leaves an opening, so nearly all damage can be avoided.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -43,8 +46,20 @@ provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
+`attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
+The rule that hits the player and the warning on the ground both read that shape,
+and a test compares them. `combat.mjs` runs the attacks and the dodge without
+drawing anything; its `DODGE` table holds the dodge numbers. `controls.mjs` holds
+the key bindings, control lists and hints of both layouts. Boss health in
+`data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves
+from before that change keep the share of health their boss had left.
+
 Combat exposes game-local bus events for presentation integrations:
-`vault:attack:start` identifies the attacker, `vault:projectile:spawn` and
+`vault:attack:start` identifies the attacker and, for enemies, the attack, its
+wind-up time and position; `vault:attack:strike` follows when that attack hits its
+area, whether or not the player is in it. `vault:dodge:start` carries position,
+direction and duration, and `vault:dodge:evade` names the attacker and attack that
+a dodge's invulnerability avoided. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
 projectile kind and killing flag, and `vault:enemy:death` identifies the
@@ -69,12 +84,12 @@ numbers match the picture.
   position, so nothing appears or disappears while walking. Solid props stand
   clear of walkable ground; loose stone on it stays flat.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
-  flames, portal and scenery meshes, and `overlays.mjs` the health bars and wind-up
-  warnings, which draw after everything else.
+  flames, portal and scenery meshes, and `overlays.mjs` the health bars and
+  ground warnings, which draw after everything else on both quality settings.
 - `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch.
 - `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by
   all enemies of that kind, moved by the clips in `motion.glb`. `figures.mjs` sets the
-  clips, frames and weapon reach per figure; `motion.mjs` reads and blends them.
+  clips, frames and weapon reach per figure, and `SWINGS` the motion of each enemy attack; `motion.mjs` reads and blends them.
 - Figures follow the game and never lead it. Feet follow distance covered, attacks and
   falls follow their progress, and the strike reaches forward when damage lands.
 - The body always faces the aim at once; the legs catch up. Standing still, the feet stay
@@ -85,10 +100,11 @@ numbers match the picture.
 - Trails, projectile releases, footsteps and falls are read from the posed figure, so
   they stay on the weapon and the feet. Low quality uses the same figures.
 - `smoothing.mjs` keeps motion even. The game moves in 60 steps a second and screens
-  refresh at other rates, so the camera, clock, figures and projectiles are all drawn at
-  the same point between two steps. Anything new that moves needs the same treatment, or
-  it will judder. Screen shake is added on top, unsmoothed, and `snap()` goes next to any
-  code that places the camera instead of moving it.
+  refresh at other rates, so the camera, clock, figures, projectiles, dodge roll and
+  ground warnings are all drawn at the same point between two steps. Anything new that
+  moves needs the same treatment, or it will judder. Dodges, charges and leaps are fast
+  movement, so they glide too. Screen shake is added on top, unsmoothed, and `snap()`
+  goes next to any code that places the camera instead of moving it.
 - `post.mjs` draws High quality's scene once, then adds glow and tone mapping in one pass.
   Extra full-screen passes over the multisampled scene are expensive, so avoid them.
 - `pacing.mjs` lowers the resolution, never below 62%, when frames arrive slower than the

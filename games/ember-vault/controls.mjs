@@ -1,0 +1,62 @@
+/** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
+const SHARED = { attack: ["e"], dodge: [" "] };
+const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["R", "Reset the camera"], ["Esc", "Menu"]];
+
+export const LAYOUTS = {
+  wasd: {
+    label: "WASD to move",
+    bindings: { ...SHARED, moveUp: ["w", "ArrowUp"], moveDown: ["s", "ArrowDown"], moveLeft: ["a", "ArrowLeft"], moveRight: ["d", "ArrowRight"] },
+    list: [["W A S D or arrows", "Move"], ["Left click or E", "Attack toward the cursor; hold to keep attacking"],
+      ["Space", "Dodge the way you are moving, or toward the cursor"], ...CAMERA],
+    hint: [["WASD", "move"], ["click", "attack"], ["Space", "dodge"], ["right-drag", "turns the camera"]],
+  },
+  click: {
+    label: "Click to move",
+    // Named but empty: without them the template falls back to reading WASD itself.
+    bindings: { ...SHARED, moveUp: [], moveDown: [], moveLeft: [], moveRight: [] },
+    list: [["Left click", "Move there, or attack an enemy; hold to keep moving"], ["Shift + left click or E", "Attack toward the cursor without moving"],
+      ["Space", "Dodge toward the cursor"], ...CAMERA],
+    hint: [["Click", "move or attack"], ["Shift + click", "attack on the spot"], ["Space", "dodge"], ["right-drag", "turns the camera"]],
+  },
+};
+
+export const layoutOf = (id) => (Object.hasOwn(LAYOUTS, id) ? id : "wasd");
+
+/** What the left button and Shift mean in the chosen layout. The game feeds it events; it holds no listeners. */
+export function createPointerControls() {
+  let layout = "wasd", left = false, shift = false, onEnemy = false, pressed = false;
+  const attacking = () => left && (layout === "wasd" || shift);
+  return {
+    get attacking() { return attacking(); },
+    /** Held on the ground in the click layout: keep walking toward the cursor. */
+    get walking() { return left && layout === "click" && !shift && !onEnemy; },
+    /** Held on the enemy that was clicked, so a dodge does not forget it. */
+    get holdingEnemy() { return left && onEnemy && !attacking(); },
+    setLayout(next) { layout = next; this.release(); },
+    /** Returns true when the press walks or picks an enemy instead of attacking on the spot. */
+    press(event) {
+      left = true;
+      shift = Boolean(event.shiftKey);
+      onEnemy = false;
+      pressed ||= attacking();
+      return !attacking();
+    },
+    pickEnemy() { onEnemy = true; },
+    /** The picked enemy is gone: a button that is still held walks again. */
+    dropEnemy() { onEnemy = false; },
+    /** Any later event tells the true state, so a release that happened elsewhere is noticed. */
+    sync({ shiftKey, buttons }) {
+      const was = attacking();
+      if (buttons !== undefined && !(buttons & 1)) left = false;
+      shift = Boolean(shiftKey);
+      pressed ||= attacking() && !was;
+    },
+    release() { left = shift = onEnemy = pressed = false; },
+    /** True once per press, so a quick click between two updates still attacks. */
+    takePress() {
+      const value = pressed;
+      pressed = false;
+      return value;
+    },
+  };
+}
