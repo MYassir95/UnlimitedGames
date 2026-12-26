@@ -4,6 +4,7 @@ import { ENEMY_ATTACKS, insideArea } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, createDodge, createEnemyAttack,
   createHitStop, DODGE, isAttacking, isCommitted, isDodging, isInvulnerable, knockback, leapStep, moveFar, PLAYER_IMPACT_DELAY,
   refitBossHealth, requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
+import { CLASSES } from "./data.mjs";
 
 function zoneWithWall() {
   const width = 12, height = 10;
@@ -82,8 +83,39 @@ test("every attack names an existing chain, leaves an opening and can be reached
       const chained = attacks.some(({ chain }) => chain === attack.id);
       if (attack.chain) assert.ok(attacks.some(({ id }) => id === attack.chain), `${kind} ${attack.id}`);
       else assert.ok(attack.recovery >= 0.6, `${kind} ${attack.id}`);
-      assert.ok(attack.windup - attack.track >= 0.3, `${kind} ${attack.id} commits too late to react`);
+      assert.ok(attack.windup - attack.track > DODGE.invulnerable, `${kind} ${attack.id} commits too late to react`);
       assert.ok(chained || attack.reach > (attack.from ?? 0), `${kind} ${attack.id}`);
+    }
+  }
+});
+
+test("the Gatekeeper's slam cannot be walked out of, but a dodge avoids it", () => {
+  const slam = ENEMY_ATTACKS.gatekeeper.attacks.find(({ id }) => id === "slam");
+  // Backwards, sideways and in between: from the moment he locks on, or already moving when he starts.
+  const angles = [-90, -60, -30, 0, 30, 60, 90].map((degrees) => degrees * Math.PI / 180);
+  const slammed = (distance, step) => {
+    const { log } = fight({ attacks: [slam], target: { x: 0, z: distance }, seconds: slam.windup + 0.1, step });
+    return log.find(({ event }) => event === "impact").hit;
+  };
+  for (const { name, speed } of CLASSES) {
+    for (const distance of [1, 3, 4.5]) {
+      for (const angle of angles) {
+        const move = (target, length) => { target.x += Math.sin(angle) * length; target.z += Math.cos(angle) * length; };
+        for (const from of angle % (Math.PI / 2) ? [slam.track] : [0, slam.track]) {
+          if (from === 0 && angle === 0) continue;
+          assert.ok(slammed(distance, (time, target) => { if (time > from) move(target, speed / 60); }), `${name} walks out from ${distance}`);
+        }
+      }
+      for (const after of [0.02, 0.1, 0.2]) {
+        const dodge = createDodge();
+        let safe = false;
+        const hit = slammed(distance, (time, target) => {
+          if (time > slam.track + after && dodge.cooldown === 0) { requestDodge(dodge); startDodge(dodge, { x: 1, z: 0 }); }
+          target.x += advanceDodge(dodge, 1 / 60);
+          safe = isInvulnerable(dodge);
+        });
+        assert.ok(!hit || safe, `${name} dodges ${after} s after the lock from ${distance}`);
+      }
     }
   }
 });

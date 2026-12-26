@@ -110,6 +110,32 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
 });
 
+test("the wind-up mark stays clear above the health bar from every camera angle", () => {
+  const { attacks: [attack] } = ENEMY_ATTACKS.gatekeeper, area = { x: 10, z: 12, dx: 0, dz: 1, shape: attack.shape };
+  const camera = new PerspectiveCamera(50, 16 / 9, 0.1, 100);
+  for (const pitch of [0.45, 0.9, 1.35]) {
+    camera.position.set(10, Math.sin(pitch) * 18, 12 + Math.cos(pitch) * 18);
+    camera.lookAt(10, 0, 12);
+    camera.updateMatrixWorld(true);
+    for (const boss of [true, false]) {
+      const overlays = createOverlays();
+      overlays.update([{ enemy: { id: "gatekeeper", boss, hp: 50, maxHp: 100 }, pose: still, attack: { attack, area, windup: 0.3 } }], camera);
+      overlays.object.updateMatrixWorld(true);
+      const bar = [], mark = [];
+      overlays.object.traverseVisible((node) => {
+        if (!node.isMesh) return;
+        const { position } = node.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+          (node.geometry.type === "PlaneGeometry" ? bar : mark).push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld).project(camera).y);
+        }
+      });
+      const height = Math.max(...mark) - Math.min(...mark);
+      assert.ok(bar.length && Math.min(...mark) > Math.max(...bar), `boss ${boss} at ${pitch}`);
+      assert.ok(height < 0.08, `it takes ${height / 2} of the screen's height`);
+    }
+  }
+});
+
 test("every enemy id keeps one figure, and bosses and elites have their own", () => {
   for (const id of ["gatekeeper", "hollow-king", "vault-heart"]) assert.equal(enemyKind({ id, boss: true }), id);
   assert.equal(enemyKind({ id: "pack-0-0", elite: true }), "elite");

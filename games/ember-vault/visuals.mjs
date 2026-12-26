@@ -18,8 +18,7 @@ export function actorSize(actor) {
   return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
 }
 
-/** Overhead anchor heights in world units, clear of the tallest silhouette in each tier. */
-export function overheadHeights(actor) {
-  return actor?.boss ? { bar: 3.8, warning: 4.1 }
-    : actor?.elite ? { bar: 2.45, warning: 2.8 } : { bar: 2.15, warning: 2.45 };
+/** Height of the health bar in world units, clear of the tallest silhouette in each tier. */
+export function overheadHeight(actor) {
+  return actor?.boss ? 3.8 : actor?.elite ? 2.45 : 2.15;
 }

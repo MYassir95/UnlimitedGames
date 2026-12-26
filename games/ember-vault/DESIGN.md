@@ -9,7 +9,8 @@ shadows and torchlight; characters are still built from code.
 
 - Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
-  independently of movement. Space dodges and E attacks on the spot in both layouts.
+  independently of movement. A held click follows the cursor, and does so again once the
+  enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
   Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.

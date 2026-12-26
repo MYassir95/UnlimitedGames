@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { isCommitted } from "../combat.mjs";
-import { overheadHeights, windupState } from "../visuals.mjs";
+import { overheadHeight, windupState } from "../visuals.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
@@ -138,20 +138,20 @@ export function createOverlays() {
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
         if (enemy.hp <= 0 || (!windup.active && !hurt)) continue;
-        const entry = entries[used++] ?? make(), heights = overheadHeights(enemy), width = enemy.boss ? 1.7 : 0.95;
+        const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
-        entry.root.position.set(pose.x, 0, pose.z);
+        entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
+        entry.root.quaternion.copy(camera.quaternion);
         entry.board.visible = hurt;
-        entry.board.position.y = heights.bar;
-        entry.board.quaternion.copy(camera.quaternion);
         entry.frame.scale.set(width + 0.07, 0.17, 1);
         const share = Math.max(0.01, enemy.hp / enemy.maxHp);
         entry.health.scale.set(width * share, 0.1, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.active;
-        entry.warning.position.y = heights.warning + (hurt ? 0.16 : 0);
-        entry.warning.quaternion.copy(camera.quaternion);
-        entry.warning.scale.setScalar(enemy.boss ? 1.9 : 1.25);
+        // Above the bar on screen, whatever the camera's angle.
+        const size = enemy.boss ? 0.8 : 0.62;
+        entry.warning.position.y = 0.16 + size * 0.35;
+        entry.warning.scale.setScalar(size);
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },

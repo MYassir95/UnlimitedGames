@@ -42,6 +42,8 @@ export function createPointerControls() {
       return !attacking();
     },
     pickEnemy() { onEnemy = true; },
+    /** The picked enemy is gone: a button that is still held walks again. */
+    dropEnemy() { onEnemy = false; },
     /** Any later event tells the true state, so a release that happened elsewhere is noticed. */
     sync({ shiftKey, buttons }) {
       const was = attacking();

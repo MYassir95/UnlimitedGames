@@ -11,8 +11,8 @@ preferences:
 
 | | WASD to move | Click to move |
 | --- | --- | --- |
-| Move | WASD or arrows | Left click, or hold to keep walking |
-| Attack | Left click or E, or hold either | Click an enemy to walk up and attack it |
+| Move | WASD or arrows | Left click, or hold to follow the cursor |
+| Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 

@@ -30,7 +30,7 @@ export const ENEMY_ATTACKS = {
   ] },
   gatekeeper: { rest: 0.45, attacks: [
     { id: "sweep", swing: "cleave", windup: 0.8, track: 0.3, recovery: 0.95, reach: 3.2, damage: 1.6, shape: { type: "cone", radius: 3.8, angle: 170 * DEGREE } },
-    { id: "slam", swing: "smash", windup: 0.9, track: 0.45, recovery: 1.15, reach: 5.5, damage: 2, shape: { type: "line", length: 6.5, width: 2 } },
+    { id: "slam", swing: "smash", windup: 0.9, track: 0.65, recovery: 1.15, reach: 5.5, damage: 2, shape: { type: "line", length: 6.5, width: 2.6 } },
     { id: "charge", swing: "cleave", windup: 1, track: 0.5, recovery: 1.25, from: 4, reach: 24, damage: 1.8, leap: 8, shape: { type: "line", length: 9.5, width: 2.4 } },
   ] },
   "hollow-king": { rest: 0.4, attacks: [

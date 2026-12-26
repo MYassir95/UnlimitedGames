@@ -887,20 +887,29 @@ function update(dt) {
   }
   const rect = canvas.getBoundingClientRect();
   const point = cursor ?? { x: rect.width / 2, y: rect.height * 0.35 };
+  // A held cursor can leave the page. Above it there may be no ground, so its top edge counts instead.
   const cursorGround = rect.width > 0 && rect.height > 0
-    ? pickGround(createPointerRay({ ...point, width: rect.width, height: rect.height, camera })) : null;
+    ? pickGround(createPointerRay({ x: point.x, y: Math.max(0, point.y), width: rect.width, height: rect.height, camera })) : null;
   if (cursorGround) aim = aimDirection(p, cursorGround, aim);
   const toCursor = aim;
   const attackPressed = pointer.takePress() || input.wasActionPressed("attack");
   const holdGround = preferences.controls === "click" && (attackPressed || pointer.attacking || input.isActionDown("attack"));
   if (holdGround) { path = []; mouseTarget = null; }
+  const aimedEnemy = mouseTarget && enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0);
+  if (!aimedEnemy) {
+    if (mouseTarget) path = [];
+    mouseTarget = null;
+    pointer.dropEnemy();
+  }
   routeTimer -= dt;
   if (pointer.walking && !holdGround && cursorGround && routeTimer <= 0) {
     routeTimer = 0.1;
     walkToward(cursorGround);
   }
-  const aimedEnemy = mouseTarget && enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0);
-  if (aimedEnemy) aim = aimDirection(p, aimedEnemy, aim);
+  if (aimedEnemy) {
+    aim = aimDirection(p, aimedEnemy, aim);
+    if (path.length && selectAimedTarget(floor, p, aim, [aimedEnemy], attributes.range, data.zone.arenaLocked)) path = [];
+  }
   let { x: dx, z: dz } = getPlayerMovement(input, camera.yaw);
   const previousX = p.x;
   const previousZ = p.z;
@@ -938,6 +947,7 @@ function update(dt) {
   if (!data.zone.bossDefeated && !data.zone.arenaLocked && insideArena(floor, p)) {
     data.zone.arenaLocked = true;
     path = [];
+    routeTimer = 0;
     lastMessage = "The arena seals. Defeat the guardian!";
   }
   if (advancePlayerAttack(playerAttack, dt)) {
@@ -955,17 +965,15 @@ function update(dt) {
   }
   bufferedAttack ||= attackPressed;
   if (!isDodging(dodge) && (pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
-    const selected = mouseTarget ? enemies.find((enemy) => enemy.id === mouseTarget && enemy.hp > 0) : null;
     const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
     if (target || !mouseTarget) {
       startPlayerAttack(playerAttack);
       bufferedAttack = false;
       heroMotion.trigger("attack");
       bus.emit("vault:attack:start", { attackerId: "hero", classId: data.classId });
-    } else if (selected && !path.length) {
-      routeTo(selected);
+    } else if (aimedEnemy && !path.length) {
+      routeTo(aimedEnemy);
     }
-    if (mouseTarget && !selected) mouseTarget = null;
   }
   projectiles = projectiles.filter((projectile) => {
     const result = advanceProjectile(projectile, dt, floor, enemies, data.zone.arenaLocked);

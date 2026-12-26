@@ -32,6 +32,17 @@ test("holding on an enemy does not walk on once it is picked", () => {
   assert.deepEqual([pointer.walking, pointer.holdingEnemy], [false, true]);
 });
 
+test("when the picked enemy is gone a held button walks again, and a released one does not", () => {
+  for (const held of [true, false]) {
+    const pointer = setup("click");
+    pointer.press({});
+    pointer.pickEnemy();
+    if (!held) pointer.sync({ buttons: 0 });
+    pointer.dropEnemy();
+    assert.deepEqual([pointer.walking, pointer.attacking, pointer.holdingEnemy], [held, false, false]);
+  }
+});
+
 test("a release that happened outside the window, and a layout change, cannot leave an attack stuck", () => {
   const pointer = setup("click");
   pointer.press({ shiftKey: true });
