@@ -70,6 +70,14 @@ test('Pages build includes games and shared sources, generates relative indexes 
   await access(path.join(root, '_site', 'games', 'demo', 'index.html'));
   await access(path.join(root, '_site', 'template', 'src', 'demo.js'));
   await assert.rejects(access(path.join(root, '_site', 'stale.html')), { code: 'ENOENT' });
+
+  const page = path.join('games', 'demo', 'index.html');
+  await writeFile(path.join(root, page), '<meta name="game-version" content="dev">');
+  const build = (env) => execFileSync(process.execPath, [path.join(root, 'scripts', 'build-pages.mjs')], { cwd: root, env: { ...process.env, ...env } });
+  build({ GAME_VERSIONS: '{"demo":"v0.2.0"}' });
+  assert.equal(await readFile(path.join(root, '_site', page), 'utf8'), '<meta name="game-version" content="v0.2.0">');
+  build({ GAME_VERSIONS: '' });
+  assert.equal(await readFile(path.join(root, '_site', page), 'utf8'), '<meta name="game-version" content="dev">');
 });
 
 test('serves games, shared ES modules and JSON; rejects private and invalid paths', async (t) => {

@@ -18,6 +18,8 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      releases: ${{ steps.version.outputs.releases }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,8 +28,13 @@ jobs:
         with:
           node-version: 20
       - run: npm test
+      - name: Compute game versions
+        id: version
+        run: node scripts/version.mjs plan
       - uses: actions/configure-pages@v5
       - run: npm run build:pages
+        env:
+          GAME_VERSIONS: ${{ steps.version.outputs.versions }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
@@ -46,3 +53,22 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  release:
+    if: needs.build.outputs.releases != '[]'
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tag and release the deployed commit
+        run: node scripts/version.mjs release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ needs.build.outputs.releases }}

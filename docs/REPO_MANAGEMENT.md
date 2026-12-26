@@ -35,7 +35,7 @@ Request review from the relevant module owner and a maintainer. Address review f
 
 ## Automation boundaries
 
-Automation may run tests, push a topic branch with a normal fast-forward-only push, and create or update a pull request. It must stop and report failures rather than bypassing protections or presenting an unsuccessful operation as successful.
+Automation may run tests, push a topic branch with a normal fast-forward-only push, and create or update a pull request. After a successful deployment from `main`, the Pages workflow also creates [game version tags and releases](../README.md#game-versions); do not create, move or delete those tags by hand. Automation must stop and report failures rather than bypassing protections or presenting an unsuccessful operation as successful.
 
 The following actions must never be automated:
 

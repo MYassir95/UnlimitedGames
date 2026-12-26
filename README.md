@@ -33,6 +33,30 @@ prefix without a bundler.
 To inspect the deployment files locally, run `npm run build:pages`; the output
 is in the ignored `_site/` folder. Run launcher/index tests with `npm test`.
 
+## Game versions
+
+Each deployment to the site gives a changed game a new version, tags the
+deployed commit (for example `ember-vault-v0.1.0`) and publishes a GitHub
+release with generated notes. There is nothing to do by hand:
+
+- The first version is `v0.1.0`, then `v0.2.0`, `v0.3.0` and so on.
+- A game changes when anything in its `games/<name>/` folder changes, or any
+  `template/` file it loads. Otherwise it keeps its current version.
+- The tag is created only after the deployment succeeds. If that last step
+  fails, re-run it; repeating it never creates a duplicate.
+- Changes merged in quick succession may share one version.
+
+**Choose a big version:** raise the number in the game's `version.json`. Changing
+`{ "major": 0 }` to `{ "major": 1 }` makes the next release `v1.0.0`.
+
+**Version another game:** add a `version.json` containing `{ "major": 0 }` to its
+folder. To show the version, add `<meta name="game-version" content="dev">` to its
+`index.html` and display that value; the site build fills it in, and it stays
+`dev` when run locally.
+
+`node scripts/version.mjs plan` prints what the current commit would release,
+based on the tags you have fetched. It changes nothing.
+
 ## Start a new game
 
 Follow the short [new-game guide](games/README.md) to copy and launch the template. To run the template itself:

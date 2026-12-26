@@ -58,6 +58,7 @@ button.primary:hover:enabled { background: #b95f26; border-color: #f0a066; }
 .sound input { width: 100%; margin: 0; accent-color: var(--ember); cursor: pointer; }
 .sound input:focus-visible { outline: 2px solid var(--ember); outline-offset: 4px; }
 .sound button { margin-top: .3rem; }
+.panel .version { margin: .6rem 0 0; font-size: .75rem; text-align: center; color: var(--dim); }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1.2rem; margin: 1.3rem 0; }
 .controls dt { font-weight: 600; }
 .controls dd { margin: 0; color: #c3baac; }

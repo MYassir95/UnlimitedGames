@@ -26,6 +26,8 @@ import { createVaultView } from "./render/view.mjs";
 
 /** Working title: the page heading, tab and menu all read it from here. */
 const GAME_TITLE = "Ember Vault";
+/** Filled in by the site build; "dev" everywhere else. */
+const GAME_VERSION = document.querySelector('meta[name="game-version"]')?.content || "dev";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
@@ -239,6 +241,11 @@ function controlsList(parent) {
   parent.append(list);
 }
 
+function versionText(parent) {
+  paragraph(parent, GAME_VERSION);
+  parent.lastElementChild.className = "version";
+}
+
 function showTitle() {
   hud.hidden = true;
   const section = panel(GAME_TITLE);
@@ -251,6 +258,7 @@ function showTitle() {
   }).classList.add("primary");
   qualityChoice(section);
   soundChoice(section);
+  versionText(section);
 }
 
 function showMenu() {
@@ -261,6 +269,7 @@ function showMenu() {
     controlsList(section);
     qualityChoice(section);
     soundChoice(section);
+    versionText(section);
   }
 }
 menuButton.addEventListener("click", showMenu);
