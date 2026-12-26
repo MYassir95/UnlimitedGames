@@ -93,6 +93,15 @@ numbers match the picture.
   `scenery.mjs` places props from the zone and seed alone, never the player's
   position, so nothing appears or disappears while walking. Solid props stand
   clear of walkable ground; loose stone on it stays flat.
+- `ruins.mjs` plans the great ruins, trees and the drop, and `masonry.mjs` lays their
+  stones. Each guardian's hall is recognisable: pointed arches and colossi on the first
+  floor, a colonnade before a giant throne on the second, the ribs of a shattered dome
+  on the third. Paths repeat their hall's stonework at the entrance, treasure and shop.
+  Buttresses, columns and trees stand only on solid ground, and rock stacks in the drop
+  stay lower than the floor.
+- Tall scenery makes way for the view. Whole stones draw back into the wall one by one,
+  and trees and statues are cut along one clean edge. Neither uses a dotted fade.
+  Light shafts thin out where they would cross the view of the hero.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.

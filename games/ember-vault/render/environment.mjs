@@ -69,7 +69,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
     for (const { variant, entries } of groups.values()) {
       const mesh = own(new THREE.InstancedMesh(geometries[variant], material, entries.length));
       entries.forEach((item, i) => {
-        euler.set(item.tilt ?? 0, item.yaw, (item.tilt ?? 0) * 0.5);
+        euler.set(item.tilt ?? 0, item.yaw, item.roll ?? (item.tilt ?? 0) * 0.5);
         mesh.setMatrixAt(i, matrix.compose(at.set(item.x, item.y, item.z), turn.setFromEuler(euler), scaleOf(item, size)));
       });
       mesh.computeBoundingSphere();
@@ -103,10 +103,17 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const { cliff, statue } = assets;
   const cliffMaterial = own(materials.prop({ map: cliff.material.map, normalMap: cliff.material.normalMap, roughnessMap: cliff.material.roughnessMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, color: "#b9b7b0" }, "cliff",
     "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.35);"));
-  const colossusMaterial = own(materials.prop({ map: statue.material.map, normalMap: statue.material.normalMap, roughnessMap: statue.material.roughnessMap, roughness: 1, metalness: 0, color: "#8f8b80" }, "colossus",
-    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);", { veil: "vWorld" }));
-  const barkMaterial = own(materials.prop({ map: textures.rock_color, normalMap: textures.rock_normal, roughness: 0.92, metalness: 0, color: "#5d5148" }, "bark", "", { veil: "vWorld" }));
+  // Shards stand taller than the floor, so unlike the cliffs below they have to make way for the view.
+  const shardMaterial = ruins.shards.length ? own(materials.prop({ map: cliff.material.map, normalMap: cliff.material.normalMap, roughnessMap: cliff.material.roughnessMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, color: "#d8d3c6", emissive: "#3b4048", emissiveMap: cliff.material.map }, "shard",
+    // They stand against the light, so pale stone with darker beds keeps them from turning into black cut-outs.
+    "float bare = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = vec3(1.0, 0.97, 0.9) * (0.13 + 0.4 * smoothstep(0.0, 0.5, bare)) * mix(0.6, 1.2, noise2(vec2(vWorld.x + vWorld.z, vWorld.y * 3.2) * 0.7));", { veil: true })) : null;
+  const colossusMaterial = own(materials.prop({ map: statue.material.map, normalMap: statue.material.normalMap, roughnessMap: statue.material.roughnessMap, roughness: 1, metalness: 0, color: "#e4dfd2", emissive: "#3b4048", emissiveMap: statue.material.map }, "colossus",
+    // The scan is dark bronze. Weathered to pale stone, its shaded side still reads as a figure.
+    "float bronze = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = vec3(1.0, 0.97, 0.9) * (0.11 + 0.3 * smoothstep(0.0, 0.55, bronze)) * (0.75 + 0.5 * noise2(vWorld.xy * 0.8 + vWorld.z));", { veil: true }));
+  const barkMaterial = own(materials.prop({ map: textures.rock_color, normalMap: textures.rock_normal, roughness: 0.92, metalness: 0, color: "#5d5148" }, "bark", "", { veil: true }));
   const evenly = (item, out) => out.setScalar(item.scale);
+  if (shardMaterial) scatter(ruins.shards, [cliff.geometry], shardMaterial, { shadow: high, scaleOf: evenly });
+  scatter(ruins.stacks, [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
   scatter(planCliffs(terrain, seed), [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
   scatter(ruins.statues.map((item) => ({ ...item, variant: 0 })), [statue.geometry], colossusMaterial, { shadow: high, scaleOf: (item, out) => out.setScalar(item.height) });
   scatter(ruins.trees.map((item) => ({ ...item, y: 0 })), treeGeometries().map(own), barkMaterial, { shadow: high, scaleOf: evenly });
@@ -141,6 +148,8 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   portal.position.set(center.x, 0, center.z);
   group.add(portal);
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
+  const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
+  shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
   for (const item of [flames, relics.treasure, relics.shop, portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
