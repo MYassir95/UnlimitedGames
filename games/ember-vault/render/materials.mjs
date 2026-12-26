@@ -27,6 +27,33 @@ float noise2(vec2 p) {
 }`;
 
 /**
+ * The arena's great flagstones, laid to suit its hall. Some are cracked, some gone, more so towards the rim. The floor
+ * and the attack warnings both read them from here, so heat always rises through the gaps that are really there.
+ * `within` is the distance to the stone's edge, `crack` the distance to a crack through it. Expects NOISE.
+ */
+export const SLABS = /* glsl */`uniform vec4 uArena; uniform vec3 uHall;
+struct Slab { float laid, id, other, within, crack, gone, aisle; vec2 cell, gap, along; };
+Slab slabAt(vec2 p) {
+  Slab s; vec2 q = p - uArena.xy; float d = length(q);
+  s.laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, d + (noise2(p * 0.8) - 0.5) * 2.4);
+  bool rows = uHall.x > 0.5 && uHall.x < 1.5, wedges = uHall.x > 1.5;
+  vec2 onward = uHall.yz, across = vec2(-onward.y, onward.x); float deep = rows ? 1.5 : wedges ? 2.1 : 1.2, wide;
+  float ringAt = rows ? dot(q, onward) / deep + 60.0 : d / deep, ring = floor(ringAt), turnAt, place;
+  if (rows) { wide = 2.1; turnAt = dot(q, across) / wide + 60.5; place = floor(turnAt); }
+  else {
+    float many = max(5.0, floor((ring + 0.5) * deep * 6.28318 / (wedges ? 2.9 : 1.85)));
+    turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many; place = mod(floor(turnAt), many); wide = 6.28318 * d / many;
+  }
+  s.id = hash21(vec2(ring * 7.1 + 1.3, place * 3.7 + 0.9)); s.other = hash21(vec2(place * 5.3 + 2.1, ring * 1.9 + 4.0));
+  s.cell = vec2(fract(ringAt), fract(turnAt)) - 0.5; s.gap = (0.5 - abs(s.cell)) * vec2(deep, wide);
+  s.within = min(s.gap.x, s.gap.y) + (noise2(p * 2.7) - 0.5) * 0.09 + (noise2(p * 9.0) - 0.5) * 0.05 - 0.012;
+  s.crack = s.other > (wedges ? 0.2 : 0.55) ? abs(noise2(p * 0.9 + s.id * 40.0) - 0.5) * 1.1 + abs(noise2(p * 6.0) - 0.5) * 0.06 : 1.0;
+  s.gone = step(s.id, 0.07 + 0.42 * smoothstep(0.5, 0.92, d / uArena.z));
+  s.aisle = rows && place == 60.0 ? 1.0 : 0.0; s.along = rows ? onward : q / max(d, 0.01);
+  return s;
+}`;
+
+/**
  * Mist that thickens below the floor and fills the drop. It is worked out from the view ray, so it needs no
  * depth texture and every surface agrees on it. Expects `uFog`, `uSunlit`, `uSun`, `uFogRange`, `uFocus` and `uTime`.
  */
@@ -200,7 +227,7 @@ export function createMaterials(shared, textures, { high }) {
     uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh },
       uSlab: { value: textures.stone_color }, uSlabNormal: { value: textures.stone_normal }, uSlabArh: { value: textures.stone_arh } },
     fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh, uSlab, uSlabNormal, uSlabArh;
-      uniform vec4 uActors[${SHADOW_ACTORS}]; uniform vec4 uArena; uniform vec3 uHall; ${tileFree}
+      uniform vec4 uActors[${SHADOW_ACTORS}]; ${SLABS} ${tileFree}
       vec3 floorNormal; float floorRough;
       float ringLine(float d, float r, float w) { return 1.0 - smoothstep(w * 0.45, w, abs(d - r)); }`,
     // Actors block torchlight, throwing a soft shadow away from the strongest fire.
@@ -224,33 +251,19 @@ export function createMaterials(shared, textures, { high }) {
         float patchy = noise2(vWorld.xz * 0.16) * 0.62 + noise2(vWorld.xz * 0.55 + 7.0) * 0.38;
         float arenaDistance = length(vWorld.xz - uArena.xy);
         float inArena = uArena.z > 0.0 ? 1.0 - smoothstep(uArena.z * 0.82, uArena.z, arenaDistance) : 0.0;
-        // The arena is laid in great flagstones, patterned to suit its hall. Some are cracked, some gone, more so towards the rim.
         float laid = 0.0, slab = 0.0, slabTone = 1.0; vec2 slabTilt = vec2(0.0); vec3 slabNormal = vec3(0.0, 0.0, 1.0);
         if (uArena.z > 0.0 && arenaDistance < uArena.z) {
-          laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, arenaDistance + (noise2(vWorld.xz * 0.8) - 0.5) * 2.4);
-          vec2 q = vWorld.xz - uArena.xy, outward = q / max(arenaDistance, 0.01);
-          bool rows = uHall.x > 0.5 && uHall.x < 1.5, wedges = uHall.x > 1.5;
-          vec2 onward = uHall.yz, across = vec2(-onward.y, onward.x); float deep = rows ? 1.5 : wedges ? 2.1 : 1.2, wide;
-          float ringAt = rows ? dot(q, onward) / deep + 60.0 : arenaDistance / deep, ring = floor(ringAt), turnAt, place;
-          if (rows) { wide = 2.1; turnAt = dot(q, across) / wide + 60.5; place = floor(turnAt); }
-          else {
-            float many = max(5.0, floor((ring + 0.5) * deep * 6.28318 / (wedges ? 2.9 : 1.85)));
-            turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many; place = mod(floor(turnAt), many); wide = 6.28318 * arenaDistance / many;
-          }
-          float id = hash21(vec2(ring * 7.1 + 1.3, place * 3.7 + 0.9)), other = hash21(vec2(place * 5.3 + 2.1, ring * 1.9 + 4.0));
-          vec2 cell = vec2(fract(ringAt), fract(turnAt)) - 0.5, gap = (0.5 - abs(cell)) * vec2(deep, wide);
-          float chipped = (noise2(vWorld.xz * 2.7) - 0.5) * 0.09 + (noise2(vWorld.xz * 9.0) - 0.5) * 0.05, within = min(gap.x, gap.y) + chipped - 0.012;
-          float crack = other > (wedges ? 0.2 : 0.55) ? abs(noise2(vWorld.xz * 0.9 + id * 40.0) - 0.5) * 1.1 + abs(noise2(vWorld.xz * 6.0) - 0.5) * 0.06 : 1.0;
-          float gone = step(id, 0.07 + 0.42 * smoothstep(0.5, 0.92, arenaDistance / uArena.z));
-          slab = smoothstep(0.0, 0.06, within) * smoothstep(0.004, 0.026, crack) * (1.0 - gone) * laid;
-          vec2 slabUv = vWorld.xz / 2.1 + vec2(id, other) * 9.0;
+          Slab s = slabAt(vWorld.xz);
+          laid = s.laid;
+          slab = smoothstep(0.0, 0.06, s.within) * smoothstep(0.004, 0.026, s.crack) * (1.0 - s.gone) * laid;
+          vec2 slabUv = vWorld.xz / 2.1 + vec2(s.id, s.other) * 9.0;
           vec3 slabArh = texture2D(uSlabArh, slabUv).rgb, face = texture2D(uSlab, slabUv).rgb;
           // A paler aisle leads to the throne.
-          slabTone = 0.4 + 0.34 * other + (rows && place == 60.0 ? 0.2 : 0.0);
+          slabTone = 0.4 + 0.34 * s.other + 0.2 * s.aisle;
           slabNormal = texture2D(uSlabNormal, slabUv).xyz * 2.0 - 1.0;
-          float rounded = smoothstep(0.2, 0.0, within);
-          vec2 along = rows ? onward : outward, lean = gap.x < gap.y ? along * sign(cell.x) : vec2(-along.y, along.x) * sign(cell.y);
-          slabTilt = lean * rounded * 0.75 + (vec2(id, other) - 0.5) * 0.13;
+          float rounded = smoothstep(0.2, 0.0, s.within);
+          vec2 lean = s.gap.x < s.gap.y ? s.along * sign(s.cell.x) : vec2(-s.along.y, s.along.x) * sign(s.cell.y);
+          slabTilt = lean * rounded * 0.75 + (vec2(s.id, s.other) - 0.5) * 0.13;
           arh = mix(arh, vec4(slabArh, 1.0), slab); stone = mix(stone, face * slabTone, slab);
         }
         float cover = patchy + (1.0 - edge) * 0.42 - inArena * 0.5;

@@ -105,8 +105,8 @@ numbers match the picture.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
-- `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. `PAVING` there repeats
-  how the floor in `materials.mjs` lays its stones, so change both together. Until the cue the gaps
+- `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
+  arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
   the exact edge of the hit, and only its inner side is ragged.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.

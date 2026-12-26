@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { overheadHeight, windupState } from "../visuals.mjs";
-import { NOISE } from "./materials.mjs";
+import { NOISE, SLABS } from "./materials.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
@@ -95,11 +95,11 @@ const WEIGHTED = /* glsl */`gl_FragColor.rgb /= max(gl_FragColor.a, 0.001);
     gl_FragColor.rgb *= gl_FragColor.a;`;
 
 /**
- * Finds the gaps in the paving, so that heat rises through the stones that are really there. It repeats how the
- * floor in materials.mjs lays its stones: the arena's rings of slabs, and the paving texture everywhere else. If
- * that layout changes, this has to follow it. Gives how deep in a gap a point is, and how close to one.
+ * Finds the gaps in the paving, so that heat rises through the stones that are really there: the arena's slabs, and
+ * the paving texture everywhere else, scattered as `loose` in materials.mjs does it. Gives how deep in a gap a point
+ * is, and how close to one.
  */
-const PAVING = /* glsl */`uniform sampler2D uPaving; uniform float uLoose; uniform vec4 uArena;
+const PAVING = /* glsl */`${SLABS} uniform sampler2D uPaving; uniform float uLoose;
 vec2 gapsAt(vec2 p) {
   vec2 uv = vec2(p.x, -p.y) / 3.7, dx = dFdx(uv), dy = dFdy(uv);
   float k = noise2(uv * 0.55 + 5.0) * 9.0, blend = smoothstep(0.32, 0.68, fract(k));
@@ -107,19 +107,11 @@ vec2 gapsAt(vec2 p) {
   float height = mix(textureGrad(uPaving, a, dx, dy).b, textureGrad(uPaving, b, dx, dy).b, blend);
   float around = mix(textureLod(uPaving, a, 6.0).b, textureLod(uPaving, b, 6.0).b, blend);
   vec2 gaps = vec2(1.0 - smoothstep(-0.13, -0.035, height - around), 1.0 - smoothstep(-0.1, 0.06, height - around));
-  vec2 q = p - uArena.xy; float d = length(q);
-  if (uArena.z > 0.0 && d < uArena.z) {
-    float laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, d + (noise2(p * 0.8) - 0.5) * 2.4);
-    float ring = floor(d / 1.2), many = max(5.0, floor((ring + 0.5) * 1.2 * 6.28318 / 1.85));
-    float turn = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many, place = mod(floor(turn), many);
-    float id = hash21(vec2(ring * 7.1 + 1.3, place * 3.7 + 0.9)), other = hash21(vec2(place * 5.3 + 2.1, ring * 1.9 + 4.0));
-    float within = min((0.5 - abs(fract(d / 1.2) - 0.5)) * 1.2, (0.5 - abs(fract(turn) - 0.5)) / many * 6.28318 * d)
-      + (noise2(p * 2.7) - 0.5) * 0.09 + (noise2(p * 9.0) - 0.5) * 0.05 - 0.012;
-    float crack = other > 0.55 ? abs(noise2(p * 0.9 + id * 40.0) - 0.5) * 1.1 + abs(noise2(p * 6.0) - 0.5) * 0.06 : 1.0;
-    float whole = 1.0 - step(id, 0.07 + 0.42 * smoothstep(0.5, 0.92, d / uArena.z));
-    vec2 slabs = vec2(max(1.0 - smoothstep(0.0, 0.055, within), 1.0 - smoothstep(0.004, 0.03, crack)),
-      max(1.0 - smoothstep(0.0, 0.3, within), 1.0 - smoothstep(0.0, 0.12, crack)));
-    gaps = mix(gaps, slabs * whole, laid);
+  if (uArena.z > 0.0 && distance(p, uArena.xy) < uArena.z) {
+    Slab s = slabAt(p);
+    vec2 slabs = vec2(max(1.0 - smoothstep(0.0, 0.055, s.within), 1.0 - smoothstep(0.004, 0.03, s.crack)),
+      max(1.0 - smoothstep(0.0, 0.3, s.within), 1.0 - smoothstep(0.0, 0.12, s.crack)));
+    gaps = mix(gaps, slabs * (1.0 - s.gone), s.laid);
   }
   // Fine splits of its own, for bare earth and for stones too large to show a gap.
   vec2 bent = p + 0.35 * vec2(noise2(p * 1.7), noise2(p * 1.7 + 9.0));
@@ -207,8 +199,8 @@ function besideHero(root, up, size, hero, camera, side) {
 }
 
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
-export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {}) {
-  const ground = { uArena, uPaving: { value: null }, uLoose: { value: 0 } };
+export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) } } = {}) {
+  const ground = { uArena, uHall, uPaving: { value: null }, uLoose: { value: 0 } };
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
   const mark = new THREE.ShapeGeometry([
