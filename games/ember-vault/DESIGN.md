@@ -3,7 +3,7 @@
 Descend through continuous procedural zones as one of three exiles, defeat each floor's
 guardian, and carry knowledge back after victory or permanent death. Combat is
 real-time in a mouse-controlled, tilted 3D view. Three.js renders textured stone, real
-shadows and torchlight; characters are still built from code.
+shadows and torchlight; heroes and enemies are skinned, animated models.
 
 ## Slice
 
@@ -96,8 +96,12 @@ numbers match the picture.
   all enemies of that kind, moved by the clips in `motion.glb`. `figures.mjs` sets the
   clips, frames and weapon reach per figure, and `SWINGS` the motion of each enemy attack; `motion.mjs` reads and blends them.
 - Figures follow the game and never lead it. Feet follow distance covered, attacks and
-  falls follow their progress, and the strike reaches forward when damage lands. Legs
-  turn toward the movement while the body faces the cursor.
+  falls follow their progress, and the strike reaches forward when damage lands.
+- The body always faces the aim at once; the legs catch up. Standing still, the feet stay
+  planted until the body has turned too far, then step round one after the other. Moving,
+  the hips swing toward the movement and each step is laid along the ground covered.
+  `plant()` in `figure-actor.mjs` does this after the clips are blended, and lets go of
+  the feet when a one-off clip such as a fall takes over the legs.
 - Trails, projectile releases, footsteps and falls are read from the posed figure, so
   they stay on the weapon and the feet. Low quality uses the same figures.
 - `smoothing.mjs` keeps motion even. The game moves in 60 steps a second and screens

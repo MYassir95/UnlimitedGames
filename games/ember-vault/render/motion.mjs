@@ -70,13 +70,25 @@ export function createPuppet(motion) {
     for (let node = bone; node?.isBone; node = node.parent) out.premultiply(node.quaternion);
     return out;
   }
+  /** A bone's position in the figure's own space, read from the current pose. */
+  function place(bone, out) {
+    out.copy(bone.position);
+    for (let node = bone.parent; node?.isBone; node = node.parent) out.applyQuaternion(node.quaternion).add(node.position);
+    return out;
+  }
+  const hip = new THREE.Vector3(), knee = new THREE.Vector3(), ankle = new THREE.Vector3(), hinge = new THREE.Vector3(), bend = new THREE.Quaternion();
+  let grip = 1;
   return {
-    bones, named, rest, root: bones[0], facing,
+    bones, named, rest, root: bones[0], facing, place,
+    /** How far the legs are still standing or walking, rather than taken over by a one-off clip such as a fall. */
+    get grip() { return grip; },
     /** Moves the pose towards a clip frame. Weights are [legs, body, right arm]; frames past the end wrap round. */
     lay(name, frame, weights, loop = true) {
       const clip = motion.clips[name], last = clip.frames - 1;
       const at = loop ? ((frame % last) + last) % last : THREE.MathUtils.clamp(frame, 0, last);
       const first = Math.min(last, Math.floor(at)), second = Math.min(last, first + 1), t = at - first, count = bones.length;
+      if (!loop) grip *= 1 - Math.min(1, weights[0]);
+      else if (weights[0] >= 1) grip = 1;
       for (let i = 0; i < count; i++) {
         const weight = weights[motion.bones[i].group];
         if (!(weight > 0)) continue;
@@ -100,10 +112,47 @@ export function createPuppet(motion) {
       a.copy(facing(bone.parent, above).invert()).multiply(rotation);
       bone.quaternion.slerp(a, amount);
     },
+    /** Moves an ankle to a point in the figure's own space, bending the knee to fit and leaving the foot facing `sole`. */
+    reach(side, target, sole) {
+      const thigh = named[`thigh_${side}`], calf = named[`calf_${side}`], foot = named[`foot_${side}`];
+      const upper = place(calf, knee).distanceTo(place(thigh, hip)), lower = place(foot, ankle).distanceTo(knee);
+      const span = THREE.MathUtils.clamp(hip.distanceTo(target), Math.abs(upper - lower) + 0.05, (upper + lower) * 0.999);
+      const bent = (length) => Math.acos(THREE.MathUtils.clamp((upper * upper + lower * lower - length * length) / (2 * upper * lower), -1, 1));
+      const change = bent(ankle.distanceTo(hip)) - bent(span);
+      hinge.crossVectors(knee.sub(hip), ankle.sub(place(calf, from)));
+      if (hinge.lengthSq() < 1e-8) hinge.set(1, 0, 0).applyQuaternion(sole);
+      this.turn(calf, bend.setFromAxisAngle(hinge.normalize(), change));
+      place(foot, ankle).sub(hip).normalize();
+      this.turn(thigh, bend.setFromUnitVectors(ankle, knee.copy(target).sub(hip).normalize()));
+      this.aim(foot, sole);
+    },
     /** Remembers the current pose, so `blend` can ease out of it after a sudden change. */
     hold() { bones.forEach((bone, i) => { held[i].copy(bone.quaternion); heldAt[i].copy(bone.position); }); },
     blend(weight) {
       if (weight > 0) bones.forEach((bone, i) => { bone.quaternion.slerp(held[i], weight); bone.position.lerp(heldAt[i], weight); });
     },
+  };
+}
+
+const gaits = new WeakMap(), SAMPLES = 48;
+
+/** How far ahead of its middle each foot is through a walking clip, so a step can be pointed in any direction. */
+export function strideOf(motion, name) {
+  if (!gaits.has(motion)) gaits.set(motion, {});
+  const known = gaits.get(motion);
+  if (!known[name]) {
+    const puppet = createPuppet(motion), at = new THREE.Vector3();
+    known[name] = Object.fromEntries(["l", "r"].map((side) => {
+      const ahead = Array.from({ length: SAMPLES }, (_, i) => {
+        puppet.lay(name, i / SAMPLES * (motion.clips[name].frames - 1), [1, 1, 1]);
+        return puppet.place(puppet.named[`foot_${side}`], at).z;
+      });
+      const middle = (Math.max(...ahead) + Math.min(...ahead)) / 2;
+      return [side, ahead.map((z) => z - middle)];
+    }));
+  }
+  return (side, phase) => {
+    const at = (phase - Math.floor(phase)) * SAMPLES, i = Math.floor(at) % SAMPLES, table = known[name][side];
+    return table[i] + (table[(i + 1) % SAMPLES] - table[i]) * (at - Math.floor(at));
   };
 }
