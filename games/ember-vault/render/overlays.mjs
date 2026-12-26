@@ -88,8 +88,13 @@ const DIM = /* glsl */`vec3 dimmed(vec3 light, float most) { return light * min(
 /**
  * Ends a shader whose colour is light already weighted by its alpha. Without post-processing, colours are blended after
  * conversion for the screen, where faint light would come out far too bright, so there the weight is applied last.
+ * Strong light also covers more of the stone there, or it would bleach to the colour of pale paving.
  */
-const WEIGHTED = /* glsl */`gl_FragColor.rgb /= max(gl_FragColor.a, 0.001);
+const WEIGHTED = /* glsl */`
+    #ifdef TONE_MAPPING
+      gl_FragColor.a = max(gl_FragColor.a, min(0.95, gl_FragColor.a + 0.55 * dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+    #endif
+    gl_FragColor.rgb /= max(gl_FragColor.a, 0.001);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     gl_FragColor.rgb *= gl_FragColor.a;`;
