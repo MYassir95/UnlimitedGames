@@ -4,7 +4,7 @@
 
 The template is dependency-free vanilla JavaScript ES modules with WebGL 3D and Canvas2D rendering options. Serve `template/` (or a copied game folder) over HTTP with `python3 -m http.server 8000`; no bundler, install, or compilation step is needed. `src/main.js` is the composition root: it creates core services, role systems, the demo scene, and the fixed-step loop. A copied game should keep its own entry point and assets.
 
-WebGL 1 provides hardware-accelerated 3D without adding a framework or build step. The starter renderer intentionally draws only lit boxes; projects that outgrow this small interface can adopt a higher-level 3D library as a deliberate game-specific dependency. Canvas2D provides a separate opt-in rendering API for sprite- and tile-based games.
+WebGL 1 provides hardware-accelerated 3D without adding a framework or build step. The starter renderer is intentionally small: it draws meshes with lit, unlit, outline or stone materials. Projects that outgrow this small interface can adopt a higher-level 3D library as a deliberate game-specific dependency. Canvas2D provides a separate opt-in rendering API for sprite- and tile-based games.
 
 Core owns browser primitives and lifecycle:
 

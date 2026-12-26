@@ -12,9 +12,8 @@ The server serves the entire repository, including shared ES modules and CSS
 under `template/`. Ctrl+C stops it; `PORT=8001 npm run play` selects another port.
 
 For online play, the Pages workflow generates an index linking every game and
-deploys `games/` plus `template/src/` on pushes to `main`. **The owner must enable
-Settings > Pages > Source: GitHub Actions** before deployment. Find the live
-site link in Settings > Pages or the workflow's deployment environment.
+deploys `games/` plus `template/src/` to
+<https://myassir95.github.io/UnlimitedGames/> on pushes to `main`.
 
 ## Create a game
 
