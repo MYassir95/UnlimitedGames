@@ -7,7 +7,7 @@ rags('loin',RAG,WAIST,.62,1.0,leg_skin,.36,2.2,nt=44,nz=9); rags('sash',RED,[(z,
 shell('belt',[(.92,.205,.172,.180),(1.05,.180,.142,.150)],lambda t:.965+.020*math.sin(t+.6),lambda t:1.002+.020*math.sin(t+.6),WRAP,core_skin,nz=3,nt=26,check=False,lip=.007)
 front_cloth('flap',RED,(.055,.075),.42,.14,y=-.165,nu=7,seed=1.9)
 # rotten strips over the shoulders leave the ribs bare; one shoulder keeps its plates
-shreds('shroud',RAG,capew,[(-.30,.26,.58,0),(.42,.30,.40,0),(.86,.16,.78,1)],1.50,seed=5,half=(.185,.285),depth=(.135,.200,.13),nu=7,nv=13)
+shreds('shroud',RAG,capew,[(-.30,.26,.58,0),(.42,.30,.40,0),(.86,.16,.78,1)],1.50,seed=5,half=(.185,.275),depth=(.112,.170,.12),nu=8,nv=13,fold=.35)
 drape('scarf',surface(['ribs','girdle','shroud0','shroud1','shroud2','humerus']),.070,lambda th:.125+.085*max(0,math.sin(th+.35))+.045*max(0,rag(th*3.9,.4)),RAG,shoulder_skin,centre=(0,.035),nr=6,nt=34,lift=.014,floor=1.33)
 spaulders(RUSTY,LAME,SIDE[:1],1.02,3,point=.20)
 C_=Vector((-.222,.035,1.418))

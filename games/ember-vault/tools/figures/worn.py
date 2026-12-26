@@ -29,14 +29,18 @@ def iron(name,base,edge,rust=.5,trim=None,trimw=.014,hammer=1.0,rivets=True,poli
     dull=s.math('MAXIMUM',r_,s.math('MAXIMUM',ao,soot)); rough=s.math('ADD',.50-polish,s.math('ADD',s.math('MULTIPLY',big,.14),s.math('MULTIPLY',dull,.26))); rough=s.math('SUBTRACT',rough,s.math('MULTIPLY',bare,.16))
     metal=s.math('ADD',s.math('SUBTRACT',.74,s.math('MULTIPLY',dull,.62)),s.math('MULTIPLY',bare,.3),clamp=True)
     return s.done(c,rough,metal,h,.75,.0034,bevel=.004)
-def heavy(name,base,mud=(.050,.038,.026),low=.15,high=.75,weave=520,worn=.5):
-    """Thick wool or canvas: faded on the folds, dark between them, caked in mud from `low` up to `high` metres."""
+def heavy(name,base,mud=(.050,.038,.026),low=.15,high=.75,weave=520,worn=.5,cuffs=None,soot=0):
+    """Thick wool or canvas: faded on the folds, dark between them, caked in mud from `low` up to `high` metres.
+    cuffs=(from, to) also dirties the sleeves along that stretch of the arm; soot blackens patches anywhere."""
     s=Sh(name); u,v=s.uv('UV'); big=s.noise(4,5,.62); mid=s.noise(18,5,.68); fine=s.noise(140,3); z=height_of(s); runs=s.noise(1,4,.6,vec=scaled(s,(26,26,3.5)))
     w=s.math('MULTIPLY',s.math('SINE',s.math('MULTIPLY',u,weave)),s.math('SINE',s.math('MULTIPLY',v,weave)))
     c=s.mix(s.ramp(big,.3,.7),[x*.5 for x in base],[x*1.45 for x in base]); c=s.mix(s.math('MULTIPLY',s.ramp(runs,.45,.7),.55),c,[x*.35 for x in base])
     ao=s.ramp(s.ao(.09),.3,.95,1,0); pale=[x*1.1+.045 for x in base]; c=s.mix(s.math('MULTIPLY',s.math('MULTIPLY',s.ramp(mid,.46,.66),s.math('SUBTRACT',1,ao)),worn),c,pale)
     c=s.mix(s.math('MULTIPLY',s.ramp(fine,.4,.62),.3),c,[x*.4 for x in base]); c=s.mix(s.math('MULTIPLY',ao,.85),c,[x*.10 for x in base])
-    dirt=s.ramp(s.math('ADD',z,s.math('MULTIPLY',s.math('SUBTRACT',.5,runs),.9)),low,high,1,0); c=s.mix(s.math('MULTIPLY',dirt,.85),c,s.mix(s.ramp(mid,.35,.65),mud,[x*.4 for x in mud]))
+    dirt=s.ramp(s.math('ADD',z,s.math('MULTIPLY',s.math('SUBTRACT',.5,runs),.9)),low,high,1,0)
+    if soot: c=s.mix(s.math('MULTIPLY',s.ramp(s.math('ADD',s.math('MULTIPLY',big,.65),s.math('MULTIPLY',runs,.35)),.44,.60),soot),c,(.012,.010,.009))
+    if cuffs: a=s.n('ShaderNodeSeparateXYZ'); s.put(a.inputs[0],s.pos); dirt=s.math('MAXIMUM',dirt,s.ramp(s.math('ADD',s.math('ABSOLUTE',a.outputs[0]),s.math('MULTIPLY',s.math('SUBTRACT',mid,.5),.35)),*cuffs))
+    c=s.mix(s.math('MULTIPLY',dirt,.85),c,s.mix(s.ramp(mid,.35,.65),mud,[x*.4 for x in mud]))
     e=s.edge(); c=s.mix(s.math('MULTIPLY',s.ramp(e,0,.012,1,0),s.math('MULTIPLY',s.ramp(mid,.4,.6),.45)),c,pale)
     h=s.math('ADD',s.math('MULTIPLY',w,.10),s.math('ADD',s.math('MULTIPLY',mid,2.0),s.math('ADD',s.math('MULTIPLY',big,2.6),s.math('MULTIPLY',runs,1.8))))
     return s.done(c,s.math('ADD',.80,s.math('MULTIPLY',fine,.18)),0.0,h,.8,.0034)

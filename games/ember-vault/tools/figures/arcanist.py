@@ -5,7 +5,7 @@ def bordered(name,base,trim,w=.022,**k):
     m=heavy(name,base,**k); s=ALL[-1]; e=s.edge(); band=s.math('MULTIPLY',s.ramp(e,.006,.008),s.ramp(e,w,w+.002,1,0)); u,v=s.uv('UV')
     key=s.math('MULTIPLY',s.ramp(s.math('ABSOLUTE',s.math('SUBTRACT',s.math('FRACT',s.math('DIVIDE',u,.013)),.5)),.16,.20),band); old=s.ecolor.inputs[0].links[0].from_socket; rub=s.ramp(s.noise(17,4,.6),.36,.56); c=s.mix(s.math('MULTIPLY',band,rub),old,[x*.5 for x in trim]); c=s.mix(s.math('MULTIPLY',key,rub),c,trim)
     s.put(s.ecolor.inputs[0],c); s.put(s.p.inputs['Base Color'],c); return m
-ROBE=heavy('robe',(.046,.040,.078),low=.05,high=.50); OVER=bordered('over',(.058,.040,.112),(.27,.180,.080),low=.05,high=.55); HOOD=heavy('hood',(.060,.042,.115),low=-1,high=-.5); CAPE=heavy('cape',(.044,.030,.090),low=.05,high=.55); STOLE=bordered('stole',(.330,.290,.215),(.20,.120,.050),w=.016,low=.30,high=.75)
+ROBE=heavy('robe',(.034,.030,.048),low=.10,high=.70); OVER=bordered('over',(.046,.031,.084),(.21,.145,.070),low=.10,high=.80,cuffs=(.50,.78),soot=.35); HOOD=heavy('hood',(.048,.032,.090),low=-1,high=-.5,soot=.35); CAPE=heavy('cape',(.032,.024,.054),low=.10,high=.80); STOLE=bordered('stole',(.330,.290,.215),(.20,.120,.050),w=.016,low=.30,high=.75)
 LEA=hide('leather',(.085,.045,.027)); GOLD=iron('gold',(.200,.125,.042),(.56,.40,.18),rivets=False,rust=.35); WOOD=hide('wood',(.066,.043,.030)); PAPER=cloth('paper',(.33,.26,.17),(.15,.10,.06)); GEM=flat('glow',(.62,.34,1.0),.3); BIND=heavy('bind',(.130,.112,.092),low=0,high=.3)
 soft_boots(LEA,BIND,turns=0,cuff=False)
 def bare(c): return abs(c.x)>.60
@@ -28,7 +28,7 @@ C=[(.10,.330,.296,.330),(.35,.292,.262,.292),(.60,.254,.226,.246),(.80,.226,.198
 shell('coat',C,lambda t:.11+.22*max(0,rag(t*4.3,.8))+.05*abs(rag(t*9,.3)),1.06,OVER,coat,nz=18,nt=60,a0=.42,a1=math.tau-.42,extra=lambda t,v,z:(.004+.024*(1-v))*(math.sin(t*12+.7*math.sin(z*5))+.4*math.sin(t*21+z*3)),lip=0,check=False)
 def vest(co): return chest_skin(co) if co.z>1.12 else waist_skin(co)
 shell('vest',[(z,w+.014,f+.014,b+.014) for z,w,f,b in BUST],1.03,lambda t:1.50+.03*sm(.4,1.2,min(t,math.tau-t)),OVER,vest,nz=12,nt=44,a0=.34,a1=math.tau-.34,far=.2,clear=.016,lip=.006)
-sleeves(OVER,ROBE,bell=.095,droop=.16)
+sleeves(OVER,ROBE,bell=.085,droop=.17,torn=.15,crease=.019)
 for s,x in SIDE: arm('wrap_'+s,x,.52,.70,.038,LEA,'lowerarm_'+s,6,16,.006)
 belt=[(.94,.212,.192,.190),(1.03,.186,.164,.160),(1.10,.176,.156,.146)]
 shell('sash',belt,.985,1.085,LEA,waist_skin,nz=4,nt=36,check=False,lip=.006,extra=lambda t,v,z:.006*math.sin(v*9))

@@ -1,6 +1,6 @@
 """Cultist: a hunched, blood-red robe under a peaked hood with burning eyes, sackcloth rags, a load of kindling on the back and a sickle."""
 run('robe.py')
-ROBE=heavy('robe',(.135,.038,.024),low=.10,high=.62); OUTER=heavy('outer',(.175,.022,.018),low=.10,high=.60); SACK=heavy('sack',(.150,.118,.078),low=.05,high=.50); ROPE=hide('rope',(.17,.11,.055)); BLACK=heavy('black',(.034,.026,.022),low=0,high=.4); VOID=flat('void',(.002,.0015,.0015)); EYES=flat('glow',(1.0,.42,.10),.4)
+ROBE=heavy('robe',(.078,.021,.015),low=.12,high=.78,cuffs=(.52,.80),soot=.55); OUTER=heavy('outer',(.098,.016,.013),low=.10,high=.60,soot=.55); SACK=heavy('sack',(.150,.118,.078),low=.05,high=.50); ROPE=hide('rope',(.17,.11,.055)); BLACK=heavy('black',(.034,.026,.022),low=0,high=.4); VOID=flat('void',(.002,.0015,.0015)); EYES=flat('glow',(1.0,.42,.10),.4)
 BONE=hide('bone',(.40,.33,.22)); RUST=dull_steel('rusty',(.17,.15,.135),(.52,.48,.43),rust=.8); WOOD=hide('wood',(.085,.055,.034)); STICK=hide('stick',(.150,.118,.086)); CHAR=hide('char',(.030,.026,.024))
 SKINNED=hide('skin',(.13,.095,.075))
 under('hands',lambda c:abs(c.x)>.55,SKINNED,.0,.35,0); soft_boots(BLACK,SACK,top=.36,turns=0,cuff=False)
