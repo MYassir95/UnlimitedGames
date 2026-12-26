@@ -1,8 +1,24 @@
-# Role ownership
+# Roles
 
-Each module owns its public API and focused tests. `template/src/main.js` is the composition root; `template/src/demo/` demonstrates cross-role integration. Cross-role communication uses documented exports or core event-bus messages, with contracts recorded in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+Each agent works in one of these roles. This is the only list of roles; other
+documents link here. [`AGENTS.md`](../AGENTS.md) has the rules they all follow.
 
-| Role | Folder | Ownership |
+| Role | Owns |
+| --- | --- |
+| Combat | Attacks, enemies and skills |
+| Visuals | Characters, lighting and the overall look |
+| World | Zones, bosses, portals and the minimap |
+| Progression | Passive trees and balance |
+| VFX | Trails, impacts and particles |
+| Audio | Sound and music |
+| DevOps | Pull requests, CI, deployment and versions; `.github/`, `scripts/` and the process documents |
+| Testing | Independent checks. Reports problems; the owning role fixes them |
+
+## Template modules
+
+This table describes the shared code in `template/`, not the roles above. Each module owns its public API and focused tests. `template/src/main.js` is the composition root; `template/src/demo/` demonstrates how they fit together. Communication between modules uses documented exports or core event-bus messages, with contracts recorded in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+| Module | Folder | Responsibility |
 | --- | --- | --- |
 | Core systems | `template/src/core/` | Shared runtime, scene stack, action/timestamped input, entity lifecycle, save slots, and deterministic snapshots. |
 | Design | `template/src/design/` | Validated game configuration, level data/loading, HUD updates, and scene flow. |
@@ -17,12 +33,11 @@ Each module owns its public API and focused tests. `template/src/main.js` is the
 | Procedural generation | `template/src/procgen/` | Seeded random utilities, noise, map helpers, and data-only dungeon generation. |
 | UI toolkit | `template/src/ui/` | Accessible DOM screen stack, menus, controls, inventory, status widgets, and theming. |
 | Rhythm | `template/src/rhythm/` | Chart validation/building, song-time scheduling, judgement, and replay support. |
-| Genre composition kits | `template/src/genres/` | Optional genre-specific composition over documented role APIs; `genres/rhythm/` adds a note highway, score/results UI, calibration, chart loading, and pause/resume without changing role internals. |
+| Genre composition kits | `template/src/genres/` | Optional genre-specific composition over documented module APIs; `genres/rhythm/` adds a note highway, score/results UI, calibration, chart loading, and pause/resume without changing module internals. |
 | Balance | `template/src/balance/` | Validated tunable data, difficulty curves, and the optional `b` tuning panel. |
 | ARPG genre kit | `template/src/genres/arpg/` | Optional composition of core input/save conventions with RPG combat, health, inventory, stats, and progression services. |
 | Roguelike genre kit | `template/src/genres/roguelike/` | Optional run lifecycle, seeded floors, persistence, shareable/daily seeds, and reward-choice composition over existing modules. |
-| Repository manager | `docs/`, `.github/`, `scripts/` | Repository-wide delivery process, safe branch and pull-request automation, and CI policy. |
 
-Core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees the behavior belongs in the template. The audio role (`template/src/audio/`) owns playback and latency calibration; the rhythm role consumes that clock and timestamped input. Keep game-specific rules and assets in the copied game folder, and use the demo as a starting point rather than a required architecture.
+Core runtime under `template/src/core/` remains shared infrastructure; avoid changing it for game-specific features unless the owner agrees the behavior belongs in the template. The audio module (`template/src/audio/`) owns playback and latency calibration; the rhythm module consumes that clock and timestamped input. Keep game-specific rules and assets in the copied game folder, and use the demo as a starting point rather than a required architecture.
 
-The ARPG genre kit is an optional role-level composition layer, not a new dependency or a reason to modify core/RPG internals. Games remain responsible for their specific combat behavior, world simulation, presentation, and saved-state shape.
+The ARPG genre kit is an optional composition layer, not a new dependency or a reason to modify core/RPG internals. Games remain responsible for their specific combat behavior, world simulation, presentation, and saved-state shape.
