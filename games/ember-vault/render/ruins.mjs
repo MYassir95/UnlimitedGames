@@ -34,7 +34,7 @@ const BLOCK = (() => {
 
 /** Collects loose blocks into one mesh. */
 export function createMasonry(seed) {
-  const rng = createRng(seed), position = [], normal = [], uv = [], color = [], index = [];
+  const rng = createRng(seed), position = [], normal = [], uv = [], color = [], seat = [], index = [];
   const p = new THREE.Vector3(), n = new THREE.Vector3();
   return {
     rng,
@@ -43,12 +43,13 @@ export function createMasonry(seed) {
     block(matrix, [width, height, depth], { tone = 1, wear = 0.045 } = {}) {
       const half = [width / 2, height / 2, depth / 2], bevel = Math.min(wear * (0.7 + rng.next() * 0.9), Math.min(...half) * 0.6);
       const first = position.length / 3, shade = tone * (0.78 + rng.next() * 0.36), warm = (rng.next() - 0.5) * 0.07, u0 = rng.next(), v0 = rng.next();
-      const chip = Array.from({ length: 8 }, () => [0, 1, 2].map(() => (rng.next() - 0.5) * bevel * 1.1));
+      const chip = Array.from({ length: 8 }, () => [0, 1, 2].map(() => (rng.next() - 0.5) * bevel * 1.7));
       BLOCK.corners.forEach(({ sign, axis }, i) => {
         const local = sign.map((s, k) => s * (half[k] - (k === axis ? 0 : bevel)) + chip[Math.floor(i / 3)][k]);
         p.fromArray(local).applyMatrix4(matrix);
         n.set(0, 0, 0).setComponent(axis, sign[axis]).transformDirection(matrix);
         position.push(p.x, p.y, p.z);
+        seat.push(matrix.elements[12], matrix.elements[13], matrix.elements[14]);
         normal.push(n.x, n.y, n.z);
         const [a, b] = axis === 0 ? [local[2], local[1]] : axis === 1 ? [local[0], local[2]] : [local[0], local[1]];
         uv.push(a / STONE_REPEAT + u0, b / STONE_REPEAT + v0);
@@ -58,7 +59,7 @@ export function createMasonry(seed) {
     },
     geometry() {
       const geometry = new THREE.BufferGeometry();
-      for (const [name, array, size] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3]]) {
+      for (const [name, array, size] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3], ["seat", seat, 3]]) {
         geometry.setAttribute(name, new THREE.Float32BufferAttribute(array, size));
       }
       geometry.setIndex(index);
@@ -119,9 +120,17 @@ export function buildBay(masonry, base, { width, depth = 0.95, foot = -6, top, o
   if (!buttress) return;
   for (const side of [-1, 1]) {
     const x = side * (half - 0.5), limit = top(x) - 0.4;
+    let course = 0;
     for (let y = foot; y < limit;) {
-      const deep = y < -0.3, height = deep ? 0.86 : 0.62, up = Math.max(0, y), out = Math.max(0.5, 1.5 - up * 0.17);
-      masonry.block(local(base, x, y + height / 2, -depth / 2 - out / 2 + 0.06, 0, (rng.next() - 0.5) * 0.03, 0), [0.92, height - 0.014, out], { tone: 0.92 });
+      const deep = y < -0.3, height = deep ? 0.86 : 0.62, out = Math.max(0.55, 1.6 - Math.floor(Math.max(0, y) / 1.8) * 0.38);
+      // Long and short stones alternate, as a mason would bond them.
+      const parts = (course++ % 2 ? [0.62, 0.38] : [0.36, 0.64]), reach = out + (rng.next() - 0.5) * 0.05;
+      let from = -depth / 2 + 0.06;
+      for (const part of deep ? [1] : parts) {
+        const long = reach * part;
+        masonry.block(local(base, x + (rng.next() - 0.5) * 0.05, y + height / 2, from - long / 2, 0, (rng.next() - 0.5) * 0.04, 0), [0.92 + (rng.next() - 0.5) * 0.08, height - 0.01, long - 0.01], { tone: 0.92, wear: 0.022 });
+        from -= long;
+      }
       y += height;
     }
     for (let y = 0; y < Math.min(limit, 5.4); y += 0.74) {
@@ -259,7 +268,7 @@ export function planRuins(zone, seed) {
   for (let i = 0; i < 90 && towers.length < 9; i++) {
     const angle = rng.next() * TAU, r = rim + 13 + rng.next() * 34, x = center.x + Math.sin(angle) * r, z = center.z + Math.cos(angle) * r;
     if (!clearOfFloor(zone, x, z, 6.5) || !free(x, z, 9)) continue;
-    towers.push({ x, z, yaw: rng.next() * TAU, half: 2.1 + rng.next() * 1.5, height: -2.5 - rng.next() * 7 - r * 0.06, broken: 2 + rng.next() * 4, radius: 5, seed: rng.int(0, 1e6) });
+    towers.push({ x, z, yaw: rng.next() * TAU, half: 2.1 + rng.next() * 1.5, height: -0.5 - rng.next() * 5 - (r - rim) * 0.07, broken: 2 + rng.next() * 4, radius: 5, seed: rng.int(0, 1e6) });
   }
   // The viaduct takes the longest straight run over the drop that passes near the arena.
   let viaduct = null;
@@ -290,19 +299,19 @@ export function wallGeometries(zone, terrain, seed) {
   const areas = new Map();
   for (const { points, length } of terrain.loops) {
     if (points[0].island || length < 5) continue;
-    for (let row = 0, y = -0.06; row < 6; row++) {
-      const { rng } = createMasonry(`${seed}:course:${row}`), height = 0.5;
+    for (let row = 0, y = -0.06; row < 7; row++) {
+      const { rng } = createMasonry(`${seed}:course:${row}`), height = 0.42;
       let next = (row % 2) * 0.45;
       for (const point of points) {
         if (point.s < next) continue;
-        const width = 0.62 + rng.next() * 0.62, x = point.x - point.nx * 0.2, z = point.z - point.nz * 0.2;
+        const width = 0.46 + rng.next() * 0.56, x = point.x - point.nx * 0.2, z = point.z - point.nz * 0.2;
         next = point.s + width * 0.94;
         // The last stones on a wall lie loose, and gaps have opened between them.
         const left = point.top[1] + 0.25 - y;
         if (left < 0.22 || (left < 0.7 && rng.chance(0.4)) || !clearOfFloor(zone, x, z, 0.24)) continue;
         const key = `${Math.floor(x / 16)}:${Math.floor(z / 16)}`, loose = left < 0.7 ? 1 : 0.25;
         if (!areas.has(key)) areas.set(key, createMasonry(`${seed}:wall:${key}`));
-        areas.get(key).block(local(placed(x, y + height / 2, z, Math.atan2(point.nx, point.nz)), 0, 0, (rng.next() - 0.5) * 0.1, (rng.next() - 0.5) * 0.12 * loose, (rng.next() - 0.5) * 0.3 * loose, (rng.next() - 0.5) * 0.12 * loose),
+        areas.get(key).block(local(placed(x, y + height / 2, z, Math.atan2(point.nx, point.nz)), 0, 0, (rng.next() - 0.5) * 0.1, (rng.next() - 0.5) * 0.1 * loose, (rng.next() - 0.5) * 0.18 * loose, (rng.next() - 0.5) * 0.08 * loose),
           [width, height - 0.015, 0.5 + rng.next() * 0.1], { wear: loose === 1 ? 0.08 : 0.055, tone: row === 0 ? 0.82 : 1 });
       }
       y += height;
@@ -352,13 +361,13 @@ export function ruinGeometries(plan, seed) {
     near.push(masonry.geometry());
   }
   if (plan.gate) {
-    const { x, z, yaw, half, radius } = plan.gate, masonry = createMasonry(`${seed}:gate`), spring = half > 3 ? 2.6 : 3.4, tip = spring + half * 1.75;
+    const { x, z, yaw, half, radius } = plan.gate, masonry = createMasonry(`${seed}:gate`), spring = half > 3 ? 2.6 : 3.4, tip = Math.min(4.2, spring + half * 1.75);
     // A wide arch has lost its crown and leans on what is left of its shoulders.
     const top = (at) => {
       const crown = half > 3 ? 1 - THREE.MathUtils.smoothstep(Math.abs(at + half * 0.14), half * 0.12, half * 0.55) : 0;
       return tip + 1.2 + 1.5 * noise(at * 0.7 + 3, 1) - Math.max(0, at) * 0.4 - crown * tip;
     };
-    buildBay(masonry, placed(x, 0, z, yaw), { width: radius * 2, depth: 1.7, top, opening: { half, spring, sill: -9 } });
+    buildBay(masonry, placed(x, 0, z, yaw), { width: radius * 2, depth: 1.7, buttress: half <= 3, top, opening: { half, spring, sill: -9 } });
     near.push(masonry.geometry());
   }
   for (const tower of plan.towers) {
@@ -449,11 +458,11 @@ export function planGrass(zone, seed, { density = 1 } = {}) {
   const rng = createRng(`${seed}:grass`), noise = createNoise(`${seed}:meadow`), tufts = [];
   for (let y = 0; y < zone.height; y++) for (let x = 0; x < zone.width; x++) {
     if (blocked(zone, x, y)) continue;
-    for (let i = 0; i < Math.round(14 * density); i++) {
+    for (let i = 0; i < Math.round(22 * density); i++) {
       const px = (x + rng.next() - 0.5) * TILE_SIZE, pz = (y + rng.next() - 0.5) * TILE_SIZE, field = floorField(zone, px, pz);
       const edge = 1 - THREE.MathUtils.smoothstep(field, 0.45, 0.95), patch = THREE.MathUtils.smoothstep(noise(px * 0.23, pz * 0.23), 0.5, 0.78);
       if (field < 0.38 || rng.next() > edge * 0.75 + patch * 0.4 + 0.012) continue;
-      tufts.push({ x: px, z: pz, y: 0, yaw: rng.next() * TAU, scale: 0.65 + rng.next() * 0.65, variant: rng.int(0, 2) });
+      tufts.push({ x: px, z: pz, y: 0, yaw: rng.next() * TAU, scale: 0.7 + rng.next() * 0.9, variant: rng.int(0, 2) });
     }
   }
   return tufts;

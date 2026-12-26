@@ -23,9 +23,9 @@ function createSurroundings(renderer) {
     side: THREE.BackSide,
     vertexShader: "varying vec3 vDirection; void main() { vDirection = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `varying vec3 vDirection; void main() {
-      vec3 d = normalize(vDirection); vec3 color = mix(vec3(0.06, 0.055, 0.045), vec3(0.3, 0.36, 0.4), smoothstep(-0.25, 0.7, d.y));
+      vec3 d = normalize(vDirection); vec3 color = mix(vec3(0.045, 0.055, 0.065), vec3(0.25, 0.35, 0.46), smoothstep(-0.25, 0.7, d.y));
       float sun = max(0.0, dot(d, normalize(vec3(17.0, 15.0, 20.0))));
-      color += vec3(1.5, 1.05, 0.55) * pow(sun, 5.0) * 0.6 + vec3(6.0, 4.3, 2.4) * pow(sun, 60.0);
+      color += vec3(1.5, 1.05, 0.55) * pow(sun, 5.0) * 0.4 + vec3(6.0, 4.3, 2.4) * pow(sun, 60.0);
       gl_FragColor = vec4(color, 1.0); }`,
   }));
   scene.add(sky);
@@ -51,7 +51,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   const surroundings = createSurroundings(renderer);
   scene.environment = surroundings.texture;
   scene.environmentIntensity = 0.62;
-  const moon = new THREE.DirectionalLight("#ffdca6", 4.4), hero = new THREE.PointLight("#ffb27a", 5, 8, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
+  const moon = new THREE.DirectionalLight("#ffe3c0", 5.0), hero = new THREE.PointLight("#ffd0a8", 5, 8, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
   Object.assign(moon.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 80 });

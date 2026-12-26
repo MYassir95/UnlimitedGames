@@ -179,9 +179,9 @@ export function createAbyss(shared, { high }) {
       vertexShader: "varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }",
       fragmentShader: /* glsl */`varying vec3 vWorld; ${MIST_UNIFORMS} ${NOISE} ${MIST}
         void main() {
-          vec4 mist = mistAt(vWorld); vec2 p = vWorld.xz * 0.055 + uTime * vec2(0.012, 0.007);
+          vec4 mist = mistAt(vWorld); vec2 p = vWorld.xz * 0.095 + uTime * vec2(0.012, 0.007);
           float billow = noise2(p) * 0.55 + noise2(p * 2.3 + 4.0) * 0.3 + noise2(p * 5.3 - uTime * 0.02) * 0.15;
-          gl_FragColor = vec4(mist.rgb * (0.62 + 0.75 * billow), ${opaque ? "1.0" : "smoothstep(0.42, 0.75, billow) * 0.6"});
+          gl_FragColor = vec4(mist.rgb * mix(0.3, 1.5, smoothstep(0.22, 0.78, billow)), ${opaque ? "1.0" : "smoothstep(0.42, 0.75, billow) * 0.6"});
           ${OUTPUT}
         }`,
     }));

@@ -104,8 +104,8 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const cliffMaterial = own(materials.prop({ map: cliff.material.map, normalMap: cliff.material.normalMap, roughnessMap: cliff.material.roughnessMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, color: "#b9b7b0" }, "cliff",
     "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.35);"));
   const colossusMaterial = own(materials.prop({ map: statue.material.map, normalMap: statue.material.normalMap, roughnessMap: statue.material.roughnessMap, roughness: 1, metalness: 0, color: "#8f8b80" }, "colossus",
-    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);", { veil: true }));
-  const barkMaterial = own(materials.prop({ map: textures.rock_color, normalMap: textures.rock_normal, roughness: 0.92, metalness: 0, color: "#5d5148" }, "bark", "", { veil: true }));
+    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);", { veil: "vWorld" }));
+  const barkMaterial = own(materials.prop({ map: textures.rock_color, normalMap: textures.rock_normal, roughness: 0.92, metalness: 0, color: "#5d5148" }, "bark", "", { veil: "vWorld" }));
   const evenly = (item, out) => out.setScalar(item.scale);
   scatter(planCliffs(terrain, seed), [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
   scatter(ruins.statues.map((item) => ({ ...item, variant: 0 })), [statue.geometry], colossusMaterial, { shadow: high, scaleOf: (item, out) => out.setScalar(item.height) });

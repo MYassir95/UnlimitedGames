@@ -10,7 +10,7 @@ export function createSharedUniforms() {
     uBake: { value: blank }, uBakeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTorch: { value: new THREE.Color(1, 0.48, 0.18).multiplyScalar(9) }, uTime: { value: 0 },
     uForward: { value: new THREE.Vector2(0, 1) }, uFocus: { value: new THREE.Vector3() },
-    uFog: { value: new THREE.Color(0.105, 0.128, 0.132) }, uSunlit: { value: new THREE.Color(0.4, 0.31, 0.18) }, uFogRange: { value: new THREE.Vector2(17, 66) },
+    uFog: { value: new THREE.Color(0.088, 0.122, 0.146) }, uSunlit: { value: new THREE.Color(0.33, 0.295, 0.23) }, uFogRange: { value: new THREE.Vector2(17, 66) },
     uSun: { value: new THREE.Vector3(17, 21, 20).normalize() },
     uActors: { value: Array.from({ length: SHADOW_ACTORS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uArena: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -42,7 +42,7 @@ vec4 mistAt(vec3 p) {
   float reach = smoothstep(uFogRange.x, uFogRange.y, length(p.xz - uFocus.xz));
   amount = 1.0 - (1.0 - clamp(amount, 0.0, 1.0)) * (1.0 - reach * 0.92);
   float sunward = 0.5 + 0.5 * dot(normalize(ray.xz), normalize(uSun.xz));
-  return vec4(mix(uFog, uSunlit, sunward * sunward * 0.8) * (0.8 + 0.4 * drift), amount);
+  return vec4(mix(uFog, uSunlit, sunward * sunward * 0.62) * (0.8 + 0.4 * drift), amount);
 }`;
 
 /** Burns a figure away from noise-shaped edges; returns how close this point is to the burning edge. */
@@ -102,19 +102,28 @@ outgoingLight = mix(outgoingLight, mist.rgb + uTorch * torch.z * 0.02, mist.a);
 
 /**
  * Opens a view through tall stone. Follows the eye ray on to the ground and drops the point if it lands where
- * someone could be standing near the hero. Its shadow stays, so the building still feels present.
+ * someone could be standing near the hero. Its shadow stays, so the building still feels present. Masonry passes the
+ * middle of each stone as the point, so stones go one by one and the wall reads as broken rather than see-through.
  */
-const VEIL = /* glsl */`
+const veilAt = (point) => /* glsl */`
 {
-  vec3 ray = vWorld - cameraPosition; vec2 lands = cameraPosition.xz + ray.xz * (cameraPosition.y - 0.5) / max(-ray.y, 0.05);
-  float ground = smoothstep(0.3, 0.56, torchAt(vec3(lands.x, 0.0, lands.y)).w) * smoothstep(0.35, 0.75, vWorld.y) * step(ray.y, -0.05);
+  vec3 veiled = ${point}, ray = veiled - cameraPosition; vec2 lands = cameraPosition.xz + ray.xz * (cameraPosition.y - 0.5) / max(-ray.y, 0.05);
+  float ground = smoothstep(0.3, 0.56, torchAt(vec3(lands.x, 0.0, lands.y)).w) * smoothstep(0.95, 1.35, veiled.y) * step(ray.y, -0.05);
   float veil = max(ground * (1.0 - smoothstep(12.0, 19.0, length(lands - uFocus.xz))), 1.0 - smoothstep(3.0, 6.0, length(ray)));
-  if (veil > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  #ifdef SOFT_VEIL
+    // Each pixel has four samples, so covering some of them gives real transparency; the grain hides the steps between.
+    diffuseColor.a = 1.0 - smoothstep(0.38, 0.62, veil + (grain - 0.5) * 0.05);
+    if (diffuseColor.a < 0.02) discard;
+  #else
+    if (smoothstep(0.4, 0.6, veil) > 0.02 + 0.96 * grain) discard;
+  #endif
 }`;
 
 /** Adds baked torchlight, corner darkening and distance haze to a standard material. */
-function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "", fragmentHead = "", shade = "return 1.0;", replace = {}, finish = "", uniforms = {}, veil = false, rich = false }) {
+function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "", fragmentHead = "", shade = "return 1.0;", replace = {}, finish = "", uniforms = {}, veil = "", rich = false }) {
   if (rich) material.defines = { ...material.defines, RICH_MIST: "" };
+  if (rich && veil) { material.defines.SOFT_VEIL = ""; material.alphaToCoverage = true; }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -133,7 +142,7 @@ function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "
         float openness = mix(0.35, 1.0, torch.w) * surfaceOcclusion;
         reflectedLight.indirectDiffuse *= openness; reflectedLight.indirectSpecular *= openness;`)
       .replace("#include <opaque_fragment>", `${finish}\n${FINISH}`);
-    if (veil) fragment = fragment.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${VEIL}`);
+    if (veil) fragment = fragment.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${veilAt(veil)}`);
     if (!fragment.includes("float surfaceOcclusion =")) fragment = fragment.replace("void main() {", "void main() {\nfloat surfaceOcclusion = 1.0;");
     for (const [from, to] of Object.entries(replace)) fragment = fragment.replace(from, to);
     shader.fragmentShader = fragment;
@@ -172,8 +181,9 @@ export function createMaterials(shared, textures, { high }) {
 
   const floor = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), shared, {
     rich: high, key: `floor-${quality}`,
-    uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh } },
-    fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh;
+    uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh },
+      uSlab: { value: textures.stone_color }, uSlabNormal: { value: textures.stone_normal }, uSlabArh: { value: textures.stone_arh } },
+    fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh, uSlab, uSlabNormal, uSlabArh;
       uniform vec4 uActors[${SHADOW_ACTORS}]; uniform vec4 uArena; ${tileFree}
       vec3 floorNormal; float floorRough;
       float ringLine(float d, float r, float w) { return 1.0 - smoothstep(w * 0.45, w, abs(d - r)); }`,
@@ -198,13 +208,36 @@ export function createMaterials(shared, textures, { high }) {
         float patchy = noise2(vWorld.xz * 0.16) * 0.62 + noise2(vWorld.xz * 0.55 + 7.0) * 0.38;
         float arenaDistance = length(vWorld.xz - uArena.xy);
         float inArena = uArena.z > 0.0 ? 1.0 - smoothstep(uArena.z * 0.82, uArena.z, arenaDistance) : 0.0;
+        // The arena is laid in rings of great flagstones. Some are cracked, some gone, more so towards the rim.
+        float laid = 0.0, slab = 0.0, slabTone = 1.0; vec2 slabTilt = vec2(0.0); vec3 slabNormal = vec3(0.0, 0.0, 1.0);
+        if (uArena.z > 0.0 && arenaDistance < uArena.z) {
+          laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, arenaDistance + (noise2(vWorld.xz * 0.8) - 0.5) * 2.4);
+          vec2 q = vWorld.xz - uArena.xy, outward = q / max(arenaDistance, 0.01);
+          float ringAt = arenaDistance / 1.2, ring = floor(ringAt), many = max(5.0, floor((ring + 0.5) * 1.2 * 6.28318 / 1.85));
+          float turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many, place = mod(floor(turnAt), many);
+          float id = hash21(vec2(ring * 7.1 + 1.3, place * 3.7 + 0.9)), other = hash21(vec2(place * 5.3 + 2.1, ring * 1.9 + 4.0));
+          vec2 cell = vec2(fract(ringAt), fract(turnAt)) - 0.5, gap = vec2((0.5 - abs(cell.x)) * 1.2, (0.5 - abs(cell.y)) / many * 6.28318 * arenaDistance);
+          float chipped = (noise2(vWorld.xz * 2.7) - 0.5) * 0.09 + (noise2(vWorld.xz * 9.0) - 0.5) * 0.05, within = min(gap.x, gap.y) + chipped - 0.012;
+          float crack = other > 0.55 ? abs(noise2(vWorld.xz * 0.9 + id * 40.0) - 0.5) * 1.1 + abs(noise2(vWorld.xz * 6.0) - 0.5) * 0.06 : 1.0;
+          float gone = step(id, 0.07 + 0.42 * smoothstep(0.5, 0.92, arenaDistance / uArena.z));
+          slab = smoothstep(0.0, 0.06, within) * smoothstep(0.004, 0.026, crack) * (1.0 - gone) * laid;
+          vec2 slabUv = vWorld.xz / 2.1 + vec2(id, other) * 9.0;
+          vec3 slabArh = texture2D(uSlabArh, slabUv).rgb, face = texture2D(uSlab, slabUv).rgb;
+          slabTone = 0.4 + 0.34 * other;
+          slabNormal = texture2D(uSlabNormal, slabUv).xyz * 2.0 - 1.0;
+          float rounded = smoothstep(0.2, 0.0, within);
+          vec2 lean = gap.x < gap.y ? outward * sign(cell.x) : vec2(-outward.y, outward.x) * sign(cell.y);
+          slabTilt = lean * rounded * 0.75 + (vec2(id, other) - 0.5) * 0.13;
+          arh = mix(arh, vec4(slabArh, 1.0), slab); stone = mix(stone, face * slabTone, slab);
+        }
         float cover = patchy + (1.0 - edge) * 0.42 - inArena * 0.5;
         float soil = smoothstep(-0.12, 0.12, cover - 0.62 + (dirtArh.b - arh.b) * 0.24);
+        soil = max(soil * (1.0 - slab * 0.75), laid * (1.0 - slab));
         float macro = 0.5 + 0.55 * noise2(vWorld.xz * 0.31 + 3.0) + 0.4 * noise2(vWorld.xz * 0.09 + 17.0);
         float grey = dot(stone, vec3(0.3, 0.59, 0.11));
-        vec3 paving = mix(vec3(grey), stone, 0.35) * vec3(1.0, 0.98, 0.93) * 1.12;
+        vec3 paving = mix(vec3(grey), stone, 0.3) * vec3(0.96, 1.0, 1.0) * 1.05;
         float dirtGrey = dot(dirt, vec3(0.3, 0.59, 0.11));
-        vec3 loam = mix(vec3(dirtGrey), dirt, 0.55) * vec3(0.62, 0.56, 0.52);
+        vec3 loam = mix(vec3(dirtGrey), dirt, 0.4) * vec3(0.52, 0.5, 0.48);
         vec3 ground = mix(paving, loam, soil) * macro;
         float growth = smoothstep(0.5, 0.78, noise2(vWorld.xz * 0.27 + 71.0) * 0.7 + noise2(vWorld.xz * 1.9) * 0.3 + (1.0 - edge) * 0.25) * smoothstep(0.62, 0.3, mix(arh.b, 0.35, soil));
         ground = mix(ground, vec3(0.055, 0.062, 0.026) * (0.6 + arh.b), growth * 0.75);
@@ -213,13 +246,14 @@ export function createMaterials(shared, textures, { high }) {
         float damp = smoothstep(0.48, 0.62, hollow), pool = smoothstep(0.6, 0.655, hollow - (mix(arh.b, dirtArh.b, soil) - 0.5) * 0.16);
         ground *= (1.0 - damp * 0.4) * (1.0 - pool * 0.5);
         surfaceOcclusion = mix(arh.r, dirtArh.r, soil);
-        floorRough = mix(mix(mix(arh.g, dirtArh.g, soil), 0.42, damp * 0.7), 0.05, pool);
+        floorRough = mix(mix(mix(arh.g, dirtArh.g, soil), 0.42, damp * 0.7), 0.24, pool);
         vec3 n1 = loose(uNormalMap, uv, offsets, mixing).xyz * 2.0 - 1.0, n2 = loose(uGroundNormal, dirtUv, dirtOffsets, dirtMixing).xyz * 2.0 - 1.0;
+        n1 = mix(n1, vec3(slabNormal.xy + vec2(slabTilt.x, -slabTilt.y), slabNormal.z), slab);
         vec3 n = mix(n1, n2, soil); n.xy *= mix(mix(1.45, 0.9, damp), 0.03, pool);
         float carve = 0.0, rune = 0.0;
         if (inArena > 0.0) {
           vec2 q = vWorld.xz - uArena.xy; float angle = atan(q.y, q.x);
-          float outer = uArena.z * 0.72, inner = uArena.z * 0.4;
+          float outer = uArena.z * 0.7, inner = uArena.z * 0.4;
           carve = max(max(ringLine(arenaDistance, outer, 0.09), ringLine(arenaDistance, outer - 0.75, 0.06)), max(ringLine(arenaDistance, inner, 0.08), ringLine(arenaDistance, 0.95, 0.06)));
           float sector = abs(fract(angle / 6.28318 * 24.0) - 0.5) * 6.28318 / 24.0 * arenaDistance;
           rune = (1.0 - smoothstep(0.02, 0.05, sector)) * step(outer - 0.75, arenaDistance) * step(arenaDistance, outer);
@@ -228,11 +262,11 @@ export function createMaterials(shared, textures, { high }) {
           carve = max(carve, rune) * smoothstep(0.3, 0.55, noise2(vWorld.xz * 0.9 + 4.0) * 0.6 + noise2(vWorld.xz * 3.7) * 0.4 + 0.08);
           // Two bands of paler stone ring the floor, so the arena is laid out like a building and not like a target.
           float band = smoothstep(0.12, 0.0, abs(arenaDistance - outer + 0.375) - 0.36) + smoothstep(0.12, 0.0, abs(arenaDistance - inner) - 0.3);
-          ground *= 1.0 + band * 0.4 * (1.0 - soil) * (1.0 - pool);
+          ground *= 1.0 + band * 0.18 * (1.0 - soil) * (1.0 - pool);
           ground *= 1.0 - carve * 0.8; surfaceOcclusion *= 1.0 - carve * 0.5;
           float pulse = 0.55 + 0.45 * sin(uTime * 1.4 - arenaDistance * 0.55);
           float coals = smoothstep(0.38, 0.8, noise2(vWorld.xz * 2.3 + uTime * 0.1) * 0.6 + noise2(vWorld.xz * 6.1 - uTime * 0.16) * 0.4);
-          totalEmissiveRadiance += vec3(1.0, 0.2, 0.035) * carve * uArena.w * pulse * coals * smoothstep(0.1, 0.5, arh.b + 0.15) * (1.0 - pool);
+          totalEmissiveRadiance += vec3(1.0, 0.2, 0.035) * 0.55 * carve * uArena.w * pulse * coals * smoothstep(0.1, 0.5, arh.b + 0.15) * (1.0 - pool);
         }
         float contact = 1.0;
         for (int i = 0; i < ${SHADOW_ACTORS}; i++) { vec4 a = uActors[i]; contact *= 1.0 - 0.62 * a.w * (1.0 - smoothstep(0.1 * a.z, 0.62 * a.z, length(vWorld.xz - a.xy))); }
@@ -240,6 +274,8 @@ export function createMaterials(shared, textures, { high }) {
         floorNormal = normalize(vec3(n.x, n.z, -n.y));
         diffuseColor.rgb = ground;`,
       "#include <roughnessmap_fragment>": "float roughnessFactor = clamp(floorRough, 0.12, 1.0);",
+      // Lamps have no size, so a puddle would mirror each as a glowing ball.
+      "#include <aomap_fragment>": "reflectedLight.directSpecular *= 0.09 / (0.09 + max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g));\n#include <aomap_fragment>",
       "#include <normal_fragment_maps>": "normal = normalize((viewMatrix * vec4(floorNormal, 0.0)).xyz);",
     },
   });
@@ -304,17 +340,17 @@ export function createMaterials(shared, textures, { high }) {
   };
 
   /** Loose props keep their own maps and only gain the shared lighting. */
-  const prop = (parameters, key, tint = "", { veil = false } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
+  const prop = (parameters, key, tint = "", { veil = "" } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
     rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil,
     replace: tint ? { "#include <color_fragment>": `#include <color_fragment>\n${tint}` } : {},
   });
 
   /** Coursed stone: weather runs down it, and moss sits on every ledge. */
   const masonry = patch(new THREE.MeshStandardMaterial({ map: textures.stone_color, normalMap: textures.stone_normal, roughnessMap: textures.stone_arh, vertexColors: true, roughness: 1, metalness: 0 }), shared, {
-    rich: high, key: `masonry-${quality}`, veil: true, vertexHead: "varying vec3 vFacing;", vertex: "vFacing = normal;", fragmentHead: "varying vec3 vFacing;",
+    rich: high, key: `masonry-${quality}`, veil: "vSeat", vertexHead: "attribute vec3 seat; varying vec3 vFacing, vSeat;", vertex: "vFacing = normal; vSeat = seat;", fragmentHead: "varying vec3 vFacing, vSeat;",
     replace: {
       "#include <color_fragment>": /* glsl */`#include <color_fragment>
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.4) * vec3(1.04, 1.0, 0.92) * 0.95;
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.4) * vec3(1.0, 1.0, 0.96) * 0.86;
         float stain = noise2(vec2(vWorld.x + vWorld.z, vWorld.y * 0.16) * 1.7) * 0.6 + noise2(vec2(vWorld.x - vWorld.z, vWorld.y * 0.3) * 4.3) * 0.4;
         diffuseColor.rgb *= mix(1.12, 0.5, smoothstep(0.42, 0.78, stain)) * mix(0.55, 1.0, smoothstep(-0.2, 1.1, vWorld.y + noise2(vWorld.xz * 1.6) * 0.6));
         float moss = smoothstep(0.35, 0.95, vFacing.y + (noise2(vWorld.xz * 2.6 + vWorld.y) - 0.5) * 1.1) * smoothstep(0.35, 0.65, noise2(vWorld.xz * 0.33 + 60.0));
@@ -344,6 +380,8 @@ export function createMaterials(shared, textures, { high }) {
         fragmentHead: `uniform float uFlash, uDissolve; uniform vec3 uRim; varying vec3 vBody; ${DISSOLVE}`,
         replace: {
           "#include <map_fragment>": `#include <map_fragment>\nfloat emberEdge = dissolve();\ndiffuseColor.rgb *= ${hostile ? "1.75" : "1.45"};`,
+          // Polished steel catches the sun without turning into a strip of light.
+          "#include <aomap_fragment>": "reflectedLight.directSpecular *= 0.8 / (0.8 + max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g));\n#include <aomap_fragment>",
           "#include <emissivemap_fragment>": "totalEmissiveRadiance += vec3(1.0, 0.32, 0.07) * emberEdge * 5.0;",
         },
         finish: actorFinish(hostile, "mix(0.3, 1.0, metalnessFactor)"),
