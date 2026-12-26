@@ -1,195 +1,22 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { createRng } from "../../../template/src/procgen/index.js";
 import { TILE_SIZE, blocked, floorField, worldAt } from "../zone.mjs";
+import { buildBay, buildColumn, buildLintel, buildRib, buildRing, buildThrone, buildTower, buildViaduct, createMasonry, lancet, local, placed } from "./masonry.mjs";
 import { clearOfFloor } from "./scenery.mjs";
 import { createNoise } from "./terrain.mjs";
 
+export { lancet };
+
 const TAU = Math.PI * 2;
-const COURSE = 0.56;
-const STONE_REPEAT = 1.7;
-
-/** A box with worn edges: three vertices at each corner, one for each face meeting there. */
-const BLOCK = (() => {
-  const corners = [], index = [];
-  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) for (let axis = 0; axis < 3; axis++) corners.push({ sign: [x, y, z], axis });
-  const at = (sign, axis) => corners.findIndex((c) => c.axis === axis && c.sign.every((s, i) => s === sign[i]));
-  const point = (i) => corners[i].sign.map((s, k) => s * (k === corners[i].axis ? 1 : 0.8));
-  const push = (a, b, c) => {
-    const [p, q, r] = [a, b, c].map(point), u = q.map((v, i) => v - p[i]), v = r.map((w, i) => w - p[i]);
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    index.push(...(n[0] * p[0] + n[1] * p[1] + n[2] * p[2] > 0 ? [a, b, c] : [a, c, b]));
-  };
-  const quad = (a, b, c, d) => { push(a, b, c); push(a, c, d); };
-  const signs = [-1, 1];
-  for (let axis = 0; axis < 3; axis++) {
-    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
-    const corner = (s, a, b) => { const sign = [0, 0, 0]; sign[axis] = s; sign[u] = a; sign[v] = b; return sign; };
-    for (const s of signs) quad(at(corner(s, -1, -1), axis), at(corner(s, 1, -1), axis), at(corner(s, 1, 1), axis), at(corner(s, -1, 1), axis));
-    // The bevel shared by faces u and v runs along this axis.
-    for (const a of signs) for (const b of signs) quad(at(corner(-1, a, b), u), at(corner(1, a, b), u), at(corner(1, a, b), v), at(corner(-1, a, b), v));
-  }
-  for (const x of signs) for (const y of signs) for (const z of signs) push(at([x, y, z], 0), at([x, y, z], 1), at([x, y, z], 2));
-  return { corners, index };
-})();
-
-/** Collects loose blocks into one mesh. */
-export function createMasonry(seed) {
-  const rng = createRng(seed), position = [], normal = [], uv = [], color = [], seat = [], index = [];
-  const p = new THREE.Vector3(), n = new THREE.Vector3();
-  return {
-    rng,
-    get blocks() { return position.length / 72; },
-    /** `size` is the full width, height and depth; `matrix` places the block. */
-    block(matrix, [width, height, depth], { tone = 1, wear = 0.045 } = {}) {
-      const half = [width / 2, height / 2, depth / 2], bevel = Math.min(wear * (0.7 + rng.next() * 0.9), Math.min(...half) * 0.6);
-      const first = position.length / 3, shade = tone * (0.78 + rng.next() * 0.36), warm = (rng.next() - 0.5) * 0.07, u0 = rng.next(), v0 = rng.next();
-      const chip = Array.from({ length: 8 }, () => [0, 1, 2].map(() => (rng.next() - 0.5) * bevel * 1.7));
-      BLOCK.corners.forEach(({ sign, axis }, i) => {
-        const local = sign.map((s, k) => s * (half[k] - (k === axis ? 0 : bevel)) + chip[Math.floor(i / 3)][k]);
-        p.fromArray(local).applyMatrix4(matrix);
-        n.set(0, 0, 0).setComponent(axis, sign[axis]).transformDirection(matrix);
-        position.push(p.x, p.y, p.z);
-        seat.push(matrix.elements[12], matrix.elements[13], matrix.elements[14]);
-        normal.push(n.x, n.y, n.z);
-        const [a, b] = axis === 0 ? [local[2], local[1]] : axis === 1 ? [local[0], local[2]] : [local[0], local[1]];
-        uv.push(a / STONE_REPEAT + u0, b / STONE_REPEAT + v0);
-        color.push(shade * (1 + warm), shade, shade * (1 - warm));
-      });
-      for (const i of BLOCK.index) index.push(first + i);
-    },
-    geometry() {
-      const geometry = new THREE.BufferGeometry();
-      for (const [name, array, size] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3], ["seat", seat, 3]]) {
-        geometry.setAttribute(name, new THREE.Float32BufferAttribute(array, size));
-      }
-      geometry.setIndex(index);
-      geometry.computeBoundingSphere();
-      return geometry;
-    },
-  };
-}
-
-const placed = (x, y, z, yaw = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
-const wobble = new THREE.Matrix4(), turnBy = new THREE.Euler();
-const local = (base, x, y, z, rx = 0, ry = 0, rz = 0) => base.clone().multiply(wobble.makeRotationFromEuler(turnBy.set(rx, ry, rz)).setPosition(x, y, z));
-
-/** Half the width of a pointed opening at a height, or 0 above its tip. */
-export function lancet(half, spring, y) {
-  if (y <= spring) return half;
-  const radius = half * 2, rise = y - spring;
-  return rise >= radius ? 0 : Math.max(0, Math.sqrt(radius * radius - rise * rise) - half);
-}
-
-/**
- * One bay of a ruined wall: coursed stone around a pointed opening, a buttress outside and a shaft inside.
- * Local x runs along the wall and +z faces the room. `top(x)` is where the wall has broken off.
- */
-export function buildBay(masonry, base, { width, depth = 0.95, foot = -6, top, opening = null, buttress = true }) {
-  const { rng } = masonry, half = width / 2, thick = 0.46;
-  for (let y = foot, row = 0; ; row++) {
-    const deep = y < -0.3, height = deep ? 0.86 : COURSE * (0.92 + rng.next() * 0.16), middle = y + height / 2;
-    let any = false;
-    const clear = opening && middle > opening.sill ? lancet(opening.half, opening.spring, middle) : 0;
-    const gap = clear > 0 ? clear + (middle > opening.spring - 0.1 ? thick * 0.8 : 0) : 0;
-    for (const [from, to] of gap ? [[-half, -gap], [gap, half]] : [[-half, half]]) {
-      let x = from - (row % 2 ? 0 : (deep ? 0.6 : 0.36)) * (gap && from === gap ? 0 : 1);
-      while (x < to - 0.05) {
-        const length = (deep ? 1.15 : 0.74) * (0.8 + rng.next() * 0.62), a = Math.max(from, x), b = to - (x + length) < 0.22 ? to : Math.min(to, x + length);
-        x = b === to ? to : x + length;
-        if (b - a < 0.08) continue;
-        const cx = (a + b) / 2, limit = top(cx);
-        if (middle > limit) continue;
-        any = true;
-        const loose = middle > limit - 0.7 ? 1 : 0.16, band = Math.abs(middle - 0.85) < 0.3 || (opening && Math.abs(middle - opening.spring) < 0.29);
-        const out = band ? 0.16 : (rng.next() - 0.5) * 0.05;
-        masonry.block(local(base, cx + (rng.next() - 0.5) * 0.05 * loose, middle, (rng.next() - 0.5) * 0.16 * loose, 0, (rng.next() - 0.5) * 0.14 * loose, (rng.next() - 0.5) * 0.07 * loose),
-          [b - a - 0.012, height - 0.012, depth + out], { tone: band ? 1.1 : deep ? 0.8 : 1, wear: loose === 1 ? 0.075 : 0.045 });
-      }
-    }
-    y += height;
-    if ((!any && y > 0.5) || y > 40) break;
-  }
-  if (opening) {
-    const radius = opening.half * 2 + thick / 2, tip = Math.acos(opening.half / (opening.half * 2)), steps = Math.max(4, Math.round(tip * radius / 0.44));
-    for (const side of [-1, 1]) for (let i = 0; i < steps; i++) {
-      const angle = (i + 0.5) / steps * tip, x = side * (Math.cos(angle) * radius - opening.half), y = opening.spring + Math.sin(angle) * radius;
-      if (y > top(x) - 0.1) continue;
-      masonry.block(local(base, x, y, 0, 0, 0, side * angle), [thick, tip * radius / steps - 0.014, depth + 0.14], { tone: 1.12 });
-    }
-  }
-  if (!buttress) return;
-  for (const side of [-1, 1]) {
-    const x = side * (half - 0.5), limit = top(x) - 0.4;
-    let course = 0;
-    for (let y = foot; y < limit;) {
-      const deep = y < -0.3, height = deep ? 0.86 : 0.62, out = Math.max(0.55, 1.6 - Math.floor(Math.max(0, y) / 1.8) * 0.38);
-      // Long and short stones alternate, as a mason would bond them.
-      const parts = (course++ % 2 ? [0.62, 0.38] : [0.36, 0.64]), reach = out + (rng.next() - 0.5) * 0.05;
-      let from = -depth / 2 + 0.06;
-      for (const part of deep ? [1] : parts) {
-        const long = reach * part;
-        masonry.block(local(base, x + (rng.next() - 0.5) * 0.05, y + height / 2, from - long / 2, 0, (rng.next() - 0.5) * 0.04, 0), [0.92 + (rng.next() - 0.5) * 0.08, height - 0.01, long - 0.01], { tone: 0.92, wear: 0.022 });
-        from -= long;
-      }
-      y += height;
-    }
-    for (let y = 0; y < Math.min(limit, 5.4); y += 0.74) {
-      const wide = y === 0 || y > 4.4 ? 0.62 : 0.42;
-      masonry.block(local(base, x, y + 0.37, depth / 2 + wide / 2 - 0.06), [wide, 0.726, wide], { tone: 1.06, wear: wide * 0.24 });
-    }
-  }
-}
-
-/** A square tower with tall slits and a shattered crown, drawn with fewer, larger stones because mist always stands before it. */
-export function buildTower(masonry, base, { half = 2.6, foot, height, broken = 3 }) {
-  const { rng } = masonry, lean = rng.next() * TAU;
-  for (let y = foot, row = 0; y < height; y += 1.15, row++) {
-    for (let side = 0; side < 4; side++) {
-      const angle = side * Math.PI / 2, face = base.clone().multiply(new THREE.Matrix4().makeRotationY(angle));
-      for (let i = 0; i < 4; i++) {
-        const span = half * 2 / 4, x = -half + (i + 0.5) * span + (row % 2 ? 0.16 : -0.16);
-        const world = angle + Math.atan2(x, half), limit = height - broken * (0.5 + 0.5 * Math.cos(world - lean)) - rng.next() * 1.3;
-        if (y > limit || (Math.abs(x) < span * 0.7 && row % 9 > 4 && i === 1)) continue;
-        masonry.block(local(face, x, y + 0.575, half - 0.45, 0, (rng.next() - 0.5) * 0.02), [span - 0.03, 1.13, 0.95], { tone: 0.92, wear: 0.07 });
-      }
-      if (y < height - broken * 1.2) masonry.block(local(face, half, y + 0.575, half), [1.25 - (y - foot) / (height - foot) * 0.4, 1.14, 1.25], { tone: 0.95, wear: 0.08 });
-    }
-  }
-}
-
-/** A viaduct on tall piers. `spans` says which arches still stand. */
-export function buildViaduct(masonry, base, { span = 7, spans, deck, foot }) {
-  const { rng } = masonry, count = spans.length, spring = deck - span * 0.62;
-  const pier = (x, top) => {
-    for (let y = foot; y < top; y += 1.3) {
-      const wide = 2.1 + (spring - Math.min(y, spring)) * 0.035;
-      for (const side of [-1, 1]) masonry.block(local(base, x + side * wide / 4, y + 0.65, 0, 0, (rng.next() - 0.5) * 0.03), [wide / 2 - 0.02, 1.28, 2.6], { tone: 0.92, wear: 0.08 });
-    }
-  };
-  for (let i = 0; i <= count; i++) {
-    const x = (i - count / 2) * span, left = spans[i - 1], right = spans[i];
-    pier(x, left || right ? spring + 0.4 : spring - 1.5 - rng.next() * 5);
-    if (!right) continue;
-    const half = (span - 2) / 2, middle = x + span / 2, steps = 9;
-    for (let k = 0; k < steps; k++) {
-      const angle = (k + 0.5) / steps * Math.PI, r = half + 0.35;
-      masonry.block(local(base, middle + Math.cos(angle) * r, spring + Math.sin(angle) * r, 0, 0, 0, angle), [0.75, Math.PI * r / steps - 0.03, 2.4], { tone: 1.02, wear: 0.07 });
-    }
-    for (let k = 0; k < 6; k++) {
-      const at = middle + (k - 2.5) * span / 6;
-      for (let y = spring + 0.7; y < deck; y += 0.95) {
-        if (Math.hypot(at - middle, y - spring) < half + 0.75) continue;
-        masonry.block(local(base, at, y + 0.4, 0, 0, (rng.next() - 0.5) * 0.02), [span / 6 - 0.02, 0.93, 2.3], { tone: 0.94, wear: 0.07 });
-      }
-      masonry.block(local(base, at, deck + 0.25, 0, 0, 0, (rng.next() - 0.5) * 0.02), [span / 6 - 0.02, 0.5, 3], { tone: 1.05, wear: 0.07 });
-      for (const side of [-1, 1]) if (rng.chance(0.62)) masonry.block(local(base, at, deck + 0.85, side * 1.3), [span / 6 - 0.1, 0.75, 0.4], { tone: 1 });
-    }
-  }
-}
+/** Each guardian's hall is built differently, so the arena can be told apart at a glance. */
+const HALLS = { 1: "nave", 2: "throne", 3: "dome" };
+const COLUMN_HEIGHT = 7.8, DOME = 13;
 
 /** The way from the entrance to the guardian, as cells from the arena outwards. */
-export function pathToArena(zone) {
-  const key = (x, y) => y * zone.width + x, goal = zone.arena.center, from = new Map([[key(goal.x, goal.y), null]]), queue = [goal];
+export const pathToArena = (zone) => pathFrom(zone, zone.arena.center);
+
+function pathFrom(zone, goal) {
+  const key = (x, y) => y * zone.width + x, from = new Map([[key(goal.x, goal.y), null]]), queue = [goal];
   for (let i = 0; i < queue.length; i++) {
     const cell = queue[i];
     if (cell.x === zone.entrance.x && cell.y === zone.entrance.y) {
@@ -212,6 +39,13 @@ const wallClear = (zone, x, z, yaw, width, reach = 0.75) => {
   for (let along = -width / 2; along <= width / 2 + 0.01; along += width / 8) if (!clearOfFloor(zone, x + tx * along, z + tz * along, reach)) return false;
   return true;
 };
+
+/** Which ends of a wall have room behind them for a buttress, as another path may run close by. */
+const roomBehind = (zone, { x, z, yaw, width }) => [-1, 1].map((side) => {
+  const tx = Math.cos(yaw), tz = -Math.sin(yaw), along = side * (width / 2 - 0.5);
+  for (let back = 0.5; back <= 2.3; back += 0.3) if (!clearOfFloor(zone, x + tx * along - Math.sin(yaw) * back, z + tz * along - Math.cos(yaw) * back, 0.5)) return false;
+  return true;
+});
 
 /**
  * Chooses where the great ruins stand. Everything solid keeps clear of walkable ground, and the plan depends
@@ -245,7 +79,9 @@ export function planRuins(zone, seed) {
     if (half < (gate?.half ?? 7.5)) gate = { x, z, yaw: Math.atan2(-dx, -dz), half, radius: half + 2.3 };
   }
   const nearGate = (x, z, room) => gate && Math.hypot(x - gate.x, z - gate.z) < room;
-  for (let i = 0; i < count; i++) {
+  const hall = HALLS[zone.floor] ?? "nave", nave = hall === "nave";
+  const site = nave ? null : planHall(zone, { hall, center, rim, nearGate, gate, entry: path[Math.max(outside, 0)], seed });
+  for (let i = 0; nave && i < count; i++) {
     const angle = i / count * TAU + 0.12, yaw = Math.atan2(-Math.sin(angle), -Math.cos(angle)), width = TAU * (rim + 2.4) / count + 0.1;
     let spot = null;
     for (let r = rim + 1.2; r < rim + 4.6 && !spot; r += 0.2) {
@@ -255,11 +91,11 @@ export function planRuins(zone, seed) {
     if (!spot || nearGate(spot.x, spot.z, (gate?.radius ?? 0) + 1.2)) continue;
     // Whole stretches stand tall and others are down to the footings, so the ring reads as one collapsed hall.
     const standing = noise(Math.sin(angle) * 1.5 + 5, Math.cos(angle) * 1.5 + 5), height = 1.2 + 8.6 * THREE.MathUtils.smoothstep(standing, 0.24, 0.66);
-    bays.push({ ...spot, yaw, width, height, opening: height > 3 && rng.chance(0.86), seed: rng.int(0, 1e6) });
+    bays.push({ ...spot, yaw, width, height, piers: roomBehind(zone, { ...spot, yaw, width }), opening: height > 3 && rng.chance(0.86), seed: rng.int(0, 1e6) });
   }
-  const free = (x, z, room) => [...statues, ...towers].every((other) => Math.hypot(other.x - x, other.z - z) > room + (other.radius ?? 1));
+  const free = (x, z, room) => [...statues, ...towers, ...(site?.throne ? [site.throne] : []), ...(site?.shards ?? [])].every((other) => Math.hypot(other.x - x, other.z - z) > room + (other.radius ?? 1));
   // Two colossi watch the arena from the drop outside, one has fallen.
-  for (let i = 0; i < 48 && statues.length < 3; i++) {
+  for (let i = 0; nave && i < 48 && statues.length < 3; i++) {
     const angle = rng.next() * TAU, r = rim + 6.5 + rng.next() * 5, x = center.x + Math.sin(angle) * r, z = center.z + Math.cos(angle) * r;
     if (!clearOfFloor(zone, x, z, 3.2) || !free(x, z, 9)) continue;
     const fallen = statues.length === 2, height = fallen ? 15 : 13;
@@ -288,10 +124,153 @@ export function planRuins(zone, seed) {
     const near = rng.chance(0.6) && line.length ? rng.pick(line) : { x: center.x + Math.sin(i) * rim, z: center.z + Math.cos(i) * rim };
     const angle = rng.next() * TAU, r = 1.6 + rng.next() * 3.6, x = near.x + Math.sin(angle) * r, z = near.z + Math.cos(angle) * r;
     if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || trees.some((other) => Math.hypot(other.x - x, other.z - z) < 5.5)) continue;
-    if (bays.some((bay) => Math.hypot(bay.x - x, bay.z - z) < 2.8)) continue;
+    if ([...bays, ...(site?.columns ?? []), ...(site?.ribs ?? [])].some((other) => Math.hypot(other.x - x, other.z - z) < 2.8)) continue;
+    if (site?.throne && Math.hypot(site.throne.x - x, site.throne.z - z) < 10) continue;
     trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.75 + rng.next() * 0.65, variant: rng.int(0, 2) });
   }
-  return { bays, gate, statues, towers, viaduct, trees, center, rim, path: line };
+  const plan = { hall, bays, gate, statues, towers, viaduct, trees, columns: [], lintels: [], ribs: [], rings: [], shards: [], throne: null, ...site, stacks: [], center, rim, path: line, route: [] };
+  planRoutes(zone, plan, { nearGate, noise, seed });
+  planDrop(zone, plan, seed);
+  return plan;
+}
+
+const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The halls of the later guardians: a king's colonnade before his throne, or the ribs of a fallen dome. */
+function planHall(zone, { hall, center, rim, nearGate, gate, entry, seed }) {
+  const rng = createRng(`${seed}:hall`), noise = createNoise(`${seed}:hall`), door = facing(center, { x: entry.x * TILE_SIZE, z: entry.y * TILE_SIZE });
+  const around = (angle, r) => ({ x: center.x + Math.sin(angle) * r, z: center.z + Math.cos(angle) * r });
+  const seatAt = (angle, from, to, room) => {
+    for (let r = from; r < to; r += 0.2) {
+      const spot = around(angle, r);
+      if (clearOfFloor(zone, spot.x, spot.z, room)) return nearGate(spot.x, spot.z, (gate?.radius ?? 0) + 1.6) ? null : { ...spot, yaw: facing(spot, center) };
+    }
+    return null;
+  };
+  // Ground that has kept its stones comes in stretches, and at least a few always stand.
+  const standing = (angle) => THREE.MathUtils.smoothstep(noise(Math.sin(angle) * 1.6 + 5, Math.cos(angle) * 1.6 + 5), 0.28, 0.62);
+  if (hall === "throne") {
+    let throne = null;
+    for (let turn = 0; turn < 2.4 && !throne; turn += 0.12) for (const side of [1, -1]) throne ??= seatAt(door + Math.PI + turn * side, rim + 3.6, rim + 9, 4.4);
+    if (throne) throne.radius = 5;
+    const slots = Math.round(TAU * (rim + 2) / 3.8), columns = Array.from({ length: slots }, (_, i) => {
+      const angle = (i + 0.5) / slots * TAU, spot = seatAt(angle, rim + 0.9, rim + 4.4, 1.15);
+      if (!spot || (throne && apart(spot, throne) < 5.4)) return null;
+      const whole = standing(angle) > 0.42 || (throne && apart(spot, throne) < 9.5);
+      return { ...spot, whole, height: whole ? COLUMN_HEIGHT : 0.9 + rng.next() * 5 };
+    });
+    const lintels = [];
+    columns.forEach((a, i) => {
+      const b = columns[(i + 1) % slots];
+      if (a?.whole && b?.whole && apart(a, b) < 5.4) lintels.push({ ...between(a, b), y: COLUMN_HEIGHT, snapped: rng.chance(0.3) });
+    });
+    return { throne, columns: columns.filter(Boolean), lintels };
+  }
+  const slots = Math.round(TAU * (rim + 2.4) / 6), ribs = Array.from({ length: slots }, (_, i) => {
+    const angle = (i + 0.5) / slots * TAU, spot = seatAt(angle, rim + 1.2, rim + 5, 1.75);
+    return spot && { ...spot, reach: 0.2 + 0.58 * standing(angle) };
+  });
+  const rings = [];
+  ribs.forEach((a, i) => {
+    const b = ribs[(i + 1) % slots];
+    if (!a || !b) return;
+    for (const angle of [0.3, 0.6]) if (Math.min(a.reach, b.reach) > angle + 0.08) {
+      const lean = DOME - Math.cos(angle) * DOME, inward = (rib) => ({ x: rib.x + Math.sin(rib.yaw) * lean, z: rib.z + Math.cos(rib.yaw) * lean });
+      const beam = between(inward(a), inward(b));
+      if (beam.length < 8.5) rings.push({ ...beam, y: 1.25 + Math.sin(angle) * DOME });
+    }
+  });
+  const shards = [];
+  for (let i = 0; i < 80 && shards.length < 10; i++) {
+    const spot = around(rng.next() * TAU, rim + 6.5 + rng.next() * 7);
+    if (!clearOfFloor(zone, spot.x, spot.z, 3.4) || shards.some((other) => apart(other, spot) < 5)) continue;
+    const scale = 4.4 + rng.next() * 2.6;
+    shards.push({ ...spot, y: -1.5 + rng.next() * 2.5, yaw: facing(center, spot), tilt: 0.12 + rng.next() * 0.3, roll: Math.PI / 2, scale, variant: 0, radius: 2 });
+  }
+  return { ribs: ribs.filter(Boolean), rings, shards };
+}
+
+/** A beam's place and heading, with x running from `a` to `b`. */
+const between = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(a.z - b.z, b.x - a.x), length: apart(a, b) });
+
+/** Ruins, trees and landmarks along every path, in the manner of the floor's own hall. */
+function planRoutes(zone, plan, { nearGate, noise, seed }) {
+  const rng = createRng(`${seed}:routes`), { bays, columns, lintels, ribs, statues, trees, center, rim, hall } = plan, edges = [];
+  for (let y = 0; y < zone.height; y++) for (let x = 0; x < zone.width; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (!blocked(zone, x, y) && blocked(zone, x + dx, y + dy)) edges.push({ x: x * TILE_SIZE, z: y * TILE_SIZE, dx, dz: dy, yaw: Math.atan2(-dx, -dy) });
+  }
+  const seat = (edge, width, reach) => {
+    for (let out = 0.8; out < 4; out += 0.2) {
+      const x = edge.x + edge.dx * out, z = edge.z + edge.dz * out;
+      if (wallClear(zone, x, z, edge.yaw, width, reach)) return { x, z, yaw: edge.yaw };
+    }
+    return null;
+  };
+  const taken = [], open = (spot, room) => spot && apart(spot, center) > rim + 7 && !nearGate(spot.x, spot.z, (plan.gate?.radius ?? 0) + 3) && taken.every((other) => apart(other, spot) > room) && trees.every((tree) => apart(tree, spot) > 3);
+  const raise = (spot, kind, height) => {
+    taken.push(spot);
+    const along = (d) => ({ x: spot.x + Math.cos(spot.yaw) * d, z: spot.z - Math.sin(spot.yaw) * d, yaw: spot.yaw });
+    if (kind === "bay") bays.push({ ...spot, width: 5.4, height, piers: roomBehind(zone, { ...spot, width: 5.4 }), opening: height > 3, seed: rng.int(0, 1e6) });
+    else if (kind === "rib") ribs.push({ ...spot, reach: Math.min(0.62, height * 0.085) });
+    else {
+      const whole = height > 4.2;
+      for (const side of [-1, 1]) columns.push({ ...along(side * 1.8), whole, height: whole ? COLUMN_HEIGHT * 0.72 : Math.max(0.8, height * (0.5 + rng.next() * 0.6)) });
+      if (whole) lintels.push({ ...spot, length: 3.6, y: COLUMN_HEIGHT * 0.72, snapped: rng.chance(0.4) });
+    }
+  };
+  // Something to steer by at the entrance, the treasure and the shop: the hall's own stonework, and a watching figure.
+  const own = { nave: "bay", throne: "columns", dome: "rib" }[hall];
+  for (const place of ["entrance", "treasure", "shop"]) {
+    const point = worldAt(zone[place]), close = edges.filter((edge) => apart(edge, point) < 11).sort((a, b) => apart(a, point) - apart(b, point));
+    let left = place === "entrance" ? 2 : 1, figure = place === "treasure";
+    for (const edge of close) {
+      if (figure) {
+        const spot = seat(edge, 1.6, 1.1);
+        if (open(spot, 4)) { taken.push(spot); statues.push({ ...spot, y: 0.1, height: 5.6, tilt: 0, radius: 1.4 }); figure = false; continue; }
+      }
+      const spot = left && seat(edge, 5.4, 1.45);
+      if (left && open(spot, 6.4)) { raise(spot, own, 5.4 + rng.next()); left--; }
+    }
+  }
+  const mix = { nave: ["bay", "bay", "columns"], throne: ["columns", "columns", "bay"], dome: ["rib", "bay", "columns"] }[hall];
+  for (const edge of rng.shuffle([...edges])) {
+    const spot = seat(edge, 5.4, 1.45);
+    if (open(spot, 9.5)) raise(spot, rng.pick(mix), 1 + 5.6 * THREE.MathUtils.smoothstep(noise(spot.x * 0.12 + 30, spot.z * 0.12), 0.25, 0.72));
+  }
+  for (const edge of rng.shuffle([...edges])) {
+    const out = 1.4 + rng.next() * 2.2, x = edge.x + edge.dx * out, z = edge.z + edge.dz * out;
+    if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || apart({ x, z }, center) < rim + 3) continue;
+    if (taken.some((other) => apart(other, { x, z }) < 3.6) || trees.some((other) => apart(other, { x, z }) < 10.5)) continue;
+    trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.7 + rng.next() * 0.65, variant: rng.int(0, 2) });
+  }
+  plan.route = edges.map(({ x, z }) => ({ x, z })).filter((point) => apart(point, center) > rim + 3);
+}
+
+/** What lies below: rock stacks and drowned towers, all lower than the floor, so they never hide it. */
+function planDrop(zone, { stacks, towers, statues, viaduct, throne, shards, center, rim }, seed) {
+  const rng = createRng(`${seed}:drop`), wide = (zone.width + 8) * TILE_SIZE, deep = (zone.height + 8) * TILE_SIZE, solid = [...towers, ...statues, ...shards, ...(throne ? [throne] : [])];
+  const crossed = (spot) => {
+    if (!viaduct) return false;
+    const dx = spot.x - viaduct.x, dz = spot.z - viaduct.z, along = dx * Math.cos(viaduct.yaw) - dz * Math.sin(viaduct.yaw);
+    return Math.abs(along) < viaduct.spans.length * 3.5 + 4 && Math.abs(dx * Math.sin(viaduct.yaw) + dz * Math.cos(viaduct.yaw)) < 6;
+  };
+  let sunken = 0;
+  for (let i = 0; i < 700 && (stacks.length < 130 || sunken < 9); i++) {
+    const spot = { x: rng.next() * wide - 5 * TILE_SIZE, z: rng.next() * deep - 5 * TILE_SIZE }, tower = sunken < 9 && i % 4 === 0;
+    if (!clearOfFloor(zone, spot.x, spot.z, tower ? 6.5 : 4.6) || crossed(spot) || solid.some((other) => apart(other, spot) < (tower ? 11 : 5.2))) continue;
+    if (tower && apart(spot, center) > rim + 8) {
+      towers.push({ ...spot, yaw: rng.next() * TAU, half: 1.7 + rng.next() * 1.3, foot: -13.6, height: -1.6 - rng.next() * 4, broken: 2 + rng.next() * 3, radius: 5, seed: rng.int(0, 1e6) });
+      sunken++;
+    } else {
+      const crown = -2.4 - rng.next() * 4.5, turn = rng.next() * TAU;
+      for (let part = 0; part < 2 + (i % 2); part++) {
+        const scale = (3.4 + rng.next() * 1.8) * (1 - part * 0.12), angle = turn + part * 2.3, gap = part ? 1.5 : 0;
+        stacks.push({ x: spot.x + Math.sin(angle) * gap, z: spot.z + Math.cos(angle) * gap, y: crown - part * 1.3 - scale, yaw: angle, tilt: (rng.next() - 0.5) * 0.22, roll: Math.PI / 2, scale, variant: 0 });
+      }
+    }
+    solid.push(spot);
+  }
 }
 
 /** Faces the zone's own walls with coursed stone, one mesh for each 16 m of map. */
@@ -336,7 +315,7 @@ export function planCliffs({ grid: { x0, z0, nx, nz }, solid: { distance, dx, dz
 }
 
 /** Where sunlight falls through gaps in the masonry, given as the spot each shaft meets the ground. */
-export function planShafts({ center, rim, gate, path }, seed) {
+export function planShafts({ center, rim, gate, path, route }, seed) {
   const rng = createRng(`${seed}:shafts`), shafts = [];
   for (let i = 0; i < 9; i++) {
     const angle = rng.next() * TAU, r = rim * (0.2 + rng.next() * 0.75);
@@ -346,6 +325,11 @@ export function planShafts({ center, rim, gate, path }, seed) {
   for (let i = 0; i < Math.min(4, line.length); i++) {
     const { x, z } = rng.pick(line);
     shafts.push({ x: x + rng.next() * 3 - 1.5, z: z + rng.next() * 3 - 1.5, width: 0.7 + rng.next() * 1.2, strength: 0.16 + rng.next() * 0.2 });
+  }
+  for (let i = 0; i < 260 && shafts.length < 26; i++) {
+    const { x, z } = rng.pick(route);
+    if (shafts.some((other) => Math.hypot(other.x - x, other.z - z) < 7)) continue;
+    shafts.push({ x: x + rng.next() * 2 - 1, z: z + rng.next() * 2 - 1, width: 0.7 + rng.next() * 1.2, strength: 0.14 + rng.next() * 0.18 });
   }
   return shafts;
 }
@@ -357,7 +341,7 @@ export function ruinGeometries(plan, seed) {
     const masonry = createMasonry(`${seed}:bay:${bay.seed}`), offset = bay.seed % 40;
     const top = (x) => bay.height * (0.62 + 0.62 * noise(x * 0.55 + offset, offset)) + 0.5 * noise(x * 2.3, offset + 9);
     const spring = Math.min(3.5, 2.2 + bay.height * 0.16);
-    buildBay(masonry, placed(bay.x, 0, bay.z, bay.yaw), { width: bay.width, top, opening: bay.opening ? { half: 1.25, spring, sill: 1.05 } : null });
+    buildBay(masonry, placed(bay.x, 0, bay.z, bay.yaw), { width: bay.width, top, piers: bay.piers, opening: bay.opening ? { half: 1.25, spring, sill: 1.05 } : null });
     near.push(masonry.geometry());
   }
   if (plan.gate) {
@@ -367,12 +351,24 @@ export function ruinGeometries(plan, seed) {
       const crown = half > 3 ? 1 - THREE.MathUtils.smoothstep(Math.abs(at + half * 0.14), half * 0.12, half * 0.55) : 0;
       return tip + 1.2 + 1.5 * noise(at * 0.7 + 3, 1) - Math.max(0, at) * 0.4 - crown * tip;
     };
-    buildBay(masonry, placed(x, 0, z, yaw), { width: radius * 2, depth: 1.7, buttress: half <= 3, top, opening: { half, spring, sill: -9 } });
+    buildBay(masonry, placed(x, 0, z, yaw), { width: radius * 2, depth: 1.7, piers: [half <= 3, half <= 3], top, opening: { half, spring, sill: -9 } });
     near.push(masonry.geometry());
   }
+  // Smaller pieces share a mesh with their neighbours.
+  const areas = new Map(), area = ({ x, z }) => {
+    const key = `${Math.floor(x / 16)}:${Math.floor(z / 16)}`;
+    if (!areas.has(key)) areas.set(key, createMasonry(`${seed}:pieces:${key}`));
+    return areas.get(key);
+  };
+  for (const { x, z, yaw, height, whole } of plan.columns) buildColumn(area({ x, z }), placed(x, 0, z, yaw), { height, whole });
+  for (const { x, y, z, yaw, length, snapped } of plan.lintels) buildLintel(area({ x, z }), placed(x, y, z, yaw), { length, snapped });
+  for (const { x, z, yaw, reach } of plan.ribs) buildRib(area({ x, z }), placed(x, 0, z, yaw), { reach, radius: DOME });
+  for (const { x, y, z, yaw, length } of plan.rings) buildRing(area({ x, z }), placed(x, y, z, yaw), { length });
+  if (plan.throne) buildThrone(area(plan.throne), placed(plan.throne.x, 0.7, plan.throne.z, plan.throne.yaw));
+  near.push(...[...areas.values()].map((masonry) => masonry.geometry()));
   for (const tower of plan.towers) {
     const masonry = createMasonry(`${seed}:tower:${tower.seed}`);
-    buildTower(masonry, placed(tower.x, 0, tower.z, tower.yaw), { half: tower.half, foot: -24, height: tower.height, broken: tower.broken });
+    buildTower(masonry, placed(tower.x, 0, tower.z, tower.yaw), { half: tower.half, foot: tower.foot ?? -24, height: tower.height, broken: tower.broken });
     far.push(masonry.geometry());
   }
   if (plan.viaduct) {

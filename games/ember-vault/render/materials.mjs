@@ -14,6 +14,8 @@ export function createSharedUniforms() {
     uSun: { value: new THREE.Vector3(17, 21, 20).normalize() },
     uActors: { value: Array.from({ length: SHADOW_ACTORS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uArena: { value: new THREE.Vector4(0, 0, 0, 0) },
+    // How the arena is paved: 0 in rings, 1 in rows along the given direction, 2 in great broken wedges.
+    uHall: { value: new THREE.Vector3(0, 0, 1) },
   };
 }
 
@@ -101,27 +103,40 @@ outgoingLight = mix(outgoingLight, mist.rgb + uTorch * torch.z * 0.02, mist.a);
 `;
 
 /**
- * Opens a view through tall stone. Follows the eye ray on to the ground and drops the point if it lands where
- * someone could be standing near the hero. Its shadow stays, so the building still feels present. Masonry passes the
- * middle of each stone as the point, so stones go one by one and the wall reads as broken rather than see-through.
+ * Opens a view past tall scenery. Follows the eye ray on to the ground and returns how much the point is in the way of
+ * somewhere people could be standing near the hero. Shadows stay, so the building still feels present.
  */
-const veilAt = (point) => /* glsl */`
+const VEIL = (openness) => /* glsl */`
+float veilAt(vec3 veiled) {
+  vec3 ray = veiled - cameraPosition; vec2 lands = cameraPosition.xz + ray.xz * (cameraPosition.y - 0.5) / max(-ray.y, 0.05);
+  float ground = smoothstep(0.3, 0.56, ${openness}) * smoothstep(0.95, 1.35, veiled.y) * step(ray.y, -0.05);
+  return max(ground * (1.0 - smoothstep(12.0, 19.0, length(lands - uFocus.xz))), 1.0 - smoothstep(3.0, 6.0, length(ray)));
+}`;
+
+/** Whole stones draw back into the wall one after another. They stay opaque, so nothing is ever speckled. */
+const STONE_VEIL = /* glsl */`
+uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uFocus;
+${VEIL("texture2D(uBake, (lands - uBakeRect.xy) * uBakeRect.zw).w")}
+vec3 withdrawn(vec3 point, vec3 middle) {
+  float order = fract(sin(dot(middle, vec3(12.99, 78.23, 37.72))) * 4375.85) * 0.12;
+  return mix(point, middle, smoothstep(0.38 + order, 0.52 + order, veilAt(middle)));
+}`;
+
+/** Trees and statues are cut along one clean, uneven edge. */
+const CLEAN_CUT = /* glsl */`
 {
-  vec3 veiled = ${point}, ray = veiled - cameraPosition; vec2 lands = cameraPosition.xz + ray.xz * (cameraPosition.y - 0.5) / max(-ray.y, 0.05);
-  float ground = smoothstep(0.3, 0.56, torchAt(vec3(lands.x, 0.0, lands.y)).w) * smoothstep(0.95, 1.35, veiled.y) * step(ray.y, -0.05);
-  float veil = max(ground * (1.0 - smoothstep(12.0, 19.0, length(lands - uFocus.xz))), 1.0 - smoothstep(3.0, 6.0, length(ray)));
-  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float cut = veilAt(vWorld) - 0.5 + (noise2(vWorld.xz * 0.9 + vWorld.y * 0.7) - 0.5) * 0.3;
   #ifdef SOFT_VEIL
-    // Each pixel has four samples, so covering some of them gives real transparency; the grain hides the steps between.
-    diffuseColor.a = 1.0 - smoothstep(0.38, 0.62, veil + (grain - 0.5) * 0.05);
+    // Coverage changes across a single pixel, which smooths the edge without a dotted band.
+    diffuseColor.a = clamp(0.5 - cut / max(fwidth(cut), 0.0001), 0.0, 1.0);
     if (diffuseColor.a < 0.02) discard;
   #else
-    if (smoothstep(0.4, 0.6, veil) > 0.02 + 0.96 * grain) discard;
+    if (cut > 0.0) discard;
   #endif
 }`;
 
 /** Adds baked torchlight, corner darkening and distance haze to a standard material. */
-function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "", fragmentHead = "", shade = "return 1.0;", replace = {}, finish = "", uniforms = {}, veil = "", rich = false }) {
+function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "", fragmentHead = "", shade = "return 1.0;", replace = {}, finish = "", uniforms = {}, veil = false, rich = false }) {
   if (rich) material.defines = { ...material.defines, RICH_MIST: "" };
   if (rich && veil) { material.defines.SOFT_VEIL = ""; material.alphaToCoverage = true; }
   material.onBeforeCompile = (shader) => {
@@ -142,7 +157,8 @@ function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "
         float openness = mix(0.35, 1.0, torch.w) * surfaceOcclusion;
         reflectedLight.indirectDiffuse *= openness; reflectedLight.indirectSpecular *= openness;`)
       .replace("#include <opaque_fragment>", `${finish}\n${FINISH}`);
-    if (veil) fragment = fragment.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${veilAt(veil)}`);
+    if (veil) fragment = fragment.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${CLEAN_CUT}`)
+      .replace("float torchShade(vec4 torch)", `${VEIL("torchAt(vec3(lands.x, 0.0, lands.y)).w")}\nfloat torchShade(vec4 torch)`);
     if (!fragment.includes("float surfaceOcclusion =")) fragment = fragment.replace("void main() {", "void main() {\nfloat surfaceOcclusion = 1.0;");
     for (const [from, to] of Object.entries(replace)) fragment = fragment.replace(from, to);
     shader.fragmentShader = fragment;
@@ -184,7 +200,7 @@ export function createMaterials(shared, textures, { high }) {
     uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh },
       uSlab: { value: textures.stone_color }, uSlabNormal: { value: textures.stone_normal }, uSlabArh: { value: textures.stone_arh } },
     fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh, uSlab, uSlabNormal, uSlabArh;
-      uniform vec4 uActors[${SHADOW_ACTORS}]; uniform vec4 uArena; ${tileFree}
+      uniform vec4 uActors[${SHADOW_ACTORS}]; uniform vec4 uArena; uniform vec3 uHall; ${tileFree}
       vec3 floorNormal; float floorRough;
       float ringLine(float d, float r, float w) { return 1.0 - smoothstep(w * 0.45, w, abs(d - r)); }`,
     // Actors block torchlight, throwing a soft shadow away from the strongest fire.
@@ -208,25 +224,32 @@ export function createMaterials(shared, textures, { high }) {
         float patchy = noise2(vWorld.xz * 0.16) * 0.62 + noise2(vWorld.xz * 0.55 + 7.0) * 0.38;
         float arenaDistance = length(vWorld.xz - uArena.xy);
         float inArena = uArena.z > 0.0 ? 1.0 - smoothstep(uArena.z * 0.82, uArena.z, arenaDistance) : 0.0;
-        // The arena is laid in rings of great flagstones. Some are cracked, some gone, more so towards the rim.
+        // The arena is laid in great flagstones, patterned to suit its hall. Some are cracked, some gone, more so towards the rim.
         float laid = 0.0, slab = 0.0, slabTone = 1.0; vec2 slabTilt = vec2(0.0); vec3 slabNormal = vec3(0.0, 0.0, 1.0);
         if (uArena.z > 0.0 && arenaDistance < uArena.z) {
           laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, arenaDistance + (noise2(vWorld.xz * 0.8) - 0.5) * 2.4);
           vec2 q = vWorld.xz - uArena.xy, outward = q / max(arenaDistance, 0.01);
-          float ringAt = arenaDistance / 1.2, ring = floor(ringAt), many = max(5.0, floor((ring + 0.5) * 1.2 * 6.28318 / 1.85));
-          float turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many, place = mod(floor(turnAt), many);
+          bool rows = uHall.x > 0.5 && uHall.x < 1.5, wedges = uHall.x > 1.5;
+          vec2 onward = uHall.yz, across = vec2(-onward.y, onward.x); float deep = rows ? 1.5 : wedges ? 2.1 : 1.2, wide;
+          float ringAt = rows ? dot(q, onward) / deep + 60.0 : arenaDistance / deep, ring = floor(ringAt), turnAt, place;
+          if (rows) { wide = 2.1; turnAt = dot(q, across) / wide + 60.5; place = floor(turnAt); }
+          else {
+            float many = max(5.0, floor((ring + 0.5) * deep * 6.28318 / (wedges ? 2.9 : 1.85)));
+            turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many; place = mod(floor(turnAt), many); wide = 6.28318 * arenaDistance / many;
+          }
           float id = hash21(vec2(ring * 7.1 + 1.3, place * 3.7 + 0.9)), other = hash21(vec2(place * 5.3 + 2.1, ring * 1.9 + 4.0));
-          vec2 cell = vec2(fract(ringAt), fract(turnAt)) - 0.5, gap = vec2((0.5 - abs(cell.x)) * 1.2, (0.5 - abs(cell.y)) / many * 6.28318 * arenaDistance);
+          vec2 cell = vec2(fract(ringAt), fract(turnAt)) - 0.5, gap = (0.5 - abs(cell)) * vec2(deep, wide);
           float chipped = (noise2(vWorld.xz * 2.7) - 0.5) * 0.09 + (noise2(vWorld.xz * 9.0) - 0.5) * 0.05, within = min(gap.x, gap.y) + chipped - 0.012;
-          float crack = other > 0.55 ? abs(noise2(vWorld.xz * 0.9 + id * 40.0) - 0.5) * 1.1 + abs(noise2(vWorld.xz * 6.0) - 0.5) * 0.06 : 1.0;
+          float crack = other > (wedges ? 0.2 : 0.55) ? abs(noise2(vWorld.xz * 0.9 + id * 40.0) - 0.5) * 1.1 + abs(noise2(vWorld.xz * 6.0) - 0.5) * 0.06 : 1.0;
           float gone = step(id, 0.07 + 0.42 * smoothstep(0.5, 0.92, arenaDistance / uArena.z));
           slab = smoothstep(0.0, 0.06, within) * smoothstep(0.004, 0.026, crack) * (1.0 - gone) * laid;
           vec2 slabUv = vWorld.xz / 2.1 + vec2(id, other) * 9.0;
           vec3 slabArh = texture2D(uSlabArh, slabUv).rgb, face = texture2D(uSlab, slabUv).rgb;
-          slabTone = 0.4 + 0.34 * other;
+          // A paler aisle leads to the throne.
+          slabTone = 0.4 + 0.34 * other + (rows && place == 60.0 ? 0.2 : 0.0);
           slabNormal = texture2D(uSlabNormal, slabUv).xyz * 2.0 - 1.0;
           float rounded = smoothstep(0.2, 0.0, within);
-          vec2 lean = gap.x < gap.y ? outward * sign(cell.x) : vec2(-outward.y, outward.x) * sign(cell.y);
+          vec2 along = rows ? onward : outward, lean = gap.x < gap.y ? along * sign(cell.x) : vec2(-along.y, along.x) * sign(cell.y);
           slabTilt = lean * rounded * 0.75 + (vec2(id, other) - 0.5) * 0.13;
           arh = mix(arh, vec4(slabArh, 1.0), slab); stone = mix(stone, face * slabTone, slab);
         }
@@ -340,14 +363,14 @@ export function createMaterials(shared, textures, { high }) {
   };
 
   /** Loose props keep their own maps and only gain the shared lighting. */
-  const prop = (parameters, key, tint = "", { veil = "" } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
+  const prop = (parameters, key, tint = "", { veil = false } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
     rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil,
     replace: tint ? { "#include <color_fragment>": `#include <color_fragment>\n${tint}` } : {},
   });
 
   /** Coursed stone: weather runs down it, and moss sits on every ledge. */
   const masonry = patch(new THREE.MeshStandardMaterial({ map: textures.stone_color, normalMap: textures.stone_normal, roughnessMap: textures.stone_arh, vertexColors: true, roughness: 1, metalness: 0 }), shared, {
-    rich: high, key: `masonry-${quality}`, veil: "vSeat", vertexHead: "attribute vec3 seat; varying vec3 vFacing, vSeat;", vertex: "vFacing = normal; vSeat = seat;", fragmentHead: "varying vec3 vFacing, vSeat;",
+    rich: high, key: `masonry-${quality}`, vertexHead: `attribute vec3 seat; varying vec3 vFacing; ${STONE_VEIL}`, vertex: "vFacing = normal; transformed = withdrawn(transformed, seat);", fragmentHead: "varying vec3 vFacing;",
     replace: {
       "#include <color_fragment>": /* glsl */`#include <color_fragment>
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.4) * vec3(1.0, 1.0, 0.96) * 0.86;

@@ -48,7 +48,10 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
   ctx.transform(a, b, c, d, e, f);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(planFor(floor, explored), -0.5, -0.5);
+  // A soft dark edge keeps the plan readable over sunlit paving. Drawn twice, as one pass is too faint.
+  ctx.shadowColor = "#050506";
+  ctx.shadowBlur = 5 * density;
+  for (let pass = 0; pass < 2; pass++) ctx.drawImage(planFor(floor, explored), -0.5, -0.5);
   ctx.restore();
   const found = new Set(explored);
   const spot = (cell, color, radius) => {

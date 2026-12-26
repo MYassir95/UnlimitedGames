@@ -181,6 +181,11 @@ export function createAbyss(shared, { high }) {
         void main() {
           vec4 mist = mistAt(vWorld); vec2 p = vWorld.xz * 0.095 + uTime * vec2(0.012, 0.007);
           float billow = noise2(p) * 0.55 + noise2(p * 2.3 + 4.0) * 0.3 + noise2(p * 5.3 - uTime * 0.02) * 0.15;
+          #ifdef RICH_MIST
+            // Torn wisps drift over darker hollows, so even a small gap between walls shows depth.
+            vec2 torn = vWorld.xz * vec2(0.34, 0.62) + noise2(vWorld.xz * 0.23 + 9.0) * 2.6 - uTime * vec2(0.05, 0.02);
+            billow = mix(billow, noise2(torn) * 0.6 + noise2(torn * 2.7 + 5.0) * 0.4, 0.42);
+          #endif
           gl_FragColor = vec4(mist.rgb * mix(0.3, 1.5, smoothstep(0.22, 0.78, billow)), ${opaque ? "1.0" : "smoothstep(0.42, 0.75, billow) * 0.6"});
           ${OUTPUT}
         }`,
