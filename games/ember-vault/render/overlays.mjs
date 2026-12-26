@@ -1,10 +1,10 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { overheadHeight, windupState } from "../visuals.mjs";
-import { NOISE } from "./materials.mjs";
+import { NOISE, SLABS } from "./materials.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
-const EDGE = 0.18, ROUND = 72;
+const EDGE = 0.42, ROUND = 72;
 
 function arc(radius, from, to, steps, [x, z] = [0, 0]) {
   return Array.from({ length: steps + 1 }, (_, i) => {
@@ -75,53 +75,146 @@ export function warningGeometry(shape) {
   return { area, edge };
 }
 
+/** Black-body heat from 0 (cold) through dull red and orange to 1 (yellow-hot). */
+const HEAT = /* glsl */`vec3 heatOf(float t) { t = clamp(t, 0.0, 1.25); return vec3(2.1 * t, 0.95 * pow(t, 2.7), 0.26 * pow(t, 5.0)); }`;
+
 /**
- * The ground splits and glows. The cracks only smoulder until the cue to dodge, then they ignite. The burning part
- * spreads out from the attacker and reaches the border at the moment of the hit.
+ * The glow in post.mjs starts at a luminance of 1.1 and spreads over the figures standing in a warning, which turns
+ * them pale just when they matter most. All warning light therefore stays below it.
  */
-const areaMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 } },
-  vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime; varying float vShare; varying vec2 vGround; ${NOISE} void main() {
-    float reached = smoothstep(uFill + 0.012, uFill - 0.012, vShare), front = reached * smoothstep(uFill - 0.16, uFill, vShare);
-    vec2 bent = vGround + 0.35 * vec2(noise2(vGround * 1.7), noise2(vGround * 1.7 + 9.0));
-    float vein = min(abs(noise2(bent * 1.5) - 0.5), abs(noise2(bent * 2.9 + 5.0) - 0.5) * 1.25);
-    float crack = smoothstep(0.075, 0.012, vein), heat = 0.75 + 0.25 * sin(uTime * 5.0 + bent.x * 3.0 + bent.y * 2.0);
-    vec4 smoulder = vec4(mix(vec3(0.3, 0.02, 0.008), vec3(0.8, 0.09, 0.02), crack * (0.4 + 0.6 * uNear)), 0.36 + 0.1 * uNear + 0.2 * crack);
-    vec3 ahead = mix(vec3(0.55, 0.045, 0.012), vec3(1.2, 0.2, 0.04), crack);
-    vec3 struck = mix(vec3(0.85, 0.085, 0.02), vec3(2.6, 0.75, 0.16) * heat, crack) + vec3(1.3, 0.3, 0.06) * front;
-    vec4 burning = vec4(mix(ahead, struck, reached), mix(0.56 + 0.2 * crack, 0.7 + 0.28 * max(crack, front), reached));
-    gl_FragColor = mix(mix(smoulder, burning, uCued), vec4(2.4, 1.5, 0.7, 0.9), uFlash);
+const WARNING_LIGHT = { edge: 1.05, area: 0.72 };
+const DIM = /* glsl */`vec3 dimmed(vec3 light, float most) { return light * min(1.0, most / max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 0.001)); }`;
+
+/**
+ * Ends a shader whose colour is light already weighted by its alpha. Without post-processing, colours are blended after
+ * conversion for the screen, where faint light would come out far too bright, so there the weight is applied last.
+ * Strong light also covers more of the stone there, or it would bleach to the colour of pale paving.
+ */
+const WEIGHTED = /* glsl */`
+    #ifdef TONE_MAPPING
+      gl_FragColor.a = max(gl_FragColor.a, min(0.95, gl_FragColor.a + 0.55 * dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+    #endif
+    gl_FragColor.rgb /= max(gl_FragColor.a, 0.001);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    gl_FragColor.rgb *= gl_FragColor.a;`;
+
+/**
+ * Finds the gaps in the paving, so that heat rises through the stones that are really there: the arena's slabs, and
+ * the paving texture everywhere else, scattered as `loose` in materials.mjs does it. Gives how deep in a gap a point
+ * is, and how close to one.
+ */
+const PAVING = /* glsl */`${SLABS} uniform sampler2D uPaving; uniform float uLoose;
+vec2 gapsAt(vec2 p) {
+  vec2 uv = vec2(p.x, -p.y) / 3.7, dx = dFdx(uv), dy = dFdy(uv);
+  float k = noise2(uv * 0.55 + 5.0) * 9.0, blend = smoothstep(0.32, 0.68, fract(k));
+  vec2 a = uv + sin(vec2(3.0, 7.0) * floor(k)) * uLoose, b = uv + sin(vec2(3.0, 7.0) * (floor(k) + 1.0)) * uLoose;
+  float height = mix(textureGrad(uPaving, a, dx, dy).b, textureGrad(uPaving, b, dx, dy).b, blend);
+  float around = mix(textureLod(uPaving, a, 6.0).b, textureLod(uPaving, b, 6.0).b, blend);
+  vec2 gaps = vec2(1.0 - smoothstep(-0.13, -0.035, height - around), 1.0 - smoothstep(-0.1, 0.06, height - around));
+  if (uArena.z > 0.0 && distance(p, uArena.xy) < uArena.z) {
+    Slab s = slabAt(p);
+    vec2 slabs = vec2(max(1.0 - smoothstep(0.0, 0.055, s.within), 1.0 - smoothstep(0.004, 0.03, s.crack)),
+      max(1.0 - smoothstep(0.0, 0.3, s.within), 1.0 - smoothstep(0.0, 0.12, s.crack)));
+    gaps = mix(gaps, slabs * (1.0 - s.gone), s.laid);
+  }
+  // Fine splits of its own, for bare earth and for stones too large to show a gap.
+  vec2 bent = p + 0.35 * vec2(noise2(p * 1.7), noise2(p * 1.7 + 9.0));
+  float split = abs(noise2(bent * 1.6) - 0.5) + abs(noise2(p * 7.0) - 0.5) * 0.05;
+  return max(gaps, vec2(0.8 * (1.0 - smoothstep(0.008, 0.034, split)), 0.7 * (1.0 - smoothstep(0.0, 0.12, split))));
+}`;
+
+const GROUND = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  // Heat adds light, alpha only takes light away, so the stone's own detail stays visible in the scorched part.
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+
+/**
+ * The stone chars and heat rises through its gaps. They only smoulder until the cue to dodge, then they ignite. The
+ * burning part spreads out from the attacker and reaches the border at the moment of the hit.
+ */
+const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
+  uniforms: { ...ground, uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 } },
+  vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${PAVING} void main() {
+    float ragged = vShare + (noise2(vGround * 2.6) - 0.5) * 0.07 * (1.0 - uFill);
+    float reached = 1.0 - smoothstep(uFill - 0.02, uFill + 0.02, ragged), front = reached * smoothstep(uFill - 0.16, uFill, ragged);
+    vec2 gaps = gapsAt(vGround);
+    float soot = noise2(vGround * 1.3) * 0.6 + noise2(vGround * 5.3 + 3.0) * 0.4;
+    float stir = 0.72 + 0.28 * sin(uTime * 4.0 + noise2(vGround * 1.1) * 9.0) * noise2(vGround * 3.1 - uTime * 0.6);
+    float seam = mix(0.27 + 0.13 * uNear, mix(0.5, 0.82, reached) + 0.16 * front, uCued) * stir + 0.2 * uFlash;
+    float warm = mix(0.1 + 0.03 * uNear, mix(0.13, 0.2, reached) + 0.14 * front, uCued) * (1.0 - 0.25 * uCalm);
+    vec3 light = heatOf(seam) * gaps.x + vec3(1.0, 0.115, 0.022) * warm * (0.45 + 0.5 * soot + 1.1 * gaps.y);
+    light = dimmed(light + vec3(1.5, 0.6, 0.17) * uFlash * (0.5 + 0.5 * gaps.y), ${WARNING_LIGHT.area});
+    float charred = mix(0.4 + 0.1 * uNear, 0.6, uCued) * (1.0 - 0.2 * uCalm) * (0.7 + 0.6 * soot);
+    gl_FragColor = vec4(light, clamp(max(charred, gaps.x * 0.9), 0.0, 0.95));
+    ${WEIGHTED}
   }` });
 
 /**
- * The countdown to the cue: a hot seam runs both ways round a dim border, at the same pace for every attack, and is
- * still a third open when the border snaps thick and solid. `uCrowd` keeps ordinary enemies' solid borders thinner
+ * A burning crack around the area. Its outer side is the exact edge of the hit; only the inner side is ragged, and
+ * the stone behind it is charred black so the line stands out on sunlit and on shadowed ground.
+ * The countdown to the cue: a hot seam runs both ways round the dim crack, at the same pace for every attack, and is
+ * still a third open when the whole crack bursts wide and bright. `uCrowd` keeps ordinary enemies' borders thinner
  * and darker, as several often overlap.
  */
-const edgeMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+const edgeMaterial = () => new THREE.ShaderMaterial({ ...GROUND,
   uniforms: { uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 } },
-  vertexShader: "attribute vec2 strip; varying vec2 vStrip; void main() { vStrip = strip; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; varying vec2 vStrip; void main() {
+  vertexShader: "attribute vec2 strip; varying vec2 vStrip; varying vec2 vGround; void main() { vStrip = strip; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} void main() {
     float far = abs(vStrip.x * 2.0 - 1.0), run = 1.0 - uGap, seam = max(uCued, step(far, run)), tip = seam * (1.0 - uCued) * smoothstep(run - 0.07, run, far);
-    if (vStrip.y > mix(mix(0.4, 0.7, seam), mix(1.0, 0.6, uCrowd), uCued)) discard;
-    vec3 color = mix(vec3(0.75, 0.09, 0.025), mix(vec3(1.6, 0.42, 0.08), vec3(1.9, 0.62, 0.16) * mix(1.0, 0.8, uCrowd), uCued), seam) + vec3(1.2, 0.9, 0.5) * max(tip, uFlash);
-    gl_FragColor = vec4(color, mix(0.6, mix(1.0, 0.8, uCrowd * uCued), seam));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    float ragged = noise2(vGround * 3.3) * 0.6 + noise2(vGround * 10.0 + 4.0) * 0.4, inward = vStrip.y * ${EDGE.toFixed(2)};
+    float width = mix(mix(0.045, 0.075, seam), mix(0.155, 0.09, uCrowd), uCued) * (0.6 + 0.8 * ragged);
+    float core = 1.0 - smoothstep(width * 0.6, width, inward), spill = exp(-inward / mix(0.05, 0.11, uCued)) * (1.0 - smoothstep(0.6, 1.0, vStrip.y));
+    float heat = mix(0.36, mix(0.66, mix(0.98, 0.84, uCrowd), uCued), seam) * (0.86 + 0.28 * ragged) + max(0.3 * tip, 0.18 * uFlash);
+    float charred = 0.72 * (1.0 - smoothstep(0.35, 1.0, vStrip.y + (ragged - 0.5) * 0.5));
+    // White-hot at the cue by its colour rather than by its brightness.
+    vec3 line = mix(heatOf(heat), vec3(1.28, 1.02, 0.7), uCued * (1.0 - uCrowd) * (0.7 + 0.3 * uFlash));
+    vec3 light = dimmed(line, ${WARNING_LIGHT.edge}) * core + heatOf(heat * 0.6) * spill * 0.4 * (1.0 - core);
+    gl_FragColor = vec4(light, max(core, charred));
+    ${WEIGHTED}
   }` });
 
+/** The hero's body and the "!" at size 1 with its dark outline, in metres. */
+const HERO = { half: 0.6, height: 2.1, margin: 0.35 }, MARK = { half: 0.125, top: 0.3, bottom: 0.36 }, spot = new THREE.Vector3();
+
+/**
+ * How far a "!" drawn `up` metres above `root` moves sideways on screen to leave the hero uncovered. It slides along
+ * at the height of its attacker's head, so it still belongs to the attacker. Keeps to `side` (-1 or 1) unless the
+ * other one is clearly shorter, so it doesn't flicker between the two.
+ */
+function besideHero(root, up, size, hero, camera, side) {
+  const view = camera.matrixWorldInverse;
+  spot.copy(root).applyMatrix4(view);
+  const depth = -spot.z, x = spot.x, y = spot.y + up, half = MARK.half * size;
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  for (const height of [0, HERO.height]) {
+    spot.set(hero.x, height, hero.z).applyMatrix4(view);
+    if (depth <= 0 || spot.z >= -0.1) return 0;
+    // Everything as large as it looks at the mark's own distance.
+    const scale = depth / -spot.z;
+    left = Math.min(left, (spot.x - HERO.half) * scale);
+    right = Math.max(right, (spot.x + HERO.half) * scale);
+    low = Math.min(low, (spot.y - HERO.margin) * scale);
+    high = Math.max(high, (spot.y + HERO.margin) * scale);
+  }
+  if (x + half <= left || x - half >= right) return 0;
+  const near = 1 - THREE.MathUtils.smoothstep(Math.max(low - y - MARK.top * size, y - MARK.bottom * size - high), 0, 0.3);
+  const over = right + half - x, under = left - half - x, lead = side * 0.25;
+  return near * (over - lead < -under + lead ? over : under);
+}
+
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
-export function createOverlays() {
-  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map();
+export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) } } = {}) {
+  const ground = { uArena, uHall, uPaving: { value: null }, uLoose: { value: 0 } };
+  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
-  // A drawn blade catching the light: a tall four-pointed star.
-  const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.26], [0.045, 0.045], [0.17, 0], [0.045, -0.045], [0, -0.26], [-0.045, -0.045], [-0.17, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const mark = new THREE.ShapeGeometry([
+    new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.04, -0.1], [-0.04, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
+    new THREE.Shape([[0, -0.15], [0.065, -0.22], [0, -0.29], [-0.065, -0.22]].map(([x, y]) => new THREE.Vector2(x, y))),
+  ]);
   const paints = {
     frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
-    mark: flat("#ffe2b0"), shade: flat("#c2280c", { opacity: 0.85 }),
+    mark: flat("#ffdc94"), shade: flat("#1c0a06", { opacity: 0.9 }),
   };
   const mesh = (geometry, paint, order, parent) => {
     const item = new THREE.Mesh(geometry, paints[paint]);
@@ -133,7 +226,7 @@ export function createOverlays() {
     const root = new THREE.Group(), board = new THREE.Group(), warning = new THREE.Group();
     const entry = { root, board, warning,
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
-    mesh(mark, "shade", 36, warning).scale.set(1.5, 1.2, 1);
+    mesh(mark, "shade", 36, warning).scale.set(1.45, 1.24, 1);
     mesh(mark, "mark", 37, warning);
     root.add(board, warning);
     object.add(root);
@@ -141,7 +234,7 @@ export function createOverlays() {
     return entry;
   };
   const makeGround = () => {
-    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial()), edge = new THREE.Mesh(undefined, edgeMaterial());
+    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial(ground)), edge = new THREE.Mesh(undefined, edgeMaterial());
     area.renderOrder = 30;
     edge.renderOrder = 31;
     root.add(area, edge);
@@ -156,35 +249,42 @@ export function createOverlays() {
     for (const state of attacks) {
       const { active, fill, cueIn, cued, flash } = windupState(state);
       if (!active) continue;
-      const { x, z, dx, dz, shape } = state.area, ground = grounds[used++] ?? makeGround();
+      const { x, z, dx, dz, shape } = state.area, drawn = grounds[used++] ?? makeGround();
       if (!shapes.has(shape)) shapes.set(shape, warningGeometry(shape));
       const { area, edge } = shapes.get(shape);
-      ground.root.visible = true;
-      ground.root.position.x = x;
-      ground.root.position.z = z;
-      ground.root.rotation.y = Math.atan2(dx, dz);
-      ground.area.geometry = area;
-      const { uniforms } = ground.area.material, lines = ground.edge.material.uniforms;
+      drawn.root.visible = true;
+      drawn.root.position.x = x;
+      drawn.root.position.z = z;
+      drawn.root.rotation.y = Math.atan2(dx, dz);
+      drawn.area.geometry = area;
+      const { uniforms } = drawn.area.material, lines = drawn.edge.material.uniforms;
       uniforms.uFill.value = fill;
       uniforms.uTime.value = time;
       uniforms.uCued.value = lines.uCued.value = Number(cued);
       lines.uGap.value = 1 / 3 + 0.45 * Math.min(1, cueIn / 0.6);
       uniforms.uNear.value = 1 - lines.uGap.value;
       // The larger the area, the fainter its flash, so none of them lights up the whole screen.
-      uniforms.uFlash.value = flash * (state.boss ? 0.6 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
+      uniforms.uFlash.value = flash * (state.boss ? 0.48 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
       lines.uFlash.value = flash * (state.boss ? 1 : 0.3);
-      lines.uCrowd.value = state.boss ? 0 : 1;
-      ground.edge.geometry = edge;
+      lines.uCrowd.value = uniforms.uCalm.value = state.boss ? 0 : 1;
+      drawn.edge.geometry = edge;
     }
     for (let i = used; i < grounds.length; i++) grounds[i].root.visible = false;
   }
   return {
     object,
-    update(enemies, camera, attacks = [], time = 0) {
+    /** Takes the paving texture the floor is drawn with. `loose` when the floor scatters it to hide its repeats. */
+    setPaving(texture, loose) {
+      ground.uPaving.value = texture;
+      ground.uLoose.value = Number(loose);
+    },
+    /** `hero` is where the hero is drawn, so that no "!" covers him. */
+    update(enemies, camera, attacks = [], time = 0, hero = null) {
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
+        if (!windup.cued) sides.delete(enemy.id);
         if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
@@ -196,9 +296,12 @@ export function createOverlays() {
         entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.cued;
+        if (!windup.cued) continue;
         // Above the bar on screen, whatever the camera's angle. It lands large and settles.
         const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
-        entry.warning.position.y = 0.16 + size * 0.35;
+        const up = 0.16 + size * 0.35, aside = hero ? besideHero(entry.root.position, up, size, hero, camera, sides.get(enemy.id) ?? 0) : 0;
+        if (aside) sides.set(enemy.id, Math.sign(aside));
+        entry.warning.position.set(aside, up, 0);
         entry.warning.scale.setScalar(size);
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;

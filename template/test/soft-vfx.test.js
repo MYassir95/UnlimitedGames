@@ -52,6 +52,18 @@ test("soft particles stay bounded and replace the oldest", () => {
   assert.throws(() => defineSoftStyle({ colour: "#ffffff" }), RangeError);
 });
 
+test("soft particles draw debris under sparks and cool towards their end colour", () => {
+  const particles = createSoftParticles({ capacity: 4 });
+  particles.emit(defineSoftStyle({ color: "#ffffff", cool: "#000000", life: [1, 1], size: [1, 1] }), { x: 1, y: 0, z: 0 });
+  particles.emit(defineSoftStyle({ form: "smoke", life: [1, 1], size: [1, 1] }), { x: 2, y: 0, z: 0 });
+  particles.update(0.5);
+  const drawn = [];
+  particles.write({ sprite: (x, _y, _z, _w, _l, color, _o, _s, _axis, form, _seed, age) => drawn.push({ x, shade: color[0], form, age }) });
+  assert.deepEqual(drawn, [{ x: 2, shade: 1, form: 1, age: 0.5 }, { x: 1, shade: 0.5, form: 0, age: 0.5 }]);
+  assert.throws(() => defineSoftStyle({ form: "blob" }), RangeError);
+  assert.throws(() => defineSoftStyle({ cool: "red" }), TypeError);
+});
+
 test("sweep trail expires, skips bunched samples and ignores a single sample", () => {
   const trail = createSweepTrail({ capacity: 4, life: 0.2, minStep: 0.1 });
   const bands = [];

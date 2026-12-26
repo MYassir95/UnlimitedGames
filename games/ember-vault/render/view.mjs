@@ -1,5 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { enemyKind } from "../attacks.mjs";
+import { EFFECT_LIMITS } from "../effects.mjs";
 import { actorSize, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -59,7 +60,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   moon.shadow.normalBias = 0.035;
   moon.shadow.radius = 3;
   scene.add(moon, moon.target, hero, feature);
-  const batch = createSoftBatch({ maxQuads: 512 }), overlays = createOverlays();
+  const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared);
   scene.add(batch.object, overlays.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
@@ -90,6 +91,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     materials?.dispose();
     materials = createMaterials(shared, assets.textures, { high });
     for (const texture of Object.values(assets.textures)) texture.anisotropy = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
+    overlays.setPaving(assets.textures.floor_arh, high);
     environment = buildEnvironment({ ...current, assets, materials, shared, high });
     scene.add(environment.group);
   }
@@ -153,7 +155,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     const used = { ranger: 0, bolt: 0 };
     for (const projectile of projectiles) {
       const isArrow = projectile.kind === "ranger", pool = isArrow ? arrows : bolts, index = isArrow ? used.ranger++ : used.bolt++;
-      if (!pool[index]) scene.add(pool[index] = isArrow ? createArrow() : createBolt());
+      if (!pool[index]) scene.add(pool[index] = isArrow ? createArrow() : createBolt(shared));
       pool[index].visible = true;
       pool[index].position.set(projectile.x, projectileHeight(projectile), projectile.z);
       pool[index].rotation.y = Math.atan2(projectile.dx, projectile.dz);
@@ -211,12 +213,12 @@ export function createVaultView(canvas, { onProgress } = {}) {
       placeMoon();
       shared.uTime.value = time;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
-      let blocked = 0;
+      let blocked = 0, heroPose = null;
       const block = (pose, actor) => {
         if (blocked < SHADOW_ACTORS) blockers[blocked++].set(pose.x, pose.z, actorSize(actor), 1 - Math.min(1, pose.death * 1.4));
       };
       if (zone) {
-        const pose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
+        const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
         drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: flashes.has("hero") });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
@@ -232,7 +234,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
-      overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time);
+      overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
