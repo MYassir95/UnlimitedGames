@@ -17,6 +17,12 @@ class FakeAudioParam {
   exponentialRampToValueAtTime(value) {
     this.value = value;
   }
+
+  setTargetAtTime(value) {
+    this.value = value;
+  }
+
+  cancelScheduledValues() {}
 }
 
 class FakeNode {
@@ -61,6 +67,7 @@ class FakeAudioContext {
 
   createBufferSource() {
     const source = new FakeNode();
+    source.playbackRate = new FakeAudioParam();
     source.startCalls = 0;
     source.stopCalls = 0;
     source.start = (...args) => {
@@ -70,6 +77,13 @@ class FakeAudioContext {
     source.stop = () => { source.stopCalls += 1; };
     this.sources.push(source);
     return source;
+  }
+
+  createDynamicsCompressor() {
+    const compressor = new FakeNode();
+    for (const name of ["threshold", "knee", "ratio", "attack", "release"]) compressor[name] = new FakeAudioParam();
+    this.compressor = compressor;
+    return compressor;
   }
 
   createBuffer(_channels, length) {
@@ -358,5 +372,42 @@ test("procedural test song needs no asset and contains synthesized samples", (t)
   const samples = buffer.getChannelData(0);
   assert.ok(samples.some((sample) => sample !== 0));
   assert.ok(samples.length > 0);
+  audio.dispose();
+});
+
+test("decoded buffers play as overlapping voices that can fade, stop, and loop", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const bus = createEventBus();
+  const audio = createAudioSystem(bus);
+  assert.equal(audio.playBuffer({ duration: 1 }), null);
+  assert.equal(await audio.unlock(), true);
+  let ended = 0;
+  const first = audio.playBuffer({ duration: 1 }, { gain: 0.5, offset: 0.1, delay: 0.2, onEnded: () => { ended += 1; } });
+  const second = audio.playBuffer({ duration: 1 }, { channel: "music", loop: true, loopStart: 0.1, loopEnd: 0.9 });
+  const [one, two] = contexts[0].sources;
+  assert.deepEqual(one.startArguments, [1.2, 0.1]);
+  assert.equal(one.connections[0].gain.value, 0.5);
+  assert.deepEqual([two.loop, two.loopStart, two.loopEnd], [true, 0.1, 0.9]);
+  assert.notEqual(one.connections[0].connections[0], two.connections[0].connections[0]);
+  second.setGain(0.25, 1);
+  assert.equal(two.connections[0].gain.value, 0.25);
+  first.stop();
+  first.stop();
+  assert.equal(one.stopCalls, 1);
+  one.onended();
+  assert.equal(ended, 1);
+  audio.dispose();
+  assert.equal(two.stopCalls, 1);
+  assert.equal(audio.playBuffer({ duration: 1 }), null);
+});
+
+test("the optional limiter sits between the mix and the output", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const audio = createAudioSystem(createEventBus(), { limiter: true });
+  await audio.unlock();
+  const [context] = contexts;
+  assert.equal(context.gains[0].connections[0], context.compressor);
+  assert.equal(context.compressor.connections[0].connections[0], context.destination);
+  assert.ok(context.compressor.connections[0].gain.value < 1);
   audio.dispose();
 });

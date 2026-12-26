@@ -50,7 +50,8 @@ for (const group of ["warden", "ranger", "arcanist", "hero", "release", "flight"
 for (const key of ["finish", "dust", "embers"]) STYLES[key] = defineSoftStyle(STYLES[key]);
 
 const SWING = { color: "#8fbaf0", opacity: 0.3, tipColor: "#e6f2ff", tipOpacity: 0.75, tipWidth: 0.07 };
-const FALL_LANDS = 0.55;
+/** Death progress at which a falling body reaches the ground. */
+export const FALL_LANDS = 0.55;
 
 function bladeEdge(pose) {
   const weapon = heroWeapon(pose, "warden");
