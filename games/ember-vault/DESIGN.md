@@ -100,6 +100,7 @@ numbers match the picture.
   how the floor in `materials.mjs` lays its stones, so change both together. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
   the exact edge of the hit, and only its inner side is ragged.
+  At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
 - `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch, and lights smoke,
   debris and blade trails with the sun, its shadows and the braziers.
 - `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by

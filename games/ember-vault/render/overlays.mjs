@@ -153,7 +153,7 @@ const edgeMaterial = () => new THREE.ShaderMaterial({ ...GROUND,
     float ragged = noise2(vGround * 3.3) * 0.6 + noise2(vGround * 10.0 + 4.0) * 0.4, inward = vStrip.y * ${EDGE.toFixed(2)};
     float width = mix(mix(0.045, 0.075, seam), mix(0.135, 0.09, uCrowd), uCued) * (0.6 + 0.8 * ragged);
     float core = 1.0 - smoothstep(width * 0.6, width, inward), spill = exp(-inward / mix(0.05, 0.11, uCued)) * (1.0 - smoothstep(0.6, 1.0, vStrip.y));
-    float heat = mix(0.36, mix(0.66, mix(0.98, 0.84, uCrowd), uCued), seam) * (0.86 + 0.28 * ragged) + 0.3 * max(tip, uFlash);
+    float heat = mix(0.36, mix(0.66, mix(0.98, 0.84, uCrowd), uCued), seam) * (0.86 + 0.28 * ragged) + max(0.3 * tip, 0.18 * uFlash);
     float charred = 0.72 * (1.0 - smoothstep(0.35, 1.0, vStrip.y + (ragged - 0.5) * 0.5));
     gl_FragColor = vec4(heatOf(heat) * core + heatOf(heat * 0.6) * spill * 0.4 * (1.0 - core), max(core, charred));
     #include <tonemapping_fragment>
@@ -165,11 +165,13 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {})
   const ground = { uArena, uPaving: { value: null }, uLoose: { value: 0 } };
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
-  // A drawn blade catching the light: a tall four-pointed star.
-  const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.26], [0.045, 0.045], [0.17, 0], [0.045, -0.045], [0, -0.26], [-0.045, -0.045], [-0.17, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const mark = new THREE.ShapeGeometry([
+    new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.04, -0.1], [-0.04, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
+    new THREE.Shape([[0, -0.15], [0.065, -0.22], [0, -0.29], [-0.065, -0.22]].map(([x, y]) => new THREE.Vector2(x, y))),
+  ]);
   const paints = {
     frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
-    mark: flat("#ffe2b0"), shade: flat("#c2280c", { opacity: 0.85 }),
+    mark: flat("#ffdc94"), shade: flat("#1c0a06", { opacity: 0.9 }),
   };
   const mesh = (geometry, paint, order, parent) => {
     const item = new THREE.Mesh(geometry, paints[paint]);
@@ -181,7 +183,7 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {})
     const root = new THREE.Group(), board = new THREE.Group(), warning = new THREE.Group();
     const entry = { root, board, warning,
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
-    mesh(mark, "shade", 36, warning).scale.set(1.5, 1.2, 1);
+    mesh(mark, "shade", 36, warning).scale.set(1.45, 1.24, 1);
     mesh(mark, "mark", 37, warning);
     root.add(board, warning);
     object.add(root);
@@ -219,7 +221,7 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() } } = {})
       lines.uGap.value = 1 / 3 + 0.45 * Math.min(1, cueIn / 0.6);
       uniforms.uNear.value = 1 - lines.uGap.value;
       // The larger the area, the fainter its flash, so none of them lights up the whole screen.
-      uniforms.uFlash.value = flash * (state.boss ? 0.6 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
+      uniforms.uFlash.value = flash * (state.boss ? 0.48 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
       lines.uFlash.value = flash * (state.boss ? 1 : 0.3);
       lines.uCrowd.value = uniforms.uCalm.value = state.boss ? 0 : 1;
       drawn.edge.geometry = edge;

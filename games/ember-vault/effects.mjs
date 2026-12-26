@@ -5,8 +5,8 @@ export const EFFECT_LIMITS = Object.freeze({ particles: 256, quads: 640 });
 
 const styled = (styles) => Object.fromEntries(Object.entries(styles).map(([key, style]) => [key, defineSoftStyle(style)]));
 // Matter is lit by the scene where it is drawn, so its colours are those of the thing itself.
-const dust = { form: "smoke", solid: 1, speed: [0.8, 2], spread: 0.7, life: [0.4, 0.7], size: [0.14, 0.44], drag: 3, lift: 0.25, jitter: 0.06, color: "#8f8575", opacity: 0.4 };
-const chips = { form: "chip", solid: 1, speed: [2.5, 6], spread: 0.8, life: [0.35, 0.6], size: [0.05, 0.038], gravity: 14, lift: 2.2, lead: 0.03, color: "#766d61" };
+const dust = { form: "smoke", solid: 1, speed: [0.8, 2], spread: 0.7, life: [0.4, 0.7], size: [0.24, 0.62], drag: 3, lift: 0.25, jitter: 0.06, color: "#b5a990", opacity: 0.75 };
+const chips = { form: "chip", solid: 1, speed: [2.5, 6], spread: 0.8, life: [0.35, 0.6], size: [0.058, 0.044], gravity: 14, lift: 2.2, lead: 0.03, color: "#8d8374" };
 const sparks = { speed: [5, 12], spread: 0.6, life: [0.16, 0.36], size: [0.026, 0.01], stretch: 0.03, gravity: 13, drag: 2.5, lift: 1.6, lead: 0.05,
   color: "#ffe0a6", cool: "#a8421c", opacity: 0.95 };
 const motes = { speed: [2.5, 7], spread: 0.8, life: [0.25, 0.55], size: [0.036, 0.01], drag: 4.5, lift: 0.8, lead: 0.05, color: "#d9ccf4", cool: "#584a86", opacity: 0.9 };
@@ -22,12 +22,12 @@ const STYLES = {
   }),
   ranger: styled({
     chips: { ...chips, form: "splinter", count: 4, aspect: 5, size: [0.022, 0.018], speed: [3, 7.5], spread: 0.5, gravity: 11, color: "#a08259" },
-    dust: { ...dust, count: 2, size: [0.1, 0.32], color: "#a0947f", opacity: 0.32 },
+    dust: { ...dust, count: 2, size: [0.14, 0.38], color: "#bdb097", opacity: 0.45 },
     flash: { size: [0.12, 0.2], life: [0.06, 0.06], color: "#f4e6c4", opacity: 0.4 },
     sparks: { ...sparks, count: 4, speed: [7, 14], spread: 0.3 },
   }),
   arcanist: styled({
-    dust: { ...dust, count: 4, speed: [0.9, 2.4], size: [0.16, 0.5], life: [0.4, 0.75], color: "#7d7296", opacity: 0.42 },
+    dust: { ...dust, count: 4, speed: [0.9, 2.4], size: [0.2, 0.56], life: [0.4, 0.75], color: "#8f83ab", opacity: 0.52 },
     flash: { size: [0.26, 0.5], life: [0.11, 0.11], color: "#b7a6dc", opacity: 0.4 },
     sparks: { ...motes, count: 11 },
   }),
@@ -49,31 +49,31 @@ const STYLES = {
     smoke: { ...dust, speed: [0.1, 0.4], spread: 1.5, size: [0.1, 0.26], life: [0.3, 0.5], color: "#7d7296", opacity: 0.3 },
   }),
   dodge: styled({
-    kick: { ...dust, count: 5, speed: [1.4, 3.4], spread: 0.5, size: [0.13, 0.5], life: [0.4, 0.75], opacity: 0.45 },
-    grit: { ...chips, count: 4, size: [0.024, 0.018], speed: [2, 4.5], spread: 0.6, lift: 1.4 },
-    scuff: { ...dust, count: 1, speed: [0.3, 0.9], spread: 1.2, size: [0.12, 0.38], life: [0.35, 0.6], opacity: 0.34 },
+    kick: { ...dust, count: 9, speed: [1.2, 5], spread: 0.9, jitter: 0.22, color: "#c2b69c", size: [0.3, 0.8], life: [0.45, 0.85], opacity: 0.85 },
+    grit: { ...chips, count: 4, size: [0.036, 0.028], speed: [2, 4.5], spread: 0.6, lift: 1.4 },
+    scuff: { ...dust, count: 2, speed: [0.4, 1.3], jitter: 0.2, spread: 1.2, size: [0.26, 0.65], life: [0.4, 0.7], opacity: 0.8 },
     // A blow that just misses drags the air and a few pale sparks past the hero.
     graze: { ...dust, count: 3, speed: [2, 3.6], spread: 0.35, size: [0.09, 0.34], life: [0.25, 0.45], color: "#b4aea2", opacity: 0.36 },
     glint: { ...sparks, count: 5, speed: [5, 9], spread: 0.3, gravity: 5, color: "#fbf3df", cool: "#8d8878" },
   }),
   // What each attacker's blow throws up from the ground it hits.
   strike: {
-    ordinary: styled({ dust: { ...dust, speed: [0.5, 1.2], size: [0.12, 0.36], opacity: 0.32 } }),
-    gatekeeper: styled({ dust: { ...dust, speed: [0.7, 1.7], size: [0.22, 0.8], life: [0.5, 0.95], opacity: 0.46 },
-      bits: { ...chips, speed: [1.5, 4], spread: 0.7, size: [0.075, 0.06], life: [0.45, 0.75], lift: 3.2 } }),
-    "hollow-king": styled({ dust: { ...dust, speed: [0.5, 1.4], size: [0.22, 0.85], life: [0.6, 1.1], lift: 0.5, color: "#5b5f66", opacity: 0.5 },
+    ordinary: styled({ dust: { ...dust, speed: [0.5, 1.2], size: [0.18, 0.46], opacity: 0.46 } }),
+    gatekeeper: styled({ dust: { ...dust, speed: [1.2, 3], count: 2, size: [0.5, 1.35], life: [0.55, 1], jitter: 0.25, opacity: 0.85 },
+      bits: { ...chips, speed: [1.5, 4], spread: 0.7, size: [0.1, 0.085], life: [0.5, 0.8], lift: 3.6 } }),
+    "hollow-king": styled({ dust: { ...dust, speed: [1, 2.6], count: 2, size: [0.5, 1.35], life: [0.6, 1.1], jitter: 0.25, lift: 0.5, color: "#8a9199", opacity: 0.8 },
       bits: { ...motes, speed: [0.6, 2], life: [0.4, 0.9], size: [0.032, 0.01], lift: 1.6, color: "#d5dde0", cool: "#4c565c" } }),
-    "vault-heart": styled({ dust: { ...dust, speed: [0.5, 1.3], size: [0.22, 0.8], life: [0.55, 1], lift: 0.6, color: "#4d4642", opacity: 0.5 },
-      bits: { ...sparks, speed: [1.5, 4], spread: 0.8, life: [0.35, 0.8], size: [0.032, 0.012], gravity: 6, lift: 3, color: "#ffc27a", cool: "#7a2a12" } }),
+    "vault-heart": styled({ dust: { ...dust, speed: [1, 2.6], count: 2, size: [0.5, 1.3], life: [0.55, 1], jitter: 0.25, lift: 0.6, color: "#988a7e", opacity: 0.9 },
+      bits: { ...sparks, speed: [1.5, 4.5], spread: 0.8, life: [0.5, 1], size: [0.055, 0.02], gravity: 6, lift: 3, color: "#ffc27a", cool: "#7a2a12" } }),
   },
   ...styled({
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
-    fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.16, 0.55], life: [0.45, 0.8], jitter: 0.12 },
+    fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
     embers: { speed: [0.1, 0.4], spread: 1.2, life: [0.5, 0.9], size: [0.03, 0.01], lift: 1.2, drag: 0.6, jitter: 0.22, color: "#ffbf7d", cool: "#7a2a12", opacity: 0.9 },
     ash: { form: "chip", solid: 1, speed: [0.1, 0.45], spread: 1.4, life: [0.7, 1.2], size: [0.034, 0.02], lift: 0.8, drag: 0.7, jitter: 0.25, color: "#4a4541", opacity: 0.85 },
   }),
 };
-const MAX_STRIKE_SPOTS = 26;
+const MAX_STRIKE_SPOTS = 22;
 
 const SWING = { color: "#aeb6bd", opacity: 0.26, tipColor: "#eef0ee", tipOpacity: 0.62, tipWidth: 0.05 };
 /** Death progress at which a falling body reaches the ground. */

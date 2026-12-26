@@ -63,12 +63,12 @@ export function createSoftBatch({ maxQuads = 512, shared = {} } = {}) {
         // The tint is premultiplied; alpha below its brightness makes the quad glow instead of cover.
         if (form < 0.5) gl_FragColor = vec4(vTint.rgb * uGain, vTint.a) * fall * fall;
         else if (form < 1.5) {
-          // Smoke: a billowing ball that thins from its edges and tears into wisps as it ages.
-          vec2 p = vShape * 1.25 + seed * 37.0 + vec2(0.0, -age * 0.7);
+          // Smoke: a loose cloud that thins into the ground and tears into wisps as it ages. It scatters light, so shade dims it less.
+          vec2 p = vShape * 1.7 + seed * 37.0 + vec2(0.0, -age * 0.7);
           float billow = noise2(p * 1.6) * 0.58 + noise2(p * 3.7 + 5.0) * 0.28 + noise2(p * 8.1 + 9.0) * 0.14;
-          float body = smoothstep(0.1 + age * 0.42, 0.62 + age * 0.3, billow * 0.75 + fall * 0.55) * smoothstep(0.0, 0.45, fall);
+          float body = smoothstep(0.42 + age * 0.26, 1.02 + age * 0.1, billow + fall * 0.4) * fall * smoothstep(0.0, 0.4, vWorld.y);
           vec3 bulge = normalize(vec3(vShape + (billow - 0.5) * 0.9, sqrt(fall) + 0.35));
-          gl_FragColor = vec4(vTint.rgb * lightAt(0.35 + 0.65 * max(0.0, dot(bulge, vSunSeen))), vTint.a) * body;
+          gl_FragColor = vec4(vTint.rgb * (lightAt(0.3 + 0.4 * max(0.0, dot(bulge, vSunSeen))) + 0.2), vTint.a) * body;
         } else if (form < 3.5) {
           // Debris: a tumbling shard with straight broken sides, or a splinter that points along its flight.
           float cut, facing;
