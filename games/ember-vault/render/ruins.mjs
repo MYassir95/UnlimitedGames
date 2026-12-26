@@ -388,7 +388,7 @@ export function treeGeometries() {
       const sides = level === 0 ? 9 : level === 1 ? 6 : level === 2 ? 4 : 3, rings = level === 0 ? 8 : level < 3 ? 5 : 3, at = start.clone(), dir = heading.clone();
       const first = position.length / 3, forks = [];
       for (let ring = 0; ring <= rings; ring++) {
-        const t = ring / rings, flare = level === 0 ? 1 + 1.3 * Math.max(0, 0.2 - t) / 0.2 : 1, r = radius * (1 - t * 0.62) * flare;
+        const t = ring / rings, flare = level === 0 ? 1 + 1.3 * Math.max(0, 0.2 - t) / 0.2 : 1, r = Math.max(0.016, radius * (1 - t * 0.62) * flare); // Thinner twigs break into dots on screen.
         up.copy(dir).normalize();
         side.set(up.y, -up.x, 0.13).cross(up).normalize();
         other.crossVectors(up, side);

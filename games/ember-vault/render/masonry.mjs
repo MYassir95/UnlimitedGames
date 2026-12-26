@@ -54,22 +54,24 @@ export function createMasonry(seed) {
       });
       for (const i of BLOCK.index) index.push(first + i);
     },
-    /** One round stone of a column, fluted if asked. The matrix places its middle and y runs along it. */
-    drum(matrix, radius, height, { flutes = 0, tone = 1, taper = 1 } = {}) {
-      const sides = flutes ? flutes * 2 : 14, first = position.length / 3, shade = tone * (0.8 + rng.next() * 0.3), u0 = rng.next(), turn = rng.next() * TAU, bevel = Math.min(0.05, height * 0.2);
-      const chip = Array.from({ length: sides }, () => rng.next() < 0.16 ? 0.86 + rng.next() * 0.1 : 1);
+    /** One round stone of a column, fluted if asked. The matrix places its middle and y runs along it. Stones that share `turn` have flutes that line up. */
+    drum(matrix, radius, height, { flutes = 0, tone = 1, taper = 1, turn = rng.next() * TAU, buried = false } = {}) {
+      const sides = flutes ? flutes * 2 : 14, first = position.length / 3, shade = tone * (0.8 + rng.next() * 0.3), u0 = rng.next(), bevel = Math.min(flutes ? 0.01 : 0.05, height * 0.2);
+      const chip = Array.from({ length: sides }, () => rng.next() < 0.1 ? 0.88 + rng.next() * 0.09 : 1);
       const rings = [[0, -1, 0, -1], [-bevel, -1, 0, -1], [0, -1, bevel, 0], [0, 1, -bevel, 0], [-bevel, 1, 0, 1], [0, 1, 0, 1]];
       rings.forEach(([inset, end, lift, flat], ring) => {
         const hub = ring === 0 || ring === 5, r = hub ? 0 : (radius * (end > 0 ? taper : 1) + inset);
         for (let i = 0; i <= sides; i++) {
-          const angle = turn + i / sides * TAU, k = i % sides, worn = flutes && k % 2 ? 0.93 : 1;
+          const angle = turn + i / sides * TAU, k = i % sides, worn = flutes && k % 2 ? 0.92 : 1, hollow = shade * (flutes && flat && !hub ? (buried ? 0.12 : 0.42) : worn < 1 && !flat ? 0.5 : 1);
           p.set(Math.cos(angle) * r * worn * (end > 0 ? chip[k] : 1), end * height / 2 + lift, Math.sin(angle) * r * worn * (end > 0 ? chip[k] : 1)).applyMatrix4(matrix);
-          n.set(flat ? 0 : Math.cos(angle), flat, flat ? 0 : Math.sin(angle)).transformDirection(matrix);
+          // The lip of a buried joint is lit like the shaft around it; facing up, it would catch the sun as a bright line.
+          const level = flat && !buried;
+          n.set(level ? 0 : Math.cos(angle), level ? flat : 0, level ? 0 : Math.sin(angle)).transformDirection(matrix);
           position.push(p.x, p.y, p.z);
           normal.push(n.x, n.y, n.z);
           seat.push(matrix.elements[12], matrix.elements[13], matrix.elements[14]);
           uv.push(flat ? Math.cos(angle) * r / STONE_REPEAT + u0 : i / sides * Math.max(1, Math.round(radius * TAU / STONE_REPEAT)), flat ? Math.sin(angle) * r / STONE_REPEAT + u0 : end * height / 2 / STONE_REPEAT + u0);
-          color.push(shade, shade, shade);
+          color.push(hollow, hollow, hollow);
         }
       });
       const wide = sides + 1;
@@ -239,12 +241,12 @@ export function buildColumn(masonry, base, { radius = 0.62, height, whole = fals
   footing(masonry, base, base2, base2, foot);
   masonry.block(local(base, 0, 0.17, 0), [base2, 0.36, base2], { tone: 1.04, wear: 0.07 });
   masonry.drum(local(base, 0, 0.47, 0), radius * 1.22, 0.24, { tone: 1.06 });
-  const end = whole ? height - 0.72 : height;
+  const end = whole ? height - 0.72 : height, turn = rng.next() * TAU;
   let y = 0.59, slip = 0;
   while (y < end - 0.12) {
     const drum = Math.min(end - y, 0.72 + rng.next() * 0.3), last = !whole && y + drum >= end - 0.12, t = y / 11;
-    slip += (rng.next() - 0.5) * 0.03;
-    masonry.drum(local(base, slip, y + drum / 2, slip * 0.6, last ? (rng.next() - 0.5) * 0.34 : 0, 0, last ? (rng.next() - 0.5) * 0.34 : 0), radius * (1 - t * 0.14), drum - 0.02, { flutes: 11, taper: 0.988 });
+    slip += (rng.next() - 0.5) * 0.02;
+    masonry.drum(local(base, slip, y + drum / 2, slip * 0.6, last ? (rng.next() - 0.5) * 0.34 : 0, 0, last ? (rng.next() - 0.5) * 0.34 : 0), radius * (1 - t * 0.14), drum - 0.012, { flutes: 13, taper: 0.988, turn, buried: !last });
     y += drum;
   }
   if (!whole) return;
@@ -303,19 +305,21 @@ export function buildThrone(masonry, base, { foot = -7 } = {}) {
  * +z faces the room.
  */
 export function buildRib(masonry, base, { reach = 1, radius = 11, foot = -6, wide = 1.15 }) {
-  const { rng } = masonry, steps = Math.max(3, Math.round(reach * radius / 0.78));
+  const { rng } = masonry, steps = Math.max(4, Math.round(reach * radius / 0.56));
   footing(masonry, base, 2.3, 2.5, foot);
   buildPier(masonry, local(base, 0, 0, -0.75), { foot, height: 2.6 + reach * 2.2, wide: 1.5, reach: 1.5, step: 1.5 });
   for (const y of [0.32, 0.94]) for (const side of [-1, 1]) masonry.block(local(base, side * 0.5, y, 0), [0.98, 0.62, 1.7 - y * 0.2], { tone: 1.05, wear: 0.07 });
   for (let i = 0; i < steps; i++) {
     const angle = (i + 0.5) / steps * reach, loose = i > steps - 3 ? 1 : 0.15, z = radius - Math.cos(angle) * radius, y = 1.25 + Math.sin(angle) * radius;
     const deep = 1.5 - angle * 0.42;
-    for (const [from, to] of i % 2 ? [[-0.5, 0.5]] : [[-0.5, 0.06], [0.06, 0.5]]) {
-      if (loose === 1 && to - from < 0.6 && rng.chance(0.4)) continue;
-      masonry.block(local(base, (from + to) / 2 * wide, y, z, angle + (rng.next() - 0.5) * 0.12 * loose, 0, (rng.next() - 0.5) * 0.1 * loose), [(to - from) * wide - 0.015, reach * radius / steps - 0.015, deep], { tone: i % 4 === 3 ? 1.12 : 1, wear: loose === 1 ? 0.1 : 0.06 });
+    const across = i % 2 ? 0.02 + rng.next() * 0.2 : -0.02 - rng.next() * 0.2, through = (i % 2 ? 0.1 : -0.1) + (rng.next() - 0.5) * 0.12;
+    for (const [from, to] of [[-0.5, across], [across, 0.5]]) for (const [near, far] of [[-0.5, through], [through, 0.5]]) {
+      if (loose === 1 && rng.chance(0.35)) continue;
+      const middle = (near + far) / 2 * deep;
+      masonry.block(local(base, (from + to) / 2 * wide, y - Math.sin(angle) * middle, z + Math.cos(angle) * middle, angle + (rng.next() - 0.5) * 0.12 * loose, 0, (rng.next() - 0.5) * 0.1 * loose), [(to - from) * wide - 0.015, reach * radius / steps - 0.015, (far - near) * deep - 0.012], { tone: i % 5 === 4 ? 1.12 : 1, wear: loose === 1 ? 0.08 : 0.05 });
     }
     // A raised spine along the inner face catches the light and tells a rib from a wall.
-    if (i % 4 !== 3) masonry.block(local(base, 0, y - Math.sin(angle) * deep / 2, z + Math.cos(angle) * deep / 2, angle), [0.36, reach * radius / steps - 0.03, 0.26], { tone: 1.12 });
+    if (i % 5 !== 4) masonry.block(local(base, 0, y - Math.sin(angle) * deep / 2, z + Math.cos(angle) * deep / 2, angle), [0.36, reach * radius / steps - 0.03, 0.26], { tone: 1.12 });
   }
 }
 

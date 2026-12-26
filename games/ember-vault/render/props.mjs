@@ -183,8 +183,8 @@ export function createAbyss(shared, { high }) {
           float billow = noise2(p) * 0.55 + noise2(p * 2.3 + 4.0) * 0.3 + noise2(p * 5.3 - uTime * 0.02) * 0.15;
           #ifdef RICH_MIST
             // Torn wisps drift over darker hollows, so even a small gap between walls shows depth.
-            vec2 torn = vWorld.xz * vec2(0.34, 0.62) + noise2(vWorld.xz * 0.23 + 9.0) * 2.6 - uTime * vec2(0.05, 0.02);
-            billow = mix(billow, noise2(torn) * 0.6 + noise2(torn * 2.7 + 5.0) * 0.4, 0.42);
+            vec2 torn = vWorld.xz * 0.3 + (noise2(vWorld.xz * 0.23 + 9.0) - 0.5) * 0.7 - uTime * vec2(0.05, 0.02);
+            billow = mix(billow, noise2(torn) * 0.5 + noise2(torn * 2.3 + 5.0) * 0.3 + noise2(torn * 5.1 + 2.0) * 0.2, 0.5);
           #endif
           gl_FragColor = vec4(mist.rgb * mix(0.3, 1.5, smoothstep(0.22, 0.78, billow)), ${opaque ? "1.0" : "smoothstep(0.42, 0.75, billow) * 0.6"});
           ${OUTPUT}
@@ -209,15 +209,19 @@ export function createShafts(shafts, shared) {
   geometry.instanceCount = shafts.length;
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     ...GLOW, uniforms,
-    vertexShader: `attribute vec4 foot; uniform vec3 uSun; varying vec2 vPlace; varying vec2 vFoot; varying float vStrength; void main() {
+    vertexShader: `attribute vec4 foot; uniform vec3 uSun; varying vec2 vPlace; varying vec2 vFoot; varying float vStrength; varying vec3 vWorld; void main() {
       vPlace = position.xy; vFoot = foot.xy; vStrength = foot.w;
       vec3 at = vec3(foot.x, 0.0, foot.y) + uSun * position.y * 17.0;
       at += normalize(cross(uSun, at - cameraPosition)) * position.x * foot.z * (0.75 + 0.25 * position.y);
+      vWorld = at;
       gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
-    fragmentShader: /* glsl */`varying vec2 vPlace, vFoot; varying float vStrength; uniform vec3 uSunlit; uniform float uTime; ${NOISE}
+    fragmentShader: /* glsl */`varying vec2 vPlace, vFoot; varying float vStrength; varying vec3 vWorld; uniform vec3 uSunlit, uFocus; uniform float uTime; ${NOISE}
       void main() {
         float across = 1.0 - vPlace.x * vPlace.x, streaks = 0.45 + 0.55 * noise2(vec2(vPlace.x * 3.2 + vFoot.x, uTime * 0.05 + vFoot.y));
         float amount = across * across * streaks * smoothstep(0.0, 0.16, vPlace.y) * smoothstep(1.0, 0.45, vPlace.y) * vStrength;
+        // A shaft between the camera and the fight would wash out the hero, so it thins around that line of sight.
+        vec3 sight = normalize(vWorld - cameraPosition), hero = uFocus + vec3(0.0, 1.0, 0.0) - cameraPosition;
+        amount *= mix(0.12, 1.0, smoothstep(1.5, 7.0, length(hero - sight * dot(hero, sight))));
         gl_FragColor = vec4(uSunlit * amount, 0.0);
         ${OUTPUT}
       }`,

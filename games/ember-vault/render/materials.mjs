@@ -372,6 +372,17 @@ export function createMaterials(shared, textures, { high }) {
   const masonry = patch(new THREE.MeshStandardMaterial({ map: textures.stone_color, normalMap: textures.stone_normal, roughnessMap: textures.stone_arh, vertexColors: true, roughness: 1, metalness: 0 }), shared, {
     rich: high, key: `masonry-${quality}`, vertexHead: `attribute vec3 seat; varying vec3 vFacing; ${STONE_VEIL}`, vertex: "vFacing = normal; transformed = withdrawn(transformed, seat);", fragmentHead: "varying vec3 vFacing;",
     replace: {
+      // A stone's faces are laid out separately, so its worn edges would smear the photograph. They take it from the world instead.
+      "#include <normalmap_pars_fragment>": "vec2 stoneUv;\n#define vNormalMapUv stoneUv\n#include <normalmap_pars_fragment>",
+      "#include <map_fragment>": /* glsl */`
+        stoneUv = vMapUv;
+        vec3 acrossX = dFdx(vWorld), acrossY = dFdy(vWorld);
+        if (max(dot(dFdx(vMapUv), dFdx(vMapUv)), dot(dFdy(vMapUv), dFdy(vMapUv))) > 0.8 * max(dot(acrossX, acrossX), dot(acrossY, acrossY))) {
+          vec3 facet = abs(cross(acrossX, acrossY));
+          stoneUv = (facet.y > max(facet.x, facet.z) ? vWorld.xz : facet.x > facet.z ? vWorld.zy : vWorld.xy) / 1.7;
+        }
+        diffuseColor *= texture2D(map, stoneUv);`,
+      "#include <roughnessmap_fragment>": "float roughnessFactor = roughness * texture2D(roughnessMap, stoneUv).g;",
       "#include <color_fragment>": /* glsl */`#include <color_fragment>
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.4) * vec3(1.0, 1.0, 0.96) * 0.86;
         float stain = noise2(vec2(vWorld.x + vWorld.z, vWorld.y * 0.16) * 1.7) * 0.6 + noise2(vec2(vWorld.x - vWorld.z, vWorld.y * 0.3) * 4.3) * 0.4;

@@ -98,6 +98,7 @@ numbers match the picture.
   stay lower than the floor.
 - Tall scenery makes way for the view. Whole stones draw back into the wall one by one,
   and trees and statues are cut along one clean edge. Neither uses a dotted fade.
+  Light shafts thin out where they would cross the view of the hero.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
