@@ -1,6 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { isCommitted } from "../combat.mjs";
 import { overheadHeight, windupState } from "../visuals.mjs";
+import { NOISE } from "./materials.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
@@ -61,28 +62,35 @@ export function warningGeometry(shape) {
   return { area, edge };
 }
 
-/** Fills outwards from the attacker: the bright part reaches the border at the moment of the hit. */
+/**
+ * The ground splits and glows. The bright part spreads out from the attacker and reaches the border at the moment
+ * of the hit; the tint under the cracks covers the whole area, so its shape is clear from the start.
+ */
 const areaMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { uFill: { value: 0 }, uFloor: { value: new THREE.Color("#d8301c") }, uBright: { value: new THREE.Color("#ff4a26") } },
-  vertexShader: "attribute float share; varying float vShare; void main() { vShare = share; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill; uniform vec3 uFloor, uBright; varying float vShare; void main() {
-    float reached = step(vShare, uFill); gl_FragColor = vec4(mix(uFloor, uBright, reached), mix(0.3, 0.62, reached));
+  uniforms: { uFill: { value: 0 }, uTime: { value: 0 } },
+  vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform float uFill, uTime; varying float vShare; varying vec2 vGround; ${NOISE} void main() {
+    float reached = smoothstep(uFill + 0.012, uFill - 0.012, vShare), front = reached * smoothstep(uFill - 0.16, uFill, vShare);
+    vec2 bent = vGround + 0.35 * vec2(noise2(vGround * 1.7), noise2(vGround * 1.7 + 9.0));
+    float vein = min(abs(noise2(bent * 1.5) - 0.5), abs(noise2(bent * 2.9 + 5.0) - 0.5) * 1.25);
+    float crack = smoothstep(0.075, 0.012, vein), heat = 0.75 + 0.25 * sin(uTime * 5.0 + bent.x * 3.0 + bent.y * 2.0);
+    vec3 waiting = mix(vec3(0.42, 0.035, 0.012), vec3(0.95, 0.12, 0.025), crack);
+    vec3 struck = mix(vec3(0.8, 0.075, 0.018), vec3(2.6, 0.75, 0.16) * heat, crack) + vec3(1.3, 0.3, 0.06) * front;
+    gl_FragColor = vec4(mix(waiting, struck, reached), mix(0.5 + 0.2 * crack, 0.66 + 0.3 * max(crack, front), reached));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
 
-/** Health bars, the "!" and the ground warnings. They draw after combat effects so nothing can cover them. */
+/** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
 export function createOverlays() {
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
-  const mark = new THREE.ShapeGeometry([
-    new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.045, -0.1], [-0.045, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
-    new THREE.Shape(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(Math.cos(i / 8 * Math.PI) * 0.06, -0.22 + Math.sin(i / 8 * Math.PI) * 0.06))),
-  ]);
+  // A drawn blade catching the light: a tall four-pointed star.
+  const mark = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.36], [0.045, 0.045], [0.2, 0], [0.045, -0.045], [0, -0.36], [-0.045, -0.045], [-0.2, 0], [-0.045, 0.045]].map(([x, y]) => new THREE.Vector2(x, y))));
   const paints = {
-    frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#b8372c"),
-    following: flat("#ff5a34", { opacity: 0.5, depthTest: true, side: THREE.DoubleSide }), fixed: flat("#ff7a4a", { depthTest: true, side: THREE.DoubleSide }),
-    mark: flat("#ffd23c"), shade: flat("#1a0705"),
+    frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
+    following: flat("#ff5a34", { opacity: 0.6, depthTest: true, side: THREE.DoubleSide }), fixed: flat("#ffb074", { depthTest: true, side: THREE.DoubleSide }),
+    mark: flat("#ffe2b0"), shade: flat("#c2280c", { opacity: 0.85 }),
   };
   const mesh = (geometry, paint, order, parent) => {
     const item = new THREE.Mesh(geometry, paints[paint]);
@@ -94,7 +102,7 @@ export function createOverlays() {
     const root = new THREE.Group(), board = new THREE.Group(), warning = new THREE.Group();
     const entry = { root, board, warning,
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
-    mesh(mark, "shade", 36, warning).scale.set(1.45, 1.24, 1);
+    mesh(mark, "shade", 36, warning).scale.set(1.7, 1.35, 1);
     mesh(mark, "mark", 37, warning);
     root.add(board, warning);
     object.add(root);
@@ -111,7 +119,7 @@ export function createOverlays() {
     return grounds.at(-1);
   };
   /** Drawn for every wind-up, whether or not its owner is on screen. */
-  function drawGround(attacks) {
+  function drawGround(attacks, time) {
     let used = 0;
     for (const state of attacks) {
       const { active, fill } = windupState(state);
@@ -125,6 +133,7 @@ export function createOverlays() {
       ground.root.rotation.y = Math.atan2(dx, dz);
       ground.area.geometry = area;
       ground.area.material.uniforms.uFill.value = fill;
+      ground.area.material.uniforms.uTime.value = time;
       ground.edge.geometry = edge;
       ground.edge.material = paints[isCommitted(state) ? "fixed" : "following"];
     }
@@ -132,8 +141,8 @@ export function createOverlays() {
   }
   return {
     object,
-    update(enemies, camera, attacks = []) {
-      drawGround(attacks);
+    update(enemies, camera, attacks = [], time = 0) {
+      drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
@@ -143,15 +152,16 @@ export function createOverlays() {
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
         entry.root.quaternion.copy(camera.quaternion);
         entry.board.visible = hurt;
-        entry.frame.scale.set(width + 0.07, 0.17, 1);
+        entry.frame.scale.set(width + 0.05, 0.1, 1);
         const share = Math.max(0.01, enemy.hp / enemy.maxHp);
-        entry.health.scale.set(width * share, 0.1, 1);
+        entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.active;
         // Above the bar on screen, whatever the camera's angle.
         const size = enemy.boss ? 0.8 : 0.62;
         entry.warning.position.y = 0.16 + size * 0.35;
-        entry.warning.scale.setScalar(size);
+        // It flares as the wind-up begins and again at the end.
+        entry.warning.scale.setScalar(size * (1 + 0.35 * Math.abs(windup.progress * 2 - 1) ** 3));
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },

@@ -16,6 +16,7 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 | `assets/textures/stone_*` | [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry) | Dimitrios Savva, Rico Cilliers |
 | `assets/models/rocks.glb` | [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen |
 | `assets/models/statue.glb` | [Gothic Statue](https://polyhaven.com/a/gothic_statue) | Benny Weimer |
+| `assets/models/cliff.glb` | [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers |
 
 ## Characters and monsters
 

@@ -1,9 +1,10 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { worldAt } from "../zone.mjs";
-import { brazierGeometry, columnGeometry, createFlames, createMist, createPortal, createRelic, pebbleGeometries } from "./props.mjs";
+import { brazierGeometry, columnGeometry, createAbyss, createFlames, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
+import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
-import { buildTerrain } from "./terrain.mjs";
+import { DROP, buildTerrain } from "./terrain.mjs";
 
 const CHUNK = 16;
 
@@ -17,7 +18,7 @@ function meshFrom(arrays, sizes, material) {
   }
   geometry.computeBoundingSphere();
   // Wall height is set in the vertex shader, so culling has to allow for it.
-  geometry.boundingSphere.radius += 2.6;
+  geometry.boundingSphere.radius += geometry.attributes.depth ? DROP : 2.6;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   return mesh;
@@ -92,6 +93,25 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
     for (const column of columns) column.dispose();
   }
 
+  const ruins = planRuins(floor, seed), standing = ruinGeometries(ruins, seed);
+  for (const [list, casts] of [[standing.near, true], [standing.far, false], [wallGeometries(floor, terrain, seed), high]]) for (const geometry of list) {
+    const mesh = new THREE.Mesh(own(geometry), materials.masonry);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  const { cliff, statue } = assets;
+  const cliffMaterial = own(materials.prop({ map: cliff.material.map, normalMap: cliff.material.normalMap, roughnessMap: cliff.material.roughnessMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, color: "#b9b7b0" }, "cliff",
+    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.35);"));
+  const colossusMaterial = own(materials.prop({ map: statue.material.map, normalMap: statue.material.normalMap, roughnessMap: statue.material.roughnessMap, roughness: 1, metalness: 0, color: "#8f8b80" }, "colossus",
+    "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);", { veil: true }));
+  const barkMaterial = own(materials.prop({ map: textures.rock_color, normalMap: textures.rock_normal, roughness: 0.92, metalness: 0, color: "#5d5148" }, "bark", "", { veil: true }));
+  const evenly = (item, out) => out.setScalar(item.scale);
+  scatter(planCliffs(terrain, seed), [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
+  scatter(ruins.statues.map((item) => ({ ...item, variant: 0 })), [statue.geometry], colossusMaterial, { shadow: high, scaleOf: (item, out) => out.setScalar(item.height) });
+  scatter(ruins.trees.map((item) => ({ ...item, y: 0 })), treeGeometries().map(own), barkMaterial, { shadow: high, scaleOf: evenly });
+  scatter(planGrass(floor, seed, { density: high ? 1 : 0.4 }), grassGeometries().map(own), materials.grass, { shadow: false, scaleOf: evenly });
+
   const bake = bakeTorchlight(terrain, braziers.map(({ x, z }) => ({ x, z, strength: 1 })));
   const light = own(new THREE.DataTexture(bake.data, bake.width, bake.height, THREE.RGBAFormat, THREE.FloatType));
   const half = new Uint16Array(bake.data.length);
@@ -108,6 +128,9 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   group.add(flames);
   let mist = null;
   if (high) group.add(mist = createMist(shared));
+  const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
+  group.add(abyss);
+  if (shafts) group.add(shafts);
   const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared) };
   for (const [kind, relic] of Object.entries(relics)) {
     const point = worldAt(floor[kind]);
@@ -118,13 +141,14 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   portal.position.set(center.x, 0, center.z);
   group.add(portal);
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
-  for (const item of [flames, relics.treasure, relics.shop, portal, ...(mist ? [mist] : [])]) {
+  for (const item of [flames, relics.treasure, relics.shop, portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
   return {
     group, center,
     update({ zone, time, yaw, focus, pixels }) {
+      abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
       if (flames.userData.scale) flames.userData.scale.value = pixels;
       let lit = null;

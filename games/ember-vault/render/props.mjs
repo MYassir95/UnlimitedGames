@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
-import { NOISE } from "./materials.mjs";
+import { MIST, NOISE } from "./materials.mjs";
 import { createNoise } from "./terrain.mjs";
 
 function painted(geometry, color) {
@@ -166,6 +166,60 @@ export function createMist(shared) {
   mist.frustumCulled = false;
   mist.renderOrder = 5;
   return mist;
+}
+
+const MIST_UNIFORMS = "uniform vec3 uFog, uSunlit, uSun, uFocus; uniform vec2 uFogRange; uniform float uTime;";
+
+/** What lies under the drop: a sea of mist, with a thinner layer above it that slides against it as the camera moves. */
+export function createAbyss(shared, { high }) {
+  const uniforms = { ...shared }, group = new THREE.Group();
+  const layer = (y, opaque) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms, transparent: !opaque, depthWrite: opaque, defines: high ? { RICH_MIST: "" } : {},
+      vertexShader: "varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }",
+      fragmentShader: /* glsl */`varying vec3 vWorld; ${MIST_UNIFORMS} ${NOISE} ${MIST}
+        void main() {
+          vec4 mist = mistAt(vWorld); vec2 p = vWorld.xz * 0.055 + uTime * vec2(0.012, 0.007);
+          float billow = noise2(p) * 0.55 + noise2(p * 2.3 + 4.0) * 0.3 + noise2(p * 5.3 - uTime * 0.02) * 0.15;
+          gl_FragColor = vec4(mist.rgb * (0.62 + 0.75 * billow), ${opaque ? "1.0" : "smoothstep(0.42, 0.75, billow) * 0.6"});
+          ${OUTPUT}
+        }`,
+    }));
+    mesh.position.y = y;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = opaque ? 1 : 4;
+    group.add(mesh);
+  };
+  layer(-12.5, true);
+  if (high) layer(-5.2, false);
+  return group;
+}
+
+/** Sunlight standing in the haze. Each shaft turns about its own length to face the eye. */
+export function createShafts(shafts, shared) {
+  const uniforms = { ...shared }, geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute("foot", new THREE.InstancedBufferAttribute(new Float32Array(shafts.flatMap(({ x, z, width, strength }) => [x, z, width, strength])), 4));
+  geometry.instanceCount = shafts.length;
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    ...GLOW, uniforms,
+    vertexShader: `attribute vec4 foot; uniform vec3 uSun; varying vec2 vPlace; varying vec2 vFoot; varying float vStrength; void main() {
+      vPlace = position.xy; vFoot = foot.xy; vStrength = foot.w;
+      vec3 at = vec3(foot.x, 0.0, foot.y) + uSun * position.y * 17.0;
+      at += normalize(cross(uSun, at - cameraPosition)) * position.x * foot.z * (0.75 + 0.25 * position.y);
+      gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
+    fragmentShader: /* glsl */`varying vec2 vPlace, vFoot; varying float vStrength; uniform vec3 uSunlit; uniform float uTime; ${NOISE}
+      void main() {
+        float across = 1.0 - vPlace.x * vPlace.x, streaks = 0.45 + 0.55 * noise2(vec2(vPlace.x * 3.2 + vFoot.x, uTime * 0.05 + vFoot.y));
+        float amount = across * across * streaks * smoothstep(0.0, 0.16, vPlace.y) * smoothstep(1.0, 0.45, vPlace.y) * vStrength;
+        gl_FragColor = vec4(uSunlit * amount, 0.0);
+        ${OUTPUT}
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 6;
+  return mesh;
 }
 
 /** Relics and the shop's ware float above a flush stone seal, because actors can walk through them. */

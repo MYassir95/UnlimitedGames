@@ -16,17 +16,16 @@ const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
 const restingPose = (actor) => ({ x: actor.x, z: actor.z, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: actor.hp <= 0 ? 1 : 0 });
 
-/** Dim cool surroundings with a warm side, so metal and wet stone have something to reflect. */
+/** A veiled sky with a low sun, so metal and standing water have something to reflect. */
 function createSurroundings(renderer) {
   const scene = new THREE.Scene(), generator = new THREE.PMREMGenerator(renderer);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide,
     vertexShader: "varying vec3 vDirection; void main() { vDirection = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `varying vec3 vDirection; void main() {
-      vec3 d = normalize(vDirection); vec3 color = mix(vec3(0.05, 0.045, 0.045), vec3(0.2, 0.27, 0.4), smoothstep(-0.2, 0.9, d.y));
-      color += vec3(1.5, 0.62, 0.22) * pow(max(0.0, dot(d, normalize(vec3(0.8, 0.12, 0.4)))), 10.0);
-      color += vec3(1.1, 0.45, 0.16) * pow(max(0.0, dot(d, normalize(vec3(-0.7, 0.1, -0.6)))), 14.0);
-      color += vec3(0.7, 0.9, 1.25) * pow(max(0.0, dot(d, normalize(vec3(-0.35, 0.85, 0.3)))), 24.0);
+      vec3 d = normalize(vDirection); vec3 color = mix(vec3(0.06, 0.055, 0.045), vec3(0.3, 0.36, 0.4), smoothstep(-0.25, 0.7, d.y));
+      float sun = max(0.0, dot(d, normalize(vec3(17.0, 15.0, 20.0))));
+      color += vec3(1.5, 1.05, 0.55) * pow(sun, 5.0) * 0.6 + vec3(6.0, 4.3, 2.4) * pow(sun, 60.0);
       gl_FragColor = vec4(color, 1.0); }`,
   }));
   scene.add(sky);
@@ -52,10 +51,10 @@ export function createVaultView(canvas, { onProgress } = {}) {
   const surroundings = createSurroundings(renderer);
   scene.environment = surroundings.texture;
   scene.environmentIntensity = 0.62;
-  const moon = new THREE.DirectionalLight("#a9c1e6", 1.75), hero = new THREE.PointLight("#ffb27a", 13, 9, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
+  const moon = new THREE.DirectionalLight("#ffdca6", 4.4), hero = new THREE.PointLight("#ffb27a", 5, 8, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
-  Object.assign(moon.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 70 });
+  Object.assign(moon.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 80 });
   moon.shadow.bias = -0.0006;
   moon.shadow.normalBias = 0.035;
   moon.shadow.radius = 3;
@@ -64,7 +63,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   scene.add(batch.object, overlays.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
-  const moonOffset = new THREE.Vector3(-14, 27, 9), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
   let high = true, density = 1, assets = null, materials = null, environment = null, post = null, current = null, disposed = false, pacer = createPacer(), drawnAt = 0;
 
   function fit() {
@@ -233,12 +232,12 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
-      overlays.update(seen, camera, zone ? enemyAttacks.values() : []);
+      overlays.update(seen, camera, zone ? enemyAttacks.values() : [], time);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
       if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
-      shared.uArena.value.w = zone?.bossDefeated ? 0.15 : zone?.arenaLocked ? 1.25 : 0.7;
+      shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;
       batch.clear();
       drawEffects?.(batch);
       if (post) post.render(scene, camera);
