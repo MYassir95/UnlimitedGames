@@ -12,7 +12,7 @@ under('legs',lambda c:c.z<1.0 and c.z>.10 and abs(c.x)<.4,PAD,.008,.40)
 under('gloves',lambda c:abs(c.x)>.665,LEA,.004,.42,2)
 under('neck',lambda c:1.47<c.z<1.62 and abs(c.x)<.14,MAIL,.012,.4)
 
-run('armour.py'); cuirass(STEEL); faulds(STEEL,PLAIN); belts(LEA); mail_skirt(MAIL); arm_guards(STEEL,PLAIN); leg_guards(STEEL,PLAIN,knees=False); poleyns(STEEL,PLAIN); tassets(STEEL); sabatons(DARK)
+run('armour.py'); cuirass(STEEL); faulds(STEEL,PLAIN); belts(LEA); mail_skirt(MAIL); arm_guards(STEEL,PLAIN); leg_guards(STEEL,PLAIN,LEA); poleyns(STEEL,PLAIN); tassets(STEEL); sabatons(STEEL,PLAIN,LEA)
 spaulders(STEEL,PLAIN,sides=[('r',-1)],size=.98); spaulders(STEEL,PLAIN,sides=[('l',1)],size=1.06,lames=4)
 # ---- helm: skull, brow, fixed visor over a dark slit
 shell('hvoid',[(z,w-.012,f-.014,b-.012) for z,w,f,b in HELM],1.56,1.80,VOID,'Head',nz=5,nt=16,check=False,lip=0)

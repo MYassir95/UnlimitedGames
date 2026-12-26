@@ -1,19 +1,27 @@
-"""Cultist: a ragged rust-red hooded robe with burning eyes in the dark of the hood, bone charms and a sickle."""
+"""Cultist: a hunched, blood-red robe under a peaked hood with burning eyes, sackcloth rags, a load of kindling on the back and a sickle."""
 run('robe.py')
-ROBE=cloth('robe',(.135,.034,.018),(.040,.026,.018)); OUTER=cloth('outer',(.120,.024,.014),(.035,.022,.016)); ROPE=leather('rope',(.17,.11,.055)); BLACK=cloth('black',(.020,.016,.015),(.02,.014,.01)); VOID=flat('void',(.002,.0015,.0015)); EYES=flat('glow',(1.0,.42,.10),.4)
-BONE=leather('bone',(.40,.33,.22)); RUST=blade_steel('rusty',.8); WOOD=leather('wood',(.07,.040,.022))
-SKINNED=leather('skin',(.13,.095,.075))
-under('hands',lambda c:abs(c.x)>.55,SKINNED,.0,.35,0); under('feet',lambda c:c.z<.44,BLACK,.007,.3,2)
+ROBE=heavy('robe',(.135,.038,.024),low=.10,high=.62); OUTER=heavy('outer',(.175,.022,.018),low=.10,high=.60); SACK=heavy('sack',(.150,.118,.078),low=.05,high=.50); ROPE=hide('rope',(.17,.11,.055)); BLACK=heavy('black',(.034,.026,.022),low=0,high=.4); VOID=flat('void',(.002,.0015,.0015)); EYES=flat('glow',(1.0,.42,.10),.4)
+BONE=hide('bone',(.40,.33,.22)); RUST=dull_steel('rusty',(.17,.15,.135),(.52,.48,.43),rust=.8); WOOD=hide('wood',(.085,.055,.034)); STICK=hide('stick',(.150,.118,.086)); CHAR=hide('char',(.030,.026,.024))
+SKINNED=hide('skin',(.13,.095,.075))
+under('hands',lambda c:abs(c.x)>.55,SKINNED,.0,.35,0); soft_boots(BLACK,SACK,top=.36,turns=0,cuff=False)
 robe(ROBE,hem=.10,wide=1.05,torn=.20,folds=11,seed=1.3,nt=52); bodice(ROBE,32); sleeves(ROBE,BLACK,bell=.075,droop=.10,torn=.16,nt=18)
-front_cloth('apron',OUTER,(.10,.13),.30,.16,y=-.200,nu=11)
+front_cloth('apron',SACK,(.075,.110),.30,.18,y=-.205,nu=9)
 shell('voidhead',[(1.52,.075,.080,.085),(1.60,.085,.085,.10),(1.70,.088,.092,.11),(1.80,.06,.06,.08),(1.83,.002,.002,.002)],1.52,1.83,VOID,'Head',nz=7,nt=14,check=False,lip=0)
-def peak(p): t=sm(1.72,1.90,p.z); return Vector((p.x*(1+.10*sm(1.5,1.7,p.z)),p.y-.025*sm(1.60,1.78,p.z)*sm(.05,-.12,p.y)+.05*t,p.z+.05*t))
+def peak(p): t=sm(1.72,1.90,p.z); return Vector((p.x*(1+.10*sm(1.5,1.7,p.z)),p.y-.030*sm(1.60,1.78,p.z)*sm(.05,-.12,p.y)+.11*t,p.z+.105*t))
 cc0_hood(OUTER,.55,move=peak)
 for x in (-1,1):
     e=lathe('eye',[(.0135,0),(.0125,.006),(.002,.009)],(x*.032,-.088,1.688),(x*.12,-1,-.05),EYES,'Head',8)
     for v in e.data.vertices: v.co.z=1.688+(v.co.z-1.688)*.42+(abs(v.co.x)-.032)*.45
-# torn mantle
-mantle(OUTER,[(0,.125,1.55),(.3,.180,1.515),(.65,.240,1.44),(1,.275,1.33)],lambda u,th:.17*max(0,rag(u*57,.7)),nr=9,nc=44)
+# a short torn cape, a red mantle, and sackcloth thrown over it
+shreds('cape',OUTER,capew,[(0,.55,.62,0),(-.62,.40,.50,0),(.62,.40,.72,0)],1.50,seed=8,half=(.200,.300),depth=(.150,.215,.12),nu=8,nv=11)
+mantle(OUTER,[(0,.125,1.55),(.3,.180,1.515),(.65,.245,1.43),(1,.290,1.300)],lambda u,th:.20*max(0,rag(u*57,.7)),nr=8,nc=40)
+drape('sackcloth',surface(['mantle','cape0']),.115,lambda th:.185+.075*max(0,rag(th*3.3,2.1))+.030*max(0,math.sin(th)),SACK,shoulder_skin,centre=(0,.03),nr=5,nt=36,lift=.016,floor=1.28)
+# kindling roped across the back, its ends burnt
+rnd=random.Random(4); A_=Vector((-.30,.285,1.235)); B_=Vector((.32,.285,1.445)); ax=(B_-A_).normalized(); up_=Vector((0,0,1)); up_=(up_-ax*up_.dot(ax)).normalized(); bk=ax.cross(up_)
+for k in range(11):
+    q=k*2.399; r=.062*(k/11)**.5; o=up_*r*math.cos(q)*1.15+bk*r*math.sin(q)*.8; e0,e1=rnd.uniform(-.06,.05),rnd.uniform(-.05,.10); d=(ax+up_*rnd.uniform(-.09,.09)+bk*rnd.uniform(-.05,.05)).normalized(); w=rnd.uniform(.011,.018); L=(B_-A_).length
+    lathe('stick',[(w*.5,e0),(w*1.05,e0+.02),(w*.9,L*.5),(w,L+e1-.13)],tuple(A_+o),d,STICK,'spine_03',5); lathe('burnt',[(w*1.02,L+e1-.13),(w*.8,L+e1-.03),(w*.25,L+e1)],tuple(A_+o),d,CHAR,'spine_03',5)
+for t in (.28,.66): c_=A_.lerp(B_,t); lathe('binding',[(.080,-.014),(.086,0),(.080,.014)],tuple(c_),ax,ROPE,'spine_03',10)
 for k in range(2):
     shell('rope',[(.9,.215,.196,.192),(1.03,.188,.166,.162),(1.1,.180,.160,.15)],lambda t,k=k:1.015+.024*k-.02*math.cos(t),lambda t,k=k:1.036+.024*k-.02*math.cos(t),ROPE,waist_skin,nz=3,nt=26,check=False,lip=.008)
 # finger-bone and jaw charms round the neck

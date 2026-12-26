@@ -34,18 +34,13 @@ def arm_guards(STEEL,PLAIN,sides=SIDE):
         # back of the hand
         H=J['hand_'+s]
         grid('hand_'+s+'_plate',lambda u,v:(x*(lerp(.735,.822,v)),lerp(.028,.118,u),1.462+.030*math.sin(math.pi*lerp(.1,.9,u))+.004-.010*v),7,5,PLAIN,'hand_'+s,(x*.77,.07,1.42),.005)
-def leg_guards(STEEL,PLAIN,sides=SIDE,knees=True):
+def leg_guards(STEEL,PLAIN,LEA,sides=SIDE):
+    """Thigh plates and strapped greaves; the calf behind them stays leather, so a leg is never one smooth tube."""
     for s,x in sides:
         T=[(.56,.070,.080,.066,0,.030),(.66,.082,.094,.080,0,.030),(.80,.098,.104,.098,0,.032),(.93,.108,.106,.110,0,.034)]
         lx=x*.108
-        shell('cuisse_'+s,[(z,w,f,b,o,y) for z,w,f,b,o,y in T],.585,lambda t:.88+.03*math.sin(t)*x,PLAIN,'thigh_'+s,nz=8,nt=22,a0=-2.2,a1=2.2,cx=lx,extra=lambda t,v,z:.007*g(t,.2),far=.12)
-        G=[(.08,.052,.062,.066,0,.060),(.14,.050,.056,.060,0,.062),(.22,.058,.064,.074,0,.058),(.34,.072,.076,.088,0,.052),(.44,.066,.076,.072,0,.045),(.50,.068,.078,.066,0,.040)]
-        shell('greave_'+s,G,lambda t:.085+.02*g(t,.6),lambda t:.43+.035*g(t,.5),STEEL,'calf_'+s,nz=11,nt=24,cx=lx,extra=lambda t,v,z:.010*g(t,.18),far=.11)
-        if not knees: continue
-        knee=lambda co,s=s:{'thigh_'+s:.5,'calf_'+s:.5}
-        dome('knee_'+s,(lx,.018,.520),(.084,.082,.092),(0,-1,.05),(0,0,1),(-.92,.86),1.30,STEEL,knee,nu=11,nv=12,shape=lambda u,v:.12*g(v-.5,.10)+.05*g(u-.5,.2))
-        dome('kneelame_'+s,(lx,.022,.560),(.080,.082,.086),(0,-1,.05),(0,0,1),(-.1,.85),1.2,PLAIN,'thigh_'+s,nu=6,nv=12)
-        dome('wing_'+s,(lx+x*.060,.030,.520),(.052,.060,.030),(x,-.15,0),(0,0,1),(-1.2,1.2),1.3,PLAIN,knee,nu=7,nv=8)
+        shell('cuisse_'+s,[(z,w,f,b,o,y) for z,w,f,b,o,y in T],.585,lambda t:.88+.03*math.sin(t)*x,PLAIN,'thigh_'+s,nz=6,nt=20,a0=-2.2,a1=2.2,cx=lx,extra=lambda t,v,z:.007*g(t,.2),far=.12)
+        greave(s,x,STEEL,PLAIN,LEA)
 def tassets(STEEL):
     for s,x in SIDE:
         lx=x*.108
@@ -54,15 +49,6 @@ def tassets(STEEL):
             a=lerp(-.75,1.25,u); z=lerp(.945,.70-.045*math.sin(math.pi*u),v); r=1+.10*v
             return (lx+x*(.120*r)*math.sin(a),.005-.158*r*math.cos(a)-.008*g(u-.42,.10),z)
         grid('tasset_'+s,tas,10,9,STEEL,lambda co,s=s:{'pelvis':lerp(.35,.75,sm(.74,.94,co.z)),'thigh_'+s:lerp(.65,.25,sm(.74,.94,co.z))},(lx,.05,.82))
-def sabatons(DARK):
-    for s,x in SIDE:
-        lx=x*.108
-        F=[(.158,.001,.030),(.150,.026,.055),(.125,.044,.105),(.085,.050,.140),(.04,.050,.128),(-.01,.054,.100),(-.06,.058,.076),(-.11,.052,.058),(-.150,.034,.042),(-.178,.014,.026),(-.186,.001,.012)]
-        P=[]
-        for k in range(17):
-            y=lerp(.158,-.186,k/16); q=keyed(sorted((-a,b,c) for a,b,c in F),-y); w,h=q; st=.004*(k%2) if y<.02 else 0
-            P.append([(lx+w*math.copysign(abs(math.cos(a))**.8,math.cos(a))+st*math.cos(a),y,max(.0,(h+st)*math.copysign(abs(math.sin(a))**.75,math.sin(a))) if math.sin(a)>0 else 0) for a in [j/18*math.tau for j in range(18)]])
-        plate('foot_'+s,P,DARK,lambda co,s=s:{'foot_'+s:sm(-.10,-.02,co.y),'ball_'+s:1-sm(-.10,-.02,co.y)},(lx,-.02,.03),True,0)
 HELM=[(1.545,.094,.128,.104),(1.60,.099,.142,.113),(1.66,.106,.146,.122),(1.71,.109,.136,.128),(1.76,.106,.120,.127),(1.80,.094,.102,.114),(1.832,.070,.074,.086),(1.852,.040,.042,.052),(1.862,.0015,.0015,.002)]
 HELM=[(1.545+(z-1.545)*.95-.012,w*.95,f*.95,b*.96) for z,w,f,b in HELM]
 def hel(name,z0,z1,mat,**k):

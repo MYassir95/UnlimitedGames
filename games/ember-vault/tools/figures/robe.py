@@ -54,3 +54,6 @@ def front_cloth(name,mat,half=(.082,.10),hemz=.36,torn=.06,y=-.185,top=1.045,nu=
     hem=[hemz+torn*abs(rag(j*.8,seed)) for j in range(nu)]
     P=[[((half[0]+(half[1]-half[0])*v)*(j/(nu-1)*2-1),y-.035*sm(0,.3,v)-.03*v+.010*math.sin(j*1.1+v*2)*v,lerp(top,hem[j],v)) for j in range(nu)] for v in [i/13 for i in range(14)]]
     return plate(name,P[::-1],mat,tab_skin,(0,.1,.75),False,0)
+def rags(name,mat,sec,z0,z1,skin,torn,seed,nt=40,nz=8,extra=None,**k):
+    """A torn hanging shell of cloth."""
+    return shell(name,sec,lambda t:z0+torn*max(0,rag(t*5.3+seed,.4))+.4*torn*abs(rag(t*9+seed,1.1)),z1,mat,skin,nz=nz,nt=nt,check=False,lip=0,extra=lambda t,v,z:.008*(1.3-v)*math.sin(t*9+seed+z*9)+(extra(t,v,z) if extra else 0),**k)

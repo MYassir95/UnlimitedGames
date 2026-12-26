@@ -117,9 +117,6 @@ def skull(value=.52,sat=.8,tint=(.16,.11,.06),amount=.3,ratio=.5,grime=.8,low=0,
 def eyes(col,x=.031,y=-.055,z=1.737,r=.0115,name='glow_eyes'):
     m=flat(name,col,.4)
     for s in (-1,1): lathe('eye',[(r*.7,-r*.6),(r,0),(r*.7,r*.6),(.001,r)],(s*x,y,z),(s*.12,-1,0),m,'Head',8)
-def rags(name,mat,sec,z0,z1,skin,torn,seed,nt=40,nz=8,extra=None,**k):
-    """A torn hanging shell of cloth."""
-    return shell(name,sec,lambda t:z0+torn*max(0,rag(t*5.3+seed,.4))+.4*torn*abs(rag(t*9+seed,1.1)),z1,mat,skin,nz=nz,nt=nt,check=False,lip=0,extra=lambda t,v,z:.008*(1.3-v)*math.sin(t*9+seed+z*9)+(extra(t,v,z) if extra else 0),**k)
 def rock(name,c,size,mat,skin,seed,cuts=11,sub=2,rot=0):
     """A boulder: a sphere flattened by random planes."""
     import bmesh

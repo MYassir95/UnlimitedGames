@@ -28,7 +28,7 @@ blender -b --python build.py -- motion && node pack.mjs motion
   `weapons.py` hold parts that figures share.
 - `worn.py` holds the weathered look: worn iron, heavy cloth, leather, dull steel, fur
   and stone, plus layered shoulder plates, ridged knees, pelts, torn cloaks and chains.
-  The Warden and the Gatekeeper use it; the other figures still use the older parts.
+  Every figure uses it, and it also holds the shared boots and greaves.
   Keep wear and rivets 1-2 cm wide, because that is about one pixel in the game.
 - `rig.py` fits the shared skeleton and imports the library clips. `author.py` makes
   the clips the libraries lack: bow, staff, cleave, smash, pound and heavy stances.

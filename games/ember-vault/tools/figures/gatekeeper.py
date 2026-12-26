@@ -3,7 +3,7 @@ run('bones.py'); run('armour.py')
 IRON=iron('iron',(.120,.098,.080),(.62,.53,.42),rust=.85,trim=(.080,.052,.034),trimw=.017); PLATE=iron('plate',(.085,.066,.052),(.52,.43,.33),rust=1.0,trimw=.012); DARK=iron('dark',(.038,.034,.032),(.33,.28,.23),rust=.7,trimw=.006,rivets=False)
 MAIL=mail('mail',(.15,.135,.12)); HORN=bone_mat('horn',(.33,.26,.17),(.06,.038,.02),old=.7); CLOTH=heavy('cloth',(.100,.052,.026),low=.35,high=.95); SHROUD=heavy('shroud',(.125,.100,.074),low=.15,high=.95); FIRE=flat('glow',(1.0,.30,.045),.4); WRAP=hide('wrap',(.062,.036,.021)); BAND=heavy('band',(.115,.092,.064),low=0,high=.35); STONE=quarry('stone',(.215,.195,.160)); VOID=flat('void',(.002,.002,.002)); PAD=cloth('pad',(.045,.038,.034),(.03,.022,.015),weave=420,torn=.2)
 under('sleeves',lambda c:.17<abs(c.x)<.68 and c.z>1.2,MAIL,.014,.26); under('legs',lambda c:c.z<1.0 and c.z>.10 and abs(c.x)<.4,PAD,.012,.30); under('gloves',lambda c:abs(c.x)>.665,WRAP,.007,.34,2)
-cuirass(IRON); faulds(IRON,PLATE); belts(WRAP); mail_skirt(MAIL); arm_guards(IRON,PLATE); cuff_plugs(WRAP,.054); leg_guards(IRON,PLATE,knees=False); poleyns(IRON,PLATE); tassets(IRON); sabatons(DARK)
+cuirass(IRON); faulds(IRON,PLATE); belts(WRAP); mail_skirt(MAIL); arm_guards(IRON,PLATE); cuff_plugs(WRAP,.054); leg_guards(IRON,PLATE,WRAP); poleyns(IRON,PLATE); tassets(IRON); sabatons(IRON,PLATE,WRAP)
 rags('skirt',CLOTH,[(.35,.262,.225,.240),(.70,.232,.190,.200),(.95,.200,.166,.172),(1.03,.180,.148,.152)],.42,1.0,leg_skin,.34,5.1,nt=60,nz=9)
 spaulders(IRON,PLATE,size=1.34,lames=3,drop=.24,skirt=.03,ridge=.05)
 def on_shoulder(x,p,a,r=.222): return Vector((x*.222,.035,1.418))+Vector((x*math.cos(a)*math.sin(p),math.sin(a)*(.35+.65*abs(math.sin(p)))*1.08,math.cos(a)**.35*math.cos(p)))*r

@@ -70,6 +70,11 @@ def head(value=.55,sat=.75,tint=(.12,.07,.05),low=1.50,ratio=None):
     skin=pictured('face',HEADTEX+'T_Superhero_Male_Ligh.png',PACKS+'base/g/T_Superhero_Male_Normal.png',.62,grade=tone(value,sat,tint,.12),grime=.35,dirt=(.045,.026,.018))
     eye=pictured('eye',PACKS+'base/g/T_Eye_Brown.png',rough=.25,grade=tone(.6),grime=0)
     return imported(PACKS+'base/g/Superhero_Male_FullBody.gltf',{'MI_Superhero_Male':skin,'MI_Eyes':eye,'MI_Eye':eye,'MI_Eye_Brown':eye},ratio,only=lambda c:c.z>low and abs(c.x)<.13)
+def under_hood(parts,top=1.735,k=.80):
+    """Shrinks a crown so that it cannot poke through a hood."""
+    for o in parts:
+        for v in o.data.vertices:
+            q=lerp(1,k,sm(top-.05,top+.05,v.co.z)); v.co.x*=q; v.co.y=.0+(v.co.y)*q; v.co.z=top-.05+(v.co.z-top+.05)*q if v.co.z>top-.05 else v.co.z
 def hair(piece,colour=(.05,.035,.025),ratio=None,move=None):
     n=2 if any(k in piece for k in ('Long','Buns','Eyebrows_Female')) else 1
     m=pictured('hair_'+piece,HAIR+f'T_Hair_{n}_BaseColor.png',HAIR+f'T_Hair_{n}_Normal.png',.62,grade=lambda s,c:s.mix(1,c,[min(1,x*2.2) for x in colour],'MULTIPLY'),grime=0)

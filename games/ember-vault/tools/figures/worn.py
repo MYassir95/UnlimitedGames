@@ -23,7 +23,7 @@ def iron(name,base,edge,rust=.5,trim=None,trimw=.014,hammer=1.0,rivets=True,poli
     if trim: c=s.mix(band,c,s.mix(s.ramp(mid,.35,.65),trim,[x*.38 for x in trim]))
     c=s.mix(s.math('MULTIPLY',lip,.8),c,(.010,.008,.007)); h=s.math('ADD',h,s.math('MULTIPLY',band,1.3))
     if rivets: c,h=studs(s,c,h,trimw+.018,.085,.0075,[x*.7 for x in edge])
-    c=s.mix(s.math('MULTIPLY',ao,.82),c,(.012,.009,.007)); soot=s.math('MULTIPLY',s.ramp(s.math('ADD',z,s.math('MULTIPLY',mid,.35)),.12,.62,1,0),.62); c=s.mix(soot,c,(.034,.026,.018))
+    c=s.mix(s.math('MULTIPLY',ao,.82),c,(.012,.009,.007)); soot=s.math('MULTIPLY',s.ramp(s.math('ADD',z,s.math('MULTIPLY',mid,.35)),.12,.62,1,0),.62); c=s.mix(soot,c,s.mix(s.ramp(mid,.38,.62),(.088,.068,.046),(.034,.026,.018)))
     bare=s.math('MULTIPLY',s.math('MAXIMUM',s.worn(.011),s.math('MULTIPLY',s.ramp(e,.0,.010,1,0),.8)),s.ramp(s.noise(16,4,.6),.38,.56)); bare=s.math('MAXIMUM',bare,s.math('MULTIPLY',gouge,.55)); bare=s.math('MULTIPLY',bare,s.math('SUBTRACT',1,s.math('MULTIPLY',ao,.7)))
     c=s.mix(s.math('MULTIPLY',bare,.9),c,edge if not trim else [lerp(a,min(1,b*1.8),.5) for a,b in zip(edge,trim)])
     dull=s.math('MAXIMUM',r_,s.math('MAXIMUM',ao,soot)); rough=s.math('ADD',.50-polish,s.math('ADD',s.math('MULTIPLY',big,.14),s.math('MULTIPLY',dull,.26))); rough=s.math('SUBTRACT',rough,s.math('MULTIPLY',bare,.16))
@@ -82,6 +82,53 @@ def poleyns(MAIN,LAME,sides=SIDE):
             def f(u,v,z0=z0,z1=z1,out=out):
                 a=lerp(-1.75,1.75,u); q=math.sin(math.pi*v); r=.082+out*(.4+q)+.026*g(a,.20)*(.35+q)*(out>.01)+.006*(1-q); return (lx+r*.94*math.sin(a),.022-r*1.02*math.cos(a),lerp(z0,z1,v)+(.018 if name!='kneelow' else -.018)*g(a,.35)*(2*v-1))
             grid(name+'_'+s,f,17,7 if name=='knee' else 4,mat,(lambda co,w=skin:w) if isinstance(skin,dict) else skin,(lx,.03,(z0+z1)/2),.008)
+CALF=[(.10,.050,.058,.062,0,.062),(.15,.050,.055,.060,0,.062),(.22,.058,.063,.074,0,.058),(.34,.072,.074,.090,0,.052),(.44,.066,.074,.074,0,.045),(.50,.068,.076,.066,0,.040)]
+FOOT=[(-.158,.004,.040),(-.150,.030,.075),(-.120,.046,.112),(-.085,.049,.128),(-.04,.050,.120),(.01,.054,.096),(.06,.059,.074),(.11,.054,.058),(.150,.036,.044),(.178,.016,.030),(.190,.003,.018)]
+def foot_skin(s): return lambda co:{'foot_'+s:sm(-.10,-.02,co.y),'ball_'+s:1-sm(-.10,-.02,co.y)}
+def foot_at(lx,y,a,grow=0,z=.016):
+    """On the foot's surface: y along it, a from -pi/2 to pi/2 over the top."""
+    w,h=keyed(FOOT,-y); c,q=math.cos(a),math.sin(a); return (lx+(w+grow)*math.copysign(abs(q)**.8,q),y,z+(max(.004,h-z)+grow)*max(0,c)**.75)
+def boot(LEA,SOLE,s,x):
+    """A leather foot on a thick, wider sole with a heel."""
+    lx=x*.108; k=foot_skin(s); plate('foot_'+s,[[foot_at(lx,lerp(.156,-.188,i/11),lerp(-1.57,1.57,j/10)) for j in range(11)] for i in range(12)],LEA,k,(lx,-.02,.0),False,0)
+    ring=[(.153,.020),(.140,.044),(.09,.056),(.02,.054),(-.05,.062),(-.11,.061),(-.155,.043),(-.190,.017)]; o=[(lx+x_,y) for y,x_ in ring]+[(lx-x_,y) for y,x_ in ring[::-1]]
+    loft('sole_'+s,[[Vector((lx+(p-lx)*q,y,z+(.012 if -.06<y<.045 and z<.01 else 0))) for p,y in o] for z,q in ((0,.95),(.016,1.0),(.024,.96))],SOLE,k,35)
+def sabatons(MAIN,LAME,LEA,sides=SIDE,point=.0):
+    """Overlapping foot plates over a leather boot, each stepping up over the next towards a ridged toe."""
+    for s,x in sides:
+        lx=x*.108; k=foot_skin(s); boot(LEA,LEA,s,x)
+        for n,(y0,y1) in enumerate(((.030,-.030),(-.008,-.066),(-.046,-.104),(-.084,-.142))):
+            grid(f'sab{n}_{s}',lambda u,v,y0=y0,y1=y1,n=n:foot_at(lx,lerp(y0,y1,v)-.016*g(u-.5,.16)*v,lerp(-1.36,1.36,u),.006+.008*v+.010*g(u-.5,.07)),11,3,LAME if n%2 else MAIN,k,(lx,-.05,.0),.007)
+        grid('toecap_'+s,lambda u,v:foot_at(lx,lerp(-.122,-.188-point,v),lerp(-1.45,1.45,u),(.009+.004*v)*(1-.55*v**6)+.010*g(u-.5,.07)*(1-v**4)),11,6,MAIN,k,(lx,-.12,.0),.007)
+        grid('heel_'+s,lambda u,v:(lx+(.054-.002*v)*math.sin(a_:=lerp(-1.75,1.75,u)),.080+(.082-.022*v)*math.cos(a_),lerp(.030,.108+.016*g(a_,.5),v)),11,4,LAME,'foot_'+s,(lx,.05,.06),.007)
+def greave(s,x,MAIN,LAME,LEA,flare=.012):
+    """A shin plate drawn to a ridge, flaring over the ankle, buckled round a leather calf."""
+    lx=x*.108; b='calf_'+s
+    shell('calfskin_'+s,CALF,.105,.45,LEA,b,nz=6,nt=14,cx=lx,far=.11,lip=0,clear=.003)
+    top=[(z,w+.007,f+.009,d+.007,o,y) for z,w,f,d,o,y in CALF]
+    shell('greave_'+s,top,lambda t:.118-.022*g(t,.5),lambda t:.415+.045*g(t,.42),MAIN,b,nz=10,nt=19,a0=-1.55,a1=1.55,cx=lx,far=.11,clear=.013,lip=.009,extra=lambda t,v,z:.016*g(t,.17)+flare*(1-v)**5+.005*v**6)
+    shell('anklelame_'+s,top,lambda t:.088-.012*g(t,.5),lambda t:.150,LAME,b,nz=3,nt=13,a0=-1.35,a1=1.35,cx=lx,far=.11,clear=.008,lip=.007,extra=lambda t,v,z:.012*g(t,.17)+.016*(1-v))
+    for z in (.200,.335):
+        shell('strap_'+s,[(q,w+.012,f+.022,d+.012,o,y) for q,w,f,d,o,y in CALF],z-.014,z+.014,LEA,b,nz=2,nt=16,a0=1.25,a1=math.tau-1.25,cx=lx,far=.11,clear=.011,lip=.006)
+        q=keyed(CALF,z); lathe('buckle',[(.017,0),(.017,.007),(.009,.008),(.007,.004)],(lx+x*(q[0]+.018),q[4]-.012,z),(x,-.2,0),LAME,b,6)
+def soft_boots(LEA,BIND,sides=SIDE,top=.43,turns=5,cuff=True):
+    """Leather boots bound with strips of cloth, their tops turned down in a ragged cuff."""
+    for s,x in sides:
+        lx=x*.108; b='calf_'+s; boot(LEA,LEA,s,x); shell('calfskin_'+s,CALF,.075,top,LEA,b,nz=8,nt=16,cx=lx,far=.11,lip=0,clear=.004,extra=lambda t,v,z:.004*math.sin(v*17+t))
+        for y0,y1 in ((-.012,-.044),(-.098,-.116)): grid('instep_'+s,lambda u,v:foot_at(lx,lerp(y0,y1,v)-.012*g(u-.5,.2),lerp(-1.42,1.42,u),.005),9,2,BIND if turns else LEA,foot_skin(s),(lx,-.05,.0),.005)
+        if turns: wrapped('bind_'+s,[(z,w+.004,f+.004,d+.004,o,y) for z,w,f,d,o,y in CALF],.115,.335,turns,BIND,b,cx=lx,w=.019,n=int(turns*10),seed=x)
+        if cuff: shell('bootcuff_'+s,[(z,w+.012,f+.012,d+.010,o,y) for z,w,f,d,o,y in CALF],lambda t:top-.075+.030*rag(t*4.1+x,.7),top+.005,LEA,b,nz=4,nt=18,cx=lx,far=.11,clear=.012,lip=.006,extra=lambda t,v,z:.020*(1-v))
+def hang(name,mat,x0,x1,w0,w1,top,bottom,on,torn=.06,seed=1,nu=6,nv=16,lift=.012,out=.0,layer=0):
+    """A strip of cloth lying on the chest and falling free below the belt; x0 to x1 is its middle line."""
+    rows=[]; last=None
+    for i in range(nv):
+        v=i/(nv-1); row=[]
+        for j in range(nu):
+            q=j/(nu-1)*2-1; z=lerp(top,bottom+torn*abs(rag(j*1.7+seed,.9)),v); x=lerp(x0,x1,v)+q*lerp(w0,w1,v); h=on.ray_cast(Vector((x,-1,z)),Vector((0,1,0)),1.15); y=h[0].y-lift if h[0] else (rows[-1][j][1] if rows else -.1)
+            if rows: y=min(y,rows[-1][j][1]+(.22*(rows[-1][j][2]-z) if z>1.06 else -out/nv))
+            row.append((x,y+.007*math.sin(j*2.1+v*5+seed)*sm(0,.4,v)-layer*.006,z))
+        rows.append(row)
+    return plate(name,rows[::-1],mat,lambda co:core_skin(co) if co.z>1.0 else tab_skin(co),(0,.1,(top+bottom)/2),False,0)
 def cuff_plugs(mat,r=.050,sides=SIDE):
     """Closes gauntlets that a hard-bent wrist would otherwise show to be empty."""
     for s,x in sides:
