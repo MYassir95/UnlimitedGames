@@ -94,6 +94,17 @@ numbers match the picture.
   turn toward the movement while the body faces the cursor.
 - Trails, projectile releases, footsteps and falls are read from the posed figure, so
   they stay on the weapon and the feet. Low quality uses the same figures.
+- `smoothing.mjs` keeps motion even. The game moves in 60 steps a second and screens
+  refresh at other rates, so the camera, clock, figures, projectiles, dodge roll and
+  ground warnings are all drawn at the same point between two steps. Anything new that
+  moves needs the same treatment, or it will judder. Dodges, charges and leaps are fast
+  movement, so they glide too. Screen shake is added on top, unsmoothed, and `snap()`
+  goes next to any code that places the camera instead of moving it.
+- `post.mjs` draws High quality's scene once, then adds glow and tone mapping in one pass.
+  Extra full-screen passes over the multisampled scene are expensive, so avoid them.
+- `pacing.mjs` lowers the resolution, never below 62%, when frames arrive slower than the
+  screen shows them. It goes back to full if that does not help, and tries one step
+  sharper in each new zone.
 - `tools/figures/README.md` explains how to rebuild or add a figure.
 
 ## Sound
