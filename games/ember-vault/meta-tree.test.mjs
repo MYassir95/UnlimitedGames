@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { connectedBuild, strongestWithoutSkill } from "./balance-search.mjs";
+import { connectedBuild, fightWithoutSkill, strongestWithoutSkill } from "./balance-search.mjs";
 import { BOSSES, CLASSES } from "./data.mjs";
 import { BUILD_LIMIT, EFFECT_TEXT, LEGACY_META_TREE, META_TREE, REGIONS } from "./meta-tree.mjs";
 import { buyNode, canRefund, createPassives, enemyScale, FOCUS_BREAK, healedTo, isBehind, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, slotsUsed } from "./passives.mjs";
@@ -209,6 +209,7 @@ test("no build found lets a hero beat a guardian by standing still and trading b
 
 test("a Warden who only holds the shield loses to every guardian, and barely beats the first with the best tree", () => {
   const warden = CLASSES.find(({ id }) => id === "warden");
+  for (const boss of BOSSES) assert.equal(fightWithoutSkill(warden, boss, [], { shield: true }).left, 0, boss.id);
   const left = BOSSES.map((boss) => strongestWithoutSkill(warden, boss, { shield: true }).left);
   assert.ok(left[0] < 0.35 && left[1] < 0.1 && left[2] === 0, left.join(" "));
 });
