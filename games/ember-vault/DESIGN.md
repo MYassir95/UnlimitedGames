@@ -46,6 +46,110 @@ provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
+### Running the game and simulation
+
+`game.mjs` creates the browser services and runs the fixed loop. `ui/input.mjs`
+handles picking, camera controls and the conversion to world-space intent.
+`ui/presentation.mjs` owns the camera, poses, interpolation, audio and effects.
+`ui/screens.mjs` connects the menus, preferences, trees and HUD to `session.mjs`.
+Only the session manages run transitions, progression, purchases, rewards and saves.
+In Node, the default store is in memory. In the browser the same session receives
+the version 1 store under `unlimitedgames:ember-vault`.
+
+```js
+import { createSession } from "./session.mjs";
+import { STEP } from "./sim/world.mjs";
+const session = createSession();
+session.start({ classId: "warden", seed: "example" });
+session.update(STEP, { move: { x: 1, z: 0 }, aim: { x: 0, z: 1 }, attack: true });
+```
+
+`session.update` calls `world.update(dt, intent)` once, then handles checkpoint
+timing, death and the optional `portal` request. `STEP` is 1/60 second. The world
+returns `held` during hit stop, `dying` or `dead` during the death sequence, and
+`played` otherwise. Hit stop runs before input consumption and smoothing. In play,
+the world resolves aim and routing, dodge, movement, arena entry, pending blows,
+skills, buffered attacks, projectiles, areas, enemies and existing statuses in order.
+The browser captures the previous camera target and poses before movement and
+samples all the interpolated state at the same alpha when drawing.
+
+All intent fields are optional. `move` and `aim` are world-space directions
+`{ x, z }` of unit length or zero. `cursor` is an absolute point used for aim
+when `aim` is absent. `attack` is held, `attackPressed` buffers a tap, `dodge`
+requests a roll and `skill` names a slot. `walkTo` is a ground click, `targetId`
+an enemy click, `follow` tracks the cursor, `holdingEnemy` retains a target through
+a dodge and `holdGround` clears click movement. See `descent.test.mjs` for a
+scripted player that uses the ordinary portal and reward path.
+
+`sim/world.mjs` takes `{ data, floor, build, bus, rng }`. Use the injected
+`world.rng` for all rolls. The session seeds combat, contents and unlocks separately.
+`world.hero` is `data.player` and `world.enemies` includes the guardian.
+`world.actors.get(id)` accepts `"hero"` or a saved enemy id. `world.stats` comes
+from `sim/build.mjs`. The optional world arguments `kinds`, `behaviours`,
+`statuses`, `skills` (one class) and `actions` replace tables for headless fixtures.
+
+`floorForRun` in `session.mjs` pins the restored layout, treating a missing
+version on a saved zone as 1. New floors use the generator default.
+`sim/zone-state.mjs` migrates rooms, recovers missing kinds with `enemyKind()`
+and checks saved positions. Only `data` goes into the run checkpoint. Focus,
+enemy kinds and the old enemy cooldown field `timer` persist. Paths, waypoints,
+wind-ups, casts, skill cooldowns, status timers, stagger meters, trigger cooldowns,
+shots and areas belong to the current world and disappear on reload or zone change.
+
+### Content extension points
+
+- `sim/zone-state.mjs` gives a pack member its `kind` when spawning it.
+  `ENEMY_ATTACKS[kind]` in `attacks.mjs` supplies `{ behaviour, rest, attacks }`.
+  `sim/enemies.mjs` calls `BEHAVIOURS[behaviour]({ world, enemy, state, distance, speed, dt })`
+  from `sim/behaviours.mjs`. Use `state` for transient memory and
+  `world.move(enemy, dx, dz, Boolean(enemy.boss))` for collision.
+- `world.hit({ targetId, attackerId, amount, attack, direction, projectileKind, basic, statuses })`
+  in `sim/damage.mjs` returns false for a protected target or evade. Only the ids and
+  amount are required. Optional `direction` applies knockback to enemies.
+- `world.shoot({ team, attackerId, kind, x, z, dx, dz, speed, range, damage })`
+  in `sim/projectiles.mjs` accepts optional `attack`, `basic` and `statuses`.
+  Use unit directions and team `"hero"` or `"enemy"`. An enemy attack may set
+  `projectile: { kind, speed, range }` to launch along its committed direction on strike.
+  Account for travel time when authoring warnings for a new ranged attack.
+- `world.area({ team, attackerId, kind, x, z, shape, duration, damage })`
+  in `sim/areas.mjs` uses the same teams and attack shapes. Optional `dx, dz`
+  default to 0, 1. A burst hits once at expiry. With `interval`, it ticks every
+  interval instead, including a tick at exact expiry. Both accept `statuses`
+  as an array applied on contact. All timers are in seconds of unfrozen play.
+- `world.statuses.apply(targetId, { kind, duration, attackerId })` refreshes one
+  effect per kind. The attacker defaults to the opposing side. `root` stops movement,
+  `slow` multiplies speed by `factor` (default 0.5), `mark` multiplies incoming
+  damage by `factor` (1.25), and `burn` deals `damage` every `interval` (1 s).
+  `stagger` adds `power` (1) until `actor.staggerLimit` (100 for guardians, 1 otherwise),
+  then interrupts and disables actions for the duration. Extend `STATUSES` in
+  `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
+  `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
+- Put `triggers: [{ on, do, ... }]` on an item, synergy, passive or relic.
+  `sim/triggers.mjs` listens for `hit`, `kill`, `dodge`, `evade`, `skill` (land),
+  `stagger` and `lowHealth` (crossing down to 30% while alive). Optional
+  `chance` is a fraction and `cooldown` is per entry. Add a function
+  `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`.
+  `focus` and `heal` use `amount`. `status` uses `status` and optionally
+  `target: "hero"`, otherwise the event target or attacker.
+- `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
+  resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
+  with `land(world, cast)` and optional `cast` time (default zero).
+  `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
+  on landing. A pending basic blocks casting unless `cancelBasic: true`.
+  Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
+  Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
+  A basic hit earns 6, a kill 4 and an evade 20. Runs start empty.
+
+Only a URL with the `test` query key exposes `window.vaultTest`.
+`ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
+starts a normal checkpointed run, so use a separate browser profile for tests.
+`advance(seconds, intent)` synchronously repeats the intent for the nearest whole
+number of fixed steps. The regular browser loop continues between calls.
+`snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
+`run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
+
+### Combat and presentation events
+
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
 and a test compares them. Every attack shows one cue, "dodge now", `DODGE_CUE` (0.4) seconds before it lands. That
@@ -72,6 +176,18 @@ a dodge's invulnerability avoided. `vault:projectile:spawn` and
 projectile kind and killing flag, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
+
+| Additional bus event | Payload and timing |
+| --- | --- |
+| `vault:attack:swing` | `{ attackerId, attack }` when the enemy swing animation starts |
+| `vault:projectile:hostile` | Enemy shot after spawn. All projectile events include the shot fields and `remaining` range |
+| `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
+| `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
+| `vault:stagger` | Full stagger status after interruption |
+| `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
+| `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
+| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` on acquisition, no payload before a floor change, `{ victory, floor }` on the outcome screen |
+| `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
 `effects.mjs` turns those events into swing trails, projectile streaks, impacts,
 dodge dust, the ground thrown up by enemy blows, and falling bodies' dust and ash.
