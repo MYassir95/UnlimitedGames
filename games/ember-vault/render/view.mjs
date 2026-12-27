@@ -1,5 +1,4 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { enemyKind } from "../attacks.mjs";
 import { EFFECT_LIMITS } from "../effects.mjs";
 import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
@@ -226,7 +225,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
