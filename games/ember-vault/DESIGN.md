@@ -109,11 +109,12 @@ accepts cones and lines, while circles and rings must be dodged. A shot has no s
 can always be blocked; a timed block stops it without opening the shooter. Holding is
 kept in check by the guard it costs, the damage that leaks through, the slow walk and
 the round attacks. The leak decides most of this: the guard refills between a guardian's
-blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an `effects` entry named
-`timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
-`guardState()` gives the HUD the guard left and whether the shield is up, broken or
-ready to be timed. None of it is saved. The Block meter and the sounds are stand-ins. `shield()` in `render/figure-actor.mjs` only reads this state to pick
-the Warden's poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
+blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an
+`effects` entry named `timedWindow`, `counterArea` or any other key there adds to it;
+`SHIELD` is fixed. `guardState()` gives the HUD the guard left and whether the shield is
+up, broken or ready to be timed. None of it is saved. The Block meter is a stand-in.
+`shield()` in `render/figure-actor.mjs` only reads this state to pick the Warden's
+poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
 
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its

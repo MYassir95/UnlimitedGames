@@ -47,7 +47,8 @@ main:has(> #overlay:not(:empty)) #hud { visibility: hidden; }
 #actions { position: absolute; right: 1.1rem; bottom: 1.1rem; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; max-width: min(60%, 44rem); }
 #message { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); max-width: min(34rem, calc(100% - 32rem)); margin: 0; padding: .45rem 1rem; text-align: center; font-size: .95rem; letter-spacing: .02em; background: linear-gradient(to right, transparent, #060707b3 22%, #060707b3 78%, transparent); text-shadow: 0 1px 3px #000; }
 #message:empty { display: none; }
-#hint { position: absolute; left: 50%; bottom: 7.5rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; width: max-content; max-width: calc(100% - 2rem); padding: .6rem .7rem .6rem 1.1rem; border-radius: 6px; background: var(--glass); border: 1px solid var(--line); font-size: .92rem; }
+/* Sits above the health block, which the longest hint would reach at 1280 px. */
+#hint { position: absolute; left: 50%; bottom: 10.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; width: max-content; max-width: calc(100% - 2rem); padding: .6rem .7rem .6rem 1.1rem; border-radius: 6px; background: var(--glass); border: 1px solid var(--line); font-size: .92rem; }
 #hint[hidden] { display: none; }
 #hint p { margin: 0; color: #cfc5b6; }
 #hint b { color: var(--ink); font-weight: 600; }

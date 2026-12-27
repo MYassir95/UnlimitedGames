@@ -7,7 +7,7 @@ const STATE_TEXT = { owned: "Owned", ready: "Can be taken now", near: "Within re
 /** Above this many nodes the names of small passives wait until you zoom in, and search appears. */
 const MANY = 40;
 const FONT = 'Optima, Candara, "Segoe UI", "Noto Sans", sans-serif';
-const LINK_LOOK = { locked: ["#5c574d", 1.6], open: ["#8f7a4e", 2], owned: ["#f0a04f", 3], route: ["#f6e3b4", 2.6] };
+const LINK_LOOK = { locked: ["#8b8982", 1.7], open: ["#b3965a", 2.1], owned: ["#f0a04f", 3], route: ["#f6e3b4", 2.6] };
 
 /**
  * A full-screen passive tree on a canvas, with a hidden list behind it for the keyboard and screen readers.
@@ -259,7 +259,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
       ctx.fillStyle = "#0c0b0a";
       ctx.fill();
-      ctx.globalAlpha = faded ? 0.22 : route.ids.size && !route.ids.has(id) && states.get(id) === "locked" ? 0.72 : 1;
+      ctx.globalAlpha = faded ? 0.22 : route.ids.size && !route.ids.has(id) && states.get(id) === "locked" ? 0.85 : 1;
       ctx.drawImage(sprite({ ...art.get(id), state: states.get(id) }, r * dpr), x - r * 2, y - r * 2, r * 4, r * 4);
       if (matches?.has(id) || route.ids.has(id)) ring(ctx, x, y, r * 1.36, matches?.has(id) ? "#ffe9b0" : "#f6e3b490", 1.5);
       ctx.globalAlpha = 1;
@@ -311,12 +311,12 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       ctx.fillStyle = tint;
       ctx.fillRect(at.x - r, at.y - r, r * 2, r * 2);
       // Region names belong to the overview and give way to the passives as you come closer.
-      ctx.globalAlpha = Math.max(0.14, Math.min(0.85, 1.5 - zoom * 1.25));
+      ctx.globalAlpha = Math.max(0.5, Math.min(1, 1.6 - zoom * 1.1));
       ctx.font = `500 ${Math.round(Math.max(15, Math.min(40, 30 * zoom ** 0.6)))}px ${FONT}`;
       ctx.letterSpacing = "0.2em";
       ctx.textAlign = "center";
       // With the whole tree in view, every name stays between the bars.
-      write(ctx, name.replace(/ \(.*\)$/, "").toUpperCase(), at.x, fitted ? Math.max(104 * ui, Math.min(size.height - 98 * ui, at.y)) : at.y, "#e9dcc2", 5);
+      write(ctx, name.replace(/ \(.*\)$/, "").toUpperCase(), at.x, fitted ? Math.max(118 * ui, Math.min(size.height - 98 * ui, at.y)) : at.y, "#f3e8d0", 6);
       ctx.letterSpacing = "0px";
       ctx.globalAlpha = 1;
     }
@@ -370,7 +370,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
     ctx.textAlign = "center";
     const px = (kind === "keystone" ? 16 : kind === "small" ? 13 : 14.5) * (many ? Math.min(1, 0.72 + zoom * 0.3) : Math.max(0.86, Math.min(1.15, zoom))) * ui;
     ctx.font = `${kind === "small" ? 400 : 600} ${px.toFixed(1)}px ${FONT}`;
-    const color = state === "owned" ? "#ffdcae" : state === "ready" ? "#f1e6cd" : state === "near" ? "#c5b795" : "#a09a8e";
+    const color = state === "owned" ? "#ffdcae" : state === "ready" ? "#f1e6cd" : state === "near" ? "#c5b795" : "#bdb9b0";
     write(ctx, byId.get(id).name, x, y + r * (kind === "keystone" ? 1.05 : 1.25) + px * 1.05, color);
     ctx.globalAlpha = 1;
   }

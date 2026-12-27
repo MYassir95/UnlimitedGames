@@ -52,12 +52,12 @@ function outline(ctx, kind, r) {
 
 const LOOKS = {
   owned: { rim: ["#ffdf9e", "#a8642a"], bowl: ["#7c3712", "#22100a"], icon: "#ffe6b8", glow: 0.75 },
-  ready: { rim: ["#f0dfb6", "#8f7646"], bowl: ["#2f2a21", "#0f0e0c"], icon: "#ecd9ab", glow: 0.16 },
-  near: { rim: ["#a99870", "#5b5038"], bowl: ["#201d18", "#0d0c0b"], icon: "#a3926c", glow: 0 },
-  locked: { rim: ["#6c6a65", "#35332f"], bowl: ["#1a1a1a", "#0b0b0b"], icon: "#77736a", glow: 0 },
+  ready: { rim: ["#fff0c8", "#b08f4e"], bowl: ["#3d3423", "#15120d"], icon: "#fff0c6", glow: 0.26 },
+  near: { rim: ["#cdb67d", "#7a6737"], bowl: ["#2b261c", "#110f0c"], icon: "#d0b97f", glow: 0 },
+  locked: { rim: ["#a3a5a6", "#595b5c"], bowl: ["#2b2d2f", "#141516"], icon: "#b3b4b2", glow: 0 },
 };
 const HARSH = { owned: { rim: ["#ffb08c", "#97301c"], bowl: ["#76180f", "#200807"], icon: "#ffd0b4" }, ready: { rim: ["#e2a48d", "#8a3a28"], icon: "#e8b39c" },
-  near: { rim: ["#a06a5b", "#54261c"], icon: "#a5705f" }, locked: { rim: ["#6e5650", "#38221d"], icon: "#7a605a" } };
+  near: { rim: ["#bd7b68", "#6b3024"], icon: "#c98671" }, locked: { rim: ["#a88178", "#5e3c34"], icon: "#b88f84" } };
 
 /** Draws one node around the origin. `state` is owned, ready, near (reachable, but not affordable) or locked. */
 export function drawNode(ctx, { kind, state, icon, bound }, r) {
@@ -116,7 +116,7 @@ export function drawNode(ctx, { kind, state, icon, bound }, r) {
     ctx.translate(at, at);
     ctx.scale(Math.max(5, r * 0.42) / 12, Math.max(5, r * 0.42) / 12);
     ctx.translate(-12, -12);
-    ctx.fillStyle = state === "locked" ? "#8b99a3" : "#d5e2ea";
+    ctx.fillStyle = state === "locked" ? "#a9b8c2" : "#d5e2ea";
     ctx.strokeStyle = "#060505";
     ctx.lineWidth = 5;
     ctx.stroke(new Path2D(ICONS.shield));
