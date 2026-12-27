@@ -1,0 +1,52 @@
+import { ITEMS } from "../data.mjs";
+import { ECONOMY } from "../loot-data.mjs";
+import { pickItem, suitsBuild } from "../rules.mjs";
+import { worldAt } from "../zone.mjs";
+
+/** What the shop asked before prices followed rarity. Runs saved then keep the price they were shown. */
+const OLD_SHOP_PRICE = 5;
+
+export function priceOf(item, floor, factor = 1) {
+  return Math.round(ECONOMY.prices[item.rarity] * (1 + ECONOMY.deeper * (floor - 1)) * factor);
+}
+
+/**
+ * Rolls an offer once, for good: it belongs to the saved zone, so opening the game again cannot change it. It leaves out
+ * everything owned, everything already on offer in the zone, and everything this class or build has no use for.
+ * `rarer` counts as that many floors further down. Returns null when nothing is left to offer.
+ */
+export function createOffer({ data, build, floor, rng, offers = [], id, kind, point, title, rarer = 0 }) {
+  const { player, itemPool, classId } = data;
+  const gone = new Set([...player.items, ...offers.flatMap(({ choices }) => choices.map((choice) => choice.id))]);
+  const pool = ITEMS.filter((item) => itemPool.includes(item.id) && !gone.has(item.id) && suitsBuild(item, { classId, entries: build.entries }));
+  const families = build.items.map(({ family }) => family), choices = [];
+  while (pool.length && choices.length < build.stats.choices) {
+    const item = pickItem(pool, rng, { floor: floor + rarer, families });
+    pool.splice(pool.indexOf(item), 1);
+    choices.push({ id: item.id, price: kind === "shop" ? priceOf(item, floor, build.stats.prices) : 0, taken: false });
+  }
+  return choices.length ? { id, kind, ...(title && { title }), x: point.x, z: point.z, closed: false, choices } : null;
+}
+
+/** The treasure and the shop of a new zone. */
+export function openingOffers(data, floor, build, rng) {
+  const offers = [];
+  for (const kind of ["treasure", "shop"]) {
+    const offer = createOffer({ data, build, floor: floor.floor, rng, offers, id: kind, kind, point: worldAt(floor[kind]) });
+    if (offer) offers.push(offer);
+  }
+  return offers;
+}
+
+/** Turns the single treasure and shop item of an older save into offers of one, taken or not as they were left. */
+export function adoptOffers(zone, floor, owned) {
+  zone.offers ??= [];
+  for (const kind of ["treasure", "shop"]) {
+    if (!zone[kind]) continue;
+    const { item, claimed } = zone[kind], taken = Boolean(claimed || owned.includes(item));
+    delete zone[kind];
+    zone.offers = zone.offers.filter(({ id }) => id !== kind);
+    if (!ITEMS.some(({ id }) => id === item)) continue;
+    zone.offers.push({ id: kind, kind, ...worldAt(floor[kind]), closed: taken, choices: [{ id: item, price: kind === "shop" ? OLD_SHOP_PRICE : 0, taken }] });
+  }
+}

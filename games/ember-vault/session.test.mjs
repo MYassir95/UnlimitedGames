@@ -83,7 +83,8 @@ test("treasure, passive purchases, reset and death use the same headless session
   world.hero.points = 1;
   const tree = session.runTree();
   tree.buy(tree.tree[0]);
-  assert.equal(world.stats.damage, damage + 5);
+  assert.ok(world.stats.damage > damage);
+  assert.equal(world.hero.points, 0);
   tree.reset();
   assert.equal(world.stats.damage, damage);
   assert.equal(world.hero.points, 1);

@@ -163,7 +163,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
       let lit = null;
       for (const kind of ["treasure", "shop"]) {
         const relic = relics[kind];
-        relic.visible = Boolean(zone && !zone[kind].claimed && zone[kind].item);
+        relic.visible = Boolean(zone?.offers.some((offer) => offer.kind === kind && !offer.closed));
         if (!relic.visible) continue;
         relic.userData.update(time);
         const distance = Math.hypot(relic.position.x - focus.x, relic.position.z - focus.z);

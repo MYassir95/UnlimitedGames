@@ -1,0 +1,201 @@
+import { CLASSES, ITEMS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { STAGGER_TIME } from "./loot-data.mjs";
+import { LOW_HEALTH } from "./sim/triggers.mjs";
+
+/**
+ * The words for every item, passive, upgrade and relic. No other file writes effect text, and every number below is read
+ * from the entry it describes, so the text cannot drift from the rules.
+ */
+const number = (value) => String(Math.round(value * 100) / 100);
+const percent = (share) => `${number(share * 100)}%`;
+const signed = (value, text) => `${value < 0 ? "−" : "+"}${text(Math.abs(value))}`;
+const change = (share) => `${percent(Math.abs(share))} ${share < 0 ? "less" : "more"}`;
+const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
+const times = (n) => n === 1 ? "once" : `up to ${n} times`;
+const list = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const sentence = (text) => `${text[0].toUpperCase()}${text.slice(1)}.`;
+const ofDamage = (share) => `${percent(share)} of your damage`;
+
+const STATE = { burn: "burning", held: "slowed or rooted", mark: "marked", stagger: "staggered" };
+
+const WHEN = {
+  hit: ({ every, against }) => against === "fresh" ? "when you hit an enemy at full health" : every ? `on every ${ordinal(every)} hit` : "on every hit",
+  kill: ({ against }) => against ? `when you kill a ${STATE[against]} enemy` : "when you kill an enemy",
+  dodge: () => "when you dodge",
+  evade: () => "when you dodge through an attack",
+  skill: () => "when you use a skill",
+  stagger: () => "when you stagger an enemy",
+  lowHealth: () => `when a blow takes you below ${percent(LOW_HEALTH)} health`,
+  enter: () => "when you enter a zone",
+};
+
+/** `s` is the ending of a verb after a single enemy. */
+const STATUS = {
+  burn: ({ share, duration }, s) => `burn${s} for ${ofDamage(share)} each second for ${number(duration)} s`,
+  slow: ({ factor, duration }, s, is) => `${is} slowed by ${percent(1 - factor)} for ${number(duration)} s`,
+  root: ({ duration }, s, is) => `${is} rooted for ${number(duration)} s`,
+  mark: ({ factor, duration }, s, is) => `${is} marked for ${number(duration)} s, taking ${percent(factor - 1)} more damage`,
+  stagger: ({ power }, s) => `take${s} ${number(power)} stagger`,
+  haste: ({ factor, duration }) => `move ${percent(factor - 1)} faster for ${number(duration)} s`,
+};
+const many = (status) => STATUS[status.kind](status, "", "are");
+const one = (status) => STATUS[status.kind](status, "s", "is");
+
+const AREA = {
+  "burning-ground": ({ radius, share, interval, duration }) =>
+    `the ground where you stood burns for ${number(duration)} s, dealing ${ofDamage(share / interval)} each second within ${number(radius)} m`,
+  "fire-burst": (entry) => `it bursts into flame${after(entry)}, dealing ${reach(entry)}`,
+  shockwave: (entry) => `a shockwave${after(entry)} deals ${reach(entry)}`,
+  shade: (entry) => `you leave a shade behind that bursts${after(entry)} for ${reach(entry)}`,
+  "ash-burst": (entry) => `ash bursts around you${after(entry)}, dealing ${reach(entry)}`,
+};
+const after = ({ delay }) => delay ? ` after ${number(delay)} s` : "";
+const reach = ({ share, radius }) => `${ofDamage(share)} within ${number(radius)} m`;
+
+const DO = {
+  status({ status, target, radius, nearest, on }) {
+    if (target === "hero") return `you ${many(status)}`;
+    const other = on === "dodge" ? "" : "other ";
+    if (nearest === 1) return `the nearest ${other}enemy within ${number(radius)} m ${one(status)}`;
+    if (radius) return `${nearest ? `the nearest ${nearest} ` : ""}${other}enemies within ${number(radius)} m ${many(status)}`;
+    return `${on === "evade" ? "the attacker" : "that enemy"} ${one(status)}`;
+  },
+  area(entry) {
+    const { at, within, most, share, radius, kind, statuses = [] } = entry;
+    const also = statuses.map((status) => `, and everyone it hits ${one(status)}`).join("");
+    if (at === "burning") return `up to ${most} burning enemies within ${number(within)} m burst into flame, each dealing ${reach({ share, radius })}${also}`;
+    return `${AREA[kind](entry)}${also}`;
+  },
+  shards({ count, share, range, around, like }) {
+    const name = `${like === "shot" ? "more shot" : "shard"}${count === 1 ? "" : "s"}`;
+    return around ? `${count} ${name} fly out all around, up to ${number(range)} m, each dealing ${ofDamage(share)}`
+      : `up to ${count} ${name} fly from it at the nearest enemies within ${number(range)} m, each dealing ${ofDamage(share)}`;
+  },
+  empower: ({ damage, duration }) => `your next hit within ${number(duration)} s deals ${change(damage)} damage`,
+  ward: ({ share, duration }) => `you gain a ward that absorbs up to ${percent(share)} of your full health for ${number(duration)} s`,
+  gold: ({ amount }) => `you gain ${number(amount)} extra gold`,
+  heal: ({ amount }) => `you recover ${number(amount)} health`,
+  focus: ({ amount }) => `you gain ${number(amount)} Focus`,
+  refresh: () => "your dodge is ready again at once",
+  cooldowns: ({ seconds }) => `your skills are ready ${number(seconds)} s sooner`,
+};
+
+const BONUS = {
+  burning: () => "to burning enemies",
+  held: () => "to slowed or rooted enemies",
+  staggered: () => "to staggered enemies",
+  hunted: () => "to marked, slowed or rooted enemies",
+  unhunted: () => "to enemies that are not marked, slowed or rooted",
+  fresh: () => "to enemies at full health",
+  wounded: ({ below }) => `to enemies below ${percent(below)} health`,
+  far: ({ from }) => `to enemies ${number(from)} m away or further`,
+  low: ({ below }) => `while you are below ${percent(below)} health`,
+  unhurt: ({ seconds }) => `while no blow has struck you for ${number(seconds)} s`,
+  unstruck: () => "in each zone until the first blow strikes you there",
+  gold: ({ per, most }) => `for every ${number(per)} gold you carry, up to ${percent(most)}`,
+  crowd: ({ radius, most }) => `for each enemy within ${number(radius)} m, up to ${percent(most)}`,
+};
+
+/** Bare stat changes share one line. The others are sentences of their own. */
+const STAT = {
+  health: (value) => `${signed(value, number)} health`,
+  healthShare: (value) => `${signed(value, percent)} health`,
+  damage: (value) => `${signed(value, number)} damage`,
+  damageShare: (value) => `${signed(value, percent)} damage`,
+  range: (value) => `${signed(value, number)} m reach`,
+  speed: (value) => `${signed(value, number)} m/s speed`,
+  prices: (value) => `${signed(value, percent)} shop prices`,
+  rewardMultiplier: (value) => `${signed(value, percent)} embers`,
+};
+const RULE = {
+  enemyMultiplier: (value) => `enemies have ${change(value)} health and damage`,
+  choices: (value) => `every offer holds ${Math.abs(value)} item${Math.abs(value) === 1 ? "" : "s"} ${value < 0 ? "fewer" : "more"}`,
+};
+
+function limits({ cooldown, perZone, chance }) {
+  return [chance !== undefined && ` This happens ${percent(chance)} of the time.`, cooldown && ` At most once every ${number(cooldown)} s.`,
+    perZone && ` ${sentence(`${times(perZone)} in each zone`)}`].filter(Boolean).join("");
+}
+
+const moment = ({ on, every, against, cooldown, perZone, chance }) => JSON.stringify([on, every, against, cooldown, perZone, chance]);
+
+function linesFor({ triggers = [], bonuses = [], toll, lastStand, taken, start = {}, stash, sight, effects = {}, unlocks = [] }) {
+  const lines = [];
+  for (let i = 0; i < triggers.length;) {
+    // Effects of the same moment share one sentence.
+    const [first] = triggers.slice(i), same = triggers.slice(i).findIndex((entry) => moment(entry) !== moment(first));
+    const group = same < 0 ? triggers.slice(i) : triggers.slice(i, i + same);
+    lines.push(sentence(`${WHEN[first.on](first)}, ${list(group.map((entry) => DO[entry.do](entry)))}`) + limits(first));
+    i += group.length;
+  }
+  lines.push(...bonuses.map((entry) => sentence(`you deal ${change(entry.damage)} damage ${BONUS[entry.when](entry)}`)));
+  if (toll) lines.push(sentence(`gold pays for ${percent(toll.share)} of every blow, ${number(toll.gold)} gold for each point of health, until you run out`));
+  if (lastStand) {
+    const { gold, health, perZone } = lastStand;
+    lines.push(sentence(`${times(perZone)} in each zone, a blow that would kill you leaves you with ${percent(health)} of your health${gold ? `, for ${gold} gold` : ""}`));
+  }
+  if (start.gold) lines.push(sentence(`you start each run with ${start.gold} gold`));
+  if (start.points) lines.push(sentence(`you start each run with ${start.points} passive point${start.points === 1 ? "" : "s"}`));
+  if (start.item) lines.push(sentence(`you start each run with a random ${start.item} item`));
+  if (stash) lines.push(sentence(`${percent(stash.share)} of the gold you hold when a run ends, up to ${stash.limit}, waits for the next one`));
+  if (sight) lines.push("The treasure and the shop are on your map as soon as you enter a zone.");
+  if (unlocks.length) lines.push(sentence(`adds ${list(unlocks)} to the items you can find`));
+  if (taken) lines.push(sentence(`every blow you take hurts ${change(taken)}`));
+  for (const [key, text] of Object.entries(RULE)) if (effects[key]) lines.push(sentence(text(effects[key])));
+  const stats = Object.entries(STAT).filter(([key]) => effects[key]).map(([key, text]) => text(effects[key]));
+  if (stats.length) lines.push(`${stats.join(", ")}.`);
+  return lines;
+}
+
+const partnerName = (id) => CLASSES.some((hero) => hero.id === id) ? `As the ${CLASSES.find((hero) => hero.id === id).name}`
+  : `With ${[...ITEMS, ...RUN_TREE, ...RELICS].find((entry) => entry.id === id)?.name ?? id}`;
+
+function synergiesFor(entry, build) {
+  const joined = [...ITEMS, ...RUN_TREE, ...RELICS].flatMap((other) => (other.synergies ?? []).map((synergy) => ({ other, synergy })));
+  const own = joined.filter(({ other }) => other.id === entry.id).map(({ synergy }) => ({ synergy, partner: synergy.with }));
+  // The partner tells the same story, so the pair can be found from either side.
+  const shared = joined.filter(({ synergy }) => synergy.with === entry.id).map(({ other, synergy }) => ({ synergy, partner: other.id }));
+  return [...own, ...shared].map(({ synergy, partner }) => ({
+    text: `${partnerName(partner)}: ${linesFor(synergy).map((line) => line[0].toLowerCase() + line.slice(1)).join(" ")}`,
+    active: Boolean(build?.entries.includes(synergy)),
+  }));
+}
+
+/** `lines[0]` says what changes in play. `icon` is the item's or relic's family. */
+export function describe(entry, { build } = {}) {
+  const unlocks = ITEMS.filter((item) => item.unlock === `meta:${entry.id}`).map((item) => item.name);
+  const kind = entry.rarity ? "item" : RELICS.includes(entry) ? "relic" : entry.kind ?? "passive";
+  return { name: entry.name, kind, ...(entry.rarity && { rarity: entry.rarity }), ...(entry.family && { icon: entry.family }),
+    lines: linesFor({ ...entry, unlocks }), synergies: synergiesFor(entry, build) };
+}
+
+/** Words that item and passive text uses without explaining them. */
+export const TERMS = {
+  stagger: `Fills an enemy's stagger meter. When it is full the enemy is interrupted and helpless for ${number(STAGGER_TIME)} s.`,
+  ward: "Takes damage in place of your health. Two wards do not add up: the stronger one stays.",
+  marked: "Takes more damage from everything you do.",
+  rooted: "Cannot move, but can still attack.",
+  slowed: "Moves more slowly. Its attacks keep their speed.",
+  burning: "Loses health each second. A new burn replaces the old one.",
+};
+
+const DEED = {
+  evades: ({ count }) => `Dodge through ${count} attacks in one run.`,
+  purse: ({ count }) => `Carry ${count} gold at once.`,
+  untouched: () => "Defeat a guardian without being struck in its arena.",
+  falls: ({ count }) => `Fall in ${count} runs.`,
+  ordeals: () => "Win a run with a hardship that strengthens enemies.",
+  level: ({ count }) => `Reach level ${count} in one run.`,
+  flurry: ({ count, seconds }) => `Kill ${count} enemies within ${number(seconds)} s.`,
+};
+
+/** How something locked is earned, in one sentence. */
+export function unlockHint(id) {
+  const node = META_TREE.find((entry) => `meta:${entry.id}` === id);
+  if (node) return `Buy ${node.name} between runs.`;
+  const rule = UNLOCK_RULES.find(({ unlock }) => unlock === id);
+  if (!rule) return "";
+  if (rule.event === "deed") return DEED[rule.deed](rule);
+  if (rule.event === "completion") return `Finish a run, won or lost: ${percent(rule.chance)} chance.`;
+  return rule.event === "victory" ? "Win a run." : "Defeat this guardian once.";
+}

@@ -4,6 +4,8 @@ import { TRIGGER_ACTIONS } from "./trigger-actions.mjs";
 
 /** A kill by an effect can set off more effects, this many deep. Then the chain ends, however crowded the room is. */
 export const CHAIN_LIMIT = 3;
+/** `lowHealth` fires when a blow takes the hero across this share of health. */
+export const LOW_HEALTH = 0.3;
 
 export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
   const { bus, rng, bonuses } = world;
@@ -48,7 +50,7 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
     }),
     bus.on("vault:impact", (event) => {
       if (event.targetId === "hero") {
-        const threshold = 0.3 * world.stats.health;
+        const threshold = LOW_HEALTH * world.stats.health;
         const hp = world.hero.hp;
         if (hp > 0 && hp <= threshold && hp + event.amount > threshold) fire("lowHealth", event);
       } else if (event.attackerId === "hero") {
