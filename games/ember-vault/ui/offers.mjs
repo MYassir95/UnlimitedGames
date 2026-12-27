@@ -62,7 +62,7 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     const offer = contracts.offers(session).find(({ id }) => id === offerId);
     if (!offer) { resume(); return; }
     const { build, hero } = session.world, pick = offer.mode === "pick" && offer.choices.length > 1;
-    const lead = offer.mode === "buy" ? "Each is bought on its own." : pick ? "Take one. The others are lost." : "Yours, if you want it.";
+    const lead = offer.mode === "buy" ? (offer.choices.length > 1 ? "Each is bought on its own." : "For sale.") : pick ? "Take one. The others are lost." : "Yours, if you want it.";
     const root = openScreen("offer", { label: offer.title, back: resume, class: "offer-screen" },
       el("header", { class: "offer-head" }, el("h2", {}, offer.title), el("p", {}, lead),
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),

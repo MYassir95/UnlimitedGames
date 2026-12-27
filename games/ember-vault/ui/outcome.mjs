@@ -41,7 +41,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
     const run = buildOf(session), time = contracts.elapsed(session), killer = killerName(lastBlow), affordable = unspent();
     const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
     const gains = [...new Set(unlocked)].map((id) => contracts.unlocked(id)).filter(Boolean);
-    const story = victory ? `The ${run.hero.name} cleared ${floor} floors and carried the embers home.`
+    const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} fell on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
     const carried = run.items.map((item) => el("li", {}, el("span", { class: "tile small", "aria-hidden": "true" }, icon(item)), item.name));
     openScreen(victory ? "victory" : "dead", { label: victory ? "The vault is conquered" : "You have fallen", back: () => showHome(), class: `outcome-screen ${victory ? "won" : "lost"}` },
