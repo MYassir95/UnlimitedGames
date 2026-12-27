@@ -16,6 +16,7 @@ function setup() {
 test("an explicit saved kind wins, missing kinds migrate once and only durable state resumes", () => {
   const { session, store } = setup();
   const save = store.load("roguelike:run");
+  delete save.data.player.focus;
   const { enemies, boss } = save.data.zone;
   for (const actor of [...enemies, boss]) assert.ok(actor.kind);
   enemies[0].kind = enemyKind(enemies[0]) === "husk" ? "cultist" : "husk";
@@ -25,6 +26,10 @@ test("an explicit saved kind wins, missing kinds migrate once and only durable s
   store.save("roguelike:run", save);
   session.restore();
   const { world } = session;
+  assert.equal(world.hero.focus, 0);
+  world.addFocus(37);
+  world.statuses.apply("hero", { kind: "slow", duration: 10 });
+  world.area({ team: "enemy", attackerId: boss.id, kind: "pulse", x: 8, z: 8, shape: { type: "circle", radius: 2 }, duration: 3 });
   assert.equal(world.enemies[0].kind, enemies[0].kind);
   assert.equal(world.enemies[1].kind, enemyKind(enemies[1]));
   assert.equal(world.zone.boss.kind, boss.id);
@@ -37,6 +42,9 @@ test("an explicit saved kind wins, missing kinds migrate once and only durable s
   assert.deepEqual(copy, world.data);
   session.restore();
   assert.equal(session.world.projectiles.length, 0);
+  assert.equal(session.world.areas.length, 0);
+  assert.equal(session.world.statuses.active.size, 0);
+  assert.equal(session.world.hero.focus, 37);
   assert.equal(session.world.dodge.cooldown, 0);
   assert.deepEqual(session.world.hero, copy.player);
 });
