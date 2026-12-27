@@ -48,7 +48,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   const statuses = el("ul", { class: "statuses", "aria-label": "Effects on you" }), items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
   const points = el("span", { class: "count" }), treeButton = button("Passives", showTree, { class: "hud-button", key: "passives" }, icon("tree"), points, prompt("tree"));
-  const menuButton = button("Menu", showMenu, { class: "hud-button", key: "menu", id: "menu" }, icon("menu"), prompt("menu"));
+  const menuButton = button("Menu", showMenu, { class: "hud-button", key: "menu", id: "menu", "aria-label": "Menu" }, icon("menu"), prompt("menu"));
   const map = el("canvas", { class: "minimap", role: "img", "aria-label": "Floor minimap" });
   const place = el("p", { class: "place" }), title = el("div", { class: "arrival", "aria-live": "polite" });
   const message = el("p", { class: "message", "aria-live": "polite" });

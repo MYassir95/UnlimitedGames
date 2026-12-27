@@ -45,16 +45,17 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
   function card(offerId, choice, index, build, gold) {
     const { name, kind, rarity = "common", lines, synergies } = contracts.describe(choice.entry, { build });
     const { state, text } = choiceState(choice, gold, selected === choice.id), steps = RARITIES[rarity] ?? 1;
+    const label = [`${name}, ${rarity}`, ...lines, ...synergies.map((synergy) => `${synergy.active ? "Active" : "Not active"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
     return el("li", {}, button(name, () => press(offerId, choice),
-      { class: `card ${state} ${rarity}`, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
+      { "aria-label": label, class: `card ${state} ${rarity}`, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
         data: { index: index + 1, ...(index === 0 && { start: "" }) } },
       el("span", { class: "card-top" }, el("span", { class: "tile large", "aria-hidden": "true" }, icon(choice.entry)),
         el("span", { class: "rarity" }, el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · "))),
       el("strong", { class: "card-name" }, name),
       el("span", { class: "card-change" }, lines[0]),
       lines.slice(1).map((line) => el("span", { class: "card-more" }, line)),
-      el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, el("span", { class: "visually-hidden" }, active ? "Active: " : "Not active: "), words)))),
-      el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text, el("kbd", { class: "prompt", "aria-hidden": "true" }, String(index + 1)))));
+      el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, words)))),
+      el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text, el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1)))));
   }
 
   function draw(offerId) {
@@ -65,7 +66,7 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     const root = openScreen("offer", { label: offer.title, back: resume, class: "offer-screen" },
       el("header", { class: "offer-head" }, el("h2", {}, offer.title), el("p", {}, lead),
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),
-      el("ul", { class: "cards", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, build, hero.gold))),
+      el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, build, hero.gold))),
       el("p", { class: "visually-hidden", "aria-live": "polite" }, selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to take it.` : ""),
       el("footer", { class: "actions" }, button("Leave it here", resume, { class: "option" }, prompt("back"), "Leave it here")));
     // The number row picks a card, as the skills it sits above would.

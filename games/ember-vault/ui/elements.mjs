@@ -46,12 +46,15 @@ export function attributeOf(node, name) {
 }
 
 let current = {};
+/** Where each screen was left, so stepping back into it finds the same place. A return to the game forgets it. */
+const left = new Map();
 /** The open screen's `root`, `back` and `pad`; empty while the game runs. */
 export const currentScreen = () => current;
 
 /** Back to the game: nothing covers it and nothing outside it holds the keyboard. */
 export function resume() {
   current = {};
+  left.clear();
   overlay.replaceChildren();
   overlay.dataset.screen = "play";
   hud.hidden = false;
@@ -60,12 +63,15 @@ export function resume() {
 }
 
 /**
- * Puts a screen over the game. Drawing the same screen again keeps focus on the control with the same key.
+ * Puts a screen over the game. Drawing the same screen again, or coming back to it, keeps focus on the control with
+ * the same key.
  * `focus` names another control. `back` is what Escape and the controller's back button do, and `pad` receives the
  * controller's right stick and triggers.
  */
 export function openScreen(name, { label, back = null, pad = null, focus = null, class: className = "" }, ...children) {
-  const again = overlay.dataset.screen === name, key = focus ?? (again ? document.activeElement?.dataset?.key : null);
+  const again = overlay.dataset.screen === name, held = document.activeElement?.dataset?.key;
+  if (!again && held) left.set(overlay.dataset.screen, held);
+  const key = focus ?? (again ? held : left.get(name));
   const root = el("section", { class: `screen ${className}`, role: "dialog", "aria-modal": "true", "aria-label": label }, ...children);
   root.classList.toggle("again", again);
   overlay.dataset.screen = name;

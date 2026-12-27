@@ -72,7 +72,7 @@ export function createTreeScreens({ session }) {
     } },
     view.root,
     el("header", { class: "bar" }, el("h2", {}, title), purse, button("Close", back, { class: "quiet" }, prompt("back"), "Close")),
-    el("aside", { class: "tree-side" }, card, sums),
+    el("aside", { class: "tree-side", "aria-label": "Details" }, card, sums),
     el("footer", { class: "tree-foot" },
       el("div", { class: "zoom", role: "group", "aria-label": "View" },
         button("Zoom out", () => view.zoom(1 / 1.25), { class: "option square", "aria-label": "Zoom out" }, "−"),
@@ -82,11 +82,16 @@ export function createTreeScreens({ session }) {
       el("ul", { class: "legend", "aria-label": "Legend" }, LEGEND.map(([state, word]) => el("li", {}, stateMark(state), word)))));
     view.fit();
     view.focusFirst();
-    root.addEventListener("keydown", ({ key }) => {
+    root.addEventListener("keydown", (event) => {
+      const { key } = event;
       if (key === "+" || key === "=") view.zoom(1.25);
       else if (key === "-") view.zoom(1 / 1.25);
       else if (key === "0") view.fit();
-      else if (reset && key.toUpperCase() === promptText("tree", "keys")) back();
+      else if (reset && key.toUpperCase() === promptText("tree", "keys")) {
+        // The game must not see the press that closes the tree, or it would open it again.
+        event.stopPropagation();
+        back();
+      }
     });
   }
 

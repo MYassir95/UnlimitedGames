@@ -23,8 +23,8 @@
 .card-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: .55rem; height: 3.4rem; padding: 0 1.3rem; font-weight: 600; background: #221e1a; }
 .card-foot .icon { color: #d9b878; font-size: 1.1rem; }
 /* The number that picks this card. A controller has none. */
-.card-foot kbd { margin-left: auto; }
-body[data-device="pad"] .card-foot kbd { display: none; }
+.card-foot .number { margin-left: auto; }
+body[data-device="pad"] .number { display: none; }
 .card.selected { transform: translateY(-.6rem); background: #211a14; }
 .card.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--ember); }
 .card.selected .card-foot { color: #fff7ec; background: var(--ember-deep); }

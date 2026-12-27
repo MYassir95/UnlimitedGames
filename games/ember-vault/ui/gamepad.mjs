@@ -58,14 +58,15 @@ export function createRepeater() {
  */
 export function createGamepad({ input, menu, onUse = () => {}, getPads = () => globalThis.navigator?.getGamepads?.() ?? [], now = () => performance.now() / 1000 }) {
   const repeat = createRepeater();
-  let active = null, last = now();
+  let active = null, last = now(), played = false;
 
   const sticks = () => ({ left: stick(active?.axes[0], active?.axes[1]), right: stick(active?.axes[2], active?.axes[3]) });
 
   /** Once per step, before the input module forgets this step's presses. */
   function update({ playing, camera }) {
-    const time = now(), dt = Math.min(0.1, time - last);
+    const time = now(), dt = Math.min(0.1, time - last), opened = played && !playing;
     last = time;
+    played = playing;
     const pads = [...getPads()].filter((pad) => pad?.connected !== false && pad);
     const touched = pads.find((pad) => pad.buttons.some(({ pressed }) => pressed) || stick(pad.axes[0], pad.axes[1]).strength || stick(pad.axes[2], pad.axes[3]).strength);
     // Browsers hand out a fresh snapshot each time, so follow the pad by its slot.
@@ -82,6 +83,8 @@ export function createGamepad({ input, menu, onUse = () => {}, getPads = () => g
       if (zoom) camera.zoom(zoom * dt * 14);
       return;
     }
+    // The press that opened this screen is not also a press in it.
+    if (opened) return;
     const { left, right } = sticks();
     const way = repeat(Object.entries(DPAD).find(([button]) => down(button))?.[1] ?? direction(left), time);
     if (way) menu.move(way);

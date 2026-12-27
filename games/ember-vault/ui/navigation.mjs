@@ -32,6 +32,8 @@ function nudge(slider, way) {
   for (const type of ["input", "change"]) slider.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
+const reachable = (root) => [...root.querySelectorAll(CONTROLS)].filter((element) => element.tabIndex >= 0 && element.checkVisibility({ visibilityProperty: true }));
+
 /** Moves focus one control over. A screen may take the direction itself, as the trees do. */
 export function moveFocus(way) {
   const { root } = currentScreen(), from = focused();
@@ -40,7 +42,7 @@ export function moveFocus(way) {
   if (from.type === "range" && (way === "left" || way === "right")) { nudge(from, way); return; }
   const event = new CustomEvent("browse", { detail: way, bubbles: true, cancelable: true });
   if (!from.dispatchEvent(event)) return;
-  const others = [...root.querySelectorAll(CONTROLS)].filter((element) => element !== from && element.tabIndex >= 0 && element.checkVisibility({ visibilityProperty: true }));
+  const others = reachable(root).filter((element) => element !== from);
   const next = others[nextInDirection(from.getBoundingClientRect(), others.map((element) => element.getBoundingClientRect()), way)];
   next?.focus();
   next?.scrollIntoView({ block: "nearest" });
@@ -61,9 +63,15 @@ export const menuActions = {
   sticks(state) { currentScreen().pad?.(state); },
 };
 
+/** Tab goes round the open screen and never out of it. */
+function moveTab(step) {
+  const stops = reachable(currentScreen().root), index = stops.indexOf(focused());
+  if (index < 0) focusScreen();
+  else stops[(index + step + stops.length) % stops.length].focus();
+}
+
 /**
- * Arrow keys walk the menus, and a key brings focus back when a click on the background has dropped it.
- * The template's input module cancels arrows and Space for the game, which would also stop sliders and buttons, so
+ * Arrow keys walk the menus and Tab circles them. The template's input module cancels arrows and Space for the game, which would also stop sliders and buttons, so
  * while a screen is open those keys end here.
  */
 export function watchMenuKeys(target) {
@@ -71,12 +79,11 @@ export function watchMenuKeys(target) {
     if (!currentScreen().root || event.altKey || event.ctrlKey || event.metaKey) return;
     const way = ARROWS[event.key];
     if (way || event.key === " ") event.stopImmediatePropagation();
-    if (way) {
-      event.preventDefault();
-      moveFocus(way);
-    } else if (!focused() && ["Tab", "Enter", " "].includes(event.key)) {
-      event.preventDefault();
-      focusScreen();
-    }
+    if (way || event.key === "Tab" || !focused() && ["Enter", " "].includes(event.key)) event.preventDefault();
+    if (way) moveFocus(way);
+    else if (event.key === "Tab") moveTab(event.shiftKey ? -1 : 1);
+    else if (!focused()) focusScreen();
   }, { capture: true });
+  // Pressing beside the controls would drop focus, and with it the place in the menu.
+  overlay.addEventListener("mousedown", (event) => { if (!event.target.closest(CONTROLS)) event.preventDefault(); });
 }

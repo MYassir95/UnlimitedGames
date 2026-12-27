@@ -30,10 +30,11 @@ export function createScreens({ session, controls, presentation, title, version 
     hud.hidden = true;
     if (!session.active) presentation.showHero("title", preferences.classId);
     const run = session.active && { hero: CLASSES.find(({ id }) => id === session.state.data.classId), level: session.world.hero.level, floor: session.state.floor };
+    const about = run && `${run.hero.name}, level ${run.level} · ${placeName(run.floor)}`;
     openScreen("title", { label: title, class: "title-screen" },
       el("h2", { class: "wordmark" }, title),
       el("nav", { class: "menu", "aria-label": title },
-        run ? button("Continue descent", () => { resume(); display.returnToZone(); }, { class: "line", data: { start: "" } }, el("span", {}, "Continue descent"), el("small", {}, `${run.hero.name}, level ${run.level} · ${placeName(run.floor)}`))
+        run ? button("Continue descent", () => { resume(); display.returnToZone(); }, { class: "line", data: { start: "" }, "aria-label": `Continue descent: ${about}` }, el("span", {}, "Continue descent"), el("small", {}, about))
           : button("Enter the vault", showHome, { class: "line", data: { start: "" } }),
         button("Settings", () => settings.show(showTitle), { class: "line" })),
       el("p", { class: "foot-prompts", "aria-hidden": "true" }, prompt("browse"), " choose ", prompt("confirm"), " open"));

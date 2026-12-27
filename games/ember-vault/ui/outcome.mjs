@@ -61,7 +61,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
             : el("p", { class: "aside" }, "Nothing new unlocked."))),
       el("footer", { class: "actions" },
         button("Prepare the next descent", () => showHome(), { class: "primary", data: { start: "" } }),
-        affordable ? button("Spend embers", () => showTree(), { class: "option" }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));
+        affordable ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${affordable} within reach` }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));
   }
 
   return { show };

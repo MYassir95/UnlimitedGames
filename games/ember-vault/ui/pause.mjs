@@ -21,7 +21,7 @@ export function createPause({ session, showTree, showSettings, showTitle }) {
       el("nav", { class: "menu", "aria-label": "Paused" },
         el("h2", {}, "Paused"),
         button("Resume", resume, { class: "line", data: { start: "" } }),
-        button("Passive tree", showTree, { class: "line" }, "Passive tree", hero.points ? el("span", { class: "count" }, hero.points) : null),
+        button("Passive tree", showTree, { class: "line", "aria-label": hero.points ? `Passive tree, ${hero.points} to spend` : null }, "Passive tree", hero.points ? el("span", { class: "count" }, hero.points) : null),
         button("Settings", () => showSettings(show), { class: "line" }),
         button("Leave to title", () => { session.checkpoint(); showTitle(); }, { class: "line" }),
         el("p", { class: "aside" }, "The run is saved as you play.")),
