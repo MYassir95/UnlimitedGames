@@ -100,9 +100,10 @@ function isAncestor(root, commit, descendant) {
   }
 }
 
-/** Creates each tag with its GitHub release in one request. Safe to repeat. */
-export function publishReleases(root, releases, commit, env = process.env) {
-  const gh = (args, stdio) => execFileSync('gh', args, { cwd: root, env, stdio });
+/** Creates each tag with its GitHub release in one request. Safe to repeat. `command` runs the GitHub CLI; tests replace it. */
+export function publishReleases(root, releases, commit, { env = process.env, command = ['gh'] } = {}) {
+  const [program, ...prefix] = command;
+  const gh = (args, stdio) => execFileSync(program, [...prefix, ...args], { cwd: root, env, stdio });
   for (const { game, version, tag, previousTag } of releases) {
     const tags = remoteTags(root);
     const tagged = tags.get(tag);

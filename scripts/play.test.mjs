@@ -86,9 +86,11 @@ test('serves games, shared ES modules and JSON; rejects private and invalid path
   await mkdir(path.join(root, 'template', 'src'), { recursive: true });
   await writeFile(path.join(root, 'template', 'src', 'demo.js'), 'export const demo = true;');
   await writeFile(path.join(root, 'games', 'demo', 'chart.json'), '{"notes":[]}');
-  await writeFile(path.join(directory, 'outside.txt'), 'private');
-  await symlink(path.join(directory, 'outside.txt'), path.join(root, 'outside.txt'));
-  await symlink(path.join(root, '.git', 'config'), path.join(root, 'hidden.txt'));
+  await mkdir(path.join(directory, 'private'));
+  await writeFile(path.join(directory, 'private', 'secret.txt'), 'private');
+  // Directory links: on Windows these are junctions, which need no administrator rights.
+  await symlink(path.join(directory, 'private'), path.join(root, 'outside'), 'junction');
+  await symlink(path.join(root, '.git'), path.join(root, 'hidden'), 'junction');
   const server = createServer(root, [{ name: 'demo' }]);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -113,7 +115,7 @@ test('serves games, shared ES modules and JSON; rejects private and invalid path
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
   assert.equal((await fetch(`${base}/games/demo`, { redirect: 'manual' })).headers.get('location'), '/games/demo/');
-  for (const url of ['/.git/config', '/%2e%2e%2foutside.txt', '/outside.txt', '/hidden.txt']) {
+  for (const url of ['/.git/config', '/%2e%2e%2fprivate/secret.txt', '/outside/secret.txt', '/hidden/config']) {
     assert.equal((await fetch(`${base}${url}`)).status, 403, url);
   }
   assert.equal((await fetch(`${base}/missing.js`)).status, 404);
