@@ -178,8 +178,8 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
 | `styles/` | One stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
 
-- `icon(entry)` draws an entry by its `icon` or id, then by a word in its name, its effect or
-  its kind. A new item therefore always has an icon; add its id to `ICON_OF` for a better one.
+- `icon(entry)` draws an entry by its `icon` or id, then by a word in its name, its family,
+  its effect or its kind. A new item therefore always has an icon; add its id to `ICON_OF` for a better one.
 - A screen is opened with `openScreen(name, { label, back }, ...children)`. Escape and the
   controller's back button call `back`. Give each button a `key`, so that focus survives a redraw.
 - `prompt(action)` shows the key or button of an action from `controls.mjs` and

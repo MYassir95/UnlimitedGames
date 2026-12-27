@@ -57,6 +57,21 @@ export const SHAPES = {
   helm: cut("M6 14C6 6 10 2 16 2C22 2 26 6 26 14V28L19 30V18H23V15H9V18H13V30L6 28Z"),
   glove: cut("M8 12L11 3H14V11H15.5V2H18.5V11H20V4H23V13L26 10L28 12L23 21V25H9V20Z") + cut("M9 27H23V30H9Z"),
   eye: cut("M1 16C6 9 11 6 16 6C21 6 26 9 31 16C26 23 21 26 16 26C11 26 6 23 1 16ZM16 10A6 6 0 1 0 16 22A6 6 0 1 0 16 10Z") + cut("M16 12.4L18.4 16L16 19.6L13.6 16Z"),
+  knife: cut("M8 21C11 11 18 4 30 2C28 13 21 20 12 24ZM13 19L24 8L14.4 20.4Z") + line("M10 22L3 29", 3.4),
+  dagger: cut("M16 1L19.4 6V17H12.6V6ZM15.4 6V15.4H16.6V6Z") + cut("M4 14H7V17.4H25V14H28V21H4ZM14.2 21H17.8V27H14.2Z") + cut("M16 25L19 28L16 31L13 28Z"),
+  "toll-knife": cut("M3 15C6 7 13 2 24 1C22 10 16 15 7 18Z") + line("M7 16L2 22", 3) + cut("M22 14A8 8 0 1 0 22 30A8 8 0 1 0 22 14ZM22 17L25.6 22L22 27L18.4 22Z"),
+  hook: cut("M9 1H27V5.4H9Z") + line("M18 5V17C18 25 7.6 25 7.6 16.4", 3) + cut("M3 18.6L7.6 8L12.2 18.6Z"),
+  net: line("M4 6L26 28M13 4L28 19M4 15L17 28M28 6L6 28M19 4L4 19M28 15L15 28", 1.7) + cut("M4 1L8 5L4 9L0 5ZM28 1L32 5L28 9L24 5ZM4 23L8 27L4 31L0 27ZM28 23L32 27L28 31L24 27Z"),
+  shards: cut("M13 1L18 11L13 20L9 10ZM25 7L29 14L20 23L19 14ZM5 14L11 22L9 30L3 23ZM17 23L25 24L20 31L14 28Z"),
+  bowl: cut("M2 15H30C30 21.6 26 26 20.4 27.2V30H11.6V27.2C6 26 2 21.6 2 15ZM6.4 18C7.4 21 10 23.6 13.4 24.4L10.4 18Z") + cut("M16 2L20.4 7.4L16 12.8L11.6 7.4Z"),
+  purse: cut("M10 2L13 4L16 2L19 4L22 2L20 8.6H12ZM11 10.6H21C26 14 29 19 29 24C29 28.4 25 30 16 30C7 30 3 28.4 3 24C3 19 6 14 11 10.6ZM16 14.6L11.6 20.4L16 26.2L20.4 20.4Z"),
+  lash: line("M3 29L11 21", 4) + line("M11 21C19 13 8 8 15 4C23 0.6 29 9 22 12.6C16 15.6 18 22 24 21L27 27", 2) + cut("M24 25L31 26L28 31Z"),
+  coat: cut("M10 1H12.6L16 6.4L19.4 1H22L29 6.6L26.4 13L23 11V17H9V11L5.6 13L3 6.6Z") + cut("M8.6 19.4H23.4L27 31H18L16 23.6L14 31H5Z"),
+  nail: cut("M8 2H24V6.6H18.8V23L16 31L13.2 23V6.6H8Z"),
+  spur: line("M2 9C10 5 17 8 18.6 16", 3) + cut("M21 13L22.8 17.6L27.6 16.4L25.6 21L30 23.4L25.2 25L25.6 30L21.6 27L17.6 30L18 25L13.2 23.4L17.6 21L15.6 16.4L20 17.6ZM21.6 20.4L19.6 22.8L21.6 25.2L23.6 22.8Z"),
+  censer: line("M16 1L7.6 14M16 1L24.4 14M16 1V9", 1.7) + cut("M12 9H20L22 13H10ZM5 15H27L23.4 25H8.6ZM11 17.4L13 22.6H15V17.4ZM17 17.4V22.6H19L21 17.4ZM11 27H21V30H11Z"),
+  lens: cut("M13 2A11 11 0 1 0 13 24A11 11 0 1 0 13 2ZM13 5.4A7.6 7.6 0 1 1 13 20.6A7.6 7.6 0 1 1 13 5.4Z") + line("M20.4 20.4L30 30", 4) + line("M9 13L14.6 8.4", 1.7),
+  pack: line("M10 11V8C10 1.6 22 1.6 22 8V11", 2.4) + cut("M5 10H27L29 30H3ZM7.8 13L9 19H14V22.4H18V19H23L24.2 13Z"),
   // Fire, death and the vault's own signs
   flame: cut("M17 1C18 8 26 12 26 20.5C26 27 21.5 31 16 31C10.5 31 6 27 6 20.5C6 16 9 13.6 10.4 10C12 11.4 12.6 13 12.8 15C15.6 11.6 17.4 7 17 1ZM16 18C15 21 12 22 12 25A4 4 0 0 0 20 25C20 22 17 21 16 18Z"),
   sigil: line("M16 2L30 16L16 30L2 16Z", 2) + cut("M16.6 7C17 12 22 13.6 22 18.6C22 22 19.4 24.4 16 24.4C12.6 24.4 10 22 10 18.6C10 16 11.6 14.8 12.4 12.6C13.6 13.6 13.8 14.4 14 15.6C15.8 13 16.8 10.6 16.6 7Z"),
@@ -64,6 +79,14 @@ export const SHAPES = {
   horned: cut("M2 2C3 8 6 10 9 10.4C11 8.6 13.4 8 16 8C18.6 8 21 8.6 23 10.4C26 10 29 8 30 2C32 9 30 14 26 16V21L21 25V30H11V25L6 21V16C2 14 0 9 2 2ZM11 16L14.4 20H11L9.4 18ZM21 16L17.6 20H21L22.6 18Z"),
   star: cut("M16 1L19.4 12.6L31 16L19.4 19.4L16 31L12.6 19.4L1 16L12.6 12.6Z"),
   moon: cut("M20 2C12 3 6 9 6 16.5C6 24 12 30 20 30C23 30 25.6 29 27.6 27.4C19 27 14 22 14 15.6C14 9.6 16.4 5 20 2Z"),
+  spread: cut("M16 1C17 8 23.6 11.4 23.6 18.6A7.6 7.6 0 0 1 8.4 18.6C8.4 13 14 9 16 1ZM16 14C15 17 12.8 17.6 12.8 20A3.2 3.2 0 0 0 19.2 20C19.2 17.6 17 17 16 14Z") + cut("M5 19C5.6 22.4 9 23.6 9 27A4 4 0 0 1 1 27C1 24.4 4 22.6 5 19ZM27 19C27.6 22.4 31 23.6 31 27A4 4 0 0 1 23 27C23 24.4 26 22.6 27 19Z"),
+  burst: cut("M16 1L18.8 9.6L26.6 5.4L22.4 13.2L31 16L22.4 18.8L26.6 26.6L18.8 22.4L16 31L13.2 22.4L5.4 26.6L9.6 18.8L1 16L9.6 13.2L5.4 5.4L13.2 9.6ZM16 11.4L11.4 16L16 20.6L20.6 16Z"),
+  shade: cut("M20.4 2C24.6 3.6 25.4 7.6 24.4 11C28.6 14.4 30 21.6 30 30H12.6C12.6 21.6 13.6 14.4 16.6 11C15.6 7.6 16.6 3.6 20.4 2Z") + line("M11.4 5C8.4 6.6 8 9.6 9 12.4C5.4 15.6 4 22 4 29H9.6", 1.8),
+  // What a blow does
+  target: cut("M16 5A11 11 0 1 0 16 27A11 11 0 1 0 16 5ZM16 8A8 8 0 1 1 16 24A8 8 0 1 1 16 8Z") + line("M16 1V11M16 21V31M1 16H11M21 16H31", 2.2) + cut("M16 13L19 16L16 19L13 16Z"),
+  shock: cut("M16 10.6L20 16L16 21.4L12 16Z") + line("M9.4 9C5.8 13 5.8 19 9.4 23M22.6 9C26.2 13 26.2 19 22.6 23", 2.4) + line("M5 4C-0.4 11 -0.4 21 5 28M27 4C32.4 11 32.4 21 27 28", 2),
+  crack: cut("M14 2.6L4 6V15C4 22 8.4 27.2 14.6 30.4L12.4 22L17 16.6L11.4 11Z") + cut("M18 2.6L28 6V15C28 22 23.6 27.2 18.4 30L16.6 23L21.4 16.6L15.8 10.4Z"),
+  breach: cut("M2 12.6H17V6L30 16L17 26V19.4H2Z") + line("M10 1V9M10 23V31", 3),
   // What the vault offers
   chest: cut("M4 12C4 7 7 5 11 5H21C25 5 28 7 28 12V14H19V12H13V14H4ZM4 16H13V20H19V16H28V28H4Z"),
   scales: line("M16 3V28M9 29H23M5 8H27M7 8L3 19H11ZM25 8L21 19H29Z", 2) + cut("M2 19H12L10 23H4ZM20 19H30L28 23H22Z"),
@@ -86,17 +109,27 @@ export const SHAPES = {
   stone: cut("M10 3H22L30 11V21L22 29H10L2 21V11ZM11.2 6L5 12.2V19.8L11.2 26H20.8L27 19.8V12.2L20.8 6Z") + cut("M16 10L21 16L16 22L11 16Z"),
 };
 
-/** What carries each thing the game already has. Later entries that name nothing here are matched by KEYWORDS. */
+/** What stands for each entry, by id. Anything new is matched by KEYWORDS until it is added here. */
 export const ICON_OF = {
   // Items and relics
-  cinder: "blade", boots: "boots", longbow: "bow", stride: "wing", bloodstone: "gem", ward: "amulet", "relic:ember": "sigil",
+  cinder: "blade", coal: "coal", mantle: "mantle", pitch: "vial", longbow: "bow", quiver: "quiver", hook: "hook", rosary: "shards",
+  boots: "boots", bramble: "thorn", gallows: "knife", net: "net", dagger: "dagger", stride: "wing", ward: "amulet", mirror: "mirror",
+  hammer: "hammer", fang: "fang", bell: "bell", hood: "mask", tollknife: "toll-knife", bowl: "bowl", coin: "coin", aegis: "shield",
+  heart: "heart", leech: "drop", cord: "lash", bloodstone: "gem", candle: "lantern", censer: "censer", phial: "vial", psalter: "tome",
+  lens: "lens", spurs: "spur", surcoat: "coat", brand: "target",
+  "relic:ember": "sigil", "relic:purse": "purse", "relic:hourglass": "hourglass", "relic:feather": "feather", "relic:nail": "nail",
+  "relic:shroud": "mantle", "relic:primer": "tome", "relic:jaw": "fang",
   // Passives
   fury: "axe", bulwark: "shield", fortitude: "helm", "iron-oath": "keystone", precision: "eye", pursuit: "boots", "glass-cannon": "mirror",
-  onslaught: "blade", "swift-strikes": "wing", "warden-guard": "shield", "warden-riposte": "greatsword", "warden-bastion": "last-bastion",
-  "arcanist-spark": "bolt", "arcanist-flare": "star", "arcanist-pyre": "flame", "ranger-trail": "boots", "ranger-volley": "quiver", "ranger-stalker": "bow",
+  onslaught: "blade", "swift-strikes": "wing", sunder: "crack", aftershock: "shock", kindling: "flame", wildfire: "spread", splinters: "shards", barbs: "thorn", cull: "skull",
+  "warden-guard": "shield", "warden-riposte": "greatsword", "warden-bastion": "last-bastion", "warden-reprisal": "bell", "warden-weight": "hammer", "warden-break": "breach",
+  "arcanist-spark": "bolt", "arcanist-flare": "star", "arcanist-pyre": "flame", "arcanist-conflagration": "burst", "arcanist-afterimage": "shade", "arcanist-clarity": "hourglass",
+  "ranger-trail": "feather", "ranger-volley": "quiver", "ranger-stalker": "bow", "ranger-longshot": "lens", "ranger-quarry": "target", "ranger-snare": "root",
   // Permanent tree
   kindle: "flame", edge: "blade", ordeal: "skull", crucible: "horned", vessel: "vial", mastery: "crown", wayfarer: "boots", "long-view": "eye",
-  gauntlet: "glove", abyss: "skull",
+  gauntlet: "glove", abyss: "moon", provisions: "pack", reliquary: "chest", tollhouse: "scales", "old-debts": "purse", "lean-years": "bowl", tithe: "coin",
+  // Families of items, for one that has nothing closer
+  fire: "flame", splinter: "shards", snare: "root", riposte: "dagger", breaker: "crack", gold: "coin", blood: "drop", hunt: "target",
   // Offers, statuses and kinds of entry
   treasure: "chest", shop: "scales", elite: "horned", event: "shrine", ambush: "chest", champion: "crown",
   root: "root", slow: "hourglass", mark: "eye", burn: "flame", stagger: "star", guard: "shield",
@@ -119,4 +152,4 @@ export const KEYWORDS = [
   ["blood|vein|bleed", "drop"], ["heart|pulse", "heart"], ["eye|sight|gaze|watch|mark", "eye"], ["gem|jewel|stone|crystal|opal|garnet", "gem"], ["coal|soot|slag|clinker", "coal"],
   ["root|vine|snare|trap", "root"], ["amulet|charm|talisman|pendant|locket|ward|token|idol", "amulet"],
   ["ember|cinder|flame|fire|ash|burn|pyre|kindle|torch|brand|blaze", "flame"], ["focus|mind|will|calm", "focus"], ["sigil|seal|rune|oath|vow", "sigil"],
-].map(([words, shape]) => [new RegExp(`(^|[^a-z])(${words})`, "i"), shape]);
+].map(([words, shape]) => [new RegExp(`(^|[^a-z])(${words})(e?s)?(?![a-z])`, "i"), shape]);
