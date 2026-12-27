@@ -181,8 +181,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         if (style.bits && i % 2) particles.emit(style.bits, { ...at, count: 2 });
       }
     }),
-    on("vault:projectile:spawn", ({ kind, x, z, dx, dz }) => {
-      const direction = { x: dx, y: 0, z: dz }, weapon = weaponOf();
+    on("vault:projectile:spawn", ({ team, kind, x, z, dx, dz }) => {
+      const direction = { x: dx, y: 0, z: dz }, weapon = team === "enemy" ? null : weaponOf();
       if (kind === "ranger") {
         particles.emit(STYLES.release.ranger, { ...(weapon?.bow ?? { x: x + dx * 0.45, y: 1.3, z: z + dz * 0.45 }), direction });
       } else {
