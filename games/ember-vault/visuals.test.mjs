@@ -16,7 +16,7 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
-const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "gatekeeper", "hollow-king", "vault-heart"];
+const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 const file = readFileSync(new URL("./assets/models/motion.glb", import.meta.url));
@@ -68,6 +68,13 @@ test("the acolyte raises the censer overhead and points it at the mark", () => {
   const seal = pose("acolyte", { attack: 0.5 }, { swing: "ritual" }).local;
   assert.ok(high("tip").y > high("head").y + 0.35);
   assert.ok(seal("tip").z > 0.9 && seal("tip").y < high("tip").y - 0.5);
+});
+
+test("the bulwark shoves with the left shield while keeping the sword back", () => {
+  const brace = pose("bulwark", {}, { swing: "shove", windup: 1 }).local;
+  const impact = pose("bulwark", { attack: 0.5 }, { swing: "shove" }).local;
+  assert.ok(impact("handL").z > brace("handL").z + 0.35);
+  assert.ok(impact("handL").z > impact("tip").z);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {
