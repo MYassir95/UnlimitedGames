@@ -22,7 +22,7 @@ import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelP
   createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { counterTargets, createGuard, GUARD, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
-import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
+import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
 import { createCombatEffects } from "./effects.mjs";
@@ -141,7 +141,10 @@ function setControls(layout) {
   bufferedAttack = false;
   dodge.wanted = 0;
   guard.wanted = 0;
-  hint.querySelector("p").replaceChildren(...LAYOUTS[preferences.controls].hint.flatMap(([key, action], index) => {
+  fillHint();
+}
+function fillHint() {
+  hint.querySelector("p").replaceChildren(...hintFor(preferences.controls, Boolean(data?.classId) && hasShield()).flatMap(([key, action], index) => {
     const name = document.createElement("b");
     name.textContent = key;
     return [index ? " · " : "", name, ` ${action}`];
@@ -232,10 +235,13 @@ function showMenu() {
 menuButton.addEventListener("click", showMenu);
 
 function showHint() {
-  hint.hidden = Boolean(preferences.dodgeHintSeen);
+  fillHint();
+  // Players who dismissed the hint before the Warden could block see it once more.
+  hint.hidden = Boolean(preferences.dodgeHintSeen && (preferences.blockHintSeen || !hasShield()));
 }
 hint.querySelector("button").addEventListener("click", () => {
   preferences.dodgeHintSeen = true;
+  if (hasShield()) preferences.blockHintSeen = true;
   hint.hidden = true;
   saveMeta();
 });
@@ -749,7 +755,7 @@ const GUARD_LESSONS = {
 
 /** An enemy's blow reaches the hero: the shield may stop it, take most of it, or be no use against it. */
 function takeBlow(enemy, attack, { id, at, area, damage }, attributes) {
-  const p = data.player, blow = guardBlow(guard, { damage, from: at === "target" ? enemy : area, hero: p, facing: aim, shape: area.shape }, attributes);
+  const p = data.player, blow = guardBlow(guard, { damage, from: at === "target" ? enemy : [area, enemy], hero: p, facing: aim, shape: area.shape }, attributes);
   const { result, reason } = blow, source = { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss) };
   if (result) bus.emit(`vault:guard:${result}`, { ...source, x: p.x, z: p.z, dx: aim.x, dz: aim.z, share: guardState(guard, attributes).share });
   else if (reason) bus.emit("vault:guard:bypass", { ...source, reason });

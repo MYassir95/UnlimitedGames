@@ -78,8 +78,8 @@ run in progress; the amount waits in `preferences.refundedEmbers` for the screen
 
 `balance-search.mjs` is only for tests. It looks for the strongest builds that can really
 be bought and lets them fight each guardian without dodging. No build found may win by
-trading blows. One that also holds the shield, never timing it, may beat the first two
-guardians at a cost but not the last. In-run levels and items are not part of this check.
+trading blows. One that also holds the shield, never timing it, may only just beat the
+first guardian; without passives it loses to all three. In-run levels and items are not part of this check.
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
@@ -102,7 +102,8 @@ the cue serves both. The shape of a warning says which answer works: `isBlockabl
 accepts cones and lines, while circles and rings must be dodged. A shot has no shape and
 can always be blocked; a timed block stops it without opening the shooter. Holding is
 kept in check by the guard it costs, the damage that leaks through, the slow walk and
-the round attacks. The `GUARD` table is part of `stats()`, so an `effects` entry named
+the round attacks. The leak decides most of this: the guard refills between a guardian's
+blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an `effects` entry named
 `timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
 `guardState()` gives the HUD the guard left and whether the shield is up, broken or
 ready to be timed. None of it is saved. The drawn shield, the reeling pose, the mark over

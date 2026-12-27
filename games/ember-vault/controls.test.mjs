@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getPlayerMovement } from "../../template/src/gameplay/player.js";
-import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
+import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
 
 const setup = (layout) => { const pointer = createPointerControls(); pointer.setLayout(layout); return pointer; };
 
@@ -59,6 +59,15 @@ test("unknown saved layouts fall back to WASD, and both layouts bind attack and 
     const keys = Object.values(bindings).flat();
     assert.equal(new Set(keys).size, keys.length);
     assert.ok(bindings.attack.length && bindings.dodge.length);
+  }
+});
+
+test("only a hero with a shield is told about blocking, with a key that blocks", () => {
+  for (const [id, { bindings }] of Object.entries(LAYOUTS)) {
+    const block = hintFor(id, true).filter(([, action]) => action === "block");
+    assert.deepEqual(block, [["hold F", "block"]]);
+    assert.ok(bindings.block.includes(block[0][0].at(-1).toLowerCase()));
+    assert.deepEqual(hintFor(id, false), LAYOUTS[id].hint);
   }
 });
 

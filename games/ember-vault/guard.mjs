@@ -9,10 +9,10 @@ import { DODGE } from "./combat.mjs";
  */
 export const GUARD = Object.freeze({
   /** Damage the shield can take before it breaks, and how much of that comes back each second while it is down. */
-  guardPoints: 60,
+  guardPoints: 50,
   guardRegen: 14,
   /** Share of a blocked blow that still hurts. */
-  blockLeak: 0.25,
+  blockLeak: 0.4,
   /** Share of the normal walking speed while the shield is up. */
   blockSpeed: 0.45,
   /** Seconds after raising the shield in which a blow counts as timed. As long as a dodge protects, so one rhythm serves both. */
@@ -81,15 +81,18 @@ export function updateGuard(state, dt, { pressed = false, held = false, busy = f
 export const isBlockable = (shape) => !shape || shape.type === "cone" || shape.type === "line";
 
 /**
- * A blow that would hit the hero. `from` is where it comes from and `shape` its area; a projectile has none and is
- * always blockable. Returns the damage that gets through and `result`: "timed", "block", "break" or null when the shield did
+ * A blow that would hit the hero. `from` is where it comes from, or a list of places: an attacker that charges past
+ * the hero can be met facing where it started or where it ended up. `shape` is its area; a projectile has none and is always blockable. Returns the damage that gets through and `result`: "timed", "block", "break" or null when the shield did
  * nothing, with `reason` "round" or "behind" if it was up.
  */
 export function guardBlow(state, { damage, from, hero, facing, shape }, tuning = GUARD) {
   if (!state.raised) return { result: null, damage };
   if (!isBlockable(shape)) return { result: null, damage, reason: "round" };
-  const x = from.x - hero.x, z = from.z - hero.z, distance = Math.hypot(x, z);
-  if (distance > 0.05 && (x * facing.x + z * facing.z) / distance < Math.cos(SHIELD.arc / 2) - 1e-9) return { result: null, damage, reason: "behind" };
+  const faced = [from].flat().some((point) => {
+    const x = point.x - hero.x, z = point.z - hero.z, distance = Math.hypot(x, z);
+    return distance <= 0.05 || (x * facing.x + z * facing.z) / distance >= Math.cos(SHIELD.arc / 2) - 1e-9;
+  });
+  if (!faced) return { result: null, damage, reason: "behind" };
   if (inTimedWindow(state, tuning)) {
     state.parried = true;
     state.points = Math.min(tuning.guardPoints, state.points + tuning.timedRefund);

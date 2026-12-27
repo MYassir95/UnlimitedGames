@@ -207,10 +207,10 @@ test("no build found lets a hero beat a guardian by standing still and trading b
   }
 });
 
-test("a Warden who only holds the shield pays for it, and still loses to the last guardian", () => {
+test("a Warden who only holds the shield loses to every guardian, and barely beats the first with the best tree", () => {
   const warden = CLASSES.find(({ id }) => id === "warden");
   const left = BOSSES.map((boss) => strongestWithoutSkill(warden, boss, { shield: true }).left);
-  assert.ok(left[0] < 0.6 && left[1] < 0.3 && left[2] === 0, left.join(" "));
+  assert.ok(left[0] < 0.35 && left[1] < 0.1 && left[2] === 0, left.join(" "));
 });
 
 test("raw strength from the whole tree stays small, and even a perfect hit is bounded", () => {

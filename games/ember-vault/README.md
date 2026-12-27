@@ -35,8 +35,8 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses.
 
 The Warden can also hold F to raise a shield toward the cursor. It takes blows from
-the front: a quarter of the damage still gets through, the rest wears down the Block
-meter, and you walk at under half speed. An empty meter breaks the shield for 1.6
+the front: 40% of the damage still gets through, the rest wears down the Block meter,
+and you walk at under half speed. Hiding behind it loses to every guardian. An empty meter breaks the shield for 1.6
 seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
 rings, have to be dodged. Raise the shield at the same moment you would dodge and the
 block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a

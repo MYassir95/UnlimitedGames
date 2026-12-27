@@ -43,13 +43,20 @@ test("round attacks and blows from behind get past the shield, and a shot does n
   assert.deepEqual(blow(createGuard()), { result: null, damage: 20 });
 });
 
+test("an attacker that charges past the hero is blocked facing where it came from or where it ended up", () => {
+  const behind = { x: 0, z: -1 };
+  assert.equal(blow(pressed(), { from: [front, behind] }).result, "timed");
+  assert.equal(blow(pressed(), { from: [behind, front] }).result, "timed");
+  assert.equal(blow(pressed(), { from: [behind, { x: 0, z: -2 }] }).reason, "behind");
+});
+
 test("a held shield pays for each blow, breaks when it runs out and comes back later", () => {
   const guard = held();
-  assert.deepEqual(blow(guard), { result: "block", damage: 5 });
+  assert.deepEqual(blow(guard), { result: "block", damage: 8 });
   step(guard, 3, { held: true });
-  assert.equal(guard.points, 40, "no refill behind the shield");
+  assert.equal(guard.points, 30, "no refill behind the shield");
   blow(guard);
-  assert.deepEqual(blow(guard, { damage: 30 }), { result: "break", damage: 15 });
+  assert.deepEqual(blow(guard, { damage: 30 }), { result: "break", damage: 24 });
   assert.deepEqual([guard.raised, guard.points, guardState(guard).broken], [false, 0, true]);
   step(guard, SHIELD.broken - 0.1, { held: true });
   assert.equal(guard.raised, false);
@@ -122,7 +129,7 @@ test("effects with the names in the table change the shield", () => {
   step(guard, 0.3, { held: true }, tuning);
   assert.equal(blow(guard, {}, tuning).damage, 0, "a leak below nothing does not heal");
   step(guard, 10, {}, tuning);
-  assert.equal(guard.points, 80);
+  assert.equal(guard.points, 70);
   const [a, b, far, dead] = [{ x: 0, z: 0, hp: 1 }, { x: 2, z: 0, hp: 1 }, { x: 4, z: 0, hp: 1 }, { x: 1, z: 0, hp: 0 }];
   assert.deepEqual(counterTargets(a, [a, b, far, dead], tuning.counterArea), [a, b]);
   assert.deepEqual(counterTargets(a, [a, b], GUARD.counterArea), [a]);

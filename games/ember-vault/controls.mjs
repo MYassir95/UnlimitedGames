@@ -21,6 +21,10 @@ export const LAYOUTS = {
   },
 };
 
+/** The first-run hint, which also names the block key when the hero has a shield. */
+export const hintFor = (layout, shield) => LAYOUTS[layout].hint.flatMap((entry) =>
+  (shield && entry[0] === "Space" ? [entry, ["hold F", "block"]] : [entry]));
+
 export const layoutOf = (id) => (Object.hasOwn(LAYOUTS, id) ? id : "wasd");
 
 /** What the left button and Shift mean in the chosen layout. The game feeds it events; it holds no listeners. */
