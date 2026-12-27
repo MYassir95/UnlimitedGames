@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
@@ -57,12 +58,26 @@ test("content identifiers, prerequisites and unlock targets are valid", () => {
   assert.ok(ITEMS.filter((item) => item.unlock).every((item) => UNLOCK_RULES.some((rule) => rule.unlock === item.unlock)));
 });
 
-test("seeded continuous zones are deterministic and all objectives and spawns are reachable", () => {
-  const first = generateFloor({ seed: "vault:floor:1", floor: 1 });
-  assert.deepEqual(first, generateFloor({ seed: "vault:floor:1", floor: 1 }));
-  assert.notDeepEqual(first, generateFloor({ seed: "different", floor: 1 }));
+test("saved layouts reproduce every tile, room, objective and pack in the original order", () => {
+  // SHA-256 of the entire JSON from generateClassicZone and generateZone before layout 3.
+  const expected = [
+    ["98cd8011a8e6c6e5de235135f8dd0831943849c138541115f8a488c23a654e22", "6d9fd30abd24853a5fabcb48876ebf6851bd2f95dff0bc3bae8a9f06a6c124f5"],
+    ["9c36c75507691f0dc62a87d7381b548084051a42605f0e40025d10b6c90cf647", "62efc8e9e24ef554c64097e78ed736e699fc55086d174c8396ebd95c10254854"],
+    ["fabd4d62d1c046431513bd29a06e958d7d08a9eec22868eca00abcfd05db5b81", "48592eaf0952c98d58465242c0718d414c80f5cb51b5013132d3dce604a39b5e"],
+  ];
+  for (const floor of [1, 2, 3]) for (const layoutVersion of [1, 2]) {
+    const zone = generateFloor({ seed: `old-zone:floor:${floor}`, floor, layoutVersion });
+    assert.equal(createHash("sha256").update(JSON.stringify(zone)).digest("hex"), expected[floor - 1][layoutVersion - 1]);
+  }
+});
+
+test("saved caves are deterministic and all objectives and spawns are reachable", () => {
+  const cave = (seed) => generateFloor({ seed, floor: 1, layoutVersion: 2 });
+  const first = cave("vault:floor:1");
+  assert.deepEqual(first, cave("vault:floor:1"));
+  assert.notDeepEqual(first, cave("different"));
   for (let n = 0; n < 100; n += 1) {
-    const floor = generateFloor({ seed: String(n), floor: 1 });
+    const floor = cave(String(n));
     assert.equal(floor.layoutVersion, 2);
     assert.ok(floor.arena.radius * 2 + 1 > Math.max(...floor.metadata.rooms.map((room) => Math.max(room.width, room.height))));
     for (const pack of floor.encounters) for (const spawn of pack.cells) assert.equal(insideArena(floor, worldAt(spawn)), false);
@@ -100,7 +115,7 @@ test("old zone generation remains deterministic for saved runs", () => {
   const old = generateClassicZone({ seed: "old-zone", floor: 1 });
   assert.equal(old.layoutVersion, 1);
   assert.deepEqual(old, generateClassicZone({ seed: "old-zone", floor: 1 }));
-  assert.notDeepEqual(old.layers, generateFloor({ seed: "old-zone", floor: 1 }).layers);
+  assert.notDeepEqual(old.layers, generateFloor({ seed: "old-zone", floor: 1, layoutVersion: 2 }).layers);
 });
 
 test("portal requires a defeated boss and proximity", () => {

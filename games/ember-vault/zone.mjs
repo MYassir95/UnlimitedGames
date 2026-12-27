@@ -49,7 +49,13 @@ export function generateClassicZone({ seed, floor }) {
   return zone;
 }
 
-export function generateZone(options) {
+export function generateZone({ seed, floor, layoutVersion = 2 }) {
+  if (layoutVersion === 1) return generateClassicZone({ seed, floor });
+  if (layoutVersion === 2) return generateCaveZone({ seed, floor });
+  throw new RangeError(`Unknown zone layout ${layoutVersion}`);
+}
+
+function generateCaveZone(options) {
   const zone = generateClassicZone(options);
   const rng = createRng(`${options.seed}:cave`);
   const terrain = zone.layers[0].data;
