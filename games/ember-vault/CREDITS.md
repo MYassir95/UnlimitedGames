@@ -20,7 +20,7 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 
 ## Characters and monsters
 
-The figures (`arcanist`, `archer`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
+The figures (`arcanist`, `archer`, `acolyte`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
 `husk`, `ranger`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
 were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
 Armour, cloth, weapons and materials are our own; the parts below come from

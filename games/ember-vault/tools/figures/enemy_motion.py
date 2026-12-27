@@ -19,3 +19,18 @@ action('shoot',[
              right=((-.24,.17,1.49),(-1,.7,.4),(-.35,-1,0),U))),
     (27,dict(turn=-36,look=(0,5),left=low_l(.16),right=low_r(.21),loose=True)),
     (28,{**hunter(0,.1),'loose':True}),(29,hunter(0,.1)),(33,hunter(0,0))])
+
+# The censer and the open palm come up together, then close over the mark.
+def prayer(f,y):
+    return dict(base=('idle',f),lean=9,look=(0,12),
+                right=((-.45,-.20,1.10+y),(-1,.35,-.65),F,(-.2,.1,1),True),
+                left=((.39,-.24,1.06+y),(1,.4,-.6),(-.3,-1,.1),(-1,0,.4)))
+action('prayer',[(0,prayer(0,0)),(23,prayer(23,.04)),(41,prayer(41,.025)),(60,prayer(0,0))])
+raised=dict(base=('idle',0),lean=-8,look=(0,-16),
+            right=((-.52,-.13,1.62),(-1,.35,-.6),(-.5,-1,.6),(-.5,.1,1),True),
+            left=((.5,-.15,1.73),(1,.2,-.6),(.2,-.85,.8),(-1,0,.5)))
+seal=dict(base=('idle',0),sink=.085,lean=26,look=(0,14),
+          right=((-.21,-.57,1.26),(-1,.2,-.4),(.4,-1,-.5),(.32,-1,.25),True),
+          left=((.25,-.61,1.26),(1,.2,-.2),(-.12,-1,-.25),(-1,0,.4)))
+action('ritual',[(0,prayer(0,0)),(9,raised),(15,{**raised,'lean':-12}),
+                 (20,seal),(23,{**seal,'lean':29,'sink':.108}),(34,prayer(0,0))])
