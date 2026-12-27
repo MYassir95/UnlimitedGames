@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSaveStore } from "../../template/src/core/save-store.js";
+import { createSession } from "./session.mjs";
+import { enemyKind } from "./attacks.mjs";
+import { generateClassicZone, generateZone, worldAt } from "./zone.mjs";
+import { STEP } from "./sim/world.mjs";
+
+function setup() {
+  const store = createSaveStore({ storage: null });
+  const session = createSession({ store });
+  session.start({ seed: "before", classId: "ranger" });
+  return { session, store };
+}
+
+test("an explicit saved kind wins, missing kinds migrate once and only durable state resumes", () => {
+  const { session, store } = setup();
+  const save = store.load("roguelike:run");
+  const { enemies, boss } = save.data.zone;
+  for (const actor of [...enemies, boss]) assert.ok(actor.kind);
+  enemies[0].kind = enemyKind(enemies[0]) === "husk" ? "cultist" : "husk";
+  delete enemies[1].kind;
+  delete boss.kind;
+  enemies[1].waypoint = { x: 0, z: 0 };
+  store.save("roguelike:run", save);
+  session.restore();
+  const { world } = session;
+  assert.equal(world.enemies[0].kind, enemies[0].kind);
+  assert.equal(world.enemies[1].kind, enemyKind(enemies[1]));
+  assert.equal(world.zone.boss.kind, boss.id);
+  assert.equal(store.load("roguelike:run").data.zone.enemies[1].kind, enemyKind(enemies[1]));
+  world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", x: 1, z: 2, dx: 1, dz: 0, speed: 5, range: 5, damage: 1 });
+  world.update(STEP, { dodge: true });
+  session.checkpoint();
+  const copy = store.load("roguelike:run").data;
+  assert.equal(copy.zone.enemies[1].waypoint, undefined);
+  assert.deepEqual(copy, world.data);
+  session.restore();
+  assert.equal(session.world.projectiles.length, 0);
+  assert.equal(session.world.dodge.cooldown, 0);
+  assert.deepEqual(session.world.hero, copy.player);
+});
+
+test("layout 1 (including an absent version) and 2 regenerate their exact tiles and retain permanent progress", () => {
+  for (const version of [undefined, 1, 2]) {
+    const { session, store } = setup();
+    const save = store.load("roguelike:run");
+    const options = { floor: 1, seed: "before:floor:1", layoutVersion: version ?? 1 };
+    const original = version === 2 ? generateZone(options) : generateClassicZone(options);
+    if (version) save.data.zone.layoutVersion = version;
+    else delete save.data.zone.layoutVersion;
+    Object.assign(save.data.player, worldAt(original.entrance), { gold: 9 });
+    store.save("roguelike:run", save);
+    store.save("roguelike:meta", { currencies: { embers: 42 }, unlocks: ["meta:kindle", "floor:3"] });
+    session.restore();
+    assert.equal(session.world.floor.layoutVersion, version ?? 1);
+    assert.deepEqual(session.world.floor.layers, original.layers);
+    assert.equal(session.world.hero.gold, 9);
+    assert.equal(session.meta.getCurrency("embers"), 42);
+    assert.equal(session.world.stats.health, 105);
+    assert.equal(session.maxFloors, 3);
+    assert.equal(session.state.maxFloors, 2);
+  }
+});
+
+test("treasure, passive purchases, reset and death use the same headless session and save slots", () => {
+  const { session, store } = setup();
+  const { world } = session;
+  Object.assign(world.hero, worldAt(world.floor.treasure));
+  const { item } = session.offer("treasure");
+  session.takeItem("treasure");
+  assert.equal(session.offer("treasure"), null);
+  assert.deepEqual(store.load("roguelike:run").data.player.items, [item.id]);
+  const damage = world.stats.damage;
+  world.hero.points = 1;
+  const tree = session.runTree();
+  tree.buy(tree.tree[0]);
+  assert.equal(world.stats.damage, damage + 5);
+  tree.reset();
+  assert.equal(world.stats.damage, damage);
+  assert.equal(world.hero.points, 1);
+  world.hit({ targetId: "hero", attackerId: "one", attack: "test", amount: 500 });
+  for (let i = 0; i < 60; i++) session.update(STEP);
+  assert.equal(session.state.status, "dead");
+  assert.equal(store.load("roguelike:run").status, "dead");
+  assert.equal(session.meta.getCurrency("embers"), 3);
+  session.restore();
+  assert.equal(session.active, false);
+  assert.equal(session.meta.getCurrency("embers"), 3);
+});

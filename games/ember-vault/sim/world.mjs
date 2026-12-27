@@ -1,0 +1,60 @@
+import { createArpgRuntime } from "../../../template/src/genres/arpg/runtime.js";
+import { ENEMY_ATTACKS } from "../attacks.mjs";
+import { createDodge, createHitStop } from "../combat.mjs";
+import { BEHAVIOURS } from "./behaviours.mjs";
+import { connectDamage, hit } from "./damage.mjs";
+import { updateEnemies } from "./enemies.mjs";
+import { createControlState, updateHero } from "./hero.mjs";
+import { createNavigation, revealMap } from "./navigation.mjs";
+import { shoot, updateProjectiles } from "./projectiles.mjs";
+
+export const STEP = 1 / 60;
+
+/** A single zone. Only data is checkpointed. Everything else is rebuilt at entry. */
+export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS }) {
+  const { player: hero, zone } = data;
+  const enemies = [...zone.enemies, zone.boss];
+  const actors = new Map(enemies.map((enemy) => [enemy.id, enemy]));
+  actors.set("hero", hero);
+  const navigation = createNavigation(floor, hero, zone);
+  const runtime = createArpgRuntime({ bus, ownerId: "hero", rng: rng.next, progression: {
+    level: hero.level, xp: hero.xp, curve: { baseXp: 24, growth: 1.1 },
+  } });
+  const world = {
+    data, floor, zone, hero, enemies, actors, bus, rng, runtime, kinds, behaviours, build,
+    navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, aim: { x: 0, z: 1 },
+    playerAttack: { cooldown: 0, pending: 0 }, enemyAttacks: new Map(), dodge: createDodge(),
+    projectiles: [], hitStop: createHitStop(), deathTimer: 0, time: 0,
+    get stats() { return world.build.stats; },
+    hit: (request) => hit(world, request),
+    shoot: (spec) => shoot(world, spec),
+    resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; },
+    setBuild(next) {
+      const previousHealth = world.stats.health;
+      world.build = next;
+      const maximum = world.stats.health;
+      hero.hp = Math.min(maximum, hero.hp + Math.max(0, maximum - previousHealth));
+      runtime.health.register({ id: "hero", maxHealth: maximum, health: hero.hp });
+    },
+    update(dt, intent = {}) {
+      if (world.hitStop.consume(dt)) return "held";
+      if (hero.hp <= 0) {
+        world.deathTimer -= dt;
+        return world.deathTimer <= 0 ? "dead" : "dying";
+      }
+      world.time += dt;
+      const { x, z } = hero;
+      updateHero(world, dt, intent);
+      updateProjectiles(world, dt);
+      if (hero.hp > 0) updateEnemies(world, dt);
+      if (hero.x !== x || hero.z !== z) revealMap(world);
+      return "played";
+    },
+    dispose() { disconnect(); runtime.dispose(); },
+  };
+  const disconnect = connectDamage(world);
+  world.setBuild(build);
+  for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
+  revealMap(world);
+  return world;
+}

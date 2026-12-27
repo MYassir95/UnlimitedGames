@@ -1,0 +1,58 @@
+import { findPath, createFlowField } from "../../../template/src/ai/index.js";
+import { canStandInZone } from "../combat.mjs";
+import { blocked, cellAt, worldAt } from "../zone.mjs";
+
+export function revealMap({ floor, hero, zone }) {
+  const found = new Set(zone.explored);
+  const cell = cellAt(hero.x, hero.z);
+  for (let y = Math.max(0, cell.y - 4); y <= Math.min(floor.height - 1, cell.y + 4); y++) {
+    for (let x = Math.max(0, cell.x - 4); x <= Math.min(floor.width - 1, cell.x + 4); x++) {
+      if (Math.hypot(x - cell.x, y - cell.y) <= 4) found.add(y * floor.width + x);
+    }
+  }
+  zone.explored = [...found];
+}
+
+export function createNavigation(floor, hero, zone) {
+  let flow = null, flowKey = "";
+  const isBlocked = (x, y) => blocked(floor, x, y);
+  const canStand = (point) => canStandInZone(floor, point.x, point.z, zone.arenaLocked);
+
+  function move(actor, dx, dz, arenaBound = false) {
+    if (canStandInZone(floor, actor.x + dx, actor.z, arenaBound)) actor.x += dx;
+    if (canStandInZone(floor, actor.x, actor.z + dz, arenaBound)) actor.z += dz;
+  }
+
+  function routeTo(point) {
+    const result = findPath(floor, cellAt(hero.x, hero.z), cellAt(point.x, point.z), { isBlocked, smooth: false });
+    const path = result ? result.slice(1).map(worldAt) : [];
+    if (result && canStand(point)) path.push({ x: point.x, z: point.z });
+    return path;
+  }
+
+  /** Go straight when possible, otherwise as close to the click as open ground allows. */
+  function walkToward(point) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(point.x - hero.x, point.z - hero.z) / 0.25));
+    const open = Array.from({ length: steps }, (_, i) => ({
+      x: hero.x + (point.x - hero.x) * (i + 1) / steps, z: hero.z + (point.z - hero.z) * (i + 1) / steps,
+    })).map((near) => canStand(near) ? near : null);
+    if (open.every(Boolean)) return [open.at(-1)];
+    for (const near of open.reverse()) {
+      if (!near) continue;
+      const path = routeTo(near);
+      if (path.length) return path;
+    }
+    return [];
+  }
+
+  function field() {
+    const cell = cellAt(hero.x, hero.z);
+    const key = `${cell.x},${cell.y}`;
+    if (key !== flowKey) {
+      flowKey = key;
+      flow = createFlowField(floor, cell, { isBlocked });
+    }
+    return flow;
+  }
+  return { move, routeTo, walkToward, field };
+}

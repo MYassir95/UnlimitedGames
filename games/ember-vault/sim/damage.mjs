@@ -1,0 +1,43 @@
+import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
+
+/** Every damage source, including shots and ground effects, goes through the same dodge and health rules. */
+export function hit(world, request) {
+  const { targetId, attackerId, attack } = request;
+  const target = world.actors.get(targetId);
+  if (!target || target.hp <= 0 || (target.boss && !world.zone.arenaLocked)) return false;
+  if (targetId === "hero" && isInvulnerable(world.dodge)) {
+    world.bus.emit("vault:dodge:evade", { attackerId, attack });
+    return false;
+  }
+  world.bus.emit("rpg:damage:request", request);
+  return true;
+}
+
+export function connectDamage(world) {
+  const { actors, bus, enemyAttacks, hitStop, zone } = world;
+  const unsubscribe = [
+    bus.on("rpg:health:changed", ({ targetId, health }) => {
+      const actor = actors.get(targetId);
+      if (actor) actor.hp = health;
+    }),
+    bus.on("rpg:health:depleted", ({ targetId }) => {
+      if (targetId === "hero") { world.deathTimer = 0.75; return; }
+      enemyAttacks.delete(targetId);
+      if (actors.get(targetId)?.boss) {
+        zone.bossDefeated = true;
+        zone.arenaLocked = false;
+      }
+    }),
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind }) => {
+      const target = actors.get(targetId);
+      if (!target) return;
+      hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
+      const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
+      if (direction && targetId !== "hero" && !braced) knockback(target, direction, world.move);
+      bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
+        killing: target.hp <= 0, direction, projectileKind });
+      if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
+    }),
+  ];
+  return () => unsubscribe.forEach((stop) => stop());
+}

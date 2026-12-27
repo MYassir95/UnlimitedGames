@@ -35,7 +35,7 @@ export function canBuyNode(tree, owned, id) {
 export function applyEffects(base, entries) {
   const result = { ...base };
   for (const entry of entries) {
-    for (const [key, value] of Object.entries(entry.effects)) result[key] = (result[key] ?? 0) + value;
+    for (const [key, value] of Object.entries(entry.effects ?? {})) result[key] = (result[key] ?? 0) + value;
   }
   return result;
 }
@@ -46,7 +46,7 @@ export function runTreeFor(classId, subclass) {
 
 export function itemEffects(items) {
   return items.flatMap((item) => item.synergy && items.some((other) => other.id === item.synergy.with)
-    ? [item, { effects: item.synergy.effects }] : [item]);
+    ? [item, item.synergy] : [item]);
 }
 
 export function pickItem(items, rng) {
