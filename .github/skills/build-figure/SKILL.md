@@ -14,7 +14,8 @@ skill adds the order of work and the mistakes to avoid.
 - You need Blender 5.3 or newer, the npm packages listed at the top of `pack.mjs`, and
   the CC0 packs. If any is missing, ask the user before installing it. Keep the packs and
   packages outside the repository.
-- `bake` uses Apple's Metal graphics, so it needs a Mac as written.
+- Previews and bakes use Metal on macOS and CPU elsewhere. Set `FIGURE_DEVICE`
+  to a supported Cycles backend such as `OPTIX` to use another GPU.
 - Adding or replacing source art also needs the
   [add-free-asset](../add-free-asset/SKILL.md) skill.
 

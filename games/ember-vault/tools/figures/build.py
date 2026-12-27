@@ -30,7 +30,7 @@ def shoot():
 
 def bake_maps(res):
     s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.samples=20; s.cycles.use_denoising=False
-    p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices(); [setattr(d,'use',True) for d in p.devices]; s.cycles.device='GPU'
+    cycles_device(s)
     s.world=bpy.data.worlds.new('w'); me=FIG.data
     # Pack into its own layer; the shaders keep reading the metre-scaled one.
     uv=me.uv_layers.new(name='ATLAS'); src=me.uv_layers['UV']

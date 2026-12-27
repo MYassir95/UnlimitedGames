@@ -9,10 +9,17 @@ stored here. Unpack them like this:
 
 | Folder in `$FIGURE_WORK` | Contents |
 |---|---|
-| `packs/ual/`, `packs/ual2/` | Universal Animation Library 1 (`Unreal-Godot/UAL1_Standard.glb`) and 2 (`UAL2.glb`) |
-| `packs/base/` | Universal Base Characters; male glTF files in `g/`, hair in `hair/` |
+| `packs/ual/`, `packs/ual2/` | Universal Animation Library 1 (`Unreal-Godot/UAL1_Standard.glb`) and 2 (copy `Unreal-Godot/UAL2_Standard.glb` to `packs/ual2/UAL2.glb`) |
+| `packs/base/` | Universal Base Characters, `Base Characters/Godot - UE/` in `g/`, `Base Characters/Textures/` in place and the rigged glTF hairstyles in `hair/` |
 | `packs/outfits/g/` | Modular Character Outfits, glTF version, with its `Modular Parts/` |
 | `oga/` | `fgc_skeleton.blend` and `skull/skull-obj/` from OpenGameArt |
+
+Use the free Standard editions. Keep the packs, installed packages and an empty
+`out/` directory outside the repository. Disable auto-execution with Blender's
+`-Y` option when importing downloaded files. Previews and bakes use Metal on
+macOS and CPU elsewhere. For an NVIDIA GPU with OptiX, set `FIGURE_DEVICE=OPTIX`
+(in PowerShell, `$env:FIGURE_DEVICE='OPTIX'`). Check for `DONE <name>` in
+Blender's output before packing, as a failed script can leave an older bake.
 
 ```sh
 export FIGURE_WORK=/path/to/work FIGURE_TOOLS=/path/to/npm-folder

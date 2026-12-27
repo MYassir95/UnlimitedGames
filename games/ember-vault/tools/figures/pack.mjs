@@ -5,7 +5,7 @@
  */
 import { stat } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const need = createRequire(`${process.env.FIGURE_TOOLS}/`);
 const load = (name) => import(pathToFileURL(need.resolve(name)).href);
@@ -16,7 +16,7 @@ const { MeshoptDecoder, MeshoptEncoder } = await load("meshoptimizer");
 const sharp = need("sharp");
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 
-const OUT = `${process.env.FIGURE_WORK}/out/`, MODELS = new URL("../../assets/models/", import.meta.url).pathname;
+const OUT = `${process.env.FIGURE_WORK}/out/`, MODELS = fileURLToPath(new URL("../../assets/models/", import.meta.url));
 const [name, size = "1024"] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 const document = await io.read(`${OUT}${name}_raw.glb`), root = document.getRoot();
