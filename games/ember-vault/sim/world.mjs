@@ -11,11 +11,13 @@ import { createNavigation, revealMap } from "./navigation.mjs";
 import { shoot, updateProjectiles } from "./projectiles.mjs";
 import { createSkills } from "./skills.mjs";
 import { createStatuses } from "./statuses.mjs";
+import { connectTriggers } from "./triggers.mjs";
 
 export const STEP = 1 / 60;
 
 /** A single zone. Only data is checkpointed. Everything else is rebuilt at entry. */
-export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS, statuses, skills }) {
+export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS,
+  statuses, skills, actions }) {
   const { player: hero, zone } = data;
   hero.focus ??= 0;
   const enemies = [...zone.enemies, zone.boss];
@@ -60,11 +62,12 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
       if (hero.x !== x || hero.z !== z) revealMap(world);
       return "played";
     },
-    dispose() { disconnect(); runtime.dispose(); },
+    dispose() { disconnectTriggers(); disconnect(); runtime.dispose(); },
   };
   world.statuses = createStatuses(world, statuses);
   world.skills = createSkills(world, skills);
   const disconnect = connectDamage(world);
+  const disconnectTriggers = connectTriggers(world, actions);
   world.setBuild(build);
   for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
   revealMap(world);
