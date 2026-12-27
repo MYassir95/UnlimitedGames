@@ -121,7 +121,8 @@ export function planRuins(zone, seed) {
     viaduct = { x: x + Math.cos(yaw) * middle, z: z - Math.sin(yaw) * middle, yaw, deck: -4.5 - rng.next() * 2, spans: Array.from({ length: spans }, (_, k) => k !== gap) };
   }
   const line = path.map((cell) => worldAt(cell)).filter((point) => Math.hypot(point.x - center.x, point.z - center.z) < rim + 30);
-  for (let i = 0; i < 260 && trees.length < 15; i++) {
+  const wooded = !zone.theme || zone.theme === "gate";
+  for (let i = 0; wooded && i < 260 && trees.length < 15; i++) {
     const near = rng.chance(0.6) && line.length ? rng.pick(line) : { x: center.x + Math.sin(i) * rim, z: center.z + Math.cos(i) * rim };
     const angle = rng.next() * TAU, r = 1.6 + rng.next() * 3.6, x = near.x + Math.sin(angle) * r, z = near.z + Math.cos(angle) * r;
     if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || trees.some((other) => Math.hypot(other.x - x, other.z - z) < 5.5)) continue;
@@ -130,6 +131,9 @@ export function planRuins(zone, seed) {
     trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.75 + rng.next() * 0.65, variant: rng.int(0, 2) });
   }
   const plan = { hall, bays, gate, statues, towers, viaduct, trees, columns: [], lintels: [], ribs: [], rings: [], shards: [], throne: null, ...site, stacks: [], center, rim, path: line, route: [] };
+  for (const point of zone.metadata.pillars ?? []) {
+    plan.columns.push({ ...worldAt(point), yaw: 0, whole: true, height: 5.7, radius: 0.48 });
+  }
   planRoutes(zone, plan, { nearGate, noise, seed });
   planDrop(zone, plan, seed);
   return plan;
@@ -208,7 +212,9 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
     }
     return null;
   };
-  const taken = [], open = (spot, room) => spot && apart(spot, center) > rim + 7 && !nearGate(spot.x, spot.z, (plan.gate?.radius ?? 0) + 3) && taken.every((other) => apart(other, spot) > room) && trees.every((tree) => apart(tree, spot) > 3);
+  const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
+  const taken = [], open = (spot, room) => spot && apart(spot, center) > rim + 7 && !nearGate(spot.x, spot.z, (plan.gate?.radius ?? 0) + 3)
+    && taken.every((other) => apart(other, spot) > room) && trees.every((tree) => apart(tree, spot) > 3) && ledges.every((p) => apart(p, spot) > 5);
   const raise = (spot, kind, height) => {
     taken.push(spot);
     const along = (d) => ({ x: spot.x + Math.cos(spot.yaw) * d, z: spot.z - Math.sin(spot.yaw) * d, yaw: spot.yaw });
@@ -222,9 +228,9 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
   };
   // Something to steer by at the entrance, the treasure and the shop: the hall's own stonework.
   const own = { nave: "bay", throne: "columns", dome: "rib" }[hall];
-  for (const place of ["entrance", "treasure", "shop"]) {
-    const point = worldAt(zone[place]), close = edges.filter((edge) => apart(edge, point) < 11).sort((a, b) => apart(a, point) - apart(b, point));
-    let left = place === "entrance" ? 2 : 1;
+  for (const cell of [zone.entrance, zone.treasure, zone.shop, ...(zone.events ?? []).map((e) => e.cell)]) {
+    const point = worldAt(cell), close = edges.filter((edge) => apart(edge, point) < 11).sort((a, b) => apart(a, point) - apart(b, point));
+    let left = cell === zone.entrance ? 2 : 1;
     for (const edge of close) {
       const spot = left && seat(edge, 5.4, 1.45);
       if (left && open(spot, 6.4)) { raise(spot, own, 5.4 + rng.next()); left--; }
@@ -233,9 +239,9 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
   const mix = { nave: ["bay", "bay", "columns"], throne: ["columns", "columns", "bay"], dome: ["rib", "bay", "columns"] }[hall];
   for (const edge of rng.shuffle([...edges])) {
     const spot = seat(edge, 5.4, 1.45);
-    if (open(spot, 9.5)) raise(spot, rng.pick(mix), 1 + 5.6 * THREE.MathUtils.smoothstep(noise(spot.x * 0.12 + 30, spot.z * 0.12), 0.25, 0.72));
+    if (open(spot, zone.theme === "vault" ? 15 : 10)) raise(spot, zone.theme ? own : rng.pick(mix), 1 + 5.6 * THREE.MathUtils.smoothstep(noise(spot.x * 0.12 + 30, spot.z * 0.12), 0.25, 0.72));
   }
-  for (const edge of rng.shuffle([...edges])) {
+  if (!zone.theme || zone.theme === "gate") for (const edge of rng.shuffle([...edges])) {
     const out = 1.4 + rng.next() * 2.2, x = edge.x + edge.dx * out, z = edge.z + edge.dz * out;
     if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || apart({ x, z }, center) < rim + 3) continue;
     if (taken.some((other) => apart(other, { x, z }) < 3.6) || trees.some((other) => apart(other, { x, z }) < 10.5)) continue;
@@ -357,7 +363,7 @@ export function ruinGeometries(plan, seed) {
     if (!areas.has(key)) areas.set(key, createMasonry(`${seed}:pieces:${key}`));
     return areas.get(key);
   };
-  for (const { x, z, yaw, height, whole } of plan.columns) buildColumn(area({ x, z }), placed(x, 0, z, yaw), { height, whole });
+  for (const { x, z, yaw, height, whole, radius } of plan.columns) buildColumn(area({ x, z }), placed(x, 0, z, yaw), { height, whole, radius });
   for (const { x, y, z, yaw, length, snapped } of plan.lintels) buildLintel(area({ x, z }), placed(x, y, z, yaw), { length, snapped });
   for (const { x, z, yaw, reach } of plan.ribs) buildRib(area({ x, z }), placed(x, 0, z, yaw), { reach, radius: DOME });
   for (const { x, y, z, yaw, length } of plan.rings) buildRing(area({ x, z }), placed(x, y, z, yaw), { length });
@@ -449,6 +455,8 @@ export function grassGeometries() {
 /** Grass keeps to the edges, the joints of old paving and the verges of the path; open fighting ground stays bare. */
 export function planGrass(zone, seed, { density = 1 } = {}) {
   const rng = createRng(`${seed}:grass`), noise = createNoise(`${seed}:meadow`), tufts = [];
+  if (zone.theme === "vault") return tufts;
+  if (zone.theme === "court") density *= 0.18;
   for (let y = 0; y < zone.height; y++) for (let x = 0; x < zone.width; x++) {
     if (blocked(zone, x, y)) continue;
     for (let i = 0; i < Math.round(22 * density); i++) {

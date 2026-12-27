@@ -1,5 +1,5 @@
 import { createRng } from "../../../template/src/procgen/index.js";
-import { TILE_SIZE, floorField } from "../zone.mjs";
+import { TILE_SIZE, floorField, worldAt } from "../zone.mjs";
 
 export const WALL_HEIGHT = 2.3;
 const SUBDIVISIONS = 4;
@@ -164,6 +164,8 @@ function dressLoop(points) {
  */
 export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
   const noise = createNoise(seed);
+  const vault = zone.theme === "vault", court = zone.theme === "court";
+  const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
   const grid = createGrid(zone, noise, niches);
   const { nx, nz, x0, z0, field } = grid;
   const { label, islands } = findIslands(grid);
@@ -176,9 +178,12 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
       wall: { position: [], normal: [], along: [], rise: [], top: [], toward: [] } });
     return chunks.get(key);
   };
-  const crest = (x, z) => 1.5 + 1.3 * noise(x * 0.31 + 50, z * 0.31);
+  // The bridges have a narrow coping and a sheer drop. Leave gaps in the ravine wall at loose ledges.
+  const lip = (x, z) => ledges.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 11);
   const fall = (x, z, distance) => {
-    const t = Math.max(0, Math.min(1, (distance - crest(x, z)) / 4.6)), steep = smooth(t);
+    const sheer = vault || lip(x, z);
+    const crest = sheer ? 0.32 : 1.5 + 1.3 * noise(x * 0.31 + 50, z * 0.31);
+    const t = Math.max(0, Math.min(1, (distance - crest) / (sheer ? 2.4 : 4.6))), steep = smooth(t);
     // Ledges break the slope, so it reads as rock and not as a ramp.
     return DROP * (steep * 0.72 + Math.round(steep * 6 + noise(x * 0.7, z * 0.7 + 30) - 0.5) / 6 * 0.28 * Math.min(1, t * 4));
   };
@@ -187,8 +192,10 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     const broken = Math.round(noise(x * 0.35 + 9, z * 0.35) * 5) / 5;
     const rise = Math.min(distance * 0.5, 1.4) * noise(x * 0.5, z * 0.5 + 20);
     // Open to the sky, long stretches of wall have come down to a parapet. Those holding a niche still stand.
-    const held = niches.some((niche) => Math.hypot(niche.x - x, niche.z - z) < niche.radius + 1.3);
-    const standing = held ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3))), down = distance ? fall(x, z, distance) : 0;
+    const held = niches.some((n) => (n.x - x) ** 2 + (n.z - z) ** 2 < (n.radius + 1.3) ** 2);
+    const down = distance ? fall(x, z, distance) : 0;
+    if (!held && (vault || lip(x, z))) return [0.09 - down, 0.12 + broken * 0.18 - down];
+    const standing = held || court ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3)));
     return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25 - down, 0.5 + (WALL_HEIGHT - 0.85) * standing + broken * (0.35 + 0.35 * standing) + rise * (0.4 + 0.6 * standing) - down];
   };
   const nodes = new Array(nx * nz);
@@ -197,7 +204,7 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     if (!nodes[k]) {
       const x = x0 + i * STEP, z = z0 + j * STEP;
       nodes[k] = { key: k, x, z, value: field[k], island: label[k] >= 0, distance: solid.distance[k], dx: solid.dx[k], dz: solid.dz[k] };
-      nodes[k].top = heights(x, z, nodes[k].distance, nodes[k].island);
+      if (field[k] < 0) nodes[k].top = heights(x, z, nodes[k].distance, nodes[k].island);
     }
     return nodes[k];
   };
@@ -212,19 +219,23 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     return crossings.get(key);
   };
   const segments = [];
+  // Up to six triangles share the same vertex. Only sample its slope once.
+  const normalAt = (p) => {
+    const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
+    const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
+    const slope = p.distance ? fall(p.x, p.z, p.distance + e) - fall(p.x, p.z, p.distance - e) : 0;
+    const sx = gx * 0.5 + p.dx * slope, sz = gz * 0.5 + p.dz * slope, size = Math.hypot(sx, e * 2, sz);
+    return [-sx / size, e * 2 / size, -sz / size];
+  };
   const emit = (polygon, isFloor) => {
     for (let i = 1; i + 1 < polygon.length; i++) {
       const triangle = [polygon[0], polygon[i], polygon[i + 1]];
       const chunk = chunkAt((triangle[0].x + triangle[1].x + triangle[2].x) / 3, (triangle[0].z + triangle[1].z + triangle[2].z) / 3);
       for (const p of triangle) {
         if (isFloor) { chunk.floor.position.push(p.x, 0, p.z); continue; }
-        const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
-        const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
-        const slope = p.distance ? fall(p.x, p.z, p.distance + e) - fall(p.x, p.z, p.distance - e) : 0;
-        // Away from the floor is downhill.
-        const sx = gx * 0.5 + p.dx * slope, sz = gz * 0.5 + p.dz * slope, size = Math.hypot(sx, e * 2, sz);
         chunk.rock.position.push(p.x, 0, p.z);
-        chunk.rock.normal.push(-sx / size, e * 2 / size, -sz / size);
+        p.normal ??= normalAt(p);
+        chunk.rock.normal.push(...p.normal);
         chunk.rock.top.push(p.top[0], p.top[1]);
         chunk.rock.toward.push(p.dx, p.dz);
         chunk.rock.depth.push(p.distance);

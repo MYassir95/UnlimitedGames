@@ -92,7 +92,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     materials = createMaterials(shared, assets.textures, { high });
     for (const texture of Object.values(assets.textures)) texture.anisotropy = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
     overlays.setPaving(assets.textures.floor_arh, high);
-    environment = buildEnvironment({ ...current, assets, materials, shared, high });
+    environment = buildEnvironment({ ...current, assets, materials, shared, high, moon });
     scene.add(environment.group);
   }
 

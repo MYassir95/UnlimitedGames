@@ -112,7 +112,7 @@ vec2 gapsAt(vec2 p) {
   float height = mix(textureGrad(uPaving, a, dx, dy).b, textureGrad(uPaving, b, dx, dy).b, blend);
   float around = mix(textureLod(uPaving, a, 6.0).b, textureLod(uPaving, b, 6.0).b, blend);
   vec2 gaps = vec2(1.0 - smoothstep(-0.13, -0.035, height - around), 1.0 - smoothstep(-0.1, 0.06, height - around));
-  if (uArena.z > 0.0 && distance(p, uArena.xy) < uArena.z) {
+  if (uArena.z > 0.0 && (distance(p, uArena.xy) < uArena.z || uTheme >= 2.0)) {
     Slab s = slabAt(p);
     vec2 slabs = vec2(max(1.0 - smoothstep(0.0, 0.055, s.within), 1.0 - smoothstep(0.004, 0.03, s.crack)),
       max(1.0 - smoothstep(0.0, 0.3, s.within), 1.0 - smoothstep(0.0, 0.12, s.crack)));
@@ -204,8 +204,8 @@ function besideHero(root, up, size, hero, camera, side) {
 }
 
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
-export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) } } = {}) {
-  const ground = { uArena, uHall, uPaving: { value: null }, uLoose: { value: 0 } };
+export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) }, uTheme = { value: 0 } } = {}) {
+  const ground = { uArena, uHall, uTheme, uPaving: { value: null }, uLoose: { value: 0 } };
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
   const mark = new THREE.ShapeGeometry([

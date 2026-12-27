@@ -43,9 +43,10 @@ function findAlcoves(zone) {
  */
 export function planAlcoves(zone, seed) {
   const rng = createRng(`${seed}:alcoves`);
-  const open = rng.shuffle(findAlcoves(zone));
   const chosen = [];
   const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
+  const open = rng.shuffle(findAlcoves(zone)).filter((point) => ledges.every((p) => near(point, p) > 4));
   const take = (index, kind) => chosen.push({ ...open.splice(index, 1)[0], kind });
   const center = worldAt(zone.arena.center);
   for (const cell of [zone.entrance, zone.treasure, zone.shop]) {
@@ -64,14 +65,16 @@ export function planAlcoves(zone, seed) {
     }
   };
   spread(5, () => "brazier", (spot) => near(spot, center) < 15);
-  spread(LIGHT_SPACING, () => "brazier");
-  spread(PROP_SPACING, () => rng.pick(["statue", "column", "column", "rubble", "rubble"]));
+  spread(zone.theme === "vault" ? 11 : LIGHT_SPACING, () => "brazier");
+  if (zone.theme === "court") spread(6, () => rng.pick(["statue", "column"]));
+  else if (zone.theme !== "vault") spread(PROP_SPACING, () => rng.pick(["statue", "column", "column", "rubble", "rubble"]));
   return chosen;
 }
 
 /** Places every rock, column and loose stone for a zone from its terrain contour. */
 export function layoutScenery(zone, terrain, alcoves, seed) {
   const rng = createRng(`${seed}:scenery`);
+  const vault = zone.theme === "vault", paved = vault || zone.theme === "court";
   const items = [];
   const add = (kind, x, z, scale, extra = {}) => items.push({ kind, x, y: 0, z, scale, yaw: rng.next() * Math.PI * 2,
     tilt: 0, variant: rng.int(0, 6), ...extra });
@@ -91,6 +94,7 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
     }
   }
   for (const island of terrain.islands) {
+    if (zone.metadata.pillars?.some((p) => Math.hypot(island.x - p.x * TILE_SIZE, island.z - p.y * TILE_SIZE) < 1)) continue;
     const radius = Math.min(0.75, Math.sqrt(island.area / Math.PI) * 0.5);
     if (!clearOfFloor(zone, island.x, island.z, radius)) continue;
     add("column", island.x, island.z, radius, { height: 1.3 + rng.next() * 0.9, y: 0.1 });
@@ -104,7 +108,7 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
     let next = rng.next();
     for (const point of points) {
       if (point.s < next || length < 6) continue;
-      next = point.s + 0.3 + rng.next() * 1.3;
+      next = point.s + (paved ? 1.55 : 0.3) + rng.next() * 1.3;
       const scale = 0.1 + rng.next() ** 2 * 0.36;
       const inset = 0.05 + scale * 0.35;
       const x = point.x - point.nx * inset, z = point.z - point.nz * inset;
@@ -113,7 +117,7 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
   }
   // Stumps of a fallen colonnade stand half inside the walls, clear of every walkable point.
   const stumps = items.filter((item) => item.kind !== "rock").map(({ x, z }) => ({ x, z }));
-  for (const { points, length } of terrain.loops) {
+  for (const { points, length } of vault ? [] : terrain.loops) {
     let next = 2 + rng.next() * 4;
     for (const point of points) {
       if (point.s < next || length < 14) continue;
@@ -125,8 +129,10 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
     }
   }
   const center = worldAt(zone.arena.center);
+  const clear = new Set([...(zone.events ?? []).map((e) => e.cell), ...(zone.hazards ?? []).flatMap((h) => h.cells)]
+    .map(({ x, y }) => y * zone.width + x));
   for (let y = 0; y < zone.height; y++) for (let x = 0; x < zone.width; x++) {
-    if (blocked(zone, x, y)) continue;
+    if (blocked(zone, x, y) || clear.has(y * zone.width + x) || (paved && rng.chance(0.65))) continue;
     const walls = SIDES.filter(([dx, dy]) => blocked(zone, x + dx, y + dy)).length;
     const inArena = Math.hypot(x * TILE_SIZE - center.x, y * TILE_SIZE - center.z) < 9;
     const count = rng.chance(walls ? 0.75 : inArena ? 0.12 : 0.3) ? rng.int(1, walls ? 6 : 3) : 0;
