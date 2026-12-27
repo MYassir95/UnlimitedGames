@@ -32,6 +32,22 @@ function setup() {
   return { bus, poses, effects, draw, hit };
 }
 
+test("a blocked blow draws the shield's sparks and not the hero's blood", () => {
+  const count = (blocked, killing = false) => {
+    const { draw, hit } = setup();
+    hit({ attackerId: "foe", targetId: "hero", x: 0, z: 0, blocked, killing });
+    return draw().sprites.length;
+  };
+  assert.equal(count("block"), 0);
+  assert.ok(count("break") > 0 && count("block", true) > 0);
+  const shield = (result) => {
+    const { bus, draw } = setup();
+    bus.emit(`vault:guard:${result}`, { attackerId: "foe", x: 0, z: 0, dx: 1, dz: 0 });
+    return draw().sprites.length;
+  };
+  assert.ok(shield("block") > 0 && shield("timed") > shield("block"));
+});
+
 test("impact sparks fly along the hit direction for every attack kind", () => {
   for (const projectileKind of [undefined, "ranger", "arcanist"]) {
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0.6, -0.8]]) {

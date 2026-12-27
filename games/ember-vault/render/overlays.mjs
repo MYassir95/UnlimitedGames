@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three/three.module.js";
+import { isOpen } from "../guard.mjs";
 import { overheadHeight, windupState } from "../visuals.mjs";
 import { NOISE, SLABS } from "./materials.mjs";
 
@@ -212,7 +213,10 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.04, -0.1], [-0.04, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
     new THREE.Shape([[0, -0.15], [0.065, -0.22], [0, -0.29], [-0.065, -0.22]].map(([x, y]) => new THREE.Vector2(x, y))),
   ]);
+  // Two broken halves, unlike the pointed glint: an enemy whose guard is open to a counter.
+  const split = new THREE.ShapeGeometry([-1, 1].map((s) => new THREE.Shape([[0.05, 0.17], [0.2, 0.08], [0.16, -0.12], [0.05, -0.22], [0.1, -0.02]].map(([x, y]) => new THREE.Vector2(x * s, y)))));
   const paints = {
+    open: flat("#c3ced6"),
     frame: flat("#0b0809", { opacity: 0.86 }), health: flat("#8f1d17"),
     mark: flat("#ffdc94"), shade: flat("#1c0a06", { opacity: 0.9 }),
   };
@@ -228,7 +232,10 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
     mesh(mark, "shade", 36, warning).scale.set(1.45, 1.24, 1);
     mesh(mark, "mark", 37, warning);
-    root.add(board, warning);
+    entry.opening = new THREE.Group();
+    mesh(split, "shade", 36, entry.opening).scale.set(1.25, 1.25, 1);
+    mesh(split, "open", 37, entry.opening);
+    root.add(board, warning, entry.opening);
     object.add(root);
     entries.push(entry);
     return entry;
@@ -283,9 +290,9 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
-        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
+        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp, open = isOpen(attack) && attack.counter;
         if (!windup.cued) sides.delete(enemy.id);
-        if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
+        if (enemy.hp <= 0 || (!windup.cued && !hurt && !open)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
@@ -296,6 +303,9 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
         entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.cued;
+        entry.opening.visible = open;
+        entry.opening.position.y = 0.32;
+        entry.opening.scale.setScalar(enemy.boss ? 1.2 : 0.9);
         if (!windup.cued) continue;
         // Above the bar on screen, whatever the camera's angle. It lands large and settles.
         const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
@@ -308,7 +318,7 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     },
     dispose() {
       const areas = grounds.flatMap(({ area, edge }) => [area.material, edge.material]), geometries = [...shapes.values()].flatMap(Object.values);
-      for (const item of [bar, mark, ...areas, ...geometries, ...Object.values(paints)]) item.dispose();
+      for (const item of [bar, mark, split, ...areas, ...geometries, ...Object.values(paints)]) item.dispose();
     },
   };
 }

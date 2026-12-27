@@ -171,6 +171,16 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.dodge.graze, at);
       particles.emit(STYLES.dodge.glint, at);
     }),
+    // Stand-ins: the shield borrows the dodge's sparks and the Warden's impacts until it has its own.
+    ...["block", "timed", "break"].map((result) => on(`vault:guard:${result}`, ({ x, z, dx, dz }) => {
+      const hero = poseOf("hero") ?? { x, z }, at = { x: hero.x + dx * 0.6, y: 1.15, z: hero.z + dz * 0.6 };
+      const direction = result === "timed" ? { x: dx, y: 0.3, z: dz } : { x: -dx, y: 0.4, z: -dz };
+      particles.emit(STYLES.dodge.glint, { ...at, direction });
+      if (result === "block") return;
+      particles.emit(STYLES.warden.flash, at);
+      particles.emit(STYLES.warden.sparks, { ...at, direction });
+      if (result === "break") particles.emit(STYLES.warden.chips, { ...at, direction, count: 10 });
+    })),
     on("vault:attack:strike", ({ attackerId, boss, area: { x, z, dx, dz, shape } }) => {
       const style = (boss && STYLES.strike[attackerId]) || STYLES.strike[boss ? "gatekeeper" : "ordinary"];
       const many = !boss ? 3 : shape.points || shape.turns ? MAX_STRIKE_SPOTS : 18;
@@ -199,7 +209,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.flight[kind === "ranger" ? "ranger" : "arcanist"], at);
       if (kind !== "ranger" && random() < 0.4) particles.emit(STYLES.flight.smoke, at);
     }),
-    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind }) => {
+    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, blocked }) => {
+      if (blocked === "block" && !killing) return;
       // Knockback has already moved the actor; the pose is where the player sees it being hit.
       const seen = poseOf(targetId) ?? { x, z };
       if (targetId === "hero") {

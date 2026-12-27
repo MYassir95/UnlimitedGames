@@ -1,3 +1,4 @@
+import { isOpen } from "./guard.mjs";
 import { LEGACY_META_TREE, META_TREE } from "./meta-tree.mjs";
 import { canBuyNode, takesSlot } from "./rules.mjs";
 
@@ -90,9 +91,9 @@ export function createPassives() {
       if (!rhythm) momentum = 0;
     },
     evaded() { riposte = RIPOSTE_WINDOW; },
-    /** Damage of a hit that lands now, and the healing it brings. Bonuses add up; they never multiply each other. */
-    strike(a, { target, attack, player, moving }) {
-      const recovering = Boolean(attack?.attack) && attack.windup <= 0, large = target.boss || target.elite;
+    /** Damage of a hit that lands now, and the healing it brings. Bonuses add up; they never multiply each other, nor a counter. */
+    strike(a, { target, attack, player, moving, counter = false }) {
+      const recovering = isOpen(attack) || (Boolean(attack?.attack) && attack.windup <= 0), large = target.boss || target.elite;
       const answering = riposte > 0;
       const parts = [
         recovering ? a.punish : a.offTempo,
@@ -106,7 +107,7 @@ export function createPassives() {
         large ? a.bigGame : a.smallGame,
         Math.min(50, player.gold ?? 0) * (a.goldDamage ?? 0),
       ];
-      const total = parts.reduce((sum, part) => sum + (unfocused ? Math.min(0, part || 0) : part || 0), 1);
+      const total = parts.reduce((sum, part) => sum + (unfocused ? Math.min(0, part || 0) : part || 0), counter ? a.counterDamage : 1);
       riposte = 0;
       momentum += 1;
       rhythm = MOMENTUM_WINDOW;

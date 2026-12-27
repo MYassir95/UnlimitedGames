@@ -1,6 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { enemyKind } from "../attacks.mjs";
 import { EFFECT_LIMITS } from "../effects.mjs";
+import { isOpen } from "../guard.mjs";
 import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -11,7 +12,7 @@ import { FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
-import { createArrow, createBolt } from "./props.mjs";
+import { createArrow, createBolt, createShield } from "./props.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
@@ -99,7 +100,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   function actorFor(id, actor, kind, hostile) {
     if (!actors.has(id)) {
       const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
-      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion,
+      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, shield: kind === "warden" ? createShield() : null,
         materials: [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })] });
       actors.set(id, view);
       scene.add(view.object);
@@ -205,7 +206,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, guard = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -220,13 +221,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, guard, flash: hitFlash(flashes.get("hero"), time) });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, opened: isOpen(attack), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

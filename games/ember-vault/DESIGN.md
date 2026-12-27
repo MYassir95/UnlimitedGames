@@ -14,6 +14,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
+- The Warden can also hold F to block. Raised at the moment a dodge would work, the
+  shield stops the blow and opens the enemy to one heavy counter.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -22,9 +24,9 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   Class and unlocked subclass branches include trade-off keystones. The whole
   run tree can be reset for free. Treasure and purchased items last only for
   the run; weighted rarities and item pairs provide build choices.
-- Spend persistent embers between runs on a separate tree. Challenge nodes
-  increase enemy power and the embers earned at the end of a run. Meta
-  purchases are permanent and their combined multipliers are displayed.
+- Spend persistent embers between runs on a separate, much larger tree. Hardship nodes
+  make the vault harder and raise the embers earned. At most 40 other nodes can be owned,
+  so every hero is a build, and any node can be returned for its full price between runs.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
   subclass for the selected class. Completing a run can unlock a persistent relic that
   may be equipped before a later run.
@@ -46,6 +48,24 @@ provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
+The permanent tree is a web, not a grid. `meta-tree.mjs` holds its regions, nodes, effect
+wording and `BUILD_LIMIT`; `meta-layout.mjs` places each region from one template, so all
+seven fill equal slices. A node can be bought when it is a `start` node or any node in its
+`links` is owned; the in-run tree still needs all of `requires`. Node ids are saved, so never
+rename or reuse one. A new effect needs a line in `EFFECT_TEXT` and a rule that reads it.
+`classId: "warden"` marks nodes that only do something for a hero with a shield.
+
+`passives.mjs` holds buying, refunds, the ember reward and the effects on a run. All damage
+bonuses are added together, a counter included, and never multiply. Being hurt stops the
+conditional ones for `FOCUS_BREAK` (3) seconds; a timed block does not hurt, so it keeps
+them. Upgrades from the old ten-node tree are returned as embers at the next start without a
+run in progress; the amount waits in `preferences.refundedEmbers` for the screen to show.
+
+`balance-search.mjs` is only for tests. It looks for the strongest builds that can really
+be bought and lets them fight each guardian without dodging. No build found may win by
+trading blows. One that also holds the shield, never timing it, may beat the first two
+guardians at a cost but not the last. In-run levels and items are not part of this check.
+
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
 and a test compares them. Every attack shows one cue, "dodge now", `DODGE_CUE` (0.4) seconds before it lands. That
@@ -61,15 +81,31 @@ the key bindings, control lists and hints of both layouts. Boss health in
 `data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves
 from before that change keep the share of health their boss had left.
 
+`guard.mjs` holds the Warden's shield, also without drawing. Classes with `shield` in
+`data.mjs` have it. Its timed window is as long as a dodge protects, so one press after
+the cue serves both. The shape of a warning says which answer works: `isBlockable()`
+accepts cones and lines, while circles and rings must be dodged. A shot has no shape and
+can always be blocked; a timed block stops it without opening the shooter. Holding is
+kept in check by the guard it costs, the damage that leaks through, the slow walk and
+the round attacks. The `GUARD` table is part of `stats()`, so an `effects` entry named
+`timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
+`guardState()` gives the HUD the guard left and whether the shield is up, broken or
+ready to be timed. None of it is saved. The drawn shield, the reeling pose, the mark over
+an open enemy, the Block meter and the sounds are stand-ins.
+
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its
 wind-up time and position; `vault:attack:strike` follows when that attack hits its
 area, whether or not the player is in it. `vault:dodge:start` carries position,
 direction and duration, and `vault:dodge:evade` names the attacker and attack that
-a dodge's invulnerability avoided. `vault:projectile:spawn` and
+a dodge's invulnerability avoided. `vault:guard:raise` says whether the shield can be
+timed; `vault:guard:block`, `vault:guard:timed` and `vault:guard:break` name the attacker and
+attack with the hero's position, facing and `share` of guard left; `vault:guard:bypass`
+gives the `reason` a raised shield did not help, `round` or `behind`; and
+`vault:guard:counter` names the target and every enemy `struck`. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind and killing flag, and `vault:enemy:death` identifies the
+projectile kind, killing and `counter` flags, and `blocked` (`block` or `break`), and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
@@ -158,6 +194,6 @@ moments without an event (portal, item, victory).
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, advanced loot affixes, controller
+a larger in-run tree, advanced loot affixes, controller
 support, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

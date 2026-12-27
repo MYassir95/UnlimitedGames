@@ -1,3 +1,4 @@
+import { GUARD } from "./guard.mjs";
 import { joinRegions, layRegion, polar, SLICE } from "./meta-layout.mjs";
 
 /**
@@ -41,6 +42,13 @@ export const EFFECT_TEXT = {
   lastEmber: () => "Once per run, a hit that would kill you leaves you at 1 health",
   noHeal: () => "Nothing can heal you",
   healCap: () => "Nothing can heal you above a third of your health",
+  counterDamage: (v) => `A heavy counter deals a further ${Math.round(v * 100)}% of your damage`,
+  counterArea: (v) => `A heavy counter also strikes enemies within ${v} metres of its target`,
+  openTime: (v) => `A timed block leaves the enemy open ${v} seconds longer`,
+  timedWindow: (v) => `You may raise the shield ${v} seconds earlier for a timed block`,
+  timedRefund: (v) => `A timed block restores ${v} more guard`,
+  blockSpeed: (v) => `${percent(v)} of your normal speed while blocking`,
+  blockLeak: (v) => `A further ${Math.round(v * 100)}% of the damage you block gets through`,
   startPoints: (v) => `Start each run with ${v} passive point${v > 1 ? "s" : ""}`,
   startGold: (v) => `Start each run with ${v} gold`,
   startItem: () => "Start each run with a random item",
@@ -63,10 +71,22 @@ export function describeEffects(effects) {
   return Object.entries(effects).map(([key, value]) => EFFECT_TEXT[key](value)).join("; ");
 }
 
-/** Slot 0 points straight down and belongs to the Warden; see warden-plan.mjs. */
-export const sliceAngle = (slot) => Math.PI / 2 - slot * SLICE;
+/** Slot 0 points straight down. */
+const sliceAngle = (slot) => Math.PI / 2 - slot * SLICE;
 
 const SPECS = [
+  // Only the Warden can block. More guard, faster guard and less leak are left out on purpose: they would pay for
+  // holding the shield up, which must not become a safe way to win.
+  { id: "shield", name: "The Shield (Warden only)", color: "#77b7cc", angle: sliceAngle(0), pathName: "Shield Drill", classId: "warden",
+    theme: "Block at the last moment, then break what you opened",
+    start: ["raised-shield", "Raised Shield", { counterDamage: 0.5 }],
+    path: [{ openTime: 0.1 }, { timedRefund: 3 }, { counterDamage: 0.1 }], bridge: [{ timedRefund: 3 }, { openTime: 0.1 }],
+    left: { id: "bearing", name: "Bearing", shape: "wheel", count: 5, effects: [{ blockSpeed: 0.03 }, { timedRefund: 3 }], notable: ["moving-wall", "Moving Wall", { blockSpeed: 0.15 }] },
+    right: { id: "breaker", name: "Breaker", shape: "loop", count: 5, effects: [{ counterDamage: 0.1 }], notable: ["shatter-guard", "Shatter Guard", { counterArea: 2.5 }] },
+    far: { id: "timing", name: "Timing", shape: "wheel", count: 6, effects: [{ openTime: 0.1 }, { counterDamage: 0.1 }], notable: ["turned-blade", "Turned Blade", { timedWindow: 0.03, openTime: 0.3 }] },
+    side: [{ timedRefund: 3 }, ["walking-fortress", "Walking Fortress", { blockSpeed: 0.3, blockLeak: 0.2 }]],
+    trial: ["heavier-blows", "Heavier Blows", { enemyDamage: 0.15, rewardMultiplier: 0.15 }],
+    crown: ["all-or-nothing", "All or Nothing", { counterDamage: 1.5, blockLeak: 0.75 }] },
   { id: "duel", name: "The Duel", color: "#d9a441", angle: sliceAngle(1), pathName: "Watchfulness",
     theme: "Read an attack, dodge through it, answer it",
     start: ["counterstep", "Counterstep", { riposte: 0.25 }],
@@ -103,7 +123,7 @@ const SPECS = [
     path: [{ rewardMultiplier: 0.03 }, { rewardMultiplier: 0.03 }, { bigGame: 0.02 }], bridge: [{ rewardMultiplier: 0.03 }, { bigGame: 0.02 }],
     left: { id: "strife", name: "Strife", shape: "loop", count: 5, kind: "hardship", effects: [{ enemyHealth: 0.06, rewardMultiplier: 0.06 }, { enemyDamage: 0.06, rewardMultiplier: 0.06 }],
       notable: ["crowned-foes", "Crowned Foes", { elites: 2, rewardMultiplier: 0.2 }] },
-    right: { id: "hunt", name: "The Hunt", shape: "wheel", count: 5, effects: [{ bigGame: 0.02 }], notable: ["trophy-hunter", "Trophy Hunter", { bigGame: 0.08, luck: 0.1 }] },
+    right: { id: "hunt", name: "The Hunt", shape: "wheel", count: 5, effects: [{ bigGame: 0.02 }], notable: ["trophy-hunter", "Trophy Hunter", { bigGame: 0.05, luck: 0.2 }] },
     far: { id: "black-road", name: "Black Road", shape: "wheel", count: 6, kind: "hardship", effects: [{ enemyDamage: 0.07, rewardMultiplier: 0.08 }, { enemyHealth: 0.07, rewardMultiplier: 0.08 }],
       notable: ["risen-guardians", "Risen Guardians", { guardianPower: 0.3, rewardMultiplier: 0.35 }] },
     side: [{ bigGame: 0.02 }, ["giant-slayer", "Giant Slayer", { bigGame: 0.15, smallGame: -0.25 }]],
@@ -123,32 +143,36 @@ const SPECS = [
     theme: "Recover between fights and survive a mistake",
     start: ["kept-flame", "Kept Flame", { health: 8 }],
     path: [{ health: 2 }, { zoneHeal: 0.03 }, { killHeal: 0.25 }], bridge: [{ guardianHeal: 0.03 }, { health: 2 }],
-    left: { id: "warmth", name: "Warmth", shape: "wheel", count: 5, effects: [{ zoneHeal: 0.03 }, { health: 2 }], notable: ["banked-coals", "Banked Coals", { zoneHeal: 0.12 }] },
+    left: { id: "warmth", name: "Warmth", shape: "wheel", count: 5, effects: [{ zoneHeal: 0.03 }, { killHeal: 0.25 }], notable: ["banked-coals", "Banked Coals", { zoneHeal: 0.12 }] },
     right: { id: "gleaning", name: "Gleaning", shape: "loop", count: 5, effects: [{ killHeal: 0.25 }], notable: ["carrion-warmth", "Carrion Warmth", { killHeal: 1 }] },
-    far: { id: "breath", name: "Breath", shape: "spiral", count: 6, effects: [{ guardianHeal: 0.03 }, { health: 2 }], notable: ["second-breath", "Second Breath", { riposteHeal: 2 }] },
-    side: [{ health: 3 }, ["cold-hearth", "Cold Hearth", { health: 15, noHeal: 1 }]],
+    far: { id: "breath", name: "Breath", shape: "spiral", count: 6, effects: [{ guardianHeal: 0.03 }, { killHeal: 0.25 }], notable: ["second-breath", "Second Breath", { riposteHeal: 2 }] },
+    side: [{ health: 3 }, ["cold-hearth", "Cold Hearth", { health: 10, noHeal: 1 }]],
     trial: ["thin-air", "Thin Air", { guardianHeal: -0.15, enemyDamage: 0.05, rewardMultiplier: 0.15 }],
     crown: ["last-ember", "Last Ember", { lastEmber: 1, health: -20 }] },
 ];
 
 /** Links between neighbouring regions, in the order of SPECS: a small node near the middle and a hardship node further out. */
 const BORDERS = [
+  [["shield-step", "Shield Step", { punish: 0.03 }], ["press-of-bodies", "Press of Bodies", { elites: 1, rewardMultiplier: 0.08 }]],
   [["sure-footing", "Sure Footing", { speed: 0.05 }], ["restless-dead", "Restless Dead", { enemySpeed: 0.15, rewardMultiplier: 0.08 }]],
   [["old-map", "Old Map", { sight: 1 }], ["crowded-halls", "Crowded Halls", { elites: 1, rewardMultiplier: 0.08 }]],
   [["spare-coin", "Spare Coin", { startGold: 3 }], ["thick-blood", "Thick Blood", { enemyHealth: 0.1, rewardMultiplier: 0.1 }]],
   [["whetstone", "Whetstone", { opener: 0.05 }], ["sharp-teeth", "Sharp Teeth", { enemyDamage: 0.1, rewardMultiplier: 0.1 }]],
   [["scar-tissue", "Scar Tissue", { health: 3 }], ["guardians-due", "Guardian's Due", { guardianPower: 0.1, rewardMultiplier: 0.1 }]],
+  [["old-scars", "Old Scars", { health: 2 }], ["split-shields", "Split Shields", { guardianPower: 0.1, rewardMultiplier: 0.1 }]],
 ];
 
-export const finishNodes = (nodes) => nodes.map((node) => ({ ...node, description: describeEffects(node.effects) }));
-export const regionOf = ({ id, name, theme, color, angle }) => ({ id, name, theme, color, ...polar(angle, 860) });
+export const REGIONS = SPECS.map(({ id, name, theme, color, angle, classId }) => ({ id, name, theme, color, ...polar(angle, 930), ...(classId && { classId }) }));
 
-export const REGIONS = SPECS.map(regionOf);
-
+/** Effects that only do something for a hero with a shield. */
+const SHIELD_EFFECTS = new Set(Object.keys(GUARD));
 const nodes = SPECS.flatMap(layRegion);
 // The slices run anticlockwise, so each region's neighbour on its right-hand side is the one before it.
-BORDERS.forEach(([small, hardship], i) => joinRegions(nodes, SPECS[i + 1], SPECS[i], small, hardship));
-export const META_TREE = finishNodes(nodes);
+BORDERS.forEach(([small, hardship], i) => joinRegions(nodes, SPECS[(i + 1) % SPECS.length], SPECS[i], small, hardship));
+export const META_TREE = nodes.map((node) => {
+  const shield = Object.keys(node.effects).some((key) => SHIELD_EFFECTS.has(key));
+  return { ...node, ...(shield && { classId: "warden" }), description: `${shield ? "Warden only: " : ""}${describeEffects(node.effects)}` };
+});
 
 /** The tree before v0.6. Still in force for a run that was already under way; its price is returned after that. */
 export const LEGACY_META_TREE = [

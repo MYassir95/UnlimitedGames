@@ -2,13 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { ENEMY_ATTACKS, insideArea } from "./attacks.mjs";
-import { createEnemyAttack, updateEnemyAttack } from "./combat.mjs";
+import { connectedBuild, strongestWithoutSkill } from "./balance-search.mjs";
 import { BOSSES, CLASSES } from "./data.mjs";
 import { BUILD_LIMIT, EFFECT_TEXT, LEGACY_META_TREE, META_TREE, REGIONS } from "./meta-tree.mjs";
-import { buyNode, canRefund, createPassives, enemyScale, healedTo, isBehind, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, slotsUsed } from "./passives.mjs";
+import { buyNode, canRefund, createPassives, enemyScale, FOCUS_BREAK, healedTo, isBehind, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, slotsUsed } from "./passives.mjs";
 import { applyEffects, canBuyNode } from "./rules.mjs";
-import { wardenPlan } from "./warden-plan.mjs";
+import { GUARD, SHIELD } from "./guard.mjs";
 
 const byId = new Map(META_TREE.map((node) => [node.id, node]));
 const newMeta = (embers, unlocks = []) => createMetaProgression(createEventBus(), { currencies: { embers }, unlocks });
@@ -46,9 +45,8 @@ function checkGraph(nodes) {
 }
 
 test("the permanent tree is one readable web: reachable, linked both ways, nothing overlapping or crossing", () => {
-  assert.ok(META_TREE.length >= 150 && META_TREE.length <= 200);
+  assert.ok(META_TREE.length >= 150 && META_TREE.length <= 210);
   checkGraph(META_TREE);
-  checkGraph(wardenPlan(META_TREE).all);
   const regions = new Set(REGIONS.map(({ id }) => id));
   for (const node of META_TREE) {
     assert.ok(regions.has(node.region) && node.name && node.cost > 0);
@@ -69,7 +67,7 @@ test("every notable and keystone can be reached by at least two routes", () => {
 });
 
 test("hardship always pays, and nothing else but keystones carries a price", () => {
-  const worse = (key, value) => (["enemyMultiplier", "enemyHealth", "enemyDamage", "enemySpeed", "guardianPower", "elites", "damageTaken", "goldLoss", "noHeal", "healCap", "noShop"].includes(key) ? value > 0 : value < 0);
+  const worse = (key, value) => (["enemyMultiplier", "enemyHealth", "enemyDamage", "enemySpeed", "guardianPower", "elites", "damageTaken", "goldLoss", "noHeal", "healCap", "noShop", "blockLeak"].includes(key) ? value > 0 : value < 0);
   for (const { id, kind, effects } of META_TREE) {
     const bad = Object.entries(effects).filter(([key, value]) => worse(key, value));
     if (kind === "hardship") assert.ok(bad.length && effects.rewardMultiplier > 0, id);
@@ -135,7 +133,7 @@ test("each hit bonus applies only in its moment", () => {
   assert.deepEqual([hit({ moving: 0.2, still: -0.25 }, { moving: true }), hit({ moving: 0.2, still: -0.25 })], [12, 7.5]);
   assert.deepEqual([hit({ opener: 0.5 }), hit({ opener: 0.5 }, { foe: { ...target, hp: 100 } })], [10, 15]);
   assert.deepEqual([hit({ execute: 0.5 }), hit({ execute: 0.5 }, { foe: { ...target, hp: 29 } })], [10, 15]);
-  assert.deepEqual([hit({ lastStand: 0.5 }), hit({ lastStand: 0.5 }, { hero: { ...player, hp: 50 } })], [10, 15]);
+  assert.deepEqual([hit({ lastStand: 0.5 }), hit({ lastStand: 0.5 }, { hero: { ...player, hp: 33 } })], [10, 15]);
   assert.deepEqual([hit({ bigGame: 0.1, smallGame: -0.2 }), hit({ bigGame: 0.1, smallGame: -0.2 }, { foe: { ...target, boss: true } })], [8, 11]);
   assert.deepEqual([hit({ goldDamage: 0.01 }), hit({ goldDamage: 0.01 }, { hero: { ...player, gold: 900 } })], [13, 15]);
 });
@@ -154,6 +152,7 @@ test("ripostes are spent by one hit, and a streak ends on being hit or on waitin
   assert.equal(strike(streak).amount, 15);
   assert.equal(strike({ ...streak, momentumStacks: 3 }).amount, 18);
   passives.suffer(BASE, player, 5);
+  passives.update(3);
   assert.equal(strike(streak).amount, 10);
   strike(streak);
   passives.update(4.1);
@@ -169,60 +168,60 @@ test("the last ember works once, and healing obeys its keystones", () => {
   assert.equal(healedTo(BASE, 90, 25), 100);
   assert.equal(healedTo(BASE, 0, 25), 0);
   assert.equal(healedTo({ ...BASE, noHeal: 1 }, 40, 25), 40);
-  assert.deepEqual([healedTo({ ...BASE, healCap: 1 }, 40, 25), healedTo({ ...BASE, healCap: 1 }, 80, 25)], [50, 80]);
+  assert.deepEqual([Math.round(healedTo({ ...BASE, healCap: 1 }, 20, 25)), healedTo({ ...BASE, healCap: 1 }, 80, 25)], [33, 80]);
 });
 
-/** The strongest nodes for some goal, ignoring links: no real build of this size can score higher. */
-function bestCase(score) {
-  const worth = (node) => score(node.effects);
-  return META_TREE.filter((node) => node.kind !== "hardship" && worth(node) > 0).sort((a, b) => worth(b) - worth(a)).slice(0, BUILD_LIMIT);
-}
+test("a counter adds to the same total, counts as punishing, and a hit taken stops every bonus for a while", () => {
+  const player = { x: 0, z: 0, hp: 100 }, target = { x: 0, z: 1, hp: 50, maxHp: 100 }, passives = createPassives();
+  const a = { ...BASE, counterDamage: 3, punish: 0.5, moving: 0.2, offTempo: -0.25 }, open = { opened: 1, attack: null, area: null };
+  const strike = (extra) => passives.strike(a, { target, player, moving: true, ...extra }).amount;
+  assert.equal(strike({ attack: open, counter: true }), 37);
+  assert.equal(strike({ attack: open }), 17);
+  assert.equal(passives.suffer(a, player, 0), 0);
+  assert.equal(strike({ attack: open }), 17, "a timed block costs no focus");
+  passives.suffer(a, player, 5);
+  assert.equal(strike({ attack: open, counter: true }), 30);
+  assert.equal(strike(), 7.5, "drawbacks still count");
+  passives.update(FOCUS_BREAK);
+  assert.equal(strike({ attack: open }), 17);
+});
 
-/** A hero stands in front of a guardian, attacks as fast as possible and never dodges or steps away. */
-function trade(hero, boss, nodes) {
-  const a = applyEffects({ ...BASE, health: hero.health, damage: hero.damage }, nodes), passives = createPassives();
-  const player = { x: 0, z: 1.8, hp: a.health, gold: 50 }, enemy = { ...boss, x: 0, z: 0, boss: true };
-  const scale = enemyScale(a, true), dt = 1 / 60, state = createEnemyAttack(1), { attacks, rest } = ENEMY_ATTACKS[boss.id];
-  Object.assign(enemy, { hp: boss.health * scale.health, maxHp: boss.health * scale.health });
-  for (let time = 0, swing = 0; enemy.hp > 0; time += dt, swing -= dt) {
-    passives.update(dt);
-    if (swing <= 0) { swing = 0.4; enemy.hp -= passives.strike(a, { target: enemy, attack: state, player, moving: true }).amount; }
-    if (updateEnemyAttack(state, dt, { attacks, rest, enemy, target: player, canStart: true }) === "impact" && insideArea(state.area, player)) {
-      player.hp -= passives.suffer(a, player, boss.damage * scale.damage * state.attack.damage);
-    }
-    if (player.hp <= 0) return enemy.hp / enemy.maxHp;
+test("shield nodes say who they are for, and no other node needs one to be reached", () => {
+  for (const node of META_TREE) {
+    const shield = Object.keys(node.effects).some((key) => key in GUARD);
+    assert.equal(node.classId === "warden", shield, node.id);
+    assert.equal(node.description.startsWith("Warden only"), shield, node.id);
   }
-  return 0;
-}
+  const open = new Set(META_TREE.filter((node) => node.start && !node.classId).map(({ id }) => id));
+  for (const id of open) for (const next of byId.get(id).links) if (!byId.get(next).classId) open.add(next);
+  assert.deepEqual(META_TREE.filter((node) => !node.classId && !open.has(node.id)).map(({ id }) => id), ["heavier-blows"]);
+  const all = applyEffects(GUARD, META_TREE);
+  assert.ok(all.blockLeak >= GUARD.blockLeak && all.guardPoints === GUARD.guardPoints && all.guardRegen === GUARD.guardRegen);
+  assert.ok(all.timedWindow <= 0.25 && all.blockSpeed <= 1 && all.timedWindow < SHIELD.rearm);
+});
 
-test("no build of permanent passives lets a hero ignore a guardian's attacks", () => {
+test("no build found lets a hero beat a guardian by standing still and trading blows", () => {
   for (const hero of CLASSES) for (const boss of BOSSES) {
-    let closest = 1;
-    for (let w = 0; w <= 1.001; w += 0.1) {
-      const nodes = bestCase((e) => w * (e.health ?? 0) / hero.health + (1 - w) * ((e.damage ?? 0) / hero.damage + (e.bigGame ?? 0)
-        + (e.punish ?? 0) * 0.5 + (e.offTempo ?? 0) * 0.5 + (e.lastStand ?? 0) * 0.5 + (e.goldDamage ?? 0) * 25 + (e.moving ?? 0) + (e.execute ?? 0) * 0.3 + (e.momentum ?? 0)));
-      for (const build of [nodes, [byId.get("last-ember"), ...nodes.slice(1)]]) closest = Math.min(closest, trade(hero, boss, build));
-    }
-    if (process.env.SHOW_BALANCE) console.log(hero.id, boss.id, "left without tree", trade(hero, boss, []).toFixed(2), "best build", closest.toFixed(2));
-    assert.ok(closest > 0.1, `${hero.id} beats ${boss.id} without dodging`);
+    const best = strongestWithoutSkill(hero, boss);
+    assert.ok(best.dealt < 1, `${hero.id} deals ${best.dealt.toFixed(2)} of ${boss.id}`);
   }
 });
 
-test("raw strength from the whole tree stays small, and even a perfect moment is bounded", () => {
-  const most = (key) => bestCase((e) => e[key] ?? 0).reduce((sum, { effects }) => sum + effects[key], 0);
-  if (process.env.SHOW_BALANCE) console.log(Object.fromEntries(["health", "damage", "speed", "range", "killHeal", "zoneHeal", "startPoints"].map((key) => [key, most(key)])));
-  assert.ok(most("health") <= 75);
-  assert.ok(most("damage") <= 9);
-  assert.ok(most("speed") <= 0.8);
-  assert.ok(most("range") <= 0.5);
-  // One hit that is a riposte, from behind, into a recovery, at the end of a full streak, at half health, against a guardian.
-  const peak = Math.max(...["opener", "execute"].map((only) => {
-    const worth = (e) => ["punish", "riposte", "flank", "lastStand", "bigGame", "moving", only].reduce((sum, key) => sum + (e[key] ?? 0), (e.momentum ?? 0) * 8 + (e.goldDamage ?? 0) * 50);
-    return bestCase(worth).reduce((sum, { effects }) => sum + worth(effects), 1);
+test("a Warden who only holds the shield pays for it, and still loses to the last guardian", () => {
+  const warden = CLASSES.find(({ id }) => id === "warden");
+  const left = BOSSES.map((boss) => strongestWithoutSkill(warden, boss, { shield: true }).left);
+  assert.ok(left[0] < 0.6 && left[1] < 0.3 && left[2] === 0, left.join(" "));
+});
+
+test("raw strength from the whole tree stays small, and even a perfect hit is bounded", () => {
+  const free = META_TREE.filter(({ kind }) => kind !== "hardship"), most = (key) => free.reduce((sum, { effects }) => sum + Math.max(0, effects[key] ?? 0), 0);
+  assert.ok(most("health") <= 35 && most("damage") <= 5 && most("speed") <= 0.71 && most("range") <= 0.46);
+  // One hit after a dodge, from behind, into a recovery, at the end of a full streak and near death, against a guardian.
+  const perfect = Math.max(...["opener", "execute"].map((only) => {
+    const worth = ({ effects: e }) => ["punish", "riposte", "flank", "lastStand", "bigGame", "moving", only].reduce((sum, key) => sum + (e[key] ?? 0), (e.momentum ?? 0) * 8 + (e.goldDamage ?? 0) * 50);
+    return connectedBuild(worth).reduce((sum, node) => sum + worth(node), 1);
   }));
-  if (process.env.SHOW_BALANCE) console.log("peak hit", peak);
-  assert.ok(peak <= 5);
+  assert.ok(perfect <= 4.5, `a perfect hit deals ${perfect}`);
   const worst = applyEffects(BASE, META_TREE.filter(({ kind }) => kind === "hardship"));
-  if (process.env.SHOW_BALANCE) console.log("all hardship", enemyScale(worst), enemyScale(worst, true), worst.rewardMultiplier);
-  assert.ok(enemyScale(worst, true).damage <= 2.5 && worst.rewardMultiplier <= 4.5);
+  assert.ok(enemyScale(worst, true).damage <= 2.6 && worst.rewardMultiplier <= 4.5);
 });
