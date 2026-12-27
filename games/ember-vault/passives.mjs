@@ -1,6 +1,6 @@
-import { isOpen } from "./guard.mjs";
+import { GUARD, isOpen } from "./guard.mjs";
 import { LEGACY_META_TREE, META_TREE } from "./meta-tree.mjs";
-import { canBuyNode, takesSlot } from "./rules.mjs";
+import { applyEffects, canBuyNode, takesSlot } from "./rules.mjs";
 
 const PREFIX = "meta:";
 const find = (id) => META_TREE.find((node) => node.id === id);
@@ -48,14 +48,23 @@ export function runEmbers({ floor, guardians, multiplier }) {
   return 3 + Math.floor(((floor - 1) * 3 + guardians * 3) * multiplier + 1e-9);
 }
 
-/* Effects on a run. `a` is the result of stats(). */
+/* Effects on a run. `a` is the result of heroStats(). */
 
 /**
- * Being hurt breaks the hero's focus: for this long no passive adds damage, though drawbacks still count. Without it,
- * enough bonuses would let a hero stand still and trade blows with a guardian. The screen should show this rule.
+ * Being hurt breaks the hero's focus: for this long no passive from either tree adds damage, though drawbacks still
+ * count. Without it, enough bonuses would let a hero stand still and trade blows with a guardian.
  */
-export const FOCUS_BREAK = 3;
-export const FOCUS_TEXT = `Being hurt breaks your focus: conditional damage bonuses stop for ${FOCUS_BREAK} seconds.`;
+export const FOCUS_BREAK = 4;
+export const FOCUS_TEXT = `Being hurt breaks your focus: passives add no damage for ${FOCUS_BREAK} seconds.`;
+/** Without this, enough health would let a Warden win by holding the shield up. See `suffer`. */
+export const BLOCK_TEXT = "A block without timing costs the Warden the same share of health, however much health is added.";
+
+/** The hero's numbers with everything he has. `passives` are nodes of either tree, `others` items, relics and the like. */
+export function heroStats(hero, passives, others = []) {
+  const { health, damage, range, speed, shield } = hero;
+  return { ...applyEffects({ health, damage, range, speed, enemyMultiplier: 1, rewardMultiplier: 1, ...(shield && GUARD) }, [...passives, ...others]),
+    baseHealth: health, passiveDamage: passives.reduce((sum, { effects }) => sum + Math.max(0, effects.damage ?? 0), 0) };
+}
 export const RIPOSTE_WINDOW = 2, MOMENTUM_WINDOW = 4, MOMENTUM_STACKS = 5;
 
 export function enemyScale(a, boss) {
@@ -111,11 +120,15 @@ export function createPassives() {
       riposte = 0;
       momentum += 1;
       rhythm = MOMENTUM_WINDOW;
-      return { amount: a.damage * Math.max(0.25, total), heal: answering ? a.riposteHeal ?? 0 : 0 };
+      return { amount: (a.damage - (unfocused ? a.passiveDamage ?? 0 : 0)) * Math.max(0.25, total), heal: answering ? a.riposteHeal ?? 0 : 0 };
     },
-    /** Damage the hero takes. Changes the player's gold and marks the last ember as used. */
-    suffer(a, player, amount) {
+    /**
+     * Damage the hero takes. Changes the player's gold and marks the last ember as used. `blocked` is the full damage
+     * of a blow the shield met without timing: what gets through grows with the health added, up to that full damage.
+     */
+    suffer(a, player, amount, blocked = 0) {
       if (amount <= 0) return 0;
+      if (blocked) amount = Math.max(amount, Math.min(blocked, amount * a.health / (a.baseHealth ?? a.health)));
       momentum = 0;
       unfocused = FOCUS_BREAK;
       if (a.goldLoss) player.gold = Math.floor((player.gold ?? 0) * (1 - a.goldLoss));

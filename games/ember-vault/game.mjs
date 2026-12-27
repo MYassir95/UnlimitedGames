@@ -15,13 +15,13 @@ import { BOSSES, CLASSES, ITEMS, META_TREE, REGIONS, RELICS, RUN_TREE } from "./
 import { BUILD_LIMIT, describeEffects } from "./meta-tree.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, takesSlot, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
-import { activeNodes, buyNode, canRefund, createPassives, enemyScale, FOCUS_TEXT, healedTo, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, scoutedPlaces, shopPrice, slotsUsed } from "./passives.mjs";
+import { activeNodes, buyNode, canRefund, createPassives, enemyScale, BLOCK_TEXT, FOCUS_TEXT, healedTo, heroStats, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, scoutedPlaces, shopPrice, slotsUsed } from "./passives.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, clearLine, createDodge,
   createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
-import { counterTargets, createGuard, GUARD, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
+import { counterTargets, createGuard, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
 import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
@@ -168,15 +168,13 @@ function nodeEntries(tree, prefix) {
 
 function stats() {
   const hero = CLASSES.find((entry) => entry.id === data.classId);
-  const entries = [
-    ...activeNodes(meta),
-    ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id)),
+  const nodes = [...activeNodes(meta), ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id))];
+  const others = [
     ...itemEffects(ITEMS.filter((item) => data.player.items.includes(item.id))),
     ...RELICS.filter((item) => item.id === data.relic),
   ];
-  if (data.subclass) entries.push({ effects: hero.subclassBonus });
-  return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1,
-    ...(hero.shield ? GUARD : {}) }, entries);
+  if (data.subclass) others.push({ effects: hero.subclassBonus });
+  return heroStats(hero, nodes, others);
 }
 
 /** Returns the price of upgrades from the old permanent tree, once no run depends on them. */
@@ -270,7 +268,7 @@ function metaTree() {
   const locked = Boolean(savedRun()), owned = () => ownedNodes(meta), embers = () => meta.getCurrency("embers");
   const change = (apply) => { apply(); saveMeta(); }, taken = () => META_TREE.filter(({ id }) => meta.isUnlocked(`meta:${id}`));
   const percent = (value) => `${value < 0 ? "" : "+"}${Math.round(value * 100)}%`;
-  return { tree: META_TREE, regions: REGIONS, owned, points: embers, rule: FOCUS_TEXT,
+  return { tree: META_TREE, regions: REGIONS, owned, points: embers, rule: `${FOCUS_TEXT} ${BLOCK_TEXT}`,
     canTake: (id) => !locked && canBuyNode(META_TREE, owned(), id) && embers() >= META_TREE.find((node) => node.id === id).cost,
     note: locked ? "Embers can be spent once your current descent is over." : "Kept for every descent. Between descents, embers come back in full.",
     take: (id) => change(() => buyNode(meta, id)),
@@ -300,7 +298,7 @@ function runTree() {
     updateMaxHealth(previousHealth);
     checkpoint();
   };
-  return { tree, owned: () => data.player.nodes, canTake, points: () => data.player.points,
+  return { tree, owned: () => data.player.nodes, canTake, points: () => data.player.points, rule: hero.shield ? `${FOCUS_TEXT} ${BLOCK_TEXT}` : FOCUS_TEXT,
     note: "One point per level. They last for this descent, and you can reset them for free.",
     take: (id) => canTake(id) && change((player) => { player.nodes.push(id); player.points -= costOf(id); }),
     reset: () => change((player) => { player.points += player.nodes.reduce((sum, id) => sum + costOf(id), 0); player.nodes = []; }),
@@ -764,7 +762,7 @@ function takeBlow(enemy, attack, { id, at, area, damage }, attributes) {
     openEnemy(attack, attributes.openTime);
     hitStop.impact({ heavy: true });
     if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.1, duration: 0.15 });
-  } else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: passives.suffer(attributes, p, blow.damage), blocked: result });
+  } else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: passives.suffer(attributes, p, blow.damage, result ? damage : 0), blocked: result });
 }
 
 function update(dt) {

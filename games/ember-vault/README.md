@@ -36,7 +36,9 @@ which come round in a set order, and trading blows with one loses.
 
 The Warden can also hold F to raise a shield toward the cursor. It takes blows from
 the front: 40% of the damage still gets through, the rest wears down the Block meter,
-and you walk at under half speed. Hiding behind it loses to every guardian. An empty meter breaks the shield for 1.6
+and you walk at under half speed. Extra health does not soften those blows: they cost
+the same share of it. Being hurt also stops all damage from passives for 4 seconds, for
+every class. Hiding behind the shield is no way to win. An empty meter breaks the shield for 1.6
 seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
 rings, have to be dodged. Raise the shield at the same moment you would dodge and the
 block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a

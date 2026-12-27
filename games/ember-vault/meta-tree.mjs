@@ -48,7 +48,8 @@ export const EFFECT_TEXT = {
   timedWindow: (v) => `You may raise the shield ${v} seconds earlier for a timed block`,
   timedRefund: (v) => `A timed block restores ${v} more guard`,
   blockSpeed: (v) => `${percent(v)} of your normal speed while blocking`,
-  blockLeak: (v) => `A further ${Math.round(v * 100)}% of the damage you block gets through`,
+  blockLeak: (v) => (GUARD.blockLeak + v >= 1 ? "Blocks without timing stop no damage"
+    : `Blocks without timing let ${Math.round((GUARD.blockLeak + v) * 100)}% of the damage through, not ${Math.round(GUARD.blockLeak * 100)}%`),
   startPoints: (v) => `Start each run with ${v} passive point${v > 1 ? "s" : ""}`,
   startGold: (v) => `Start each run with ${v} gold`,
   startItem: () => "Start each run with a random item",
@@ -86,7 +87,7 @@ const SPECS = [
     far: { id: "timing", name: "Timing", shape: "wheel", count: 6, effects: [{ openTime: 0.1 }, { counterDamage: 0.1 }], notable: ["turned-blade", "Turned Blade", { timedWindow: 0.03, openTime: 0.3 }] },
     side: [{ timedRefund: 3 }, ["walking-fortress", "Walking Fortress", { blockSpeed: 0.3, blockLeak: 0.2 }]],
     trial: ["heavier-blows", "Heavier Blows", { enemyDamage: 0.15, rewardMultiplier: 0.15 }],
-    crown: ["all-or-nothing", "All or Nothing", { counterDamage: 1.5, blockLeak: 0.75 }] },
+    crown: ["all-or-nothing", "All or Nothing", { counterDamage: 1.5, blockLeak: 0.6 }] },
   { id: "duel", name: "The Duel", color: "#d9a441", angle: sliceAngle(1), pathName: "Watchfulness",
     theme: "Read an attack, dodge through it, answer it",
     start: ["counterstep", "Counterstep", { riposte: 0.25 }],
