@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { planVersions, publishReleases } from './version.mjs';
 
 // Stands in for GitHub: records each release and tags the remote, as `gh release create --target` does.
-const fakeGh = `#!/usr/bin/env node
-const { execFileSync } = require('node:child_process');
+// Node runs it by path, never through PATH, so no platform can fall back to the real gh.
+const fakeGh = `const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const [, action, tag, ...rest] = process.argv.slice(2);
 const file = process.env.FAKE_RELEASES;
@@ -31,13 +31,11 @@ async function fixture(t) {
   git('init', '--quiet', '-b', 'main');
   git('init', '--quiet', '--bare', '../remote.git');
   git('remote', 'add', 'origin', '../remote.git');
-  const bin = path.join(directory, 'bin');
-  await mkdir(bin);
-  await writeFile(path.join(bin, 'gh'), fakeGh);
-  await chmod(path.join(bin, 'gh'), 0o755);
+  const gh = path.join(directory, 'gh.cjs');
+  await writeFile(gh, fakeGh);
   const log = path.join(directory, 'releases.json');
   await writeFile(log, '[]');
-  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_RELEASES: log };
+  const env = { ...process.env, FAKE_RELEASES: log };
 
   const repo = {
     git,
@@ -52,7 +50,7 @@ async function fixture(t) {
     },
     plan: () => planVersions(root),
     publish(releases, options) {
-      publishReleases(root, releases, git('rev-parse', 'HEAD'), { ...env, ...options });
+      publishReleases(root, releases, git('rev-parse', 'HEAD'), { env: { ...env, ...options }, command: [process.execPath, gh] });
       git('fetch', '--quiet', '--tags', 'origin');
     },
     release() {
