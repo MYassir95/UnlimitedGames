@@ -9,7 +9,10 @@ export function hit(world, request) {
     world.bus.emit("vault:dodge:evade", { attackerId, attack });
     return false;
   }
-  world.bus.emit("rpg:damage:request", request);
+  if (request.amount > 0) {
+    world.bus.emit("rpg:damage:request", { ...request, amount: request.amount * world.statuses.incoming(targetId) });
+  }
+  for (const status of request.statuses ?? []) world.statuses.apply(targetId, { attackerId, ...status });
   return true;
 }
 
@@ -21,6 +24,7 @@ export function connectDamage(world) {
       if (actor) actor.hp = health;
     }),
     bus.on("rpg:health:depleted", ({ targetId }) => {
+      world.statuses.clear(targetId);
       if (targetId === "hero") { world.deathTimer = 0.75; return; }
       enemyAttacks.delete(targetId);
       if (actors.get(targetId)?.boss) {

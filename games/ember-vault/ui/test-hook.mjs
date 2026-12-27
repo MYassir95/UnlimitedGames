@@ -3,13 +3,15 @@ import { STEP } from "../sim/world.mjs";
 function snapshot(session, screen) {
   const { world, state } = session;
   const status = state?.status ?? "idle", floor = state?.floor ?? 0;
+  const statuses = (id) => [...(world.statuses.active.get(id)?.values() ?? [])];
   // Copy every nested value. Test callers must not be able to mutate actors or saved inventories.
   return JSON.parse(JSON.stringify({
     screen, status, floor, run: { status, floor, seed: state?.seed ?? null, maxFloors: state?.maxFloors ?? 0 },
     time: world?.time ?? 0, arenaLocked: world?.zone.arenaLocked ?? false, bossDefeated: world?.zone.bossDefeated ?? false,
     hero: world ? { ...world.hero, classId: world.data.classId, aim: world.aim, maxHp: world.stats.health,
-      attack: world.playerAttack, dodge: world.dodge } : null,
-    enemies: world?.enemies.map((enemy) => ({ ...enemy, attack: world.enemyAttacks.get(enemy.id) ?? null })) ?? [],
+      attack: world.playerAttack, dodge: world.dodge, statuses: statuses("hero") } : null,
+    enemies: world?.enemies.map((enemy) => ({ ...enemy, attack: world.enemyAttacks.get(enemy.id) ?? null,
+      statuses: statuses(enemy.id), stagger: world.statuses.buildup.get(enemy.id) ?? 0 })) ?? [],
     projectiles: world?.projectiles ?? [], areas: world?.areas ?? [],
   }));
 }

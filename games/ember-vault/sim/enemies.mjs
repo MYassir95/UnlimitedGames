@@ -3,6 +3,11 @@ import { areaHits, clearLine, createEnemyAttack, isAttacking, leapStep, moveFar,
 
 function strike(world, enemy, { attack, area }) {
   world.bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: attack.id, boss: Boolean(enemy.boss), area: { ...area } });
+  if (attack.projectile) {
+    world.shoot({ ...attack.projectile, team: "enemy", attackerId: enemy.id, attack: attack.id,
+      x: enemy.x, z: enemy.z, dx: area.dx, dz: area.dz, damage: enemy.damage * attack.damage });
+    return;
+  }
   if (areaHits(world.floor, area, world.hero)) {
     world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount: enemy.damage * attack.damage });
   }
@@ -11,7 +16,7 @@ function strike(world, enemy, { attack, area }) {
 export function updateEnemies(world, dt) {
   const { bus, enemies, hero, enemyAttacks, behaviours, kinds } = world;
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked)) continue;
+    if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked) || world.statuses.get(enemy.id, "stagger")) continue;
     const distance = Math.hypot(hero.x - enemy.x, hero.z - enemy.z);
     let state = enemyAttacks.get(enemy.id);
     if (distance > 16 && !enemy.boss && !isAttacking(state)) continue;
@@ -20,8 +25,9 @@ export function updateEnemies(world, dt) {
       enemyAttacks.set(enemy.id, state);
     }
     const { behaviour, rest, attacks } = kinds[enemy.kind];
-    if (!isAttacking(state)) {
-      behaviours[behaviour]({ world, enemy, state, distance, speed: enemy.speed, dt });
+    const speed = enemy.speed * world.statuses.speed(enemy.id);
+    if (!isAttacking(state) && speed > 0) {
+      behaviours[behaviour]({ world, enemy, state, distance, speed, dt });
     }
     const event = updateEnemyAttack(state, dt, { attacks, rest, enemy, target: hero, canStart: clearLine(world.floor, enemy, hero) });
     enemy.timer = state.cooldown;
@@ -32,7 +38,7 @@ export function updateEnemies(world, dt) {
     }
     if (event === "swing") bus.emit("vault:attack:swing", { attackerId: enemy.id, attack: state.attack.id });
     const leap = leapStep(state, dt);
-    if (leap) {
+    if (leap && !world.statuses.get(enemy.id, "root")) {
       const direction = state.attack.leap === "target" ? aimDirection(enemy, state.area, state.area) : { x: state.area.dx, z: state.area.dz };
       moveFar(enemy, direction, leap, world.move, Boolean(enemy.boss));
     }

@@ -40,8 +40,9 @@ function aimAndRoute(world, dt, intent) {
 function moveHero(world, dt, intent, toCursor) {
   const { controls, hero, velocity, dodge, zone, stats, move } = world;
   let { x: dx, z: dz } = intent.move ?? { x: 0, z: 0 };
-  if (intent.dodge) requestDodge(dodge);
-  if (startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
+  const speed = stats.speed * world.statuses.speed("hero");
+  if (intent.dodge && speed > 0) requestDodge(dodge);
+  if (speed > 0 && startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
     // An unlanded blow gives back its cooldown. A landed one only loses its follow-through.
     cancelPlayerAttack(world.playerAttack);
     controls.path = [];
@@ -57,12 +58,14 @@ function moveHero(world, dt, intent, toCursor) {
     else { dx = (target.x - hero.x) / distance; dz = (target.z - hero.z) / distance; }
   }
   const response = 1 - Math.exp(-12 * dt);
-  velocity.x += (dx * stats.speed - velocity.x) * response;
-  velocity.z += (dz * stats.speed - velocity.z) * response;
+  velocity.x += (dx * speed - velocity.x) * response;
+  velocity.z += (dz * speed - velocity.z) * response;
   const rolled = advanceDodge(dodge, dt);
-  if (dodging) {
-    velocity.x = dodge.dx * stats.speed;
-    velocity.z = dodge.dz * stats.speed;
+  if (!speed) {
+    velocity.x = velocity.z = 0;
+  } else if (dodging) {
+    velocity.x = dodge.dx * speed;
+    velocity.z = dodge.dz * speed;
     moveFar(hero, { x: dodge.dx, z: dodge.dz }, rolled, move, zone.arenaLocked);
   } else {
     let stepX = velocity.x * dt, stepZ = velocity.z * dt;
@@ -101,6 +104,7 @@ export function updateHero(world, dt, intent) {
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
   if (advancePlayerAttack(playerAttack, dt)) landBasic(world);
+  if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
   if (!isDodging(world.dodge) && (intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {

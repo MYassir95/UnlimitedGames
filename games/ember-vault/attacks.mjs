@@ -8,6 +8,7 @@
  * - `at: "target"` places the shape on the player instead of on the enemy.
  * - `leap` carries the enemy that many metres forward just before the hit, or onto the shape with `leap: "target"`.
  * - `chain` names the attack that follows at once, whatever the distance.
+ * - `projectile: { kind, speed, range }` fires along the locked direction in place of a melee hit.
  *
  * Shapes are in metres, facing +z. A player whose position is inside is hit, and the warning draws the same shape:
  * - circle: `radius`, optionally repeated at `points`
