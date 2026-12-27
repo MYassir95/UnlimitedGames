@@ -42,7 +42,8 @@ function moveHero(world, dt, intent, toCursor) {
   let { x: dx, z: dz } = intent.move ?? { x: 0, z: 0 };
   const speed = stats.speed * world.statuses.speed("hero");
   if (intent.dodge && speed > 0) requestDodge(dodge);
-  if (speed > 0 && startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
+  if (speed > 0 && world.skills.canDodge() && startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
+    world.skills.cancel("dodge");
     // An unlanded blow gives back its cooldown. A landed one only loses its follow-through.
     cancelPlayerAttack(world.playerAttack);
     controls.path = [];
@@ -84,18 +85,6 @@ function moveHero(world, dt, intent, toCursor) {
   }
 }
 
-function landBasic(world) {
-  const { hero, stats, aim, data } = world;
-  const target = targetInReach(world);
-  if (data.classId === "warden") {
-    if (target) world.hit({ targetId: target.id, attackerId: "hero", amount: stats.damage, direction: { ...aim } });
-  } else {
-    const direction = target ? aimDirection(hero, target, aim) : aim;
-    world.shoot({ team: "hero", attackerId: "hero", kind: data.classId, x: hero.x, z: hero.z, dx: direction.x, dz: direction.z,
-      speed: 18, range: stats.range, damage: stats.damage });
-  }
-}
-
 export function updateHero(world, dt, intent) {
   const { controls, hero, playerAttack } = world;
   if (intent.aim) world.aim = aimDirection({ x: 0, z: 0 }, intent.aim, world.aim);
@@ -103,9 +92,11 @@ export function updateHero(world, dt, intent) {
   const toCursor = world.aim;
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
-  if (advancePlayerAttack(playerAttack, dt)) landBasic(world);
+  if (advancePlayerAttack(playerAttack, dt)) world.skills.table.basic.land(world, { target: targetInReach(world) });
+  world.skills.advance(dt);
   if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
+  if (world.skills.casting || (intent.skill && world.skills.cast(intent.skill, intent))) return;
   if (!isDodging(world.dodge) && (intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
       startPlayerAttack(playerAttack);

@@ -5,16 +5,19 @@ import { createArea, updateAreas } from "./areas.mjs";
 import { BEHAVIOURS } from "./behaviours.mjs";
 import { connectDamage, hit } from "./damage.mjs";
 import { updateEnemies } from "./enemies.mjs";
+import { addFocus } from "./focus.mjs";
 import { createControlState, updateHero } from "./hero.mjs";
 import { createNavigation, revealMap } from "./navigation.mjs";
 import { shoot, updateProjectiles } from "./projectiles.mjs";
+import { createSkills } from "./skills.mjs";
 import { createStatuses } from "./statuses.mjs";
 
 export const STEP = 1 / 60;
 
 /** A single zone. Only data is checkpointed. Everything else is rebuilt at entry. */
-export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS, statuses }) {
+export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS, statuses, skills }) {
   const { player: hero, zone } = data;
+  hero.focus ??= 0;
   const enemies = [...zone.enemies, zone.boss];
   const actors = new Map(enemies.map((enemy) => [enemy.id, enemy]));
   actors.set("hero", hero);
@@ -31,6 +34,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     hit: (request) => hit(world, request),
     shoot: (spec) => shoot(world, spec),
     area: (spec) => createArea(world, spec),
+    addFocus: (amount) => addFocus(hero, amount),
     resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; },
     setBuild(next) {
       const previousHealth = world.stats.health;
@@ -59,6 +63,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     dispose() { disconnect(); runtime.dispose(); },
   };
   world.statuses = createStatuses(world, statuses);
+  world.skills = createSkills(world, skills);
   const disconnect = connectDamage(world);
   world.setBuild(build);
   for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });

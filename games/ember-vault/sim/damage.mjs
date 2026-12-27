@@ -1,4 +1,5 @@
 import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
+import { FOCUS } from "./focus.mjs";
 
 /** Every damage source, including shots and ground effects, goes through the same dodge and health rules. */
 export function hit(world, request) {
@@ -6,6 +7,7 @@ export function hit(world, request) {
   const target = world.actors.get(targetId);
   if (!target || target.hp <= 0 || (target.boss && !world.zone.arenaLocked)) return false;
   if (targetId === "hero" && isInvulnerable(world.dodge)) {
+    world.addFocus(FOCUS.evade);
     world.bus.emit("vault:dodge:evade", { attackerId, attack });
     return false;
   }
@@ -25,22 +27,31 @@ export function connectDamage(world) {
     }),
     bus.on("rpg:health:depleted", ({ targetId }) => {
       world.statuses.clear(targetId);
-      if (targetId === "hero") { world.deathTimer = 0.75; return; }
+      if (targetId === "hero") {
+        world.skills.cancel("death");
+        world.deathTimer = 0.75;
+        return;
+      }
       enemyAttacks.delete(targetId);
       if (actors.get(targetId)?.boss) {
         zone.bossDefeated = true;
         zone.arenaLocked = false;
       }
     }),
-    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind }) => {
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic }) => {
       const target = actors.get(targetId);
       if (!target) return;
-      hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
+      const killing = target.hp <= 0;
+      if (attackerId === "hero" && targetId !== "hero") {
+        if (basic) world.addFocus(FOCUS.basic);
+        if (killing) world.addFocus(FOCUS.kill);
+      }
+      hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
       if (direction && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-        killing: target.hp <= 0, direction, projectileKind });
-      if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
+        killing, direction, projectileKind });
+      if (targetId !== "hero" && killing) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
     }),
   ];
   return () => unsubscribe.forEach((stop) => stop());

@@ -4,6 +4,7 @@ import { advanceTimer, startTimer } from "./timers.mjs";
 function interrupt(world, status) {
   const { targetId } = status;
   if (targetId === "hero") {
+    world.skills.cancel("stagger");
     cancelPlayerAttack(world.playerAttack);
     world.controls.bufferedAttack = false;
     world.dodge.wanted = 0;
