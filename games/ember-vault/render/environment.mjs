@@ -138,19 +138,15 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
   group.add(abyss);
   if (shafts) group.add(shafts);
-  const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared) };
-  for (const [kind, relic] of Object.entries(relics)) {
-    const point = worldAt(floor[kind]);
-    relic.position.set(point.x, 0, point.z);
-    group.add(relic);
-  }
+  const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared), elite: createRelic("#f0a93c", shared) };
+  group.add(...Object.values(relics));
   const center = worldAt(floor.arena.center), portal = createPortal(shared);
   portal.position.set(center.x, 0, center.z);
   group.add(portal);
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
   const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
   shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
-  for (const item of [flames, relics.treasure, relics.shop, portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
+  for (const item of [flames, ...Object.values(relics), portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
@@ -161,12 +157,15 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
       if (flames.userData.scale) flames.userData.scale.value = pixels;
       let lit = null;
-      for (const kind of ["treasure", "shop"]) {
-        const relic = relics[kind];
-        relic.visible = Boolean(zone && !zone[kind].claimed && zone[kind].item);
-        if (!relic.visible) continue;
+      const away = ({ x, z }) => Math.hypot(x - focus.x, z - focus.z);
+      for (const [kind, relic] of Object.entries(relics)) {
+        // An elite's offer lies where it fell. Of several, the nearest is marked.
+        const [offer] = (zone?.offers ?? []).filter((entry) => entry.kind === kind && !entry.closed).sort((a, b) => away(a) - away(b));
+        relic.visible = Boolean(offer);
+        if (!offer) continue;
+        relic.position.set(offer.x, 0, offer.z);
         relic.userData.update(time);
-        const distance = Math.hypot(relic.position.x - focus.x, relic.position.z - focus.z);
+        const distance = away(offer);
         if (distance < (lit?.distance ?? 26)) lit = { distance, position: relic.position, color: kind === "shop" ? "#4fd6a0" : "#ffb347" };
       }
       portal.visible = Boolean(zone?.bossDefeated);

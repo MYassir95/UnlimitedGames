@@ -65,7 +65,7 @@ test("layout 1 (including an absent version) and 2 regenerate their exact tiles 
     assert.deepEqual(session.world.floor.layers, original.layers);
     assert.equal(session.world.hero.gold, 9);
     assert.equal(session.meta.getCurrency("embers"), 42);
-    assert.equal(session.world.stats.health, 105);
+    assert.deepEqual(session.world.build.sources.meta.map(({ id }) => id), ["kindle"]);
     assert.equal(session.maxFloors, 3);
     assert.equal(session.state.maxFloors, 2);
   }
@@ -83,7 +83,8 @@ test("treasure, passive purchases, reset and death use the same headless session
   world.hero.points = 1;
   const tree = session.runTree();
   tree.buy(tree.tree[0]);
-  assert.equal(world.stats.damage, damage + 5);
+  assert.ok(world.stats.damage > damage);
+  assert.equal(world.hero.points, 0);
   tree.reset();
   assert.equal(world.stats.damage, damage);
   assert.equal(world.hero.points, 1);

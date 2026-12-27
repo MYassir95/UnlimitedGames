@@ -34,8 +34,10 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
-reset it. Explore the continuous zone to find free treasure and a shop (items
-cost gold earned from kills). Open the passive tree to spend level-up points.
+reset it. Explore the continuous zone to find a treasure, which offers items to choose
+from, and a shop, which sells them for the gold you earn from kills. An elite leaves an
+offer where it falls. Gold you keep carries over to the next shop. Open the passive tree to
+spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. It rotates with the camera so
@@ -51,10 +53,14 @@ Each class has a shared branching passive tree plus a class branch and an
 additional subclass keystone once unlocked and selected. Hover or focus nodes
 to preview their effects and requirements; drag or scroll the graph to pan and
 use the zoom buttons. Passive points may be fully reset for free during a run;
-meta purchases are permanent. Hardship nodes increase both enemy health and
-damage and the ember reward, with current multipliers shown in the meta tree.
-Treasure and shop items have weighted rarities; some gain bonuses when paired
-with another item. Their effects and synergies are shown on the item.
+meta purchases are permanent. Hardship nodes make runs harder for more embers, with
+current multipliers shown in the meta tree. Of some passives, only one can be learnt at a time.
+
+Items are common, uncommon or rare, and rarer ones turn up more often further down. Most change
+what happens when you strike, kill, dodge, dodge through an attack, stagger an enemy or run low on
+health, and many work better together with another item, passive or class. Damage bonuses fall silent
+for two seconds after a blow costs you health, so no build replaces dodging. Relics are carried
+from the start of a run, one at a time, and each is earned in its own way.
 
 The game fills the browser window. Controls are listed under **Menu**, which
 also holds the control layout and quality settings. **High quality** adds shadows, bloom, mist, swing
@@ -71,4 +77,5 @@ key, gets quieter while a menu is open and stops while the tab is hidden.
 `game.mjs`.
 
 Run the game tests from the repository root with
-`node --test games/ember-vault/*.test.mjs`.
+`node --test games/ember-vault/*.test.mjs`. After changing items, passives, classes or guardians,
+`node games/ember-vault/tools/builds.mjs` looks for builds that win without dodging.

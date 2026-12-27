@@ -1,0 +1,559 @@
+{
+ "untouched": {
+  "roguelike:run": {
+   "status": "active",
+   "seed": "save-a",
+   "floor": 1,
+   "maxFloors": 2,
+   "data": {
+    "classId": "ranger",
+    "subclass": false,
+    "relic": "",
+    "itemPool": [
+     "cinder",
+     "heart",
+     "boots",
+     "coal",
+     "mantle",
+     "longbow",
+     "stride",
+     "bloodstone"
+    ],
+    "floorNumber": 1,
+    "player": {
+     "x": 12,
+     "z": 18.553723078537384,
+     "hp": 95,
+     "level": 1,
+     "xp": 0,
+     "points": 0,
+     "nodes": [],
+     "items": [],
+     "gold": 9,
+     "focus": 0
+    },
+    "zone": {
+     "layoutVersion": 2,
+     "enemies": [
+      { "id": "pack-0-0", "kind": "elite", "x": 10.666666666666686, "z": 32, "hp": 52.800000000000004, "maxHp": 52.800000000000004, "damage": 9.1, "speed": 1.25, "xp": 20, "timer": 0.2666666666666659, "elite": true
+      },
+      { "id": "pack-0-1", "kind": "cultist", "x": 12, "z": 26.125000000000107, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0, "elite": false
+      },
+      { "id": "pack-0-2", "kind": "husk", "x": 10, "z": 36, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-0", "kind": "cultist", "x": 72, "z": 60, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-1", "kind": "husk", "x": 68, "z": 54, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-2", "kind": "husk", "x": 80, "z": 50, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-0", "kind": "husk", "x": 44, "z": 12, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-1", "kind": "husk", "x": 42, "z": 16, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-2", "kind": "husk", "x": 40, "z": 10, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-0", "kind": "husk", "x": 38, "z": 28, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-1", "kind": "husk", "x": 40, "z": 26, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-2", "kind": "cultist", "x": 44, "z": 32, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-0", "kind": "husk", "x": 52, "z": 58, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-1", "kind": "cultist", "x": 52, "z": 62, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-2", "kind": "cultist", "x": 46, "z": 62, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      }
+     ],
+     "boss": {
+      "id": "gatekeeper",
+      "kind": "gatekeeper",
+      "x": 16,
+      "z": 58,
+      "hp": 1100,
+      "maxHp": 1100,
+      "damage": 10,
+      "speed": 1.15,
+      "xp": 30,
+      "timer": 1,
+      "boss": true
+     },
+     "bossDefeated": false,
+     "arenaLocked": false,
+     "explored": [
+      92,
+      133,
+      134,
+      135,
+      136,
+      137,
+      175,
+      176,
+      177,
+      178,
+      179,
+      180
+     ],
+     "treasure": {
+      "item": "heart",
+      "claimed": false
+     },
+     "shop": {
+      "item": "cinder",
+      "claimed": false
+     }
+    }
+   },
+   "metaReward": 0
+  },
+  "roguelike:meta": {
+   "unlocks": [],
+   "currencies": {
+    "embers": 0
+   }
+  },
+  "preferences": {
+   "classId": "warden",
+   "subclass": false,
+   "relic": ""
+  }
+ },
+ "claimed": {
+  "roguelike:run": {
+   "status": "active",
+   "seed": "save-b",
+   "floor": 1,
+   "maxFloors": 2,
+   "data": {
+    "classId": "warden",
+    "subclass": false,
+    "relic": "",
+    "itemPool": [
+     "cinder",
+     "heart",
+     "boots",
+     "coal",
+     "mantle",
+     "longbow",
+     "stride",
+     "bloodstone"
+    ],
+    "floorNumber": 1,
+    "player": {
+     "x": 46,
+     "z": 54,
+     "hp": 145,
+     "level": 1,
+     "xp": 0,
+     "points": 0,
+     "nodes": [
+      "force",
+      "vigor"
+     ],
+     "items": [
+      "boots",
+      "coal"
+     ],
+     "gold": 7,
+     "focus": 0
+    },
+    "zone": {
+     "layoutVersion": 2,
+     "enemies": [
+      { "id": "pack-0-0", "kind": "elite", "x": 76, "z": 16, "hp": 52.800000000000004, "maxHp": 52.800000000000004, "damage": 9.1, "speed": 1.25, "xp": 20, "timer": 0.8, "elite": true
+      },
+      { "id": "pack-0-1", "kind": "cultist", "x": 68, "z": 10, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-0-2", "kind": "husk", "x": 72, "z": 20, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-0", "kind": "cultist", "x": 68, "z": 62, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-1", "kind": "husk", "x": 66, "z": 62, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-2", "kind": "husk", "x": 62, "z": 54, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-0", "kind": "husk", "x": 42, "z": 10, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-1", "kind": "husk", "x": 38, "z": 6, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-2", "kind": "husk", "x": 42, "z": 14, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-0", "kind": "husk", "x": 48, "z": 32, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-1", "kind": "husk", "x": 46, "z": 34, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-2", "kind": "cultist", "x": 50, "z": 26, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-0", "kind": "husk", "x": 24, "z": 34, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-1", "kind": "cultist", "x": 26, "z": 40, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-2", "kind": "cultist", "x": 26, "z": 34, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      }
+     ],
+     "boss": {
+      "id": "gatekeeper",
+      "kind": "gatekeeper",
+      "x": 68,
+      "z": 38,
+      "hp": 1100,
+      "maxHp": 1100,
+      "damage": 10,
+      "speed": 1.15,
+      "xp": 30,
+      "timer": 1,
+      "boss": true
+     },
+     "bossDefeated": false,
+     "arenaLocked": false,
+     "explored": [
+      48,
+      89,
+      90,
+      91,
+      92,
+      93,
+      131,
+      132,
+      133,
+      134,
+      135,
+      136
+     ],
+     "treasure": {
+      "item": "boots",
+      "claimed": true
+     },
+     "shop": {
+      "item": "coal",
+      "claimed": true
+     }
+    }
+   },
+   "metaReward": 0
+  },
+  "roguelike:meta": {
+   "unlocks": [],
+   "currencies": {
+    "embers": 0
+   }
+  },
+  "preferences": {
+   "classId": "warden",
+   "subclass": false,
+   "relic": ""
+  }
+ },
+ "veteran": {
+  "roguelike:run": {
+   "status": "active",
+   "seed": "save-c",
+   "floor": 2,
+   "maxFloors": 3,
+   "data": {
+    "classId": "arcanist",
+    "subclass": true,
+    "relic": "relic:ember",
+    "itemPool": [
+     "cinder",
+     "heart",
+     "boots",
+     "fang",
+     "coal",
+     "mantle",
+     "longbow",
+     "stride",
+     "bloodstone",
+     "ward"
+    ],
+    "floorNumber": 2,
+    "player": {
+     "x": 76,
+     "z": 58,
+     "hp": 233,
+     "level": 1,
+     "xp": 0,
+     "points": 0,
+     "nodes": [
+      "force",
+      "vigor",
+      "bulwark",
+      "fortitude",
+      "iron-oath",
+      "reach",
+      "arcanist-spark",
+      "arcanist-pyre",
+      "precision"
+     ],
+     "items": [
+      "coal",
+      "heart",
+      "bloodstone",
+      "stride"
+     ],
+     "gold": 21,
+     "focus": 0
+    },
+    "zone": {
+     "layoutVersion": 2,
+     "enemies": [
+      { "id": "pack-0-0", "kind": "elite", "x": 4, "z": 60, "hp": 88.56, "maxHp": 88.56, "damage": 15.795000000000002, "speed": 1.3499999999999999, "xp": 20, "timer": 0.8, "elite": true
+      },
+      { "id": "pack-0-1", "kind": "cultist", "x": 12, "z": 60, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-0-2", "kind": "husk", "x": 8, "z": 58, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-0-3", "kind": "husk", "x": 10, "z": 58, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-0", "kind": "cultist", "x": 6, "z": 38, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-1", "kind": "husk", "x": 4, "z": 36, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-2", "kind": "husk", "x": 14, "z": 34, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-3", "kind": "husk", "x": 16, "z": 34, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-0", "kind": "husk", "x": 50, "z": 34, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-1", "kind": "husk", "x": 44, "z": 42, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-2", "kind": "husk", "x": 50, "z": 38, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-3", "kind": "cultist", "x": 48, "z": 34, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-0", "kind": "husk", "x": 48, "z": 14, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-1", "kind": "husk", "x": 44, "z": 12, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-2", "kind": "cultist", "x": 44, "z": 10, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-3", "kind": "cultist", "x": 50, "z": 10, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-0", "kind": "husk", "x": 38, "z": 36, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-1", "kind": "cultist", "x": 36, "z": 34, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-2", "kind": "cultist", "x": 34, "z": 42, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-3", "kind": "husk", "x": 28, "z": 36, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-0", "kind": "cultist", "x": 34, "z": 20, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-1", "kind": "cultist", "x": 28, "z": 14, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-2", "kind": "husk", "x": 32, "z": 20, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-3", "kind": "husk", "x": 36, "z": 20, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-6-0", "kind": "cultist", "x": 76, "z": 18, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-6-1", "kind": "husk", "x": 64, "z": 12, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-6-2", "kind": "husk", "x": 62, "z": 10, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-6-3", "kind": "husk", "x": 68, "z": 18, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-7-0", "kind": "husk", "x": 30, "z": 60, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-7-1", "kind": "husk", "x": 30, "z": 58, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-7-2", "kind": "husk", "x": 38, "z": 52, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-7-3", "kind": "cultist", "x": 34, "z": 52, "hp": 55.35, "maxHp": 55.35, "damage": 12.15, "speed": 1.3499999999999999, "xp": 12, "timer": 0.8, "elite": false
+      }
+     ],
+     "boss": {
+      "id": "hollow-king",
+      "kind": "hollow-king",
+      "x": 52,
+      "z": 58,
+      "hp": 1890.0000000000002,
+      "maxHp": 1890.0000000000002,
+      "damage": 17.55,
+      "speed": 1.3,
+      "xp": 40,
+      "timer": 1,
+      "boss": true
+     },
+     "bossDefeated": false,
+     "arenaLocked": false,
+     "explored": [
+      135,
+      176,
+      177,
+      178,
+      179,
+      180,
+      218,
+      219,
+      220,
+      221,
+      222,
+      223
+     ],
+     "treasure": {
+      "item": "stride",
+      "claimed": true
+     },
+     "shop": {
+      "item": "bloodstone",
+      "claimed": false
+     }
+    }
+   },
+   "metaReward": 0
+  },
+  "roguelike:meta": {
+   "unlocks": [
+    "meta:kindle",
+    "meta:edge",
+    "meta:vessel",
+    "meta:mastery",
+    "meta:ordeal",
+    "relic:ember",
+    "subclass:arcanist",
+    "floor:3",
+    "item:fang",
+    "item:ward"
+   ],
+   "currencies": {
+    "embers": 7
+   }
+  },
+  "preferences": {
+   "classId": "arcanist",
+   "subclass": true,
+   "relic": "relic:ember"
+  }
+ },
+ "fallen": {
+  "roguelike:run": {
+   "status": "dead",
+   "seed": "save-d",
+   "floor": 1,
+   "maxFloors": 2,
+   "data": {
+    "classId": "ranger",
+    "subclass": false,
+    "relic": "",
+    "itemPool": [
+     "cinder",
+     "heart",
+     "boots",
+     "coal",
+     "mantle",
+     "longbow",
+     "stride",
+     "bloodstone"
+    ],
+    "floorNumber": 1,
+    "player": {
+     "x": 14,
+     "z": 14,
+     "hp": 95,
+     "level": 1,
+     "xp": 0,
+     "points": 0,
+     "nodes": [],
+     "items": [],
+     "gold": 0,
+     "focus": 0
+    },
+    "zone": {
+     "layoutVersion": 2,
+     "enemies": [
+      { "id": "pack-0-0", "kind": "elite", "x": 16, "z": 54, "hp": 52.800000000000004, "maxHp": 52.800000000000004, "damage": 9.1, "speed": 1.25, "xp": 20, "timer": 0.8, "elite": true
+      },
+      { "id": "pack-0-1", "kind": "cultist", "x": 12, "z": 54, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-0-2", "kind": "husk", "x": 16, "z": 52, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-0", "kind": "cultist", "x": 58, "z": 4, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-1", "kind": "husk", "x": 56, "z": 14, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-1-2", "kind": "husk", "x": 58, "z": 12, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-0", "kind": "husk", "x": 66, "z": 32, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-1", "kind": "husk", "x": 78, "z": 30, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-2-2", "kind": "husk", "x": 64, "z": 36, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-0", "kind": "husk", "x": 56, "z": 52, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-1", "kind": "husk", "x": 56, "z": 54, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-3-2", "kind": "cultist", "x": 58, "z": 58, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-0", "kind": "husk", "x": 40, "z": 6, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-1", "kind": "cultist", "x": 32, "z": 22, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-4-2", "kind": "cultist", "x": 44, "z": 12, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-0", "kind": "cultist", "x": 20, "z": 32, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-1", "kind": "cultist", "x": 20, "z": 30, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      },
+      { "id": "pack-5-2", "kind": "husk", "x": 8, "z": 38, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false
+      }
+     ],
+     "boss": {
+      "id": "gatekeeper",
+      "kind": "gatekeeper",
+      "x": 36,
+      "z": 40,
+      "hp": 1100,
+      "maxHp": 1100,
+      "damage": 10,
+      "speed": 1.15,
+      "xp": 30,
+      "timer": 1,
+      "boss": true
+     },
+     "bossDefeated": false,
+     "arenaLocked": false,
+     "explored": [
+      136,
+      177,
+      178,
+      179,
+      180,
+      181,
+      219,
+      220,
+      221,
+      222,
+      223,
+      224
+     ],
+     "treasure": {
+      "item": "heart",
+      "claimed": false
+     },
+     "shop": {
+      "item": "cinder",
+      "claimed": false
+     }
+    }
+   },
+   "metaReward": 0,
+   "details": {
+    "reason": "defeated"
+   }
+  },
+  "roguelike:meta": {
+   "unlocks": [],
+   "currencies": {
+    "embers": 3
+   }
+  },
+  "preferences": {
+   "classId": "warden",
+   "subclass": false,
+   "relic": ""
+  }
+ }
+}

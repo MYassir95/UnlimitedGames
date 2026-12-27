@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createSaveStore } from "../../template/src/core/save-store.js";
+import { ITEMS, META_TREE } from "./data.mjs";
+import { generateLegacyFloor } from "./rules.mjs";
+import { createSession } from "./session.mjs";
+import { worldAt } from "./zone.mjs";
+import { STEP } from "./sim/world.mjs";
+
+/** Written by the game as it was before offers, relics and today's items: see the slots in each. */
+const SAVES = JSON.parse(readFileSync(new URL("./saves.fixture.json", import.meta.url)));
+
+function open(slots) {
+  const store = createSaveStore({ storage: null });
+  for (const [slot, value] of Object.entries(slots)) store.save(slot, value);
+  const session = createSession({ store });
+  session.restore();
+  return { session, store };
+}
+const standAt = ({ world }, kind) => Object.assign(world.hero, worldAt(world.floor[kind]));
+
+test("an older run keeps the treasure and shop it had, as offers of one at the old price", () => {
+  const { session, store } = open(SAVES.untouched);
+  const { zone, player } = SAVES.untouched["roguelike:run"].data;
+  assert.equal(session.world.hero.gold, player.gold);
+  standAt(session, "treasure");
+  assert.deepEqual(session.offers().map(({ id, choices }) => [id, choices.map((choice) => choice.id)]), [["treasure", [zone.treasure.item]]]);
+  assert.equal(session.takeOffer("treasure", zone.treasure.item), true);
+  standAt(session, "shop");
+  assert.equal(session.offers()[0].choices[0].price, 5);
+  assert.equal(session.takeOffer("shop", zone.shop.item), true);
+  assert.equal(session.world.hero.gold, player.gold - 5);
+  const { data } = store.load("roguelike:run");
+  assert.equal(data.zone.treasure, undefined);
+  assert.equal(data.zone.offers.length, 2);
+  session.restore();
+  assert.deepEqual(session.world.hero.items, [zone.treasure.item, zone.shop.item]);
+  standAt(session, "treasure");
+  assert.deepEqual(session.offers(), []);
+});
+
+test("treasure and shop already claimed stay claimed, and the run goes on with today's items", () => {
+  const { session } = open(SAVES.claimed);
+  const before = SAVES.claimed["roguelike:run"].data.player;
+  assert.deepEqual(session.world.hero.items, before.items);
+  assert.deepEqual(session.world.hero.nodes, before.nodes);
+  for (const kind of ["treasure", "shop"]) {
+    standAt(session, kind);
+    assert.deepEqual(session.offers(), []);
+    assert.equal(session.offer(kind), null);
+  }
+  const elite = session.world.enemies.find((enemy) => enemy.elite);
+  session.world.hit({ attackerId: "hero", targetId: elite.id, amount: 9999 });
+  const { choices } = session.world.zone.offers.at(-1);
+  assert.equal(choices.length, 3);
+  assert.ok(choices.every(({ id }) => !before.items.includes(id)));
+  for (let i = 0; i < 60; i++) session.update(STEP, { attack: true, dodge: i === 5 });
+  assert.equal(session.active, true);
+});
+
+test("a veteran's purchases, relic, subclass and passives all still count", () => {
+  const { session } = open(SAVES.veteran);
+  const { data } = SAVES.veteran["roguelike:run"], { world } = session;
+  assert.equal(world.data.relic, "relic:ember");
+  assert.deepEqual(world.build.sources.relic.map(({ id }) => id), ["relic:ember"]);
+  assert.deepEqual(new Set(world.build.sources.passives.map(({ id }) => id)), new Set(data.player.nodes));
+  assert.deepEqual(new Set(world.build.sources.meta.map(({ id }) => `meta:${id}`)),
+    new Set(SAVES.veteran["roguelike:meta"].unlocks.filter((id) => id.startsWith("meta:"))));
+  assert.deepEqual(new Set(world.build.items.map(({ id }) => id)), new Set(data.player.items));
+  assert.ok(world.hero.hp > 0 && world.hero.hp <= world.stats.health);
+  assert.equal(session.meta.getCurrency("embers"), 7);
+  assert.equal(session.relics().find(({ id }) => id === "relic:ember").equipped, true);
+  // This shop held something the run already carries. There is nothing left to buy in it.
+  assert.ok(data.player.items.includes(data.zone.shop.item));
+  standAt(session, "shop");
+  assert.deepEqual(session.offers(), []);
+  assert.ok(["iron-oath", "arcanist-pyre"].every((id) => data.player.nodes.includes(id)));
+  // It owns two oaths from before they excluded each other. Both stay until the free reset.
+  const tree = session.runTree(), points = world.hero.points;
+  tree.reset();
+  assert.equal(world.hero.points, points + data.player.nodes.length);
+  assert.deepEqual(session.world.hero.nodes, []);
+  const { owned } = session.metaTree();
+  assert.ok(owned.every((id) => META_TREE.some((node) => node.id === id)));
+});
+
+test("a finished run and its permanent progress load without starting anything", () => {
+  const { session } = open(SAVES.fallen);
+  assert.equal(session.active, false);
+  assert.deepEqual(session.offers(), []);
+  assert.equal(session.relics().every(({ equipped }) => !equipped), true);
+  session.start({ classId: "warden", seed: "next" });
+  assert.equal(session.active, true);
+});
+
+test("a room-based run turns its claimed and unclaimed rewards into offers", () => {
+  const slots = structuredClone(SAVES.untouched), run = slots["roguelike:run"], { data } = run;
+  const { rooms } = generateLegacyFloor({ seed: `${run.seed}:floor:1`, floor: 1 });
+  const id = (type) => rooms.find((room) => room.type === type).id;
+  data.zone = null;
+  data.player.items = ["heart"];
+  data.rooms = { [id("treasure")]: { item: "heart", claimed: true, enemies: [] }, [id("shop")]: { item: "cinder", claimed: false, enemies: [] } };
+  const { session } = open(slots);
+  assert.match(session.message, /restored/);
+  standAt(session, "treasure");
+  assert.deepEqual(session.offers(), []);
+  standAt(session, "shop");
+  assert.deepEqual(session.offers()[0].choices.map((choice) => choice.id), ["cinder"]);
+  assert.ok(ITEMS.length > data.itemPool.length);
+});
