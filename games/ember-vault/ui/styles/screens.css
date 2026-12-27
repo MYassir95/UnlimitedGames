@@ -75,6 +75,13 @@
 .relics { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sealed { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .3rem .85rem; color: var(--dust); box-shadow: inset 0 0 0 1px #ece4d41a; background: #14120f80; }
 .sealed .icon { font-size: 1rem; }
+.slot-note.long { min-height: 2.7em; }
+.slot-note b { color: var(--bone); font-weight: 600; }
+.relics.many { display: grid; grid-template-columns: repeat(var(--count), minmax(1.75rem, 2.3rem)); gap: .3rem; }
+.relics.many > * { position: relative; display: grid; place-items: center; min-height: 0; aspect-ratio: 1; padding: 0; }
+.relics.many .icon { font-size: 1.3rem; }
+.relics.many .sealed > .icon:first-child { opacity: .45; }
+.relics.many .sealed > .icon:last-child { position: absolute; right: -.1rem; bottom: -.1rem; padding: .12rem; font-size: .85rem; background: #0c0b0a; }
 .picker { display: flex; align-items: center; gap: .3rem; }
 .hero-mark { position: relative; display: grid; justify-items: center; gap: .45rem; width: 7rem; padding: .9rem 0 .8rem; font-family: var(--display); font-size: 1.1rem; color: var(--dust); transition: color .15s; }
 .hero-mark .icon { font-size: 2.1rem; }

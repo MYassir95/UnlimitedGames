@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { META_TREE, RUN_TREE } from "../data.mjs";
 import { nextInDirection } from "./navigation.mjs";
-import { boundsOf, clampView, fitView, linkPath, pathTo, stateOf } from "./tree-model.mjs";
+import { boundsOf, clampView, columnFor, fitView, linkPath, pathTo, stateOf } from "./tree-model.mjs";
 
 const tree = [
   { id: "root", requires: [], x: 0, y: 0 },
@@ -43,6 +43,14 @@ test("the whole tree fits its window, centred, and dragging cannot lose it", () 
   assert.deepEqual([view.x, view.y], [0, 100]);
   const lost = clampView({ scale: 1, x: -5000, y: 5000 }, box, window);
   assert.ok(lost.x + box.width > 0 && lost.y < window.height);
+});
+
+test("a tall tree spreads into the width it leaves free, and never past its window", () => {
+  const sizes = { column: 7.6, row: 6.7, margin: 1.6, widest: 9.4 }, window = { width: 59, height: 37 };
+  const wide = columnFor({ columns: 7, rows: 8 }, window, sizes), scale = window.height / (8 * 6.7 + 3.2);
+  assert.ok(wide > 7.6 && (7 * wide + 3.2) * scale <= window.width + 1e-9);
+  assert.equal(columnFor({ columns: 12, rows: 4 }, window, sizes), 7.6);
+  assert.ok(columnFor({ columns: 1, rows: 8 }, window, sizes) * scale <= 9.4 + 1e-9);
 });
 
 test("a link bends around a node that stands between its ends", () => {

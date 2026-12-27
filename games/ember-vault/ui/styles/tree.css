@@ -12,18 +12,19 @@
 .tree-links .owned { stroke: var(--bone); stroke-width: .2; }
 .tree-links .on-path { stroke: var(--ember); stroke-width: .16; stroke-dasharray: .45 .3; }
 
-.node { position: absolute; display: grid; justify-items: center; width: 7.2rem; margin: -1.7rem 0 0 -3.6rem; outline: 0; }
+.node { position: absolute; display: grid; justify-items: center; width: calc(var(--column) - .4rem); margin: -1.7rem 0 0 calc(var(--column) / -2 + .2rem); outline: 0; }
 .node-face { position: relative; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; transition: transform .12s; }
 .node .outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .outline path { fill: #181512; stroke: #6b6459; stroke-width: 2; }
-.node .icon { position: relative; font-size: 1.65rem; }
+.node .icon { position: relative; font-size: 1.75rem; }
 .node.notable .node-face { width: 3.9rem; height: 3.9rem; margin-top: -.25rem; }
 .node.keystone .node-face { width: 4.4rem; height: 4.4rem; margin-top: -.5rem; }
 .node.skill .node-face { width: 4.1rem; height: 4.1rem; margin-top: -.35rem; }
 .node.hardship .node-face { width: 4rem; height: 4rem; margin-top: -.3rem; }
 .node.hardship .node-face > .icon { transform: translateY(-.35rem); font-size: 1.5rem; }
 .node.notable .icon, .node.keystone .icon { font-size: 1.95rem; }
-.node-name { margin-top: .4rem; padding: 0 .3rem; background: #0c0b0a; font-size: .88rem; line-height: 1.15; text-align: center; color: var(--dust); }
+/* Names grow as the tree shrinks, and so stay as large on the screen. */
+.node-name { margin-top: .4rem; padding: 0 .3rem; background: #0c0b0a; font-size: max(.88rem, calc(.8rem / var(--zoom, 1))); line-height: 1.15; text-align: center; color: var(--dust); }
 .badge { position: absolute; right: -.35rem; bottom: -.25rem; display: grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .25rem; font-size: .82rem; font-weight: 700; line-height: 1; color: var(--dust); background: #0c0b0a; box-shadow: inset 0 0 0 1.5px #6b6459; }
 .badge .icon, .node .badge .icon { font-size: .78rem; transform: none; }
 
@@ -48,7 +49,7 @@
 .node:focus .node-name { color: var(--bone); }
 /* From afar only names in question are readable, so only they are shown. */
 .far .node-name { visibility: hidden; }
-.far :is(.node:hover, .node:focus, .node.on-path) .node-name { visibility: visible; font-size: 1.25rem; white-space: nowrap; z-index: 1; }
+.far :is(.node:hover, .node:focus, .node.on-path) .node-name { visibility: visible; white-space: nowrap; z-index: 1; }
 .node:hover, .node:focus { z-index: 2; }
 
 .tree-side { position: absolute; right: 0; top: 4.2rem; bottom: 4rem; width: 20.5rem; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-left: 1px solid var(--hair); background: #100e0c; }

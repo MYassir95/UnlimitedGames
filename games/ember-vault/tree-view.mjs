@@ -1,11 +1,13 @@
 import { button, el } from "./ui/elements.mjs";
 import { icon } from "./ui/icons.mjs";
 import { nextInDirection } from "./ui/navigation.mjs";
-import { boundsOf, clampView, costOf, fitView, linkPath, stateOf } from "./ui/tree-model.mjs";
+import { boundsOf, clampView, columnFor, costOf, fitView, linkPath, stateOf } from "./ui/tree-model.mjs";
 
 /** Size of one step of the tree's grid and of its nodes, in rem, so the tree grows with the rest of the interface. */
-const COLUMN = 7.6, ROW = 6.7, MARGIN = 1.6;
+const COLUMN = 7.6, ROW = 6.7, MARGIN = 1.6, WIDEST = 9.4;
 const LARGEST = 1.7, SMALLEST = 0.3;
+/** Names keep their size on the screen, so below these there is no longer room for them. In rem, as seen. */
+const NAMED_ROW = 3.3, NAMED_COLUMN = 5.4;
 /** The outline says what kind of node it is; the state is drawn on top of it and never by colour alone. */
 const OUTLINES = {
   passive: "M20 3A17 17 0 1 0 20 37A17 17 0 1 0 20 3Z",
@@ -41,33 +43,45 @@ export function createTreeView({ tree, label, inspect, choose }) {
   const root = el("div", { class: "tree", role: "group", "aria-label": label }), surface = el("div", { class: "tree-surface" });
   const links = svg("svg", { class: "tree-links", "aria-hidden": "true" });
   const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const at = (node) => ({ x: (node.x - left + 0.5) * COLUMN + MARGIN, y: (node.y - top + 0.5) * ROW + MARGIN });
-  const size = { width: columns * COLUMN + MARGIN * 2, height: rows * ROW + MARGIN * 2 };
+  const at = (node) => ({ x: (node.x - left + 0.5) * column + MARGIN, y: (node.y - top + 0.5) * ROW + MARGIN });
+  const size = { width: 0, height: rows * ROW + MARGIN * 2 };
   const nodes = new Map(), edges = [];
-  let view = null, unit = rem(), drag = null, moved = 0, shown = null, states = new Map(), hovered = null, free = false;
+  let column = 0, view = null, unit = rem(), drag = null, moved = 0, shown = null, states = new Map(), hovered = null, free = false;
 
-  links.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
-  Object.assign(surface.style, { width: `${size.width}rem`, height: `${size.height}rem` });
   for (const node of tree) for (const id of node.requires) {
     const source = tree.find((entry) => entry.id === id);
     if (!source) continue;
-    const others = tree.filter((entry) => entry !== node && entry !== source).map(at);
-    const path = svg("path", { d: linkPath(at(source), at(node), others, 1.7) });
+    const path = svg("path", {});
     links.append(path);
-    edges.push({ from: id, to: node.id, path });
+    edges.push({ from: id, to: node.id, path, ends: [source, node] });
   }
   surface.append(links);
 
   for (const node of tree) {
-    const { x, y } = at(node), kind = outlineOf(node);
+    const kind = outlineOf(node);
     const badge = el("span", { class: "badge", "aria-hidden": "true" });
-    const element = button(node.name, () => { if (moved < 6) press(node); }, { class: `node ${kind}`, key: node.id, style: { left: `${x}rem`, top: `${y}rem` },
+    const element = button(node.name, () => { if (moved < 6) press(node); }, { class: `node ${kind}`, key: node.id,
       on: { focus: () => { show(node); reveal(node); }, pointerenter: () => { hovered = node; if (!drag) show(node); }, pointerleave: () => { hovered = null; if (!drag) show(focusedNode()); } } },
     el("span", { class: "node-face" }, outline(kind), icon(node), badge), el("span", { class: "node-name" }, node.name));
     nodes.set(node.id, { node, element, badge });
     surface.append(element);
   }
   root.append(surface);
+
+  function layOut(width) {
+    if (Math.abs(width - column) < 0.01) return;
+    column = width;
+    size.width = columns * column + MARGIN * 2;
+    links.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+    Object.assign(surface.style, { width: `${size.width}rem`, height: `${size.height}rem` });
+    surface.style.setProperty("--column", `${column}rem`);
+    for (const { node, element } of nodes.values()) {
+      const { x, y } = at(node);
+      Object.assign(element.style, { left: `${x}rem`, top: `${y}rem` });
+    }
+    for (const { path, ends: [from, to] } of edges) path.setAttribute("d", linkPath(at(from), at(to), tree.filter((entry) => entry !== from && entry !== to).map(at), 1.7));
+  }
+  layOut(COLUMN);
 
   const focusedNode = () => nodes.get(document.activeElement?.dataset?.key)?.node ?? null;
   const window = () => ({ width: root.clientWidth, height: root.clientHeight });
@@ -76,11 +90,14 @@ export function createTreeView({ tree, label, inspect, choose }) {
   function place(next) {
     view = clampView(next, box(), window());
     surface.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
-    root.classList.toggle("far", view.scale * unit < 10.5);
+    surface.style.setProperty("--zoom", view.scale.toFixed(3));
+    root.classList.toggle("far", view.scale * ROW < NAMED_ROW || view.scale * column < NAMED_COLUMN);
   }
   function fit() {
     unit = rem();
     free = false;
+    const { width, height } = window();
+    layOut(columnFor({ columns, rows }, { width: width / unit, height: height / unit }, { column: COLUMN, row: ROW, margin: MARGIN, widest: WIDEST }));
     place(fitView(box(), window(), { least: SMALLEST }));
   }
   /** Zooms about a point of the window, which stays where it is. */

@@ -59,6 +59,15 @@ export function linkPath(from, to, others, clear) {
   return `M${from.x} ${from.y}Q${from.x + dx / 2 + across.x * bend} ${from.y + dy / 2 + across.y * bend} ${to.x} ${to.y}`;
 }
 
+/**
+ * How wide to draw a column, in the units of `row`. A tall tree has to be drawn small to fit, which would leave its names
+ * no room, so it spreads into the width it does not need, up to `widest` as seen on the screen.
+ */
+export function columnFor({ columns, rows }, window, { column, row, margin, widest, most = 1.15 }) {
+  const scale = Math.min(most, window.height / (rows * row + margin * 2));
+  return Math.max(column, Math.min(widest / scale, (window.width / scale - margin * 2) / columns));
+}
+
 /** The scale and offset that show the whole box in the window, no larger than `most`. */
 export function fitView({ width, height }, window, { least = 0.3, most = 1.15 } = {}) {
   const scale = Math.max(least, Math.min(most, window.width / width, window.height / height));
