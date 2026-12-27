@@ -1,0 +1,49 @@
+import { createRng } from "../../template/src/procgen/index.js";
+import { cell, planZone } from "./zone-plan.mjs";
+
+/** Two routes around the shaft meet on the last island, outside the dome's lock. */
+export function vault(options) {
+  const rng = createRng(`${options.seed}:pit`), axis = 25;
+  const start = cell(axis, 5), join = cell(axis, rng.int(30, 32)), arena = cell(axis, join.y + 13);
+  const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 51, start, arena);
+  const island = (point, r = 4) => {
+    const cut = rng.int(2, Math.min(3, r - 1));
+    room(point, r, (x, y) => Math.abs(x) + Math.abs(y) <= 2 * r - cut);
+  };
+  // Three stones abreast. A landing can be offset by a few cells from the other end.
+  const bridge = (a, b, horizontal) => {
+    const n = Math.abs(horizontal ? b.x - a.x : b.y - a.y);
+    for (let i = 0; i <= n; i++) {
+      const x = Math.round(a.x + (b.x - a.x) * i / n), y = Math.round(a.y + (b.y - a.y) * i / n);
+      rect(x, y, horizontal ? 0 : 1, horizontal ? 1 : 0);
+    }
+  };
+  island(start, 3);
+  island(join);
+  const rewards = rng.shuffle(["treasure", "shop"]);
+  for (const side of [-1, 1]) {
+    const at = (out, y) => cell(axis + side * out, y);
+    const head = at(rng.int(11, 13), rng.int(5, 6)), mid = at(rng.int(9, 10), rng.int(17, 18));
+    const tail = at(rng.int(11, 13), join.y + rng.int(-1, 1)), spur = at(20, mid.y + rng.int(-2, 2));
+    for (const point of [head, mid, tail]) island(point);
+    island(spur, 3);
+    bridge(start, head, true);
+    bridge(head, mid, false);
+    bridge(mid, spur, true);
+    bridge(mid, tail, false);
+    bridge(tail, join, true);
+    pack(head, "guard", side, 0);
+    pack(mid, "path", 0, 1);
+    pack(tail, "pocket", 0, 1);
+    reward(rewards.pop(), tail);
+    reward("event", spur);
+    // Vents at the landings put pressure on a retreat from either bridge.
+    for (const p of [head, mid, tail]) {
+      const x = p.x + side * rng.pick([-1, 1]);
+      hazard("vent", [cell(x, p.y + 3), cell(x + side, p.y + 3)], 5, 1.25, 1.25, rng.int(0, 4));
+    }
+  }
+  bridge(join, arena, false);
+  pack(join, "guard", rng.pick([-1, 1]), 0, true);
+  return zone;
+}

@@ -17,6 +17,7 @@ export const pathToArena = (zone) => pathFrom(zone, zone.arena.center);
 
 function pathFrom(zone, goal) {
   const key = (x, y) => y * zone.width + x, from = new Map([[key(goal.x, goal.y), null]]), queue = [goal];
+  const danger = new Set(zone.hazards?.flatMap(({ cells }) => cells.map(({ x, y }) => key(x, y))));
   for (let i = 0; i < queue.length; i++) {
     const cell = queue[i];
     if (cell.x === zone.entrance.x && cell.y === zone.entrance.y) {
@@ -26,7 +27,7 @@ function pathFrom(zone, goal) {
     }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = cell.x + dx, y = cell.y + dy;
-      if (blocked(zone, x, y) || from.has(key(x, y))) continue;
+      if (blocked(zone, x, y) || danger.has(key(x, y)) || from.has(key(x, y))) continue;
       from.set(key(x, y), cell);
       queue.push({ x, y });
     }

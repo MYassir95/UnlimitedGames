@@ -504,6 +504,8 @@ scenes.add("run", {
     if (!isNewFloor && data.zone && (data.zone.layoutVersion ?? 1) === 1) {
       floor = generateClassicZone({ seed: `${context.state.seed}:floor:${context.state.floor}`, floor: context.state.floor });
       data.zone.layoutVersion = 1;
+    } else if (!isNewFloor && data.zone?.layoutVersion === 2) {
+      floor = generateFloor({ seed: floor.metadata.seed, floor: context.state.floor, layoutVersion: 2 });
     }
     if (isNewFloor) {
       data.floorNumber = context.state.floor;
