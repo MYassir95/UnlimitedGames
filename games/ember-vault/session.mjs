@@ -6,7 +6,7 @@ import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js
 import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, runTreeFor, unlocksFor } from "./rules.mjs";
-import { canUsePortal, generateClassicZone, worldAt } from "./zone.mjs";
+import { canUsePortal, worldAt } from "./zone.mjs";
 import { buildFor, metaNodes } from "./sim/build.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
 import { createWorld } from "./sim/world.mjs";
@@ -15,7 +15,6 @@ import { createWorld } from "./sim/world.mjs";
 export function floorForRun(options, data) {
   const restoring = data?.zone && data.floorNumber === options.floor;
   const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : undefined;
-  if (layoutVersion === 1) return generateClassicZone(options);
   return generateFloor({ ...options, layoutVersion });
 }
 

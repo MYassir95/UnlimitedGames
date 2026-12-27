@@ -1,12 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { canStandInZone, DODGE } from "./combat.mjs";
+import { floorForRun } from "./session.mjs";
 import { TILE_SIZE, blocked, generateZone, hazardPhase, insideArena, worldAt } from "./zone.mjs";
 
 const themes = ["gate", "court", "vault"], dangers = ["ledge", "blades", "vent"];
 const run = (seed, floor) => generateZone({ seed: `${seed}:floor:${floor}`, floor });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+test("only the saved floor retains its layout, new runs and descents use layout 3", () => {
+  const first = { seed: "before:floor:1", floor: 1 };
+  assert.equal(floorForRun(first).layoutVersion, 3);
+  for (const version of [undefined, 1, 2, 3]) {
+    const data = { floorNumber: 1, zone: { layoutVersion: version } };
+    assert.deepEqual(floorForRun(first, data), generateZone({ ...first, layoutVersion: version ?? 1 }));
+    assert.equal(floorForRun({ seed: "before:floor:2", floor: 2 }, data).layoutVersion, 3);
+  }
+});
 
 test("hazards count progress within a phase and strike exactly on the boundary", () => {
   for (const floor of [1, 2, 3]) for (const h of run("clock", floor).hazards) {
