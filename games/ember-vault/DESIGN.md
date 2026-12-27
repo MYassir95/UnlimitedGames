@@ -7,15 +7,18 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 
 ## Slice
 
-- Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
+- Choose Warden, Arcanist, or Ranger. Move with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
-  Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
+  The camera never turns: it looks down at about 60 degrees, steep enough that a boss
+  between it and the hero hides little of the hero and that warnings keep their shape. The wheel zooms
+  between 16 and 24 metres (20 at the start), which keeps the space around the hero in view.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
-- The Warden can also hold F to block. Raised at the moment a dodge would work, the
-  shield stops the blow and opens the enemy to one heavy counter.
+- The Warden can also hold right click or F to block; the two act as one
+  control. Raised at the moment a dodge would work, the shield stops the blow
+  and opens the enemy to one heavy counter.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -42,7 +45,7 @@ modules. Tree prerequisites and stat modifiers share pure functions so content
 can grow without UI-specific rules. A seeded, widened cave tilemap and its
 smoothed contour build each continuous zone, with connected points of
 interest and grid navigation. Static surfaces and rocks are batched and remain
-drawn across camera rotations. Existing zone saves retain their old layout.
+drawn as the camera moves. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
