@@ -51,7 +51,7 @@ Serve the repository root over HTTP because the game imports template modules.
 `game.mjs` creates the browser services and runs the fixed loop. `ui/input.mjs`
 handles picking, camera controls and the conversion to world-space intent.
 `ui/presentation.mjs` owns the camera, poses, interpolation, audio and effects.
-`ui/screens.mjs` connects the menus, preferences, trees and HUD to `session.mjs`.
+`ui/screens.mjs` connects the screens and the HUD to `session.mjs`; see [Interface](#interface).
 Only the session manages run transitions, progression, purchases, rewards and saves.
 In Node, the default store is in memory. In the browser the same session receives
 the version 1 store under `unlimitedgames:ember-vault`.
@@ -143,6 +143,9 @@ shots and areas belong to the current world and disappear on reload or zone chan
   knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
   A dodge avoids an area's ticks but not a burn already caught.
 
+`screen` in a snapshot is `loading`, `title`, `home`, `meta`, `settings`, `play`, `menu`,
+`passives`, `offer`, `dead`, `victory` or `error`.
+
 Only a URL with the `test` query key exposes `window.vaultTest`.
 `ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
 starts a normal checkpointed run, so use a separate browser profile for tests.
@@ -150,6 +153,43 @@ starts a normal checkpointed run, so use a separate browser profile for tests.
 number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
 `run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
+
+### Interface
+
+The interface is marks cut into dark stone. Bone is what is said, iron what rests, and one
+ember accent goes only to what is chosen, ready or asked for right now. Structure comes from
+space, hairlines and notches rather than boxes. State is never told by colour alone: rarity
+is counted in notches, tree states have their own badge and outline, and low health says so.
+Text over the scene keeps at least the WCAG AA contrast.
+
+It reads the session and calls the functions it is given; it holds no rules. The DOM and CSS
+lie over the canvas, and the title and the preparation stand in the scene itself.
+
+| File in `ui/` | Holds |
+| --- | --- |
+| `screens.mjs` | Which screen leads to which |
+| `elements.mjs` | Elements, buttons, the open screen and its focus, and writers that touch the page only when a value changes |
+| `contracts.mjs` | The one adapter to skills, offers, relics and descriptions |
+| `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
+| `hud.mjs`, `hud-state.mjs` | What is drawn over the fight, and how it is worked out |
+| `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
+| `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
+| `stage.mjs` | The camera shots behind the title and the preparation |
+| `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
+| `styles/` | One stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
+
+- `icon(entry)` draws an entry by its `icon` or id, then by a word in its name, its effect or
+  its kind. A new item therefore always has an icon; add its id to `ICON_OF` for a better one.
+- A screen is opened with `openScreen(name, { label, back }, ...children)`. Escape and the
+  controller's back button call `back`. Give each button a `key`, so that focus survives a redraw.
+- `prompt(action)` shows the key or button of an action from `controls.mjs` and
+  `PAD_BUTTONS`, and follows whatever the player used last.
+- Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
+  screen gains room rather than size, and the corners of the HUD move in with it.
+- The HUD runs every step. Write through `textOf`, `variableOf` or `attributeOf`, move bars with
+  transforms and never read layout there: when nothing changes, a frame must cost none.
+- `presentation.showHero(shot, classId)` puts the hero in a zone of its own that is neither
+  saved nor simulated.
 
 ### Combat and presentation events
 
@@ -277,6 +317,5 @@ moments without an event (portal, item, victory).
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, advanced loot affixes, controller
-support, cloud saves, and balancing for a full release are outside this slice.
+large production trees, advanced loot affixes, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

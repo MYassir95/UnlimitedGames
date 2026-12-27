@@ -6,8 +6,8 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
-The title screen and **Menu** offer two control layouts, saved with your other
-preferences:
+**Settings**, on the title screen and in the menu, offers two control layouts, saved
+with your other preferences:
 
 | | WASD to move | Click to move |
 | --- | --- | --- |
@@ -16,13 +16,35 @@ preferences:
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 
+In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
+opens and closes the passive tree, and **Esc** opens the menu and steps back.
+
+A controller works too, in the fight and in every screen. Prompts show its buttons as
+soon as you use it, and keys again once you touch the keyboard or mouse:
+
+| Xbox | PlayStation | In play | In screens |
+| --- | --- | --- | --- |
+| Left stick | Left stick | Move | Choose, or change a slider |
+| Right stick | Right stick | Aim; left alone, the hero faces where it walks | Pan a tree |
+| RT | R2 | Attack, or hold | Zoom in, with LT or L2 to zoom out |
+| A, or LT | Cross, or L2 | Dodge | Open, take or learn |
+| B | Circle | | Back |
+| LB, RB | L1, R1 | First and second skill | Other hero |
+| Y | Triangle | Ultimate | |
+| X | Square | Open what is near | |
+| D-pad, right stick press | The same | Turn and zoom the camera, reset it | Choose |
+| View, Menu | Create, Options | Passive tree, menu | Close them |
+
+Every screen can be used with the keyboard alone: arrows or Tab choose, Enter or
+Space presses, Esc goes back. In a tree, + and − zoom and 0 shows all of it.
+
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
 travel to their targets and stop at walls. Impacts briefly pause the action
 and push enemies back; guardians resist knockback, and ignore it while attacking.
 
 A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
-seconds, and the Dodge meter beside your health refills 0.8 seconds after it
+seconds, and the dodge mark beside your health is whole again 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
 Every enemy attack first marks the ground it will hit. The cracks only smoulder at
@@ -34,8 +56,11 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
-reset it. Explore the continuous zone to find free treasure and a shop (items
-cost gold earned from kills). Open the passive tree to spend level-up points.
+reset it. Explore the continuous zone to find free treasure and a trader (items
+cost gold earned from kills). Their cards say what each thing changes; the first
+press lifts a card and the second takes it, so a stray press costs nothing. The keys
+1 to 4 pick a card too. The fight waits while any screen is open.
+Open the passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. It rotates with the camera so
@@ -48,27 +73,28 @@ progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.
 
 Each class has a shared branching passive tree plus a class branch and an
-additional subclass keystone once unlocked and selected. Hover or focus nodes
-to preview their effects and requirements; drag or scroll the graph to pan and
-use the zoom buttons. Passive points may be fully reset for free during a run;
-meta purchases are permanent. Hardship nodes increase both enemy health and
+additional subclass keystone once unlocked and selected. Point at a node, or move to
+it, to read what it does; a locked one shows the way there and what it costs in all.
+Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run;
+permanent upgrades ask for a second press and stay. Hardship nodes increase both enemy health and
 damage and the ember reward, with current multipliers shown in the meta tree.
 Treasure and shop items have weighted rarities; some gain bonuses when paired
 with another item. Their effects and synergies are shown on the item.
 
-The game fills the browser window. Controls are listed under **Menu**, which
-also holds the control layout and quality settings. **High quality** adds shadows, bloom, mist, swing
+The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
+lists the controls and holds the layout, sound and quality. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by
 itself to stay smooth. Nothing is loaded from other sites.
 
-The title screen and **Menu** also hold separate **Music** and **Effects** volumes
-and **Mute all sound**, saved the same way. Sound starts with the first click or
-key, gets quieter while a menu is open and stops while the tab is hidden.
+**Settings** also holds separate **Music** and **Effects** volumes and **Mute all
+sound**, saved the same way. Sound starts with the first click or
+key, not with a controller button, because browsers wait for one of those. It
+gets quieter while a menu is open and stops while the tab is hidden. If your system asks
+for less motion, screens change at once and the title camera stands still.
 
 "Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
 `game.mjs`.
 
-Run the game tests from the repository root with
-`node --test games/ember-vault/*.test.mjs`.
+Run the game tests from the repository root with `npm run test:games`.
