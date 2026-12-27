@@ -23,7 +23,8 @@ answering it. "Ember Vault" stays a placeholder title with no lore built on it.
    button does. Plain stat bonuses are filler and stay a minority.
 4. **Each floor asks a new question.** Layout, enemies and hazards all change between floors.
 5. **Always readable.** Enemy warnings outrank every other effect on screen. Player effects never
-   look like a warning on the ground.
+   look like a warning on the ground. Figures are small from this camera, and today the hero and
+   nearby enemies melt into the stone: anything new must stand out by value and outline.
 
 ## Design
 
@@ -160,9 +161,11 @@ New kinds are `archer`, `acolyte`, `bulwark`, `stalker` and `bearer`: `tools/fig
   elsewhere, make the smallest one possible and name it in your report.
 - Commit in small steps with imperative subjects. **Do not push, open a PR, or merge.** The
   coordinator does that.
-- **One game at a time.** Before opening the game in any browser, headless included, take the lock:
-  `mkdir "$(git rev-parse --git-common-dir)/ember-vault-running"`. If it exists, wait and try again.
-  Hold it for a few minutes at most, always remove it, and only ever remove your own.
+- **One game at a time.** `npm run smoke` and `npm run shot` take the shared lock and wait for it by
+  themselves; use them to check and look at your work, and extend them if a moment is missing. They
+  are described in the root README. If you must open the game another way, take the lock by hand:
+  `mkdir "$(git rev-parse --git-common-dir)/ember-vault-running"`. If it exists, wait. Hold it for a
+  few minutes at most, always remove it, and only ever remove your own.
 - No third-party code in the game or in CI. No global installs. Tools needed only to build
   figures may be installed in a folder outside the repository.
 - Assets must be free and credited, with the licence checked at the source.
@@ -172,7 +175,13 @@ New kinds are `archer`, `acolyte`, `bulwark`, `stalker` and `bearer`: `tools/fig
   what you change.
 - All three suites pass before you finish: `npm test`, `npm test --prefix template`, `npm run test:games`.
 
+- The coordinator's branch is `overhaul/ember-vault`. Merge it into yours before you finish, and
+  resolve conflicts with care for the other side's intent.
+
 ## Order of work
+
+The foundation and the browser checks have landed. DESIGN.md describes the seams as built; trust it
+over the table above.
 
 1. **Foundation**, **browser checks**, **figures** and **floors**, side by side.
 2. On the new foundation: **classes**, **enemies**, **loot and builds**, **interface**.
