@@ -7,9 +7,11 @@ import { createCombatEffects } from "../effects.mjs";
 import { ROLL } from "../render/figures.mjs";
 import { planAlcoves } from "../render/scenery.mjs";
 import { createSmoothing } from "../render/smoothing.mjs";
+import { generateFloor } from "../rules.mjs";
 import { HIT_FLASH } from "../visuals.mjs";
 import { worldAt } from "../zone.mjs";
 import { showDamageNumber } from "./damage-numbers.mjs";
+import { createStage } from "./stage.mjs";
 
 export function createPresentation({ session, view }) {
   const { bus, preferences } = session;
@@ -17,7 +19,8 @@ export function createPresentation({ session, view }) {
   const smoothing = createSmoothing(), shake = createScreenShake(bus);
   const animations = new Map(), flashes = new Map();
   const idle = { enemyAttacks: new Map(), dodge: createDodge(), projectiles: [] };
-  let visualTime = 0;
+  const stage = createStage();
+  let visualTime = 0, hall = null, threshold = null;
   const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
   const actorOf = (id) => session.world?.actors.get(id);
   const effects = createCombatEffects({ bus, poseOf, actorOf, weaponOf: () => view.hero });
@@ -35,6 +38,8 @@ export function createPresentation({ session, view }) {
   }
 
   bus.on("vault:zone:entered", ({ floor, seed }) => {
+    stage.leave(camera);
+    threshold = null;
     enterZone(floor, seed, session.world.hero);
     for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
   });
@@ -54,6 +59,25 @@ export function createPresentation({ session, view }) {
     showDamageNumber({ camera, view, target, amount });
   });
 
+  /**
+   * The chosen hero standing at the threshold, for the screens before a run. The scene is given an empty zone of its
+   * own, so nothing here enters the rules or a save.
+   */
+  function showHero(shot, classId) {
+    // An older layout is pinned, so the shots keep their composition when the generator changes.
+    hall ??= generateFloor({ seed: "threshold", floor: 1, layoutVersion: 2 });
+    const point = worldAt(hall.entrance);
+    if (!threshold) enterZone(hall, "threshold", point);
+    if (threshold?.data.classId !== classId) {
+      view.changeHero();
+      const boss = { id: "nobody", kind: "gatekeeper", boss: true, hp: 0, maxHp: 1, ...point };
+      threshold = { ...idle, data: { classId, player: { ...point, hp: 1 }, zone: { enemies: [], boss, treasure: {}, shop: {} } } };
+      animations.set("hero", createCharacterMotion(point));
+      if (shot === "hero") animations.get("hero").trigger("attack");
+    }
+    stage.show(shot, point);
+  }
+
   function begin(dt, playing) {
     smoothing.begin(camera.target, visualTime);
     visualTime += dt;
@@ -61,6 +85,10 @@ export function createPresentation({ session, view }) {
     shake.update(dt);
     for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
     if (playing) smoothing.pose(session.world.enemyAttacks, session.world.dodge);
+    else if (threshold) {
+      smoothing.pose();
+      animations.get("hero").update({ ...worldAt(hall.entrance), yaw: stage.facing() }, dt);
+    }
   }
 
   function pose(dt, previous, dying) {
@@ -79,7 +107,11 @@ export function createPresentation({ session, view }) {
   }
 
   function render(alpha, paused) {
-    const { data, projectiles, enemyAttacks, dodge } = session.world ?? idle;
+    const { data, projectiles, enemyAttacks, dodge } = threshold ?? session.world ?? idle;
+    if (threshold) {
+      stage.frame(camera, smoothing.sample(alpha, camera.target, visualTime).time);
+      smoothing.snap();
+    }
     const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
@@ -95,7 +127,7 @@ export function createPresentation({ session, view }) {
 
   return {
     camera, audio, begin, hold: smoothing.hold, pose, render,
-    showHall(floor) { enterZone(floor, "threshold", worldAt(floor.entrance)); },
+    showHero,
     setQuality(high) { effects.setEnabled(high); view.setQuality(high); },
     dispose() { effects.dispose(); audio.dispose(); shake.dispose(); },
   };

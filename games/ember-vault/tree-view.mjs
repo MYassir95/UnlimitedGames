@@ -1,93 +1,188 @@
-export function treeView(parent, { tree, owned, available, buy, currency }) {
-  const controls = document.createElement("div");
-  controls.className = "row";
-  const viewport = document.createElement("div");
-  viewport.className = "tree-viewport";
-  viewport.tabIndex = 0;
-  viewport.setAttribute("aria-label", "Passive tree; drag or scroll to pan, use zoom buttons to zoom");
-  Object.assign(viewport.style, { overflow: "auto", height: "320px", position: "relative" });
-  const content = document.createElement("div");
-  const surface = document.createElement("div");
-  surface.className = "tree-graph";
-  const minX = Math.min(...tree.map((node) => node.x));
-  const maxX = Math.max(...tree.map((node) => node.x));
-  const minY = Math.min(...tree.map((node) => node.y));
-  const maxY = Math.max(...tree.map((node) => node.y));
-  const width = (maxX - minX + 1) * 160;
-  const height = (maxY - minY + 1) * 92;
-  Object.assign(surface.style, { position: "relative", width: `${width}px`, height: `${height}px`, transformOrigin: "top left" });
-  const links = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  links.setAttribute("width", width);
-  links.setAttribute("height", height);
-  links.setAttribute("aria-hidden", "true");
-  Object.assign(links.style, { position: "absolute", inset: "0", pointerEvents: "none" });
-  const point = (node) => ({ x: (node.x - minX) * 160 + 80, y: (node.y - minY) * 92 + 46 });
-  for (const node of tree) {
-    for (const id of node.requires) {
-      const source = tree.find((entry) => entry.id === id);
-      if (!source) continue;
-      const a = point(source);
-      const b = point(node);
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      for (const [key, value] of Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y })) line.setAttribute(key, value);
-      line.setAttribute("stroke", owned.includes(id) && owned.includes(node.id) ? "#e5b35d" : "#b19a79");
-      line.setAttribute("stroke-width", "2");
-      links.append(line);
-    }
+import { button, el } from "./ui/elements.mjs";
+import { icon } from "./ui/icons.mjs";
+import { nextInDirection } from "./ui/navigation.mjs";
+import { boundsOf, clampView, costOf, fitView, linkPath, stateOf } from "./ui/tree-model.mjs";
+
+/** Size of one step of the tree's grid and of its nodes, in rem, so the tree grows with the rest of the interface. */
+const COLUMN = 7.6, ROW = 6.7, MARGIN = 1.6;
+const LARGEST = 1.7, SMALLEST = 0.3;
+/** The outline says what kind of node it is; the state is drawn on top of it and never by colour alone. */
+const OUTLINES = {
+  passive: "M20 3A17 17 0 1 0 20 37A17 17 0 1 0 20 3Z",
+  notable: "M20 1L36.5 10.5V29.5L20 39L3.5 29.5V10.5Z",
+  keystone: "M12 0H28L40 12V28L28 40H12L0 28V12Z",
+  skill: "M20 -2L42 20L20 42L-2 20Z",
+  hardship: "M1 4H39L20 40Z",
+};
+const STATE_WORDS = { owned: "Learned", available: "Available", expensive: "Too expensive", locked: "Locked", excluded: "Excluded" };
+const BADGES = { owned: "check", locked: "lock", excluded: "cross" };
+const svg = (tag, attributes) => {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  return element;
+};
+const outlineOf = (node) => (node.skill ? "skill" : OUTLINES[node.kind] ? node.kind : "passive");
+
+/** A small drawing of a state, for the legend. */
+export const stateMark = (state) => el("span", { class: `node-mark ${state}`, "aria-hidden": "true" }, outline("passive"), BADGES[state] ? icon(BADGES[state]) : null);
+function outline(kind) {
+  const shape = svg("svg", { viewBox: "-3 -3 46 46", class: "outline", "aria-hidden": "true" });
+  shape.append(svg("path", { d: OUTLINES[kind] }));
+  return shape;
+}
+
+/**
+ * Any tree of nodes in a window that is dragged and zoomed instead of scrolled. It keeps its view between redraws:
+ * call `update(state)` after a purchase. `inspect(node, state)` is called for the node under the pointer or in focus,
+ * and with null when there is none; `choose(node, state)` when one is pressed.
+ */
+export function createTreeView({ tree, label, inspect, choose }) {
+  const { left, top, columns, rows } = boundsOf(tree);
+  const root = el("div", { class: "tree", role: "group", "aria-label": label }), surface = el("div", { class: "tree-surface" });
+  const links = svg("svg", { class: "tree-links", "aria-hidden": "true" });
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const at = (node) => ({ x: (node.x - left + 0.5) * COLUMN + MARGIN, y: (node.y - top + 0.5) * ROW + MARGIN });
+  const size = { width: columns * COLUMN + MARGIN * 2, height: rows * ROW + MARGIN * 2 };
+  const nodes = new Map(), edges = [];
+  let view = null, unit = rem(), drag = null, moved = 0, shown = null, states = new Map(), hovered = null, free = false;
+
+  links.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+  Object.assign(surface.style, { width: `${size.width}rem`, height: `${size.height}rem` });
+  for (const node of tree) for (const id of node.requires) {
+    const source = tree.find((entry) => entry.id === id);
+    if (!source) continue;
+    const others = tree.filter((entry) => entry !== node && entry !== source).map(at);
+    const path = svg("path", { d: linkPath(at(source), at(node), others, 1.7) });
+    links.append(path);
+    edges.push({ from: id, to: node.id, path });
   }
   surface.append(links);
-  const preview = document.createElement("p");
-  preview.setAttribute("aria-live", "polite");
-  preview.textContent = "Select or focus a node to preview its effects and requirements.";
+
   for (const node of tree) {
-    const element = document.createElement("button");
-    const position = point(node);
-    const state = owned.includes(node.id) ? "Allocated" : available(node) ? "Available" : "Unavailable";
-    const requirement = node.requires.map((id) => tree.find((entry) => entry.id === id)?.name ?? id).join(", ");
-    const detail = `${node.name} (${node.kind ?? "passive"}) · ${node.description} · ${node.cost ?? 1} ${currency}${requirement ? ` · Requires ${requirement}` : ""} · ${state}`;
-    element.type = "button";
-    element.textContent = node.name;
-    element.title = detail;
-    element.setAttribute("aria-label", detail);
-    element.setAttribute("aria-disabled", String(state !== "Available"));
-    if (state === "Allocated") {
-      element.classList.add("owned");
-    } else if (state === "Unavailable") element.style.opacity = "0.55";
-    Object.assign(element.style, { position: "absolute", left: `${position.x - 68}px`, top: `${position.y - 22}px`, width: "136px", minHeight: "44px" });
-    element.addEventListener("focus", () => { preview.textContent = detail; });
-    element.addEventListener("mouseenter", () => { preview.textContent = detail; });
-    element.addEventListener("click", () => { preview.textContent = detail; if (available(node)) buy(node); });
+    const { x, y } = at(node), kind = outlineOf(node);
+    const badge = el("span", { class: "badge", "aria-hidden": "true" });
+    const element = button(node.name, () => { if (moved < 6) press(node); }, { class: `node ${kind}`, key: node.id, style: { left: `${x}rem`, top: `${y}rem` },
+      on: { focus: () => { show(node); reveal(node); }, pointerenter: () => { hovered = node; if (!drag) show(node); }, pointerleave: () => { hovered = null; if (!drag) show(focusedNode()); } } },
+    el("span", { class: "node-face" }, outline(kind), icon(node), badge), el("span", { class: "node-name" }, node.name));
+    nodes.set(node.id, { node, element, badge });
     surface.append(element);
   }
-  let scale = 1;
-  function zoom(next) {
-    scale = Math.max(0.5, Math.min(1.5, next));
-    surface.style.transform = `scale(${scale})`;
-    content.style.width = `${width * scale}px`;
-    content.style.height = `${height * scale}px`;
+  root.append(surface);
+
+  const focusedNode = () => nodes.get(document.activeElement?.dataset?.key)?.node ?? null;
+  const window = () => ({ width: root.clientWidth, height: root.clientHeight });
+  const box = () => ({ width: size.width * unit, height: size.height * unit });
+
+  function place(next) {
+    view = clampView(next, box(), window());
+    surface.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    root.classList.toggle("far", view.scale * unit < 10.5);
   }
-  for (const [label, delta] of [["Zoom out", -0.2], ["Zoom in", 0.2]]) {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.textContent = label;
-    control.addEventListener("click", () => zoom(scale + delta));
-    controls.append(control);
+  function fit() {
+    unit = rem();
+    free = false;
+    place(fitView(box(), window(), { least: SMALLEST }));
   }
-  let drag;
-  viewport.addEventListener("pointerdown", (event) => {
-    if (event.target.closest("button")) return;
-    drag = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
-    viewport.setPointerCapture(event.pointerId);
+  /** Zooms about a point of the window, which stays where it is. */
+  function zoom(factor, point = { x: root.clientWidth / 2, y: root.clientHeight / 2 }) {
+    const scale = Math.max(SMALLEST, Math.min(LARGEST, view.scale * factor)), ratio = scale / view.scale;
+    free = true;
+    place({ scale, x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio });
+  }
+  function pan(dx, dy) {
+    free = true;
+    place({ ...view, x: view.x + dx, y: view.y + dy });
+  }
+  /** Brings a node reached by keyboard or controller into the window. */
+  function reveal(node) {
+    if (!view || drag) return;
+    const { x, y } = at(node), { width, height } = window(), room = 4.4 * unit;
+    const px = view.x + x * unit * view.scale, py = view.y + y * unit * view.scale;
+    const dx = px < room ? room - px : px > width - room ? width - room - px : 0, dy = py < room ? room - py : py > height - room ? height - room - py : 0;
+    if (dx || dy) place({ ...view, x: view.x + dx, y: view.y + dy });
+  }
+
+  function show(node) {
+    shown = node;
+    const state = node && states.get(node.id), steps = new Set(state && state.state !== "available" ? state.path.map(({ id }) => id) : []);
+    for (const { node: { id }, element } of nodes.values()) element.classList.toggle("on-path", steps.has(id));
+    for (const { to, path } of edges) path.classList.toggle("on-path", steps.has(to));
+    root.classList.toggle("tracing", steps.size > 0);
+    inspect(node, state ?? null);
+  }
+  function press(node) { choose(node, states.get(node.id)); }
+
+  function update({ owned, available, currency }) {
+    states = new Map(tree.map((node) => [node.id, stateOf(tree, owned, node, available)]));
+    for (const { node, element, badge } of nodes.values()) {
+      const { state } = states.get(node.id), cost = costOf(node);
+      for (const name of Object.keys(STATE_WORDS)) element.classList.toggle(name, name === state);
+      badge.replaceChildren(BADGES[state] ? icon(BADGES[state]) : String(cost));
+      const kind = outlineOf(node) === "passive" ? "" : `, ${outlineOf(node)}`;
+      element.setAttribute("aria-label", `${node.name}${kind}. ${STATE_WORDS[state]}${state === "owned" ? "" : `, ${cost} ${currency}${cost === 1 ? "" : "s"}`}`);
+      element.setAttribute("aria-disabled", String(state !== "available"));
+    }
+    for (const { from, to, path } of edges) {
+      path.classList.toggle("owned", owned.includes(from) && owned.includes(to));
+      path.classList.toggle("open", owned.includes(from) && states.get(to).state === "available");
+    }
+    show(shown ?? null);
+  }
+
+  root.addEventListener("pointerdown", (event) => {
+    if (event.button > 1) return;
+    drag = { x: event.clientX, y: event.clientY };
+    moved = 0;
   });
-  viewport.addEventListener("pointermove", (event) => {
+  root.addEventListener("pointermove", (event) => {
     if (!drag) return;
-    viewport.scrollLeft = drag.left - (event.clientX - drag.x);
-    viewport.scrollTop = drag.top - (event.clientY - drag.y);
+    if (!event.buttons) { drag = null; return; }
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    moved += Math.hypot(dx, dy);
+    // A press that hardly moves is a click on a node, not a drag.
+    if (moved < 6) return;
+    if (!root.hasPointerCapture(event.pointerId)) root.setPointerCapture(event.pointerId);
+    root.classList.add("dragging");
+    drag = { x: event.clientX, y: event.clientY };
+    pan(dx, dy);
   });
-  viewport.addEventListener("pointerup", () => { drag = undefined; });
-  viewport.addEventListener("pointercancel", () => { drag = undefined; });
-  content.append(surface);
-  viewport.append(content);
-  zoom(1);
-  parent.append(controls, viewport, preview);
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) root.addEventListener(name, () => {
+    drag = null;
+    root.classList.remove("dragging");
+    if (!hovered) show(focusedNode());
+    // The click of this release comes after it, so forget the distance only then.
+    setTimeout(() => { moved = 0; });
+  });
+  root.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const { left: x, top: y } = root.getBoundingClientRect();
+    zoom(Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) * 0.0014), { x: event.clientX - x, y: event.clientY - y });
+  }, { passive: false });
+  // Arrow keys and the controller step from node to node, and leave the tree only where it ends.
+  const reach = (node) => { const { x, y } = at(node); return { left: x * 16 - 16, right: x * 16 + 16, top: y * 16 - 16, bottom: y * 16 + 16 }; };
+  root.addEventListener("browse", (event) => {
+    const from = focusedNode();
+    if (!from) return;
+    const others = tree.filter((node) => node !== from), next = others[nextInDirection(reach(from), others.map(reach), event.detail)];
+    if (!next) return;
+    event.preventDefault();
+    nodes.get(next.id).element.focus({ preventScroll: true });
+  });
+  const observer = new ResizeObserver(() => {
+    if (!root.isConnected) { observer.disconnect(); return; }
+    if (!root.clientWidth) return;
+    unit = rem();
+    if (view && free) place(view);
+    else fit();
+  });
+  observer.observe(root);
+
+  return {
+    root, update, fit, zoom, pan,
+    /** Starts the keyboard on the node most worth looking at: the first that can be learnt. */
+    focusFirst() {
+      const first = tree.find((node) => states.get(node.id).state === "available") ?? tree.find((node) => states.get(node.id).state !== "owned") ?? tree[0];
+      nodes.get(first.id).element.focus({ preventScroll: true });
+    },
+  };
 }

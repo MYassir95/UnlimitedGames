@@ -1,38 +1,126 @@
-import { treeView } from "../tree-view.mjs";
 import { applyEffects } from "../rules.mjs";
-import { button, panel, paragraph, resume } from "./elements.mjs";
+import { createTreeView, stateMark } from "../tree-view.mjs";
+import { contracts } from "./contracts.mjs";
+import { button, el, openScreen, resume } from "./elements.mjs";
+import { icon } from "./icons.mjs";
+import { prompt, promptText } from "./prompts.mjs";
+import { costOf } from "./tree-model.mjs";
+import { KIND_WORDS } from "./words.mjs";
 
-export function createTreeScreens(session, showHome, refreshHud) {
-  function showMetaTree() {
-    const section = panel(`Meta progression · ${session.meta.getCurrency("embers")} embers`, "meta");
-    paragraph(section, "Permanent purchases cannot be refunded. Hardship nodes increase enemy health and damage in exchange for more embers.");
-    const { tree, owned, difficulty, available, buy } = session.metaTree();
-    paragraph(section, `Current enemy strength: ${Math.round(difficulty.enemyMultiplier * 100)}% · Ember reward: ${Math.round(difficulty.rewardMultiplier * 100)}%`);
-    treeView(section, { tree, owned, currency: "embers", available,
-      buy(node) { buy(node); showMetaTree(); } });
-    button(section, "Back", () => showHome());
-  }
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const percent = (value) => `${Math.round(value * 100)}%`;
+const number = (value) => String(Number(value.toFixed(1)));
+const STATS = [["Health", "health"], ["Damage", "damage"], ["Range", "range"], ["Speed", "speed"]];
+const LEGEND = [["owned", "Learned"], ["available", "Available"], ["expensive", "Too expensive"], ["locked", "Locked"], ["excluded", "Excluded"]];
 
-  function showRunTree() {
-    const { data, build } = session.world;
-    const { hero, stats: total, items: ownedItems, sources } = build;
-    const { tree, owned, available, buy, reset } = session.runTree();
-    const section = panel(`Passive tree · ${data.player.points} points`, "passives");
-    paragraph(section, "One point per level. Nodes require all linked prerequisites; reset the entire tree for free during this run.");
-    paragraph(section, `Stats (base → total): Health ${hero.health} → ${total.health} · Damage ${hero.damage} → ${total.damage} · Range ${hero.range} → ${total.range.toFixed(1)} · Speed ${hero.speed} → ${total.speed.toFixed(1)}`);
-    paragraph(section, `Sources: ${data.player.nodes.length} passives · ${sources.meta.length} meta upgrades · Items: ${ownedItems.map((item) => item.name).join(", ") || "none"}${data.subclass ? ` · ${hero.subclass}` : ""}${data.relic ? " · relic" : ""}`);
-    const labels = { passives: "Passives", meta: "Meta", items: "Items and synergies", subclass: "Subclass", relic: "Relic" };
-    for (const [key, entries] of Object.entries(sources)) {
-      const bonuses = applyEffects({}, entries);
-      const details = ["health", "damage", "range", "speed"].filter((key) => bonuses[key])
-        .map((key) => `${key} ${bonuses[key] > 0 ? "+" : ""}${Number(bonuses[key].toFixed(2))}`);
-      if (details.length) paragraph(section, `${labels[key]}: ${details.join(" · ")}`);
+/** Both trees share one view and differ only in what they spend, what they sum up and whether a choice can be undone. */
+export function createTreeScreens({ session }) {
+  /**
+   * `read` returns the session's tree as it is now, `balance` what there is to spend and `summary` what it all adds up
+   * to. `permanent` asks for a second press, because nothing can be refunded.
+   */
+  function open({ name, title, currency, back, read, balance, summary, permanent = false, reset = null }) {
+    const { tree } = read(), card = el("div", { class: "tree-card", "aria-live": "polite" }), sums = el("div", { class: "tree-sums" }), purse = el("p", { class: "purse" });
+    let pending = null, looked = null;
+
+    const view = createTreeView({ tree, label: title, inspect(node, state) {
+      if (node !== looked) pending = null;
+      looked = node;
+      drawCard(node, state);
+    }, choose(node, state) {
+      if (state.state !== "available") return;
+      if (permanent && pending !== node.id) { pending = node.id; drawCard(node, state); return; }
+      pending = null;
+      read().buy(node);
+      refresh();
+    } });
+
+    function drawCard(node, state) {
+      if (!node) { card.replaceChildren(); return; }
+      const entry = contracts.describe(node, { build: session.world?.build }), cost = costOf(node), have = balance();
+      const price = plural(cost, currency), path = state.path, total = path.reduce((sum, step) => sum + costOf(step), 0);
+      const kind = node.skill ? KIND_WORDS.skill : KIND_WORDS[node.kind] ?? (permanent ? "Upgrade" : KIND_WORDS.passive);
+      const verdict = {
+        owned: () => el("p", { class: "verdict owned" }, icon("check"), "Learned"),
+        available: () => pending === node.id ? el("p", { class: "verdict sure" }, prompt("confirm"), `Press again to spend ${price}. This is permanent.`)
+          : el("p", { class: "verdict available" }, prompt("confirm"), `Learn for ${price}`),
+        expensive: () => el("p", { class: "verdict" }, icon("lock"), `Costs ${price}. You have ${have}.`),
+        locked: () => [el("p", { class: "verdict" }, icon("lock"), `Locked. ${plural(total, currency)} from here:`),
+          el("ol", { class: "path" }, path.map((step) => el("li", {}, step.name, el("small", {}, costOf(step)))))],
+        excluded: () => el("p", { class: "verdict" }, icon("cross"), `Shut out by ${state.rival.name}.${reset ? " Reset the tree to choose again." : ""}`),
+      }[state.state];
+      card.replaceChildren(
+        el("header", {}, el("span", { class: "tile large", "aria-hidden": "true" }, icon(node)), el("div", {}, el("small", {}, kind), el("h3", {}, node.name))),
+        ...entry.lines.map((line, index) => el("p", { class: index ? "aside" : "change" }, line)),
+        ...entry.synergies.map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), text)),
+        ...[verdict()].flat());
     }
-    treeView(section, { tree, owned, currency: "point", available,
-      buy(node) { buy(node); showRunTree(); } });
-    button(section, "Reset all passives (free)", () => { reset(); showRunTree(); }, owned.length === 0);
-    button(section, "Close", () => { resume(); refreshHud(); });
+
+    function refresh() {
+      view.update({ ...read(), currency });
+      const have = balance();
+      purse.replaceChildren(icon(permanent ? "flame" : "tree"), el("b", {}, String(have)), ` ${currency}${have === 1 ? "" : "s"} to spend`);
+      sums.replaceChildren(...summary());
+      if (resetButton) resetButton.disabled = read().owned.length === 0;
+    }
+
+    const resetButton = reset && button("Reset all, free", () => { reset(); refresh(); if (resetButton.disabled) view.focusFirst(); }, { class: "option" });
+    refresh();
+    const root = openScreen(name, { label: title, back, class: "tree-screen", pad({ right, zoom, dt }) {
+      if (right.strength) view.pan(-right.x * right.strength * dt * 900, -right.y * right.strength * dt * 900);
+      if (zoom) view.zoom(Math.exp(zoom * dt * 1.6));
+    } },
+    view.root,
+    el("header", { class: "bar" }, el("h2", {}, title), purse, button("Close", back, { class: "quiet" }, prompt("back"), "Close")),
+    el("aside", { class: "tree-side" }, card, sums),
+    el("footer", { class: "tree-foot" },
+      el("div", { class: "zoom", role: "group", "aria-label": "View" },
+        button("Zoom out", () => view.zoom(1 / 1.25), { class: "option square", "aria-label": "Zoom out" }, "−"),
+        button("Zoom in", () => view.zoom(1.25), { class: "option square", "aria-label": "Zoom in" }, "+"),
+        button("Fit", view.fit, { class: "option", "aria-label": "Show the whole tree" }, "Fit"),
+        resetButton),
+      el("ul", { class: "legend", "aria-label": "Legend" }, LEGEND.map(([state, word]) => el("li", {}, stateMark(state), word)))));
+    view.fit();
+    view.focusFirst();
+    root.addEventListener("keydown", ({ key }) => {
+      if (key === "+" || key === "=") view.zoom(1.25);
+      else if (key === "-") view.zoom(1 / 1.25);
+      else if (key === "0") view.fit();
+      else if (reset && key.toUpperCase() === promptText("tree", "keys")) back();
+    });
   }
 
-  return { showRunTree, showMetaTree };
+  function runSummary() {
+    const { build } = session.world, { hero, stats, sources, items } = build;
+    return [el("h3", {}, "This build"),
+      el("dl", { class: "sums" }, STATS.map(([label, key]) => el("div", { class: stats[key] === hero[key] ? "" : "changed" },
+        el("dt", {}, label), el("dd", {}, stats[key] === hero[key] ? null : el("small", {}, `${number(hero[key])} →`), el("b", {}, number(stats[key])))))),
+      el("p", { class: "aside" }, `${plural(sources.passives.length, "passive")} · ${plural(items.length, "item")} · ${sources.meta.length} permanent`),
+      el("p", { class: "aside" }, "One point per level. The whole tree can be reset for free during a run.")];
+  }
+  function metaSummary() {
+    const { owned, tree, difficulty } = session.metaTree();
+    const sums = applyEffects({}, tree.filter(({ id }) => owned.includes(id)));
+    const gains = STATS.filter(([, key]) => sums[key]);
+    return [el("h3", {}, "Every run from now on"),
+      el("dl", { class: "sums" }, gains.map(([label, key]) => el("div", { class: "changed" }, el("dt", {}, label), el("dd", {}, el("b", {}, `+${number(sums[key])}`)))),
+        el("div", { class: difficulty.enemyMultiplier > 1 ? "changed" : "" }, el("dt", {}, "Enemy strength"), el("dd", {}, el("b", {}, percent(difficulty.enemyMultiplier)))),
+        el("div", { class: difficulty.rewardMultiplier > 1 ? "changed" : "" }, el("dt", {}, "Embers earned"), el("dd", {}, el("b", {}, percent(difficulty.rewardMultiplier))))),
+      el("p", { class: "aside" }, "What is bought here stays. Hardships make enemies stronger and runs worth more embers.")];
+  }
+
+  return {
+    showRunTree(back = resume) {
+      open({ name: "passives", title: "Passive tree", currency: "point", back, read: session.runTree, balance: () => session.world.hero.points, summary: runSummary,
+        reset: () => session.runTree().reset() });
+    },
+    showMetaTree(back) {
+      open({ name: "meta", title: "Permanent tree", currency: "ember", back, read: session.metaTree, balance: () => session.meta.getCurrency("embers"), summary: metaSummary, permanent: true });
+    },
+    /** How many permanent nodes the player could buy right now. */
+    unspent() {
+      const { tree, available } = session.metaTree();
+      return tree.filter(available).length;
+    },
+  };
 }

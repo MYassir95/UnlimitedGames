@@ -1,11 +1,17 @@
 import { createInput } from "../../../template/src/core/input.js";
 import { getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../../template/src/genres/arpg/index.js";
 import { createPointerControls, LAYOUTS } from "../controls.mjs";
+import { createGamepad, withPad } from "./gamepad.mjs";
+import { menuActions, watchMenuKeys } from "./navigation.mjs";
+import { setPromptBindings, useDevice, usingPad, watchKeyboard } from "./prompts.mjs";
 
 /** Project clicks when they arrive, but apply each command only at the next unfrozen step. */
 export function createGameInput({ canvas, view, camera, session, playing, toggleMenu }) {
   const input = createInput(canvas, { getSize: () => view.size });
   const pointer = createPointerControls();
+  const pad = createGamepad({ input, menu: { ...menuActions, options: toggleMenu }, onUse: (id) => useDevice("pad", id) });
+  watchKeyboard(window);
+  watchMenuKeys(window);
   let dragging = false, cursor = null, click = null;
 
   function release() {
@@ -15,7 +21,8 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
   }
 
   function setLayout(layout) {
-    input.setBindings(LAYOUTS[layout].bindings);
+    input.setBindings(withPad(LAYOUTS[layout].bindings));
+    setPromptBindings(LAYOUTS[layout].bindings);
     pointer.setLayout(layout);
     click = null;
     session.world?.resetControls();
@@ -71,9 +78,11 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
     release();
   });
   for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
+  const zoom = (metres) => { camera.distance = Math.max(10, Math.min(26, camera.distance + metres)); };
+  const resetCamera = () => Object.assign(camera, { yaw: 0, pitch: 0.9, distance: 18 });
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
-    camera.distance = Math.max(10, Math.min(26, camera.distance + Math.sign(event.deltaY) * 1.5));
+    if (playing()) zoom(Math.sign(event.deltaY) * 1.5);
   }, { passive: false });
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape" && !event.repeat) {
@@ -81,11 +90,7 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
     }
     // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
     if (event.code === "Space" && playing()) document.activeElement?.blur();
-    if (event.code === "KeyR" && playing()) {
-      camera.yaw = 0;
-      camera.pitch = 0.9;
-      camera.distance = 18;
-    }
+    if (event.code === "KeyR" && playing()) resetCamera();
   });
 
   function read() {
@@ -104,9 +109,17 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
       attackPressed, attack, holdGround, dodge: input.wasActionPressed("dodge"),
       follow: pointer.walking, holdingEnemy: pointer.holdingEnemy };
     click = null;
-    return intent;
+    return usingPad() ? pad.steer(intent, { yaw: camera.yaw, hero: world.hero, facing: world.aim }) : intent;
+  }
+
+  /** Whether an action was pressed since the last step, by key or button. */
+  const pressed = (action) => input.wasActionPressed(action);
+
+  function endFrame() {
+    pad.update({ playing: playing(), camera: { reset: resetCamera, zoom, orbit: (yaw) => camera.orbit(yaw) } });
+    input.endFrame();
   }
 
   session.bus.on("vault:zone:entered", release);
-  return { read, release, setLayout, endFrame: input.endFrame, dispose: input.dispose };
+  return { read, release, setLayout, pressed, endFrame, dispose: input.dispose };
 }

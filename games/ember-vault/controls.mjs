@@ -1,6 +1,7 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
-const SHARED = { attack: ["e"], dodge: [" "] };
-const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["R", "Reset the camera"], ["Esc", "Menu"]];
+const SHARED = { attack: ["e"], dodge: [" "], interact: ["g"], tree: ["t"] };
+const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["R", "Reset the camera"],
+  ["G", "Open what is near, or enter the portal"], ["T", "Passive tree"], ["Esc", "Menu"]];
 
 export const LAYOUTS = {
   wasd: {

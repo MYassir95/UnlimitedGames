@@ -1,0 +1,68 @@
+import { BOSSES } from "../data.mjs";
+import { contracts } from "./contracts.mjs";
+import { button, el, openScreen } from "./elements.mjs";
+import { icon } from "./icons.mjs";
+import { duration, placeName } from "./words.mjs";
+
+const KILLERS = { husk: "a husk", cultist: "a cultist", elite: "an elite", archer: "an archer", acolyte: "an acolyte", bulwark: "a bulwark", stalker: "a stalker", bearer: "an ember bearer" };
+/** Who struck the last blow, in words: a guardian by name, anything else by kind. */
+export function killerName(enemy) {
+  if (!enemy) return null;
+  return BOSSES.find(({ id }) => id === enemy.id || id === enemy.kind)?.name ?? enemy.name ?? KILLERS[enemy.kind] ?? null;
+}
+
+/** What a run was made of, from the session's own state. Nothing here is counted by the interface. */
+export function buildOf({ world }) {
+  const { hero, items, sources } = world.build, { data } = world;
+  return { hero, level: data.player.level, gold: data.player.gold, items, passives: sources.passives, build: world.build,
+    subclass: data.subclass ? contracts.subclass(hero.id) : null, relic: sources.relic?.[0] ?? null };
+}
+
+/** Listens for what the end of a run brings, which the session announces but does not keep. */
+export function createOutcome({ session, showHome, showTree, unspent }) {
+  const { bus } = session;
+  let earned = 0, unlocked = [], lastBlow = null;
+  bus.on("rpg:meta:currency-changed", ({ delta, source }) => { if (delta > 0 && ["death", "victory"].includes(source)) earned += delta; });
+  bus.on("rpg:meta:unlocked", ({ id }) => unlocked.push(id));
+  bus.on("vault:impact", ({ targetId, attackerId, killing }) => { if (targetId === "hero" && killing) lastBlow = session.world.actors.get(attackerId); });
+  bus.on("vault:zone:entered", ({ floor }) => { if (floor.floor === 1) { earned = 0; unlocked = []; } lastBlow = null; });
+
+  function descent(victory, floor) {
+    const { maxFloors } = session.state;
+    return el("ol", { class: "descent", "aria-label": "Floors" }, Array.from({ length: maxFloors }, (_, index) => {
+      const number = index + 1, state = number < floor || victory ? "cleared" : number === floor ? "fallen" : "unseen";
+      const words = { cleared: "Guardian defeated", fallen: "Fell here", unseen: "Not reached" }[state];
+      return el("li", { class: state }, el("span", { class: "tile", "aria-hidden": "true" }, icon({ cleared: "check", fallen: "skull", unseen: "lock" }[state])),
+        el("span", {}, el("b", {}, state === "unseen" ? `Floor ${number}` : placeName(number)), el("small", {}, words)));
+    }));
+  }
+
+  function show(victory, floor) {
+    const run = buildOf(session), time = contracts.elapsed(session), killer = killerName(lastBlow), affordable = unspent();
+    const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
+    const gains = [...new Set(unlocked)].map((id) => contracts.unlocked(id)).filter(Boolean);
+    const story = victory ? `The ${run.hero.name} cleared ${floor} floors and carried the embers home.`
+      : `The ${run.hero.name} fell on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
+    const carried = run.items.map((item) => el("li", {}, el("span", { class: "tile small", "aria-hidden": "true" }, icon(item)), item.name));
+    openScreen(victory ? "victory" : "dead", { label: victory ? "The vault is conquered" : "You have fallen", back: () => showHome(), class: `outcome-screen ${victory ? "won" : "lost"}` },
+      el("div", { class: "outcome-head" }, el("h2", {}, victory ? "The vault is conquered" : "You have fallen"), el("p", { class: "story" }, story)),
+      descent(victory, floor),
+      el("div", { class: "outcome-body" },
+        el("section", { "aria-label": "The build" },
+          el("h3", {}, "The build"),
+          el("p", { class: "build-line" }, el("span", { class: "tile" }, icon(run.hero.id)), el("span", {}, el("b", {}, `${run.hero.name}, level ${run.level}`),
+            el("small", {}, calling || "No subclass or relic"))),
+          run.items.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried."),
+          el("p", { class: "aside" }, [`${run.passives.length} passive${run.passives.length === 1 ? "" : "s"} learned`, `${run.gold} gold unspent`, time !== null && duration(time)].filter(Boolean).join(" · "))),
+        el("section", { "aria-label": "What it earned" },
+          el("h3", {}, "What it earned"),
+          el("p", { class: "earned" }, icon("flame"), el("b", {}, `+${earned}`), el("span", {}, `ember${earned === 1 ? "" : "s"}`, el("small", {}, `${session.meta.getCurrency("embers")} in all`))),
+          gains.length ? el("ul", { class: "gains" }, gains.map(({ entry, line }) => el("li", {}, el("span", { class: "tile" }, icon(entry)), el("span", {}, el("b", {}, entry.name), el("small", {}, line)))))
+            : el("p", { class: "aside" }, "Nothing new unlocked."))),
+      el("footer", { class: "actions" },
+        button("Prepare the next descent", () => showHome(), { class: "primary", data: { start: "" } }),
+        affordable ? button("Spend embers", () => showTree(), { class: "option" }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));
+  }
+
+  return { show };
+}

@@ -1,108 +1,86 @@
 import { CLASSES } from "../data.mjs";
-import { button, hud, overlay, panel, paragraph, resume } from "./elements.mjs";
+import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
 import { createHud } from "./hud.mjs";
-import { createPreferences } from "./preferences.mjs";
+import { createOffers } from "./offers.mjs";
+import { createOutcome } from "./outcome.mjs";
+import { createPause } from "./pause.mjs";
+import { createPreparation } from "./preparation.mjs";
+import { onDevice, prompt } from "./prompts.mjs";
+import { createSettings } from "./settings.mjs";
 import { createTreeScreens } from "./trees.mjs";
+import { placeName } from "./words.mjs";
 
+/** Connects the screens to each other and to the session. Each one lives in its own file and knows only where "back" leads. */
 export function createScreens({ session, controls, presentation, title, version }) {
-  const { bus, preferences, meta, saveMeta } = session;
-  const { choices, controlsList, showHint } = createPreferences({ session, controls, presentation });
-  const { showRunTree, showMetaTree } = createTreeScreens(session, showHome, () => display.refresh());
-  const display = createHud(session, presentation.camera, showRunTree);
-
-  function settings(section) {
-    choices(section);
-    paragraph(section, version);
-    section.lastElementChild.className = "version";
-  }
+  const { bus, preferences, saveMeta } = session;
+  const hint = hud.querySelector("#hint");
+  const settings = createSettings({ session, controls, presentation, version });
+  const trees = createTreeScreens({ session });
+  const { unspent } = trees;
+  const showMenu = () => { if (session.active && !currentScreen().root) showPause(); };
+  const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle });
+  const display = createHud({ session, camera: presentation.camera, showTree: () => trees.showRunTree(), showMenu, onReady: () => presentation.audio.play("levelup", { gain: 0.5, rate: 1.35 }) });
+  const offers = createOffers({ session, taken: display.refresh });
+  const preparation = createPreparation({ session, presentation, showTitle, showTree: () => trees.showMetaTree(preparation.show), unspent });
+  const showHome = () => { hud.hidden = true; preparation.show(); };
+  const outcome = createOutcome({ session, showHome, unspent, showTree: () => trees.showMetaTree(showHome) });
+  overlay.addEventListener("cycle", ({ detail }) => { if (overlay.dataset.screen === "home") preparation.cycle(detail); });
 
   function showTitle() {
     hud.hidden = true;
-    const section = panel(title, "title");
-    section.classList.add("title-panel");
-    button(section, session.active ? "Continue descent" : "Enter the vault", () => {
-      if (session.active) resume();
-      else showHome();
-    }).classList.add("primary");
-    settings(section);
+    if (!session.active) presentation.showHero("title", preferences.classId);
+    const run = session.active && { hero: CLASSES.find(({ id }) => id === session.state.data.classId), level: session.world.hero.level, floor: session.state.floor };
+    openScreen("title", { label: title, class: "title-screen" },
+      el("h2", { class: "wordmark" }, title),
+      el("nav", { class: "menu", "aria-label": title },
+        run ? button("Continue descent", () => { resume(); display.returnToZone(); }, { class: "line", data: { start: "" } }, el("span", {}, "Continue descent"), el("small", {}, `${run.hero.name}, level ${run.level} · ${placeName(run.floor)}`))
+          : button("Enter the vault", showHome, { class: "line", data: { start: "" } }),
+        button("Settings", () => settings.show(showTitle), { class: "line" })),
+      el("p", { class: "foot-prompts", "aria-hidden": "true" }, prompt("browse"), " choose ", prompt("confirm"), " open"));
   }
 
-  function showMenu() {
-    if (!session.active || overlay.children.length) return;
-    const section = panel("Paused", "menu");
-    section.classList.add("menu-panel");
-    button(section, "Resume", resume).classList.add("primary");
-    controlsList(section);
-    settings(section);
+  function interact(near) {
+    if (near?.portal) session.nextFloor();
+    else if (near) offers.open(near);
   }
-  document.querySelector("#menu").addEventListener("click", showMenu);
+  display.onInteract(interact);
 
-  function showOutcome(victory, floorNumber) {
-    hud.hidden = true;
-    const section = panel(victory ? "The vault is conquered" : "You have fallen", victory ? "victory" : "dead");
-    section.classList.add("outcome-panel");
-    paragraph(section, victory ? `Victory. You cleared ${floorNumber} floors and carried the embers home.` : `Your descent ended on floor ${floorNumber}. Your embers remain.`);
-    button(section, "Return to the sanctuary", () => showHome());
+  function dismissHint() {
+    if (hint.hidden) return;
+    preferences.dodgeHintSeen = true;
+    hint.hidden = true;
+    saveMeta();
   }
-
-  function showHome(note = "") {
-    hud.hidden = true;
-    const section = panel("Prepare the descent", "home");
-    if (note) paragraph(section, note);
-    paragraph(section, `Embers: ${meta.getCurrency("embers")} · Floors available: ${session.maxFloors}`);
-    const choices = document.createElement("div");
-    choices.className = "row classes";
-    for (const hero of CLASSES) {
-      button(choices, `${hero.name} · ${hero.health} HP · ${hero.damage} damage`, () => {
-        preferences.classId = hero.id;
-        preferences.subclass = false;
-        saveMeta();
-        showHome();
-      }, preferences.classId === hero.id);
-    }
-    section.append(choices);
-    const selected = CLASSES.find((entry) => entry.id === preferences.classId);
-    paragraph(section, `${selected.name}: range ${selected.range}, speed ${selected.speed}.`);
-    const options = document.createElement("div");
-    options.className = "row";
-    if (meta.isUnlocked(`subclass:${selected.id}`)) {
-      button(options, `Subclass: ${preferences.subclass ? selected.subclass : "None"}`, () => {
-        preferences.subclass = !preferences.subclass;
-        saveMeta();
-        showHome();
-      });
-    } else paragraph(options, "Defeat floor 1 to unlock this class's subclass.");
-    if (meta.isUnlocked("relic:ember")) {
-      button(options, `Relic: ${preferences.relic ? "Ember Sigil" : "None"}`, () => {
-        preferences.relic = preferences.relic ? "" : "relic:ember";
-        saveMeta();
-        showHome();
-      });
-    } else paragraph(options, "Completing a run may unlock a persistent relic.");
-    section.append(options);
-    const controls = document.createElement("div");
-    controls.className = "row";
-    button(controls, "Start run", () => session.start()).classList.add("primary");
-    button(controls, "Meta progression", showMetaTree);
-    section.append(controls);
-  }
+  const fillHint = () => hint.querySelector("p").replaceChildren(...settings.hintLine());
+  hint.querySelector("button").addEventListener("click", dismissHint);
+  onDevice(fillHint);
 
   bus.on("vault:zone:entered", () => {
     resume();
-    showHint();
-    display.reset();
+    fillHint();
+    hint.hidden = Boolean(preferences.dodgeHintSeen);
+    display.enterZone();
   });
-  bus.on("vault:outcome", ({ victory, floor }) => showOutcome(victory, floor));
-  bus.on("vault:item", display.refresh);
-  bus.on("vault:enemy:death", display.refresh);
+  bus.on("vault:dodge:start", dismissHint);
+  bus.on("vault:outcome", ({ victory, floor }) => {
+    hud.hidden = true;
+    // A finished run found on loading has no scene to stand in. The title follows it anyway.
+    if (session.world) outcome.show(victory, floor);
+  });
 
   return {
     showTitle,
     get screen() { return overlay.dataset.screen; },
+    /** Escape and the controller's menu button: one step back from any screen, and the pause menu from the game. */
     toggleMenu() {
-      if (overlay.dataset.screen === "menu") resume();
+      const { root, back } = currentScreen();
+      if (root) back?.();
       else showMenu();
     },
-    update: display.update,
+    update(dt) {
+      display.update(dt);
+      if (controls.pressed("tree")) trees.showRunTree();
+      else if (controls.pressed("interact")) { display.refresh(); interact(display.near); }
+    },
   };
 }

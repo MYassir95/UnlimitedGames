@@ -1,0 +1,82 @@
+import { currentScreen, focusScreen, overlay } from "./elements.mjs";
+
+const AHEAD = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+const CONTROLS = "button:not(:disabled), input:not(:disabled), [tabindex='0']";
+const ARROWS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+
+/**
+ * The index of the rectangle a direction leads to, or -1. Straight ahead beats near but off to the side.
+ * Rectangles have `left`, `top`, `right` and `bottom`.
+ */
+export function nextInDirection(from, rects, way) {
+  const [dx, dy] = AHEAD[way], middle = ({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2];
+  const [x, y] = middle(from);
+  let best = -1, least = Infinity;
+  rects.forEach((rect, index) => {
+    const [cx, cy] = middle(rect);
+    const forward = (cx - x) * dx + (cy - y) * dy;
+    if (forward < 4) return;
+    // Overlapping spans count as straight ahead, however long the row is.
+    const gap = dx ? Math.max(0, rect.top - from.bottom, from.top - rect.bottom) : Math.max(0, rect.left - from.right, from.left - rect.right);
+    const drift = dx ? Math.abs(cy - y) : Math.abs(cx - x);
+    const cost = forward + gap * 3 + drift * 0.35;
+    if (cost < least) { least = cost; best = index; }
+  });
+  return best;
+}
+
+const focused = () => overlay.contains(document.activeElement) && document.activeElement !== overlay ? document.activeElement : null;
+
+function nudge(slider, way) {
+  slider[way === "right" ? "stepUp" : "stepDown"]();
+  for (const type of ["input", "change"]) slider.dispatchEvent(new Event(type, { bubbles: true }));
+}
+
+/** Moves focus one control over. A screen may take the direction itself, as the trees do. */
+export function moveFocus(way) {
+  const { root } = currentScreen(), from = focused();
+  if (!root) return;
+  if (!from) { focusScreen(); return; }
+  if (from.type === "range" && (way === "left" || way === "right")) { nudge(from, way); return; }
+  const event = new CustomEvent("browse", { detail: way, bubbles: true, cancelable: true });
+  if (!from.dispatchEvent(event)) return;
+  const others = [...root.querySelectorAll(CONTROLS)].filter((element) => element !== from && element.tabIndex >= 0 && element.checkVisibility({ visibilityProperty: true }));
+  const next = others[nextInDirection(from.getBoundingClientRect(), others.map((element) => element.getBoundingClientRect()), way)];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
+}
+
+/** What a controller does in menus, on the same elements the keyboard and mouse use. */
+export const menuActions = {
+  move: moveFocus,
+  confirm() {
+    const element = focused();
+    if (element) element.click();
+    else focusScreen();
+  },
+  back() { currentScreen().back?.(); },
+  /** The button that opened the passive tree closes it. */
+  tree() { if (overlay.dataset.screen === "passives") currentScreen().back?.(); },
+  cycle(step) { overlay.dispatchEvent(new CustomEvent("cycle", { detail: step })); },
+  sticks(state) { currentScreen().pad?.(state); },
+};
+
+/**
+ * Arrow keys walk the menus, and a key brings focus back when a click on the background has dropped it.
+ * The template's input module cancels arrows and Space for the game, which would also stop sliders and buttons, so
+ * while a screen is open those keys end here.
+ */
+export function watchMenuKeys(target) {
+  target.addEventListener("keydown", (event) => {
+    if (!currentScreen().root || event.altKey || event.ctrlKey || event.metaKey) return;
+    const way = ARROWS[event.key];
+    if (way || event.key === " ") event.stopImmediatePropagation();
+    if (way) {
+      event.preventDefault();
+      moveFocus(way);
+    } else if (!focused() && ["Tab", "Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      focusScreen();
+    }
+  }, { capture: true });
+}
