@@ -20,14 +20,15 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   third is unlocked for future runs by winning.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
   Class and unlocked subclass branches include trade-off keystones. The whole
-  run tree can be reset for free. Treasure and purchased items last only for
-  the run; weighted rarities and item pairs provide build choices.
-- Spend persistent embers between runs on a separate tree. Challenge nodes
-  increase enemy power and the embers earned at the end of a run. Meta
-  purchases are permanent and their combined multipliers are displayed.
+  run tree can be reset for free. Treasure and elites offer one of three items and
+  the shop sells three. Items last only for the run and belong to families that
+  combine with each other, with passives and with classes.
+- Spend persistent embers between runs on a separate tree: rewards for dodging, ways to
+  start a run, new items to find, and hardships that strengthen enemies or thin out
+  offers for more embers. Purchases are permanent.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
-  subclass for the selected class. Completing a run can unlock a persistent relic that
-  may be equipped before a later run.
+  subclass for the selected class. Eight relics, each earned by a different deed,
+  change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
   Death and victory end the run permanently.
@@ -94,7 +95,9 @@ version on a saved zone as 1. New floors use the generator default.
 and checks saved positions. Only `data` goes into the run checkpoint. Focus,
 enemy kinds and the old enemy cooldown field `timer` persist. Paths, waypoints,
 wind-ups, casts, skill cooldowns, status timers, stagger meters, trigger cooldowns,
-shots and areas belong to the current world and disappear on reload or zone change.
+wards, shells, prepared hits, shots and areas belong to the current world and disappear on
+reload or zone change. A zone's offers (`zone.offers`), the uses spent of anything limited
+per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with it.
 
 ### Content extension points
 
@@ -124,13 +127,10 @@ shots and areas belong to the current world and disappear on reload or zone chan
   then interrupts and disables actions for the duration. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
-- Put `triggers: [{ on, do, ... }]` on an item, synergy, passive or relic.
-  `sim/triggers.mjs` listens for `hit`, `kill`, `dodge`, `evade`, `skill` (land),
-  `stagger` and `lowHealth` (crossing down to 30% while alive). Optional
-  `chance` is a fraction and `cooldown` is per entry. Add a function
-  `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`.
-  `focus` and `heal` use `amount`. `status` uses `status` and optionally
-  `target: "hero"`, otherwise the event target or attacker.
+- Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
+  see [Loot and builds](#loot-and-builds). Add a trigger action as a function
+  `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`, and its
+  words in `describe.mjs`. Tests fail for an entry without words or a number missing from them.
 - `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
   resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
   with `land(world, cast)` and optional `cast` time (default zero).
@@ -141,7 +141,8 @@ shots and areas belong to the current world and disappear on reload or zone chan
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
 - Damage marked `overTime` (burns, and areas with an `interval`) causes no hit stop or
   knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
-  A dodge avoids an area's ticks but not a burn already caught.
+  A dodge avoids an area's ticks but not a burn already caught. Anything with a `depth`,
+  which counts the effects that led to it, behaves the same way.
 
 Only a URL with the `test` query key exposes `window.vaultTest`.
 `ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
@@ -150,6 +151,67 @@ starts a normal checkpointed run, so use a separate browser profile for tests.
 number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
 `run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
+
+### Loot and builds
+
+`loot-data.mjs` holds items and relics, `progression-data.mjs` both trees, and both files
+explain their fields at the top. `buildFor` in `sim/build.mjs` gathers everything owned
+into `build.entries`, and the simulation reads only that list.
+
+**Triggers** answer a moment (`on`) with an action (`do`).
+
+| Field | Meaning |
+| --- | --- |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone) |
+| `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
+| `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
+| `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
+| `do: "area"` | `kind`, `radius`, `share`, a burst after `delay` or ticks every `interval` for `duration`, `statuses`, or `at: "burning"` for one on each burning enemy |
+| `do: "shards"` | `count` shots of `share` damage and `range`, at the nearest enemies or `around`. `like: "shot"` flies like the ranger's arrows |
+| `do: "empower"`, `"ward"`, `"shell"` | The next hit deals `damage` more within `duration`. A ward absorbs `share` of full health. A shell lets the next blow cost `gold` instead |
+| `do: "heal"`, `"focus"`, `"gold"`, `"cooldowns"`, `"refresh"` | `amount`, or `seconds` off every skill, or the dodge ready at once |
+
+`share` is always a fraction of the hero's damage. An effect can set off others only
+`CHAIN_LIMIT` (3) deep: its damage carries a `depth`, fires no `hit` trigger, and its kills stop
+answering at the limit. One roll counts as one evade, however many ticks it avoids.
+
+**Bonuses** (`sim/bonuses.mjs`) add damage while a condition holds. They add up, never multiply, and
+stop at `MAX_BONUS`. A blow that costs the hero health silences all of them for `SHAKEN` (2 s).
+`lastStand` turns a killing blow aside, for gold if it asks for it, and only soon after an
+evade if it says `within`.
+
+**Dodging stays necessary** by design: what helps a hero who stands still is small, and what
+helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
+climbs toward the strongest legal build for each class and guardian, assuming every enemy
+killed and every wanted item found, and lets it trade blows without dodging. The best so far
+deals 95% of a guardian's health before it falls; a plain character deals 23% to 61%.
+`balance.test.mjs` repeats a short search from the best ones, and checks that a plain character
+who dodges defeats all three guardians. Run the tool after changing items, passives, class
+numbers, skills or guardians, and put stronger finds into that test.
+
+**Offers** (`sim/offers.mjs`) are rolled once and saved in `zone.offers`:
+`{ id, kind, title?, x, z, closed, choices: [{ id, price, taken }] }`. The treasure and the shop are
+rolled with the zone, an elite's where it falls, with rarity as if one floor deeper. They
+leave out what is owned, already offered in the zone, for another class, or a payoff that nothing in
+the build can set up (`needs`). A family already begun is 1.6 times as likely. Older saves with one
+treasure and one shop item become offers of one, taken or not as they were left.
+
+**Gold** comes from kills: 3, 12 for an elite, 20 for a guardian. Prices are 25, 40 and 60 by rarity,
+a fifth more on each further floor. With today's floors the first shop finds a hero with about 60 gold and
+asks about 95 for all three items: two common ones, or one better one. The second finds about 105 for 115, the
+third about 125 for 145, if nothing was kept. What is not spent carries over, and the gold family makes
+keeping it a choice of its own.
+
+**Trees.** In the run tree the shared part grows down from the root in three branches (stand, strike,
+move) and the class branch grows up. Only one node of each `exclusive` group can be owned: `edge` picks
+burning, splitting or slowing blows, and `oath` one keystone. Rows -2 to -4 with x of 2 or more on
+either side are free for nodes that alter skills.
+
+**Words.** `describe(entry, { build })` writes every effect text from the data, `TERMS` explains the words
+it uses, and `unlockHint(id)` says how something locked is earned.
+
+**Unlocks.** `UNLOCK_RULES` with `event: "deed"` count what the player does; `deed()` in `session.mjs` keeps the
+counts, in the run for deeds of one run and in the permanent progress for falls.
 
 ### Combat and presentation events
 
@@ -176,7 +238,7 @@ direction and duration, and `vault:dodge:evade` names the attacker and attack th
 a dodge's invulnerability avoided. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind, the killing flag and `overTime`, and `vault:enemy:death` identifies the
+projectile kind, the killing flag, `overTime` and `depth`, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
@@ -189,7 +251,13 @@ enemy melee impacts. These transient events are not saved.
 | `vault:stagger` | Full stagger status after interruption |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
-| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` on acquisition, no payload before a floor change, `{ victory, floor }` on the outcome screen |
+| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor }` on the outcome screen |
+| `vault:evaded` | `{ attackerId, attack, x, z }` once per dodge that avoided anything. `vault:dodge:evade` may repeat |
+| `vault:ward:raised`, `vault:ward:struck` | `{ amount, duration }`, then `{ amount, left, broken }` for each blow it absorbs |
+| `vault:shell:raised`, `vault:shell:broken` | `{ gold, source }`, then `{ gold, amount, x, z, source }` when a blow costs gold instead of `amount` health |
+| `vault:prepared`, `vault:prepared:used` | `{ damage, duration, source }` when the next hit is strengthened, `{ damage, targetId, x, z }` when it lands |
+| `vault:gold` | `{ amount, gold, x, z, source }` for gold from an effect |
+| `vault:last-stand` | `{ source, health, gold, x, z }` when a killing blow is turned aside |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
 `effects.mjs` turns those events into swing trails, projectile streaks, impacts,
