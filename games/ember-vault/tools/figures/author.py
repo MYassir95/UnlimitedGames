@@ -18,15 +18,38 @@ def hand(s,grip,elbow,fingers,bar,exact=False):
     S=world_head('upperarm_'+s); a=(J['lowerarm_'+s]-J['upperarm_'+s]).length; b=(J['hand_'+s]-J['lowerarm_'+s]).length
     d=wrist-S; L=min(d.length,(a+b)*.995); d.normalize(); wrist=S+d*L; k=(a*a-b*b+L*L)/(2*L); h=max(0,a*a-k*k)**.5; p=Vector(elbow); p=(p-d*p.dot(d)).normalized(); E=S+d*k+p*h
     put_rot('upperarm_'+s,frame_rot(out,(0,1,0),E-S,p)@rest_rot('upperarm_'+s)); put_rot('lowerarm_'+s,frame_rot(out,(0,1,0),wrist-E,p)@rest_rot('lowerarm_'+s)); put_rot('hand_'+s,R@rest_rot('hand_'+s))
-def author(name,keys):
+def plant_feet(offset):
+    """Keep the original ankle targets and sole angles when lowering the hips."""
+    for s,x in SIDE:
+        thigh,calf,foot=['%s_%s'%(part,s) for part in ('thigh','calf','foot')]
+        A,B,C=map(world_head,(thigh,calf,foot)); goal=C-offset
+        sole=(WM@rig.pose.bones[foot].matrix).to_quaternion()
+        a,b=(B-A).length,(C-B).length
+        d=goal-A; span=min(d.length,a+b-.0001); d.normalize()
+        pole=(B-A)-(C-A).normalized()*(B-A).dot((C-A).normalized())
+        pole=(pole-d*d.dot(pole)).normalized()
+        k=(a*a-b*b+span*span)/(2*span)
+        knee=A+d*k+pole*max(0,a*a-k*k)**.5
+        for n,start,end in ((thigh,A,knee),(calf,knee,goal)):
+            tail=world_head(calf if n==thigh else foot)
+            put_rot(n,(tail-start).rotation_difference(end-start)@(WM@rig.pose.bones[n].matrix).to_quaternion())
+        put_rot(foot,sole)
+
+def author(name,keys,*,grounded=False):
     """keys: (frame, dict(base=(clip,frame), sink, turn, lean, tilt, look, left, right, pull))."""
     snaps=[]
     for frame,k in keys:
         play(*k.get('base',('guard',0))); mats={b.name:b.matrix_basis.copy() for b in rig.pose.bones}; rig.animation_data.action=None
         for b in rig.pose.bones: b.matrix_basis=mats[b.name]
+        if grounded:
+            # Library actions have no tracks for these sockets. A previous
+            # release must not leave the next pose with a drawn string.
+            for n in ('weapon','nock'): rig.pose.bones[n].matrix_basis=Matrix()
         bpy.context.view_layer.update()
         if k.get('sink') or k.get('step'):
-            pb=rig.pose.bones['pelvis']; m=WM@pb.matrix; m.translation+=Vector((0,-k.get('step',0),-k.get('sink',0))); pb.matrix=WI@m; bpy.context.view_layer.update()
+            offset=Vector((0,-k.get('step',0),-k.get('sink',0)))
+            pb=rig.pose.bones['pelvis']; m=WM@pb.matrix; m.translation+=offset; pb.matrix=WI@m; bpy.context.view_layer.update()
+            if grounded and not k.get('air'): plant_feet(offset)
         for n in ('spine_01','spine_02','spine_03'):
             if k.get('turn'): spin(n,(0,0,1),k['turn']/3)
             if k.get('lean'): spin(n,(1,0,0),k['lean']/3)
@@ -34,8 +57,13 @@ def author(name,keys):
         if 'look' in k: put_rot('Head',Quaternion((0,0,1),math.radians(k['look'][0]))@Quaternion((1,0,0),math.radians(k['look'][1]))@rest_rot('Head'))
         for s in ('left','right'):
             if s in k: hand(s[0],*k[s])
+        if k.get('loose'):
+            # The archer's shaft is weighted equally to hand and weapon.
+            # A half turn folds it into the fist as the projectile takes over.
+            spin('weapon',(WM@rig.pose.bones['hand_r'].matrix).to_quaternion()@rest_rot('hand_r').inverted()@Vector(U),180)
         if k.get('pull'):
-            pb=rig.pose.bones['nock']; m=pb.matrix.copy(); m.translation=WI@Vector(k['pull']); pb.matrix=m; bpy.context.view_layer.update()
+            pull=world_head('weapon') if k['pull']=='hand' else Vector(k['pull'])
+            pb=rig.pose.bones['nock']; m=pb.matrix.copy(); m.translation=WI@pull; pb.matrix=m; bpy.context.view_layer.update()
         snaps.append((frame,{b.name:(b.matrix_basis.to_quaternion(),b.matrix_basis.translation.copy()) for b in rig.pose.bones}))
     act=bpy.data.actions.new(name); act.use_fake_user=True; rig.animation_data_create(); rig.animation_data.action=act; last={}
     for frame,pose in snaps:
@@ -85,3 +113,8 @@ up=lambda p,x:(p,(x,.3,-.1),(-.15*x,-.35,1),(-x*.5,-.8,0))
 author('pound',[(0,gi(0,0)),(7,dict(sink=.0,lean=4,look=(0,0),**fists((-.42,-.42,1.34),(.42,-.42,1.34)))),(14,dict(sink=-.10,lean=-22,look=(0,-8),right=up((-.24,.02,1.96),-1),left=up((.24,.02,1.96),1))),
     (17,dict(sink=.0,lean=14,look=(0,4),right=((-.18,-.60,1.56),(-1,.2,.1),(0,-1,.2),(.8,0,.3)),left=((.18,-.60,1.56),(1,.2,.1),(0,-1,.2),(-.8,0,.3)))),
     (20,dict(sink=.24,step=.10,lean=58,look=(0,18),right=((-.17,-.78,.52),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.52),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(26,dict(sink=.25,step=.10,lean=60,look=(0,18),right=((-.17,-.78,.49),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.49),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(38,gi(0,0))])
+
+# Additional clips plant the feet when sinking or lunging. Leave the original
+# key sets above untouched, including their original pelvis translations.
+def action(name,keys): author(name,keys,grounded=True)
+run('enemy_motion.py')

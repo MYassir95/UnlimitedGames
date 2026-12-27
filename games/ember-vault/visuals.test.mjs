@@ -16,7 +16,7 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
-const ENEMIES = ["husk", "cultist", "elite", "gatekeeper", "hollow-king", "vault-heart"];
+const ENEMIES = ["husk", "cultist", "elite", "archer", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 const file = readFileSync(new URL("./assets/models/motion.glb", import.meta.url));
@@ -51,6 +51,16 @@ test("melee weapons are drawn back in the wind-up and reach forward when damage 
     assert.ok(strike("tip").z > back.z + 0.4, `${kind} swings forward`);
     assert.ok(strike("tip").z > strike("head").z + 0.15, `${kind} reaches past its body`);
   }
+});
+
+test("the archer holds the string to the drawing hand until the arrow leaves the bow", () => {
+  const actor = figure("archer"), point = (name) => actor.bones[name].getWorldPosition(new Vector3());
+  actor.update({ ...still, attack: 0.5 }, { swing: "shoot" });
+  assert.ok(point("nock").distanceTo(point("weapon")) < 0.02);
+  assert.ok(point("bow").z - point("nock").z > 0.6);
+  assert.ok(point("bow").distanceTo(point("hand_l")) < 0.13);
+  actor.update({ ...still, attack: 0.42 }, { time: 0.05 });
+  assert.ok(point("bow").distanceTo(point("nock")) < 0.2);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {

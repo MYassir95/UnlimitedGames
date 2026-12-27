@@ -7,6 +7,8 @@
  * `reach` is the distance from the grip to the weapon's far end, or to the crystal for a staff.
  */
 export const SWINGS = {
+  // Hold a full draw from 12 to 17. Spawn the arrow at the bow on 17, the string snaps back on 18.
+  shoot: { clip: "shoot", keys: [[0, 0], [1, 12], [1.5, 17], [1.58, 18], [1.8, 24], [2, 33]], fade: [0.26, 1.86] },
   rake: { clip: "rake", keys: [[0, 3], [1, 12], [1.5, 15], [1.7, 18], [2, 30]], fade: [0.3, 1.7] },
   cleave: { clip: "cleave", keys: [[0, 0], [1, 10], [1.5, 15], [1.7, 19], [2, 32]], fade: [0.3, 1.75] },
   slash: { clip: "slash", keys: [[0, 3], [1, 8], [1.5, 10.5], [1.7, 16], [2, 33]], fade: [0.3, 1.75] },
@@ -22,6 +24,7 @@ export const FIGURES = {
   arcanist: { idle: "staff_idle", carry: [0.25, 0.8], reach: 0.85, glow: "#8d5bff", attack: { clip: "cast", keys: [[0, 1], [0.3, 6], [0.5, 12], [0.68, 16], [1, 29]], fade: [0.16, 0.78] } },
   cultist: { idle: "lurk", carry: [0, 0.2], reach: 0.4 },
   husk: { idle: "lurk", walk: "shamble", walkOnly: true, cycle: 1.3, carry: [0, 0], reach: 0.2 },
+  archer: { idle: "hunter", carry: [0.96, 0.96], reach: 0.3, arrow: true },
   elite: { idle: "guard", ease: [0.8, 0.6, 0.2], carry: [0, 0.4], reach: 0.8 },
   gatekeeper: { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.1, flinch: 0.4, glow: "#ff7a2c" },
   "hollow-king": { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.5, flinch: 0.4, glow: "#ff3f62" },

@@ -39,9 +39,21 @@ blender -b --python build.py -- motion && node pack.mjs motion
   Keep wear and rivets 1-2 cm wide, because that is about one pixel in the game.
 - `rig.py` fits the shared skeleton and imports the library clips. `author.py` makes
   the clips the libraries lack: bow, staff, cleave, smash, pound and heavy stances.
-- `motion.glb` holds all clips once, for every figure.
+- `archery.py` builds the Ranger and archer bows, quivers, strings and shafts.
+- `motion.glb` holds all clips once, for every figure. When adding clips to the
+  same rig, use `node pack.mjs motion --append` after the Blender export to
+  keep every existing sample intact. Use the full rebuild to change a clip.
 - Figures are about 1.83 m tall, face -Y in Blender and hold the weapon in the right
   hand (-X) along the `weapon` bone. In game they face +z.
 - Clip frames, reach and stance per figure are set in `render/figures.mjs`. After a
   change there, run the tests: they check that blows land at the damage moment and
   that steps and falls match their sounds.
+
+## Enemy clips
+
+`author.py` runs `enemy_motion.py` on the same skeleton. The stance supplies
+the upper body during travel. Frames count from zero at 24 fps.
+
+| Figure | Stance and action | Contact |
+|---|---|---|
+| archer | `hunter` carries a low bow. `shoot` draws it to the jaw. | Release at 17 from the left-hand bow. The hand and weapon share the shaft weight, so turning the weapon through half a turn collapses it at 18. |
