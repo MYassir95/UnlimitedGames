@@ -15,6 +15,7 @@ preferences:
 | Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
+| Block (Warden) | Hold F | Hold F |
 
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
@@ -32,6 +33,16 @@ comes 0.4 seconds before the blow, whatever the attack, and dodging before it is
 usually too early. Some attacks turn with you for a last moment after it, staying lit
 until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
 which come round in a set order, and trading blows with one loses.
+
+The Warden can also hold F to raise a shield toward the cursor. It takes blows from
+the front: a quarter of the damage still gets through, the rest wears down the Block
+meter, and you walk at under half speed. An empty meter breaks the shield for 1.6
+seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
+rings, have to be dodged. Raise the shield at the same moment you would dodge and the
+block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a
+broken mark over it. Your first hit on it then does triple damage. The shield has to
+be down for 0.6 seconds before it can be timed again, so tapping F quickly gains
+nothing. Attacking lowers the shield, and dodging always works from behind it.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find free treasure and a shop (items

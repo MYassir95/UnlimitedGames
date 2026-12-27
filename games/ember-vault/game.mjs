@@ -19,6 +19,7 @@ import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, clearLine, createDodge,
   createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
+import { counterTargets, createGuard, GUARD, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
 import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
 import { treeView } from "./tree-view.mjs";
 import { createCombatEffects } from "./effects.mjs";
@@ -47,6 +48,7 @@ const numbers = document.querySelector("#numbers");
 const menuButton = document.querySelector("#menu");
 const hint = document.querySelector("#hint");
 const dodgeMeter = document.querySelector("#dodge");
+const blockMeter = document.querySelector("#block");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
 const bus = createEventBus();
@@ -80,6 +82,8 @@ const pointer = createPointerControls();
 let routeTimer = 0;
 let projectiles = [];
 let enemyAttacks = new Map();
+let guard = createGuard();
+let guardStrike = false;
 let hitStop = createHitStop();
 let saveTimer = 0;
 let hudTimer = 0;
@@ -129,6 +133,7 @@ function setControls(layout) {
   mouseTarget = null;
   bufferedAttack = false;
   dodge.wanted = 0;
+  guard.wanted = 0;
   const list = overlay.querySelector(".controls");
   if (list) fillControls(list);
   hint.querySelector("p").replaceChildren(...LAYOUTS[preferences.controls].hint.flatMap(([key, action], index) => {
@@ -162,8 +167,11 @@ function stats() {
     ...RELICS.filter((item) => item.id === data.relic),
   ];
   if (data.subclass) entries.push({ effects: hero.subclassBonus });
-  return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1 }, entries);
+  return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1,
+    ...(hero.shield ? GUARD : {}) }, entries);
 }
+
+const hasShield = () => Boolean(CLASSES.find((entry) => entry.id === data.classId).shield);
 
 function checkpoint() {
   if (!data || run.state?.status !== "active") return;
@@ -543,6 +551,9 @@ scenes.add("run", {
     playerAttack = { cooldown: 0, pending: 0 };
     bufferedAttack = false;
     dodge = createDodge();
+    guard = createGuard(stats().guardPoints);
+    guardStrike = false;
+    blockMeter.hidden = !hasShield();
     pointer.release();
     projectiles = [];
     enemyAttacks = new Map();
@@ -581,19 +592,21 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
     if (enemy) enemy.hp = health;
   }
 });
-bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind }) => {
+bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, blocked = null, counter = false }) => {
   if (!data?.zone) return;
-  animations.get(targetId)?.trigger("hit");
   const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
-  hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
+  // The shield took it: the hero stands firm and only a little gets through.
+  const held = blocked === "block" && target.hp > 0;
+  if (!held) animations.get(targetId)?.trigger("hit");
+  hitStop.impact({ killing: target.hp <= 0 || counter, heavy: amount >= 25 || Boolean(target.boss) });
   const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
   if (direction && targetId !== "hero" && !braced) knockback(target, direction, moveActor);
   bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-    killing: target.hp <= 0, direction, projectileKind });
+    killing: target.hp <= 0, direction, projectileKind, blocked, counter });
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
-  flashes.set(targetId, visualTime + HIT_FLASH);
-  if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
+  if (!held) flashes.set(targetId, visualTime + HIT_FLASH);
+  if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? (held ? 0.08 : 0.2) : 0.1 + (counter ? 0.08 : 0) + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
   if (!(view.size.width > 0 && view.size.height > 0)) return;
   const matrix = camera.getViewProjection(view.size.width / view.size.height);
   const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
@@ -601,7 +614,7 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   if (w <= 0) return;
   const element = document.createElement("span");
   element.className = "damage-number";
-  element.textContent = String(Math.ceil(amount));
+  element.textContent = `${Math.ceil(amount)}${counter ? "!" : ""}`;
   element.style.left = `${(1 + (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w) * 50}%`;
   element.style.top = `${(1 - (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w) * 50}%`;
   numbers.append(element);
@@ -799,6 +812,7 @@ function pressPointer(event) {
   mouseTarget = hit?.entity.id ?? null;
   if (mouseTarget) {
     pointer.pickEnemy();
+    guardStrike = true;
     routeTo(point);
   } else walkToward(point);
 }
@@ -853,6 +867,27 @@ window.addEventListener("keydown", (event) => {
     camera.distance = 18;
   }
 });
+
+const GUARD_LESSONS = {
+  timed: "Timed block. Strike now for a heavy counter.",
+  break: "Shield broken. Dodge until it is back.",
+  round: "Round attacks go under the shield. Dodge them.",
+  behind: "The shield only covers your front.",
+};
+
+/** An enemy's blow reaches the hero: the shield may stop it, take most of it, or be no use against it. */
+function takeBlow(enemy, attack, { id, at, area, damage }, attributes) {
+  const p = data.player, blow = guardBlow(guard, { damage, from: at === "target" ? enemy : area, hero: p, facing: aim, shape: area.shape }, attributes);
+  const { result, reason } = blow, source = { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss) };
+  if (result) bus.emit(`vault:guard:${result}`, { ...source, x: p.x, z: p.z, dx: aim.x, dz: aim.z, share: guardState(guard, attributes).share });
+  else if (reason) bus.emit("vault:guard:bypass", { ...source, reason });
+  lastMessage = GUARD_LESSONS[result ?? reason] ?? lastMessage;
+  if (result === "timed") {
+    openEnemy(attack, attributes.openTime);
+    hitStop.impact({ heavy: true });
+    if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.1, duration: 0.15 });
+  } else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: blow.damage, blocked: result });
+}
 
 function update(dt) {
   if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) { smoothing.hold(); return; }
@@ -922,7 +957,18 @@ function update(dt) {
     if (!pointer.holdingEnemy) mouseTarget = null;
     bus.emit("vault:dodge:start", { x: p.x, z: p.z, dx: dodge.dx, dz: dodge.dz, duration: DODGE.duration });
   }
-  const dodging = isDodging(dodge);
+  const dodging = isDodging(dodge), shielded = hasShield(), blockHeld = shielded && input.isActionDown("block");
+  let raisedNow = false;
+  if (shielded) {
+    raisedNow = updateGuard(guard, dt, { pressed: input.wasActionPressed("block"), held: blockHeld, busy: dodging, swinging: playerAttack.cooldown > 0 }, attributes);
+    if (raisedNow) {
+      cancelPlayerAttack(playerAttack);
+      bufferedAttack = false;
+      guardStrike = false;
+      bus.emit("vault:guard:raise", { x: p.x, z: p.z, dx: aim.x, dz: aim.z, timed: guard.timed });
+    }
+  }
+  const pace = attributes.speed * (guard.raised ? attributes.blockSpeed : 1);
   if (dx || dz) { path = []; mouseTarget = null; }
   else if (path.length) {
     const target = path[0];
@@ -931,8 +977,8 @@ function update(dt) {
     else { dx = (target.x - p.x) / distance; dz = (target.z - p.z) / distance; }
   }
   const response = 1 - Math.exp(-12 * dt);
-  velocity.x += (dx * attributes.speed - velocity.x) * response;
-  velocity.z += (dz * attributes.speed - velocity.z) * response;
+  velocity.x += (dx * pace - velocity.x) * response;
+  velocity.z += (dz * pace - velocity.z) * response;
   const rolled = advanceDodge(dodge, dt);
   if (dodging) {
     velocity = { x: dodge.dx * attributes.speed, z: dodge.dz * attributes.speed };
@@ -954,7 +1000,13 @@ function update(dt) {
   if (advancePlayerAttack(playerAttack, dt)) {
     if (data.classId === "warden") {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
-      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage, direction: { ...aim } });
+      if (target) {
+        const counter = takeCounter(enemyAttacks.get(target.id)), amount = attributes.damage * (counter ? attributes.counterDamage : 1);
+        const struck = counter ? counterTargets(target, enemies, attributes.counterArea)
+          .filter((enemy) => enemy === target || ((!enemy.boss || data.zone.arenaLocked) && clearLine(floor, target, enemy))) : [target];
+        if (counter) bus.emit("vault:guard:counter", { targetId: target.id, struck: struck.map(({ id }) => id), x: target.x, z: target.z });
+        for (const { id } of struck) bus.emit("rpg:damage:request", { targetId: id, attackerId: "hero", amount, direction: { ...aim }, counter });
+      }
     } else {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
       const direction = target ? aimDirection(p, target, aim) : aim;
@@ -964,12 +1016,19 @@ function update(dt) {
       bus.emit("vault:projectile:spawn", { ...projectile });
     }
   }
-  bufferedAttack ||= attackPressed;
-  if (!isDodging(dodge) && (pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
+  bufferedAttack ||= attackPressed && !raisedNow;
+  guardStrike &&= Boolean(mouseTarget);
+  // Behind the shield only a new press or a newly picked enemy strikes; a button that is merely still down waits.
+  const guarding = shielded && (guard.raised || (blockHeld && guard.broken <= 0));
+  const wantsAttack = guarding ? mayStrike(guard, attributes) && (bufferedAttack || guardStrike)
+    : pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget;
+  if (!isDodging(dodge) && wantsAttack && playerAttack.cooldown <= 0) {
     const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
     if (target || !mouseTarget) {
+      lowerGuard(guard);
       startPlayerAttack(playerAttack);
       bufferedAttack = false;
+      guardStrike = false;
       heroMotion.trigger("attack");
       bus.emit("vault:attack:start", { attackerId: "hero", classId: data.classId });
     } else if (aimedEnemy && !path.length) {
@@ -1009,7 +1068,7 @@ function update(dt) {
       attack = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, attack);
     }
-    if (!isAttacking(attack) && distance > 1) {
+    if (!isAttacking(attack) && !isOpen(attack) && distance > 1) {
       const current = cellAt(enemy.x, enemy.z);
       if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
       if (!enemy.waypoint) {
@@ -1040,15 +1099,15 @@ function update(dt) {
       moveFar(enemy, direction, leap, moveActor, Boolean(enemy.boss));
     }
     if (event === "impact") {
-      const { attack: { id, damage }, area } = attack;
+      const { attack: { id, damage, at }, area } = attack;
       bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss), area: { ...area } });
       if (areaHits(floor, area, p)) {
         if (isInvulnerable(dodge)) bus.emit("vault:dodge:evade", { attackerId: enemy.id, attack: id });
-        else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage * damage });
+        else takeBlow(enemy, attack, { id, at, area, damage: enemy.damage * damage }, attributes);
       }
       if (p.hp <= 0) deathTimer = 0.75;
     }
-    const facing = attack.area ? Math.atan2(attack.area.dx, attack.area.dz) : Math.atan2(p.x - enemy.x, p.z - enemy.z);
+    const facing = isOpen(attack) ? enemyMotion.sample().yaw : attack.area ? Math.atan2(attack.area.dx, attack.area.dz) : Math.atan2(p.x - enemy.x, p.z - enemy.z);
     enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: facing, dead: enemy.hp <= 0 }, dt);
     if (p.hp <= 0) break;
   }
@@ -1056,6 +1115,11 @@ function update(dt) {
   heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(facing.x, facing.z) }, dt);
   dodgeMeter.style.setProperty("--fill", `${(1 - dodge.cooldown / DODGE.cooldown) * 100}%`);
   dodgeMeter.classList.toggle("waiting", dodge.cooldown > 0);
+  if (shielded) {
+    const { share, broken, raised } = guardState(guard, attributes);
+    blockMeter.style.setProperty("--fill", `${share * 100}%`);
+    blockMeter.style.color = broken ? "#8d867b" : raised ? "#fff1d8" : "#cfc5b6";
+  }
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
   camera.follow({
@@ -1081,6 +1145,7 @@ function render(alpha) {
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
   const rolled = smoothing.dodge(dodge, drawn.alpha);
   view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    guard: guard.raised && data?.player.hp > 0 ? { parried: guard.parried } : null,
     dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   camera.setTarget(target);

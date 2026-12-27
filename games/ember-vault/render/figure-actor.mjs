@@ -33,8 +33,9 @@ export function frameAt(keys, progress) {
 /**
  * A skinned figure driven by the shared clips. Everything follows the gameplay pose, so timing stays with the game:
  * feet move with distance covered, attacks and deaths with their progress. `geometry` may be left out in tests.
+ * `shield` is an optional object carried in front while `guard` is set.
  */
-export function createFigureActor({ kind, hostile = true, actor = null, motion, model = null, materials = [] }) {
+export function createFigureActor({ kind, hostile = true, actor = null, motion, model = null, materials = [], shield = null }) {
   const figure = FIGURES[kind], puppet = createPuppet(motion), { named, rest } = puppet, size = actorSize(actor);
   const object = new THREE.Group(), meshes = [];
   object.name = kind;
@@ -53,6 +54,8 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       meshes.push(mesh);
     });
   }
+  let lift = 0, push = 0, parried = false, reel = 0, cut = false;
+  if (shield) object.add(shield);
   const tip = new THREE.Object3D();
   tip.position.y = figure.reach;
   named.weapon.add(tip);
@@ -228,6 +231,19 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     if (progress < 1) object.rotation.y = pose.yaw + turned;
   }
 
+  /** The stand-in shield comes up in front of the hero, and shoves forward when it meets a blow in time. */
+  function raiseShield(guard, dt, first) {
+    if (!shield) return;
+    lift = first ? Number(Boolean(guard)) : clamp(lift + (guard ? 1 : -1) * dt * 14, 0, 1);
+    push = guard?.parried && !parried ? 1 : Math.max(0, push - dt * 5);
+    parried = Boolean(guard?.parried);
+    shield.visible = lift > 0;
+    const up = smoothstep(lift, 0, 1);
+    shield.position.set(0.12 * (1 - up), 0.7 + 0.45 * up, -0.2 + 0.25 * up + 0.3 * push);
+    shield.rotation.x = 0.9 * (1 - up);
+    shield.scale.setScalar(0.4 + 0.6 * up);
+  }
+
   function followCloth(pose, time, dt, first, moving) {
     for (const s of ["l", "r"]) {
       const upper = named[`upperarm_${s}`], pad = named[`pauldron_${s}`];
@@ -280,7 +296,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0, swing = null, dodge = null } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null, guard = null, opened = false } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
       object.position.set(pose.x, 0, pose.z);
@@ -289,9 +305,16 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       last = time;
       // A second blow or the start of a fall cuts across whatever was playing, so ease out of the old pose.
       if (!first && ((before.attack > 0.02 && pose.attack > before.attack + 0.2) || (before.death === 0 && pose.death > 0))) { puppet.hold(); carry = 1; }
+      // Raising the shield cancels a swing, so the rest of it must not show once the shield is down again.
+      if (guard) cut = true;
+      else if (first || pose.attack > before.attack) cut = false;
       before = { attack: pose.attack, death: pose.death };
       const moving = locomotion(pose, time, dt, first);
-      strike(pose, windup, swing, moving, dt, first);
+      raiseShield(pose.death > 0 ? null : guard, dt, first);
+      strike(cut ? { ...pose, attack: 0 } : pose, windup, swing, moving, dt, first);
+      reel = first ? Number(opened) : clamp(reel + (opened ? 12 : -5) * dt, 0, 1);
+      // Opened by a timed block: reeling, held in the flinch.
+      if (reel > 0) puppet.lay("hit", 2.5 + Math.sin(time * 5) * 0.4, [0.25 * reel, reel, reel * 0.8], false);
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);
         puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);
@@ -305,6 +328,8 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     },
     dispose() {
       skeleton?.dispose();
+      shield?.geometry.dispose();
+      shield?.material.dispose();
       for (const material of materials) material.dispose();
     },
   };

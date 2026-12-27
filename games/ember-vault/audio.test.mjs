@@ -91,6 +91,7 @@ test("attacks and hits sound different for each class, and kills add weight", as
   assert.deepEqual(heard(() => hit({ projectileKind: "ranger" })), ["arrowhit"]);
   assert.deepEqual(heard(() => hit({ projectileKind: "arcanist", killing: true })), ["bolthit", "kill"]);
   assert.deepEqual(heard(() => hit({ targetId: "hero", attackerId: "foe" })), ["hurt"]);
+  assert.deepEqual(heard(() => hit({ targetId: "hero", attackerId: "foe", blocked: "block" })), []);
   assert.deepEqual(heard(() => bus.emit("vault:attack:start", { attackerId: "foe" })), ["windup"]);
   assert.deepEqual(heard(() => bus.emit("vault:attack:start", { attackerId: "boss", boss: true })), ["bosswindup"]);
 });

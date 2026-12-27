@@ -14,6 +14,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
+- The Warden can also hold F to block. Raised at the moment a dodge would work, the
+  shield stops the blow and opens the enemy to one heavy counter.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -61,15 +63,31 @@ the key bindings, control lists and hints of both layouts. Boss health in
 `data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves
 from before that change keep the share of health their boss had left.
 
+`guard.mjs` holds the Warden's shield, also without drawing. Classes with `shield` in
+`data.mjs` have it. Its timed window is as long as a dodge protects, so one press after
+the cue serves both. The shape of a warning says which answer works: `isBlockable()`
+accepts cones and lines, while circles and rings must be dodged. A shot has no shape and
+can always be blocked; a timed block stops it without opening the shooter. Holding is
+kept in check by the guard it costs, the damage that leaks through, the slow walk and
+the round attacks. The `GUARD` table is part of `stats()`, so an `effects` entry named
+`timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
+`guardState()` gives the HUD the guard left and whether the shield is up, broken or
+ready to be timed. None of it is saved. The drawn shield, the reeling pose, the mark over
+an open enemy, the Block meter and the sounds are stand-ins.
+
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its
 wind-up time and position; `vault:attack:strike` follows when that attack hits its
 area, whether or not the player is in it. `vault:dodge:start` carries position,
 direction and duration, and `vault:dodge:evade` names the attacker and attack that
-a dodge's invulnerability avoided. `vault:projectile:spawn` and
+a dodge's invulnerability avoided. `vault:guard:raise` says whether the shield can be
+timed; `vault:guard:block`, `vault:guard:timed` and `vault:guard:break` name the attacker and
+attack with the hero's position, facing and `share` of guard left; `vault:guard:bypass`
+gives the `reason` a raised shield did not help, `round` or `behind`; and
+`vault:guard:counter` names the target and every enemy `struck`. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind and killing flag, and `vault:enemy:death` identifies the
+projectile kind, killing and `counter` flags, and `blocked` (`block` or `break`), and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
