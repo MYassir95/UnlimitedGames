@@ -119,6 +119,8 @@ test("embers pay for guardians, and hardship does not pay for dying in the first
   assert.deepEqual([pay(1, 0), pay(1, 1), pay(2, 1), pay(2, 2), pay(3, 2), pay(3, 3)], [3, 6, 9, 12, 15, 18]);
   assert.equal(pay(1, 0, 4), 3);
   assert.equal(pay(2, 2, 2), 21);
+  const end = (floor, guardians, multiplier = 1) => runEmbers({ floor, guardians, multiplier, early: true });
+  assert.deepEqual([end(1, 0), end(1, 0, 4), end(1, 1), end(2, 1)], [0, 0, 3, 6]);
 });
 
 test("each hit bonus applies only in its moment", () => {

@@ -43,9 +43,12 @@ export const refundAll = (meta) => giveBack(meta, ownedNodes(meta).map(find));
 /** Exchanges upgrades from the old tree for their price. Safe to repeat. */
 export const refundLegacy = (meta) => giveBack(meta, LEGACY_META_TREE.filter(({ id }) => meta.isUnlocked(PREFIX + id)));
 
-/** Hardship pays only for what comes after the first zone, so dying there on purpose earns nothing extra. */
-export function runEmbers({ floor, guardians, multiplier }) {
-  return 3 + Math.floor(((floor - 1) * 3 + guardians * 3) * multiplier + 1e-9);
+/**
+ * Hardship pays only for what comes after the first zone, so dying there on purpose earns nothing extra.
+ * A descent the player ends `early` loses the fixed part, so starting and ending descents earns nothing.
+ */
+export function runEmbers({ floor, guardians, multiplier, early = false }) {
+  return (early ? 0 : 3) + Math.floor(((floor - 1) * 3 + guardians * 3) * multiplier + 1e-9);
 }
 
 /* Effects on a run. `a` is the result of heroStats(). */
@@ -90,9 +93,10 @@ export function isBehind(attack, enemy, player) {
     && (player.x - enemy.x) * attack.area.dx + (player.z - enemy.z) * attack.area.dz < 0;
 }
 
-export function createPassives() {
-  let riposte = 0, momentum = 0, rhythm = 0, unfocused = 0;
+export function createPassives({ riposte = 0, momentum = 0, rhythm = 0, unfocused = 0 } = {}) {
   return {
+    /** What to give createPassives() to go on from here. */
+    state: () => ({ riposte, momentum, rhythm, unfocused }),
     update(dt) {
       riposte = Math.max(0, riposte - dt);
       unfocused = Math.max(0, unfocused - dt);

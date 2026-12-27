@@ -23,6 +23,7 @@ import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelP
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { counterTargets, createGuard, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
 import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
+import { loadFight, saveFight } from "./fight.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
 import { createCombatEffects } from "./effects.mjs";
@@ -62,7 +63,7 @@ const scenes = createSceneManager();
 let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
 const screens = createScreens({ overlay, title: GAME_TITLE, version: GAME_VERSION, layouts: LAYOUTS, classes: CLASSES, preferences, game: {
   save: saveMeta, setQuality, setControls, applyAudio: () => audio.apply(preferences), isUnlocked: (id) => meta.isUnlocked(id),
-  savedRun, continueRun: () => run.restore(), startRun, showScene: showTitleScene, floors: () => (meta.isUnlocked("floor:3") ? 3 : 2),
+  savedRun, continueRun: () => run.restore(), startRun, currentRun, leaveRun, endRun, showScene: showTitleScene, floors: () => (meta.isUnlocked("floor:3") ? 3 : 2),
   metaTree, runTree, leaveTree: () => updateHud(),
 } });
 const view = openView();
@@ -166,14 +167,14 @@ function nodeEntries(tree, prefix) {
   return tree.filter((node) => meta.isUnlocked(`${prefix}${node.id}`));
 }
 
-function stats() {
-  const hero = CLASSES.find((entry) => entry.id === data.classId);
-  const nodes = [...activeNodes(meta), ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id))];
+function stats(of = data) {
+  const hero = CLASSES.find((entry) => entry.id === of.classId);
+  const nodes = [...activeNodes(meta), ...RUN_TREE.filter((node) => of.player.nodes.includes(node.id))];
   const others = [
-    ...itemEffects(ITEMS.filter((item) => data.player.items.includes(item.id))),
-    ...RELICS.filter((item) => item.id === data.relic),
+    ...itemEffects(ITEMS.filter((item) => of.player.items.includes(item.id))),
+    ...RELICS.filter((item) => item.id === of.relic),
   ];
-  if (data.subclass) others.push({ effects: hero.subclassBonus });
+  if (of.subclass) others.push({ effects: hero.subclassBonus });
   return heroStats(hero, nodes, others);
 }
 
@@ -205,6 +206,7 @@ function checkpoint() {
   if (!data || run.state?.status !== "active") return;
   data.player.level = runtime.progression.level;
   data.player.xp = runtime.progression.xp;
+  data.fight = saveFight({ guard, dodge, playerAttack, passives, projectiles, enemyAttacks });
   run.checkpoint(data);
   warnStorage();
 }
@@ -244,10 +246,33 @@ hint.querySelector("button").addEventListener("click", () => {
   saveMeta();
 });
 
-/** What the start screen says about a descent that can be continued, or null. */
+/** The embers a descent brings home. `early` when the player ends it himself. */
+function embersFor({ floor, data: of }, early) {
+  return runEmbers({ floor, guardians: floor - (of.zone?.bossDefeated ? 0 : 1), multiplier: stats(of).rewardMultiplier, early });
+}
+
+/** What the screens say about a descent that can be continued, or null. `embers` is what ending it now would bring. */
 function savedRun() {
   const saved = store.load("roguelike:run", null);
-  return saved?.status === "active" ? { classId: saved.data.classId, level: saved.data.player.level, floor: saved.floor } : null;
+  if (saved?.status !== "active") return null;
+  const { classId, player } = saved.data;
+  return { classId, level: player.level, items: player.items.length, gold: player.gold, floor: saved.floor, embers: embersFor(saved, true) };
+}
+
+function currentRun() {
+  checkpoint();
+  return savedRun();
+}
+
+/** Leaves the descent for the start screen, to be continued as it is now. A fallen hero cannot leave his death behind. */
+function leaveRun() {
+  if (data.player.hp <= 0) { finishRun(false); return; }
+  checkpoint();
+  screens.title();
+}
+
+function endRun() {
+  finishRun(false, data.player.hp > 0);
 }
 
 function showTitleScene() {
@@ -257,9 +282,9 @@ function showTitleScene() {
   enterZone(titleScene.floor, titleScene.seed);
 }
 
-function showOutcome(victory, floorNumber) {
+function showOutcome(victory, { floor: floorNumber, details }) {
   hud.hidden = true;
-  screens.outcome(victory, floorNumber);
+  screens.outcome(victory, floorNumber, details);
 }
 
 /** The permanent passives, as the tree screen needs them. Embers are spent between descents only. */
@@ -310,13 +335,17 @@ function runTree() {
 
 function updateMaxHealth(previousHealth) {
   const maximum = stats().health;
-  data.player.hp = Math.min(maximum, data.player.hp + Math.max(0, maximum - previousHealth));
+  // Health bought in the moment between the last blow and the end must not bring the hero back.
+  if (data.player.hp > 0) data.player.hp = Math.min(maximum, data.player.hp + Math.max(0, maximum - previousHealth));
   runtime.health.register({ id: "hero", maxHealth: maximum, health: data.player.hp });
 }
 
 function startRun() {
+  const abandoned = savedRun();
   // A run kept from an older version ends here, and with it the older passives.
   convertOldUpgrades();
+  // Not saved before the new descent has replaced the old one, so it cannot be paid twice.
+  if (abandoned) meta.grant("embers", abandoned.embers, "ended");
   run = makeRun(meta.isUnlocked("floor:3") ? 3 : 2);
   const hero = CLASSES.find((entry) => entry.id === preferences.classId);
   const initial = {
@@ -413,16 +442,11 @@ scenes.add("run", {
     velocity = { x: 0, z: 0 };
     animations = new Map();
     deathTimer = 0;
-    playerAttack = { cooldown: 0, pending: 0 };
     bufferedAttack = false;
-    dodge = createDodge();
-    passives = createPassives();
-    guard = createGuard(stats().guardPoints);
+    ({ guard, dodge, playerAttack, passives, projectiles, enemyAttacks } = loadFight(isNewFloor ? null : data.fight, [...data.zone.enemies, data.zone.boss], stats().guardPoints));
     guardStrike = false;
     blockMeter.hidden = !hasShield();
     pointer.release();
-    projectiles = [];
-    enemyAttacks = new Map();
     hitStop = createHitStop();
     effects.reset();
     aim = { x: 0, z: 1 };
@@ -450,8 +474,8 @@ scenes.add("run", {
     updateHud();
   },
 });
-scenes.add("gameOver", { enter(context) { showOutcome(false, context.state.floor); } });
-scenes.add("victory", { enter(context) { audio.play("victory"); showOutcome(true, context.state.floor); } });
+scenes.add("gameOver", { enter(context) { showOutcome(false, context.state); } });
+scenes.add("victory", { enter(context) { audio.play("victory"); showOutcome(true, context.state); } });
 
 bus.on("rpg:health:changed", ({ targetId, health }) => {
   if (!data) return;
@@ -517,16 +541,19 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
 
 bus.on("vault:dodge:evade", () => passives.evaded());
 
-function finishRun(victory) {
+/** Ends the descent for good. `early` when the player chose to: it pays less and counts for no unlock. */
+function finishRun(victory, early = false) {
+  if (run.state?.status !== "active") return;
   enemyAttacks.clear();
-  const reward = runEmbers({ floor: run.state.floor, guardians: run.state.floor - (data.zone.bossDefeated ? 0 : 1), multiplier: stats().rewardMultiplier });
-  meta.grant("embers", reward, victory ? "victory" : "death");
+  const embers = embersFor({ floor: run.state.floor, data }, early);
   convertOldUpgrades();
-  unlock("completion", {});
+  if (!early) unlock("completion", {});
   if (victory) unlock("victory", {});
   saveMeta();
+  // Saved by the run itself, after its end, so closing the page in between cannot pay twice.
+  meta.grant("embers", embers, victory ? "victory" : early ? "ended" : "death");
   if (victory) run.advanceFloor();
-  else run.die({ reason: "defeated" });
+  else run.die(early ? { reason: "ended", embers } : { reason: "defeated" });
 }
 
 function nextFloor() {

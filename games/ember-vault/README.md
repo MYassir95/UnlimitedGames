@@ -53,6 +53,12 @@ The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.
+**Menu** also lets you leave. **Save and leave** keeps the descent exactly as it is, down to an
+attack already on its way, for **Continue descent** on the title screen. **End this descent** asks
+first, then ends it for good: you lose the hero but bring home the embers for floors and
+guardians behind you, which is none before the first guardian. Beginning a new descent over a
+saved one pays the same. Embers can be spent once no descent is saved.
+
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
 erases it. A storage warning is displayed if persistent saving is unavailable.

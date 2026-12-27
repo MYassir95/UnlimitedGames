@@ -86,6 +86,11 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
     return el("p", { class: "returned", role: "status" }, `The lasting passives have been remade. ${embers === 1 ? "Your ember was" : `All ${embers} embers you had spent were`} returned to you.`);
   }
 
+  const emberCount = (count) => (count === 1 ? "1 ember" : `${count} embers`);
+  /** What ending a descent early brings, before the player decides. */
+  const earlyPay = ({ embers }) => (embers ? `You will bring home ${emberCount(embers)}.` : "You will bring home no embers, because you have not defeated a guardian.");
+  const className = (id) => classes.find((entry) => entry.id === id)?.name;
+
   const screens = {
     get open() { return overlay.children.length > 0; },
     /** True while a screen hides the 3D view completely, so there is no need to draw it. */
@@ -109,7 +114,7 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
       const saved = game.savedRun();
       game.showScene();
       open(el("section", { class: "title-screen" }, el("h2", { class: "game-title" }, title), returned(), entries([
-        saved && ["Continue descent", game.continueRun, `${classes.find(({ id }) => id === saved.classId)?.name}, level ${saved.level}, floor ${saved.floor}`],
+        saved && ["Continue descent", game.continueRun, `${className(saved.classId)}, level ${saved.level}, floor ${saved.floor}`],
         [saved ? "New descent" : "Begin a descent", () => screens.home()],
         ["Lasting passives", () => screens.metaTree(() => screens.title())],
         ["Settings", () => screens.settings()],
@@ -119,7 +124,13 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
       open(side("", "Settings", settings(), entries([["Back", () => screens.title()]])), { onBack: () => screens.title() });
     },
     pause() {
-      open(side("", "Paused", entries([["Resume", close]]), settings(), el("p", { class: "version" }, version)), { onBack: close });
+      open(side("", "Paused", entries([["Resume", close], ["Save and leave", game.leaveRun, "Continue from here later"], ["End this descent", () => screens.confirmEnd()]]), settings(), el("p", { class: "version" }, version)), { onBack: close });
+    },
+    confirmEnd() {
+      const { classId, level, floor, items, gold, embers } = game.currentRun(), leave = () => screens.pause();
+      const lost = [`your level ${level} ${className(classId)}`, items && (items === 1 ? "1 item" : `${items} items`), gold && `${gold} gold`].filter(Boolean);
+      open(side("", "End this descent?", el("p", { class: "warning" }, `You will lose ${lost.length > 1 ? `${lost.slice(0, -1).join(", ")} and ${lost.at(-1)}` : lost[0]}. Floor ${floor} cannot be continued.`),
+        el("p", {}, earlyPay({ embers })), entries([["Go back", leave], ["End it for good", game.endRun]])), { onBack: leave });
     },
     home() {
       const saved = game.savedRun(), hero = classes.find(({ id }) => id === preferences.classId), again = (index) => { game.save(); screens.home(); overlay.querySelectorAll("button")[index]?.focus(); };
@@ -131,14 +142,16 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
         game.isUnlocked("relic:ember") ? button(`Relic: ${preferences.relic ? "Ember Sigil" : "None"}`, () => { preferences.relic = preferences.relic ? "" : "relic:ember"; again(classes.length + (game.isUnlocked(`subclass:${hero.id}`) ? 1 : 0)); }, { "aria-pressed": String(Boolean(preferences.relic)) }) : el("p", {}, "Finishing a descent may unlock a relic to start with."),
       ];
       open(side("home", "Who goes down?", el("div", { class: "classes" }, ...list), el("div", { class: "extras" }, ...extras),
-        saved && el("p", { class: "warning" }, `Your ${classes.find(({ id }) => id === saved.classId)?.name}'s descent on floor ${saved.floor} will be lost.`),
+        saved && el("p", { class: "warning" }, `Your ${className(saved.classId)}'s descent on floor ${saved.floor} will be lost. ${earlyPay(saved)}`),
         entries([[saved ? "Abandon it and begin" : "Begin the descent", game.startRun, `${game.floors()} floors open`],
-          ["Lasting passives", () => screens.metaTree(() => screens.home()), game.metaTree().points() === 1 ? "1 ember" : `${game.metaTree().points()} embers`], ["Back", () => screens.title()]])),
-      { onBack: () => screens.title(), focus: ".entries button" });
+          ["Lasting passives", () => screens.metaTree(() => screens.home()), emberCount(game.metaTree().points())], ["Back", () => screens.title()]])),
+      { onBack: () => screens.title(), focus: saved ? ".class[aria-pressed=true]" : ".entries button" });
     },
-    outcome(victory, floorNumber) {
-      open(side("outcome", victory ? "The vault is conquered" : "You have fallen",
-        el("p", {}, victory ? `You cleared ${floorNumber} floors and carried the embers home.` : `Your descent ended on floor ${floorNumber}. Your embers remain.`),
+    outcome(victory, floorNumber, { reason, embers } = {}) {
+      const [heading, text] = victory ? ["The vault is conquered", `You cleared ${floorNumber} floors and carried the embers home.`]
+        : reason === "ended" ? ["You turned back", `You left the vault from floor ${floorNumber} ${embers ? `with ${emberCount(embers)}` : "without new embers"}.`]
+          : ["You have fallen", `Your descent ended on floor ${floorNumber}. Your embers remain.`];
+      open(side("outcome", heading, el("p", {}, text),
         returned(),
         entries([["Continue", () => screens.home()], ["Lasting passives", () => { game.showScene(); screens.metaTree(() => screens.home()); }]])));
     },

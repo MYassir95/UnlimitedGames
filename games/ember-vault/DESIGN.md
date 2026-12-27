@@ -32,7 +32,7 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   may be equipped before a later run.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
-  Death and victory end the run permanently.
+  Death and victory end the run permanently, and so does ending it from the pause menu.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
 
 ## Data and composition
@@ -70,6 +70,15 @@ seven fill equal slices. A node can be bought when it is a `start` node or any n
 `links` is owned; the in-run tree still needs all of `requires`. Node ids are saved, so never
 rename or reuse one. A new effect needs a line in `EFFECT_TEXT` and a rule that reads it.
 `classId: "warden"` marks nodes that only do something for a hero with a shield.
+
+A descent can be left in two ways. `leaveRun()` in `game.mjs` saves it and shows the title screen.
+`fight.mjs` adds the fight's timers to every checkpoint: guard, dodge, own swing, broken focus,
+shots and enemy attacks. So neither leaving nor reloading the page mends the shield or calls off a
+blow; a new timer that matters in a fight belongs there too. `endRun()` ends it as "You turned
+back" and pays `runEmbers()` with `early`, without the fixed 3 embers, or starting and ending
+descents would earn them. It unlocks nothing. Starting over a saved descent pays the same. A hero
+at 0 health dies whichever way is chosen. The end of a run is saved before its embers, so closing
+the page cannot pay twice.
 
 `passives.mjs` holds buying, refunds, the ember reward and the effects on a run. All damage
 bonuses are added together, a counter included, and never multiply. Being hurt stops all
@@ -112,7 +121,7 @@ the round attacks. The leak decides most of this: the guard refills between a gu
 blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an
 `effects` entry named `timedWindow`, `counterArea` or any other key there adds to it;
 `SHIELD` is fixed. `guardState()` gives the HUD the guard left and whether the shield is
-up, broken or ready to be timed. None of it is saved. The Block meter is a stand-in.
+up, broken or ready to be timed. The Block meter is a stand-in.
 `shield()` in `render/figure-actor.mjs` only reads this state to pick the Warden's
 poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
 
