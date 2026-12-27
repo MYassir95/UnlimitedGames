@@ -20,7 +20,7 @@ export const STATUSES = {
   burn: {
     interval: 1,
     tick(world, { targetId, attackerId, damage }) {
-      world.hit({ targetId, attackerId, amount: damage, attack: "burn" });
+      world.hit({ targetId, attackerId, amount: damage, attack: "burn", overTime: true, status: true });
     },
   },
 };

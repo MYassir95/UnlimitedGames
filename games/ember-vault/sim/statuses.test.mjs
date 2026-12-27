@@ -71,3 +71,30 @@ test("a fixture status can use apply, tick and end hooks without changing the st
   play(world, 3);
   assert.deepEqual(events, ["start", "tick", "tick", "end"]);
 });
+
+test("ticks hurt without stopping the action, counting as hits or renewing the burn that dealt them", () => {
+  const world = room();
+  world.build.entries.push({ id: "brand", triggers: [{ on: "hit", do: "status", status: { kind: "burn", duration: 2, damage: 3 } }] });
+  world.hit({ attackerId: "hero", targetId: "one", amount: 1 });
+  play(world, 30);
+  assert.equal(world.hitStop.active, false);
+  const impacts = record(world, "impact");
+  play(world, 300);
+  const burns = impacts.filter(({ targetId }) => targetId === "one");
+  assert.deepEqual(burns.map(({ amount, overTime }) => [amount, overTime]), [[3, true], [3, true]]);
+  assert.equal(world.statuses.get("one", "burn"), undefined);
+});
+
+test("one dodge earns Focus once, and does not escape a burn already caught", () => {
+  const world = room();
+  const { hp } = world.hero;
+  world.statuses.apply("hero", { kind: "burn", duration: 1, interval: 0.05, damage: 1 });
+  world.update(STEP, { dodge: true });
+  play(world, 6);
+  assert.ok(world.hero.hp < hp);
+  assert.equal(world.hero.focus, 0);
+  const evades = record(world, "dodge:evade");
+  for (const attack of ["rake", "lunge"]) world.hit({ attackerId: "one", targetId: "hero", attack, amount: 5 });
+  assert.equal(evades.length, 2);
+  assert.equal(world.hero.focus, 20);
+});

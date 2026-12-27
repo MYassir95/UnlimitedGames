@@ -25,7 +25,8 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
         const hp = world.hero.hp;
         if (hp > 0 && hp <= threshold && hp + event.amount > threshold) fire("lowHealth", event);
       } else if (event.attackerId === "hero") {
-        fire("hit", event);
+        // Otherwise a burn applied on hit would renew itself with every tick.
+        if (!event.overTime) fire("hit", event);
         if (event.killing) fire("kill", event);
       }
     }),

@@ -138,7 +138,10 @@ shots and areas belong to the current world and disappear on reload or zone chan
   on landing. A pending basic blocks casting unless `cancelBasic: true`.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
-  A basic hit earns 6, a kill 4 and an evade 20. Runs start empty.
+  A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
+- Damage marked `overTime` (burns, and areas with an `interval`) causes no hit stop or
+  knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
+  A dodge avoids an area's ticks but not a burn already caught.
 
 Only a URL with the `test` query key exposes `window.vaultTest`.
 `ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
@@ -173,7 +176,7 @@ direction and duration, and `vault:dodge:evade` names the attacker and attack th
 a dodge's invulnerability avoided. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind and killing flag, and `vault:enemy:death` identifies the
+projectile kind, the killing flag and `overTime`, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 

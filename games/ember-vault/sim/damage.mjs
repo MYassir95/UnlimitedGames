@@ -1,13 +1,19 @@
 import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
 import { FOCUS } from "./focus.mjs";
 
-/** Every damage source, including shots and ground effects, goes through the same dodge and health rules. */
+/**
+ * Every damage source, including shots and ground effects, goes through the same dodge and health rules.
+ * `overTime` marks ticks: they never stop the action, push, or count as a hit for triggers.
+ * `status` marks damage already carried by the target, which a dodge cannot avoid.
+ */
 export function hit(world, request) {
   const { targetId, attackerId, attack } = request;
   const target = world.actors.get(targetId);
   if (!target || target.hp <= 0 || (target.boss && !world.zone.arenaLocked)) return false;
-  if (targetId === "hero" && isInvulnerable(world.dodge)) {
-    world.addFocus(FOCUS.evade);
+  if (targetId === "hero" && !request.status && isInvulnerable(world.dodge)) {
+    // One roll through several blows, or through a burning area, is still one dodge.
+    if (!world.dodge.rewarded) world.addFocus(FOCUS.evade);
+    world.dodge.rewarded = true;
     world.bus.emit("vault:dodge:evade", { attackerId, attack });
     return false;
   }
@@ -38,7 +44,7 @@ export function connectDamage(world) {
         zone.arenaLocked = false;
       }
     }),
-    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic }) => {
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic, overTime = false }) => {
       const target = actors.get(targetId);
       if (!target) return;
       const killing = target.hp <= 0;
@@ -46,11 +52,11 @@ export function connectDamage(world) {
         if (basic) world.addFocus(FOCUS.basic);
         if (killing) world.addFocus(FOCUS.kill);
       }
-      hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
+      if (!overTime) hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
-      if (direction && targetId !== "hero" && !braced) knockback(target, direction, world.move);
+      if (direction && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-        killing, direction, projectileKind });
+        killing, direction, projectileKind, overTime });
       if (targetId !== "hero" && killing) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
     }),
   ];
