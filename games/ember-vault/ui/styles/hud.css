@@ -13,7 +13,7 @@
 .bar-focus { --thick: .75rem; }
 .bar-health p, .bar-focus p { display: flex; align-items: baseline; gap: .4rem; margin-bottom: .4rem; line-height: 1; }
 .bar-health p { justify-content: flex-end; }
-.bar-label { color: var(--dust); font-size: .85rem; margin-right: .3rem; }
+.bar-label { color: #d6ccba; font-size: .85rem; margin-right: .3rem; }
 .bar-health b { font-size: 1.7rem; }
 .bar-focus b { font-size: 1.3rem; }
 .bar-health .fill { background: linear-gradient(to bottom, #cf5140, var(--blood) 40%, #8e2a20); }
@@ -44,8 +44,8 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot .sweep { position: absolute; inset: 0; background: conic-gradient(#060505d9 calc(var(--cooling) * 360deg), transparent 0); }
 .slot .seconds { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5rem; }
 .slot#dodge .seconds, .slot#dodge .cost, .slot#dodge .funded { display: none; }
-.slot .cost { position: absolute; top: .16rem; right: .3rem; font-size: .74rem; font-weight: 650; line-height: 1.2; color: var(--dust); }
-.slot[data-state="short"] .cost { color: #ffb98a; }
+.slot .cost { position: absolute; top: .16rem; right: .3rem; font-size: .74rem; font-weight: 650; line-height: 1.2; color: #d6ccba; }
+.slot[data-state="short"] .cost { color: #ffcaa5; }
 /* How much of the cost is there. */
 .slot .funded { position: absolute; left: 0; bottom: 0; width: 100%; height: .22rem; background: #b9bfc2; transform: scaleX(var(--funded, 0)); transform-origin: left; }
 .slot[data-state="ready"] .funded { display: none; }

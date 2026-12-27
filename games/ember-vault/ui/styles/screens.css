@@ -33,6 +33,9 @@
 .title-screen { --words: calc(var(--margin) + 21rem); display: grid; align-content: center; padding: 0 0 6vh var(--margin); background: linear-gradient(to right, var(--falloff)); }
 .wordmark { font-family: var(--display); font-size: clamp(3.6rem, 9vh, 6.4rem); line-height: 1; letter-spacing: .01em; margin-bottom: 2.6rem; text-shadow: 0 2px 1.6rem #000a; }
 .title-screen .line { font-size: 1.75rem; }
+/* Below the words, not after them: beside them it would run out of the shade and over the scene. */
+.title-screen .line:has(small) { display: grid; gap: .15rem; }
+.title-screen .line:has(small)::before { top: 1.55rem; }
 .loading { width: 19rem; color: var(--dust); }
 .loading progress { display: block; width: 100%; height: 3px; margin-bottom: .8rem; appearance: none; border: 0; background: #ece4d426; }
 .loading progress::-webkit-progress-bar { background: #ece4d426; }
@@ -54,7 +57,7 @@
 .gauges dt { color: var(--dust); font-size: .9rem; }
 .gauges dd { display: grid; grid-template-columns: 1fr auto; row-gap: .35rem; }
 .gauges .gauge { grid-column: 1 / -1; grid-row: 2; }
-.gauge-value { color: var(--dust); font-size: .9rem; }
+.gauge-value { color: #d6ccba; font-size: .9rem; }
 /* Notches make the length countable, so it does not rest on colour or on the number. */
 .gauge { position: relative; height: .55rem; background: #ece4d41f; overflow: hidden; }
 .gauge i { position: absolute; inset: 0; background: var(--bone); transform: scaleX(var(--share)); transform-origin: left; transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
@@ -75,10 +78,10 @@
 .relics { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sealed { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .3rem .85rem; color: var(--dust); box-shadow: inset 0 0 0 1px #ece4d41a; background: #14120f80; }
 .sealed .icon { font-size: 1rem; }
-.slot-note.long { min-height: 2.7em; }
+.slot-note.long { min-height: 2.7em; margin-top: .2rem; }
 .slot-note b { color: var(--bone); font-weight: 600; }
 .relics.many { display: grid; grid-template-columns: repeat(var(--count), minmax(1.75rem, 2.3rem)); gap: .3rem; }
-.relics.many > * { position: relative; display: grid; place-items: center; min-height: 0; aspect-ratio: 1; padding: 0; }
+.slot-row .relics.many > * { position: relative; display: grid; place-items: center; justify-self: stretch; min-height: 0; aspect-ratio: 1; padding: 0; }
 .relics.many .icon { font-size: 1.3rem; }
 .relics.many .sealed > .icon:first-child { opacity: .45; }
 .relics.many .sealed > .icon:last-child { position: absolute; right: -.1rem; bottom: -.1rem; padding: .12rem; font-size: .85rem; background: #0c0b0a; }
