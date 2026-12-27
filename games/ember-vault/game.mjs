@@ -11,7 +11,7 @@ import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../template/src/genres/arpg/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createScreenShake } from "../../template/src/vfx/index.js";
-import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
+import { BOSSES, CLASSES, ITEMS, META_TREE, REGIONS, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
@@ -20,7 +20,8 @@ import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelP
   createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
-import { treeView } from "./tree-view.mjs";
+import { createScreens } from "./screens.mjs";
+import { createTitleScene } from "./title-scene.mjs";
 import { createCombatEffects } from "./effects.mjs";
 import { createGameAudio, readAudioSettings } from "./audio.mjs";
 import { drawMinimap } from "./minimap.mjs";
@@ -54,6 +55,12 @@ const shake = createScreenShake(bus);
 const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
 const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
 const scenes = createSceneManager();
+let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
+const screens = createScreens({ overlay, title: GAME_TITLE, version: GAME_VERSION, layouts: LAYOUTS, classes: CLASSES, preferences, game: {
+  save: saveMeta, setQuality, setControls, applyAudio: () => audio.apply(preferences), isUnlocked: (id) => meta.isUnlocked(id),
+  savedRun, continueRun: () => run.restore(), startRun, showScene: showTitleScene, floors: () => (meta.isUnlocked("floor:3") ? 3 : 2),
+  metaTree, runTree, leaveTree: () => updateHud(),
+} });
 const view = openView();
 const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
 const smoothing = createSmoothing();
@@ -86,7 +93,8 @@ let hudTimer = 0;
 let lastHudKey = "";
 let lastMapKey = "";
 let lastMessage = "";
-let preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
+/** The hall behind the menus while no descent is on screen; null during a descent. */
+let titleScene = null;
 let visualTime = 0;
 const flashes = new Map();
 const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
@@ -98,10 +106,7 @@ audio.apply(preferences);
 
 function openView() {
   try {
-    return createVaultView(canvas, { onProgress: (share) => {
-      const bar = overlay.querySelector("progress");
-      if (bar) bar.value = share;
-    } });
+    return createVaultView(canvas, { onProgress: screens.progress });
   } catch (cause) {
     showFailure("This game needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.");
     throw cause;
@@ -109,8 +114,7 @@ function openView() {
 }
 
 function showFailure(text) {
-  const section = panel("The vault cannot open");
-  paragraph(section, text);
+  screens.failure("The game cannot start", text);
 }
 
 function setQuality(high) {
@@ -129,8 +133,6 @@ function setControls(layout) {
   mouseTarget = null;
   bufferedAttack = false;
   dodge.wanted = 0;
-  const list = overlay.querySelector(".controls");
-  if (list) fillControls(list);
   hint.querySelector("p").replaceChildren(...LAYOUTS[preferences.controls].hint.flatMap(([key, action], index) => {
     const name = document.createElement("b");
     name.textContent = key;
@@ -181,17 +183,6 @@ function unlock(event, context) {
   saveMeta();
 }
 
-function panel(title) {
-  overlay.replaceChildren();
-  const section = document.createElement("section");
-  section.className = "panel";
-  const heading = document.createElement("h2");
-  heading.textContent = title;
-  section.append(heading);
-  overlay.append(section);
-  return section;
-}
-
 function button(parent, label, action, disabled = false) {
   const element = document.createElement("button");
   element.type = "button";
@@ -202,122 +193,8 @@ function button(parent, label, action, disabled = false) {
   return element;
 }
 
-function paragraph(parent, text) {
-  const element = document.createElement("p");
-  element.textContent = text;
-  parent.append(element);
-}
-
-function showLoading() {
-  const section = panel(GAME_TITLE);
-  section.classList.add("title-panel");
-  paragraph(section, "Loading the vault…");
-  const bar = document.createElement("progress");
-  bar.max = 1;
-  bar.value = 0;
-  section.append(bar);
-}
-
-function qualityChoice(parent) {
-  const row = document.createElement("div");
-  row.className = "row quality";
-  const buttons = [["High", true], ["Low", false]].map(([label, high]) => button(row, `${label} quality`, () => {
-    setQuality(high);
-    saveMeta();
-    mark();
-  }));
-  const mark = () => buttons.forEach((element, index) => element.setAttribute("aria-pressed", String((index === 0) === preferences.highEffects)));
-  mark();
-  parent.append(row);
-}
-
-function controlsChoice(parent) {
-  const row = document.createElement("div");
-  row.className = "row layouts";
-  const buttons = Object.entries(LAYOUTS).map(([id, { label }]) => [id, button(row, label, () => {
-    setControls(id);
-    saveMeta();
-    mark();
-  })]);
-  const mark = () => buttons.forEach(([id, element]) => element.setAttribute("aria-pressed", String(id === preferences.controls)));
-  mark();
-  parent.append(row);
-}
-
-function soundChoice(parent) {
-  const group = document.createElement("div");
-  group.className = "sound";
-  for (const [label, key] of [["Music", "musicVolume"], ["Effects", "effectsVolume"]]) {
-    const row = document.createElement("label"), name = document.createElement("span"), slider = document.createElement("input");
-    name.textContent = label;
-    Object.assign(slider, { type: "range", min: 0, max: 100, step: 5, value: Math.round(preferences[key] * 100) });
-    slider.addEventListener("input", () => {
-      preferences[key] = slider.valueAsNumber / 100;
-      audio.apply(preferences);
-    });
-    slider.addEventListener("change", saveMeta);
-    row.append(name, slider);
-    group.append(row);
-  }
-  const mute = button(group, "Mute all sound", () => {
-    preferences.muted = !preferences.muted;
-    audio.apply(preferences);
-    saveMeta();
-    mark();
-  });
-  const mark = () => mute.setAttribute("aria-pressed", String(preferences.muted));
-  mark();
-  parent.append(group);
-}
-
-function fillControls(list) {
-  list.replaceChildren(...LAYOUTS[preferences.controls].list.flatMap(([keys, action]) => {
-    const term = document.createElement("dt"), detail = document.createElement("dd");
-    term.textContent = keys;
-    detail.textContent = action;
-    return [term, detail];
-  }));
-}
-
-function controlsList(parent) {
-  const list = document.createElement("dl");
-  list.className = "controls";
-  fillControls(list);
-  parent.append(list);
-}
-
-function versionText(parent) {
-  paragraph(parent, GAME_VERSION);
-  parent.lastElementChild.className = "version";
-}
-
-function showTitle() {
-  hud.hidden = true;
-  const section = panel(GAME_TITLE);
-  section.classList.add("title-panel");
-  button(section, run.state?.status === "active" ? "Continue descent" : "Enter the vault", () => {
-    if (run.state?.status === "active") {
-      hud.hidden = false;
-      overlay.replaceChildren();
-    } else showHome();
-  }).classList.add("primary");
-  controlsChoice(section);
-  qualityChoice(section);
-  soundChoice(section);
-  versionText(section);
-}
-
 function showMenu() {
-  if (data?.zone && run.state?.status === "active" && !overlay.children.length) {
-    const section = panel("Paused");
-    section.classList.add("menu-panel");
-    button(section, "Resume", () => overlay.replaceChildren()).classList.add("primary");
-    controlsList(section);
-    controlsChoice(section);
-    qualityChoice(section);
-    soundChoice(section);
-    versionText(section);
-  }
+  if (data?.zone && !titleScene && run.state?.status === "active" && !screens.open) screens.pause();
 }
 menuButton.addEventListener("click", showMenu);
 
@@ -330,114 +207,62 @@ hint.querySelector("button").addEventListener("click", () => {
   saveMeta();
 });
 
+/** What the start screen says about a descent that can be continued, or null. */
+function savedRun() {
+  const saved = store.load("roguelike:run", null);
+  return saved?.status === "active" ? { classId: saved.data.classId, level: saved.data.player.level, floor: saved.floor } : null;
+}
+
+function showTitleScene() {
+  hud.hidden = true;
+  if (titleScene) return;
+  titleScene = createTitleScene({ still: matchMedia("(prefers-reduced-motion: reduce)").matches });
+  enterZone(titleScene.floor, titleScene.seed);
+}
+
 function showOutcome(victory, floorNumber) {
   hud.hidden = true;
-  const section = panel(victory ? "The vault is conquered" : "You have fallen");
-  section.classList.add("outcome-panel");
-  paragraph(section, victory ? `Victory. You cleared ${floorNumber} floors and carried the embers home.` : `Your descent ended on floor ${floorNumber}. Your embers remain.`);
-  button(section, "Return to the sanctuary", () => showHome());
+  screens.outcome(victory, floorNumber);
 }
 
-function showHome(note = "") {
-  hud.hidden = true;
-  const section = panel("Prepare the descent");
-  if (note) paragraph(section, note);
-  paragraph(section, `Embers: ${meta.getCurrency("embers")} · Floors available: ${meta.isUnlocked("floor:3") ? 3 : 2}`);
-  const choices = document.createElement("div");
-  choices.className = "row classes";
-  for (const hero of CLASSES) {
-    button(choices, `${hero.name} · ${hero.health} HP · ${hero.damage} damage`, () => {
-      preferences.classId = hero.id;
-      preferences.subclass = false;
+/** The permanent passives, as the tree screen needs them. Embers are spent between descents only. */
+function metaTree() {
+  const owned = () => nodeEntries(META_TREE, "meta:").map((node) => node.id), locked = Boolean(savedRun());
+  const canTake = (id) => !locked && canBuyNode(META_TREE, owned(), id) && meta.getCurrency("embers") >= META_TREE.find((node) => node.id === id).cost;
+  return { tree: META_TREE, regions: REGIONS, owned, canTake, points: () => meta.getCurrency("embers"),
+    note: locked ? "Embers can be spent once your current descent is over." : "Kept for every descent. Embers spent here do not come back.",
+    take(id) {
+      if (!canTake(id) || !meta.spend("embers", META_TREE.find((node) => node.id === id).cost, "meta-upgrade")) return;
+      meta.unlock(`meta:${id}`);
       saveMeta();
-      showHome();
-    }, preferences.classId === hero.id);
-  }
-  section.append(choices);
-  const selected = CLASSES.find((entry) => entry.id === preferences.classId);
-  paragraph(section, `${selected.name}: range ${selected.range}, speed ${selected.speed}.`);
-  const options = document.createElement("div");
-  options.className = "row";
-  if (meta.isUnlocked(`subclass:${selected.id}`)) {
-    button(options, `Subclass: ${preferences.subclass ? selected.subclass : "None"}`, () => {
-      preferences.subclass = !preferences.subclass;
-      saveMeta();
-      showHome();
-    });
-  } else paragraph(options, "Defeat floor 1 to unlock this class's subclass.");
-  if (meta.isUnlocked("relic:ember")) {
-    button(options, `Relic: ${preferences.relic ? "Ember Sigil" : "None"}`, () => {
-      preferences.relic = preferences.relic ? "" : "relic:ember";
-      saveMeta();
-      showHome();
-    });
-  } else paragraph(options, "Completing a run may unlock a persistent relic.");
-  section.append(options);
-  const controls = document.createElement("div");
-  controls.className = "row";
-  button(controls, "Start run", startRun).classList.add("primary");
-  button(controls, "Meta progression", showMetaTree);
-  section.append(controls);
+    },
+    summary() {
+      const total = applyEffects({}, nodeEntries(META_TREE, "meta:"));
+      return [...statNames.map(([key, name]) => [name, `+${round(total[key] ?? 0)}`]), ["Enemy strength", `${Math.round(100 + (total.enemyMultiplier ?? 0) * 100)}%`], ["Embers earned", `${Math.round(100 + (total.rewardMultiplier ?? 0) * 100)}%`]];
+    } };
 }
 
-function showMetaTree() {
-  const section = panel(`Meta progression · ${meta.getCurrency("embers")} embers`);
-  paragraph(section, "Permanent purchases cannot be refunded. Hardship nodes increase enemy health and damage in exchange for more embers.");
-  const owned = nodeEntries(META_TREE, "meta:").map((node) => node.id);
-  const difficulty = applyEffects({ enemyMultiplier: 1, rewardMultiplier: 1 }, nodeEntries(META_TREE, "meta:"));
-  paragraph(section, `Current enemy strength: ${Math.round(difficulty.enemyMultiplier * 100)}% · Ember reward: ${Math.round(difficulty.rewardMultiplier * 100)}%`);
-  treeView(section, { tree: META_TREE, owned, currency: "embers",
-    available: (node) => canBuyNode(META_TREE, owned, node.id) && meta.getCurrency("embers") >= node.cost,
-    buy: (node) => {
-      if (!meta.spend("embers", node.cost, "meta-upgrade")) return;
-      meta.unlock(`meta:${node.id}`);
-      saveMeta();
-      showMetaTree();
-    } });
-  button(section, "Back", () => showHome());
-}
+const statNames = [["health", "Health"], ["damage", "Damage"], ["range", "Reach"], ["speed", "Speed"]];
+const round = (value) => Number(value.toFixed(1));
 
-function showRunTree() {
-  const section = panel(`Passive tree · ${data.player.points} points`);
-  const tree = runTreeFor(data.classId, data.subclass);
-  paragraph(section, "One point per level. Nodes require all linked prerequisites; reset the entire tree for free during this run.");
-  const hero = CLASSES.find((entry) => entry.id === data.classId);
-  const total = stats();
-  paragraph(section, `Stats (base → total): Health ${hero.health} → ${total.health} · Damage ${hero.damage} → ${total.damage} · Range ${hero.range} → ${total.range.toFixed(1)} · Speed ${hero.speed} → ${total.speed.toFixed(1)}`);
-  const ownedItems = ITEMS.filter((item) => data.player.items.includes(item.id));
-  paragraph(section, `Sources: ${data.player.nodes.length} passives · ${nodeEntries(META_TREE, "meta:").length} meta upgrades · Items: ${ownedItems.map((item) => item.name).join(", ") || "none"}${data.subclass ? ` · ${hero.subclass}` : ""}${data.relic ? " · relic" : ""}`);
-  const sources = [
-    ["Passives", RUN_TREE.filter((node) => data.player.nodes.includes(node.id))],
-    ["Meta", nodeEntries(META_TREE, "meta:")],
-    ["Items and synergies", itemEffects(ownedItems)],
-    ["Subclass", data.subclass ? [{ effects: hero.subclassBonus }] : []],
-    ["Relic", RELICS.filter((item) => item.id === data.relic)],
-  ];
-  for (const [label, entries] of sources) {
-    const bonuses = applyEffects({}, entries);
-    const details = ["health", "damage", "range", "speed"].filter((key) => bonuses[key])
-      .map((key) => `${key} ${bonuses[key] > 0 ? "+" : ""}${Number(bonuses[key].toFixed(2))}`);
-    if (details.length) paragraph(section, `${label}: ${details.join(" · ")}`);
-  }
-  treeView(section, { tree, owned: data.player.nodes, currency: "point",
-    available: (node) => data.player.points >= (node.cost ?? 1) && canBuyNode(tree, data.player.nodes, node.id),
-    buy: (node) => {
-      const previousHealth = stats().health;
-      data.player.nodes.push(node.id);
-      data.player.points -= node.cost ?? 1;
-      updateMaxHealth(previousHealth);
-      checkpoint();
-      showRunTree();
-    } });
-  button(section, "Reset all passives (free)", () => {
+/** The passives of this descent, as the tree screen needs them. */
+function runTree() {
+  const tree = runTreeFor(data.classId, data.subclass), hero = CLASSES.find((entry) => entry.id === data.classId), costOf = (id) => RUN_TREE.find((node) => node.id === id)?.cost ?? 1;
+  const canTake = (id) => data.player.points >= costOf(id) && canBuyNode(tree, data.player.nodes, id);
+  const change = (apply) => {
     const previousHealth = stats().health;
-    data.player.points += data.player.nodes.reduce((sum, id) => sum + (RUN_TREE.find((node) => node.id === id)?.cost ?? 1), 0);
-    data.player.nodes = [];
+    apply(data.player);
     updateMaxHealth(previousHealth);
     checkpoint();
-    showRunTree();
-  }, data.player.nodes.length === 0);
-  button(section, "Close", () => { overlay.replaceChildren(); updateHud(); });
+  };
+  return { tree, owned: () => data.player.nodes, canTake, points: () => data.player.points,
+    note: "One point per level. They last for this descent, and you can reset them for free.",
+    take: (id) => canTake(id) && change((player) => { player.nodes.push(id); player.points -= costOf(id); }),
+    reset: () => change((player) => { player.points += player.nodes.reduce((sum, id) => sum + costOf(id), 0); player.nodes = []; }),
+    summary() {
+      const total = stats(), passives = applyEffects({}, tree.filter((node) => data.player.nodes.includes(node.id)));
+      return statNames.map(([key, name]) => [name, String(round(total[key])), passives[key] ? `${passives[key] > 0 ? "+" : ""}${round(passives[key])} from these` : ""]);
+    } };
 }
 
 function updateMaxHealth(previousHealth) {
@@ -447,7 +272,6 @@ function updateMaxHealth(previousHealth) {
 }
 
 function startRun() {
-  overlay.replaceChildren();
   run = makeRun(meta.isUnlocked("floor:3") ? 3 : 2);
   const hero = CLASSES.find((entry) => entry.id === preferences.classId);
   const initial = {
@@ -564,7 +388,8 @@ scenes.add("run", {
     smoothing.snap();
     hud.hidden = false;
     showHint();
-    overlay.replaceChildren();
+    titleScene = null;
+    screens.close();
     revealMap();
     checkpoint();
     updateHud();
@@ -686,7 +511,7 @@ function updateHud() {
   if (hudKey === lastHudKey) return;
   lastHudKey = hudKey;
   actions.replaceChildren();
-  button(actions, `Passives (${p.points})`, showRunTree);
+  button(actions, `Passives (${p.points})`, screens.runTree);
   for (const kind of ["treasure", "shop"]) {
     const state = data.zone[kind];
     if (!state.claimed && state.item && Math.hypot(p.x - floor[kind].x * TILE_SIZE, p.z - floor[kind].y * TILE_SIZE) < 3) {
@@ -842,8 +667,7 @@ canvas.addEventListener("wheel", (event) => {
 }, { passive: false });
 window.addEventListener("keydown", (event) => {
   if (event.code === "Escape" && !event.repeat) {
-    if (overlay.querySelector(".menu-panel")) overlay.replaceChildren();
-    else showMenu();
+    if (!screens.back()) showMenu();
   }
   // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
   if (event.code === "Space" && !overlay.children.length) document.activeElement?.blur();
@@ -1072,10 +896,18 @@ function update(dt) {
   input.endFrame();
 }
 
+function renderTitle() {
+  const frame = titleScene.frame({ classId: preferences.classId, time: visualTime, aspect: view.size.width / view.size.height }), { target, yaw } = frame.source;
+  audio.frame({ x: target.x, z: target.z, yaw, paused: false, boss: false });
+  if (!screens.covered) view.render(frame);
+}
+
 function render(alpha) {
+  if (titleScene) { renderTitle(); return; }
   const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
   audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused: !hud.hidden && overlay.children.length > 0,
     boss: run.state?.status === "active" && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
+  if (screens.covered) return;
   const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
   camera.setTarget({ x: drawn.target.x + shake.offset.x * sway, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway });
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
@@ -1086,7 +918,7 @@ function render(alpha) {
   camera.setTarget(target);
 }
 
-showLoading();
+screens.loading();
 try {
   await view.ready;
 } catch (cause) {
@@ -1094,14 +926,10 @@ try {
   throw cause;
 }
 run = makeRun();
-run.restore();
-if (!data?.zone) {
-  // The menu needs a room behind it before any run exists.
-  const hall = generateFloor({ seed: "threshold", floor: 1 });
-  enterZone(hall, "threshold");
-  camera.followImmediately({ ...worldAt(hall.entrance), y: 0 });
-}
-showTitle();
+const savedMeta = store.load("roguelike:meta", null);
+if (savedMeta) meta.restore(savedMeta);
+// A saved descent is only opened when the player continues it, so there is one zone to build here either way.
+screens.title();
 warnStorage();
 const loop = createGameLoop({ update, render });
 loop.start();

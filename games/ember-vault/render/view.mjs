@@ -78,6 +78,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
     post = high ? createPost(renderer, { width: pixels.x, height: pixels.y }) : null;
   }
 
+  /** Lets go of the hero's figure when the class changes on the start screens. */
+  function wear(classId) {
+    const known = actors.get("hero");
+    if (known && worn !== classId) { known.object.removeFromParent(); known.dispose(); actors.delete("hero"); }
+    worn = classId;
+  }
+
+  let worn = "";
   function clearActors() {
     for (const view of actors.values()) { view.object.removeFromParent(); view.dispose(); }
     actors.clear();
@@ -220,6 +228,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
+        wear(data.classId);
         drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);

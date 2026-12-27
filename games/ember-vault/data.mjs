@@ -23,6 +23,9 @@ export const META_TREE = [
   ...EXTRA_META_NODES,
 ];
 
+/** Named parts of the permanent tree: `id`, `name`, `x`, `y` and `color`. Nodes point to one with `region`. */
+export const REGIONS = [];
+
 export const ITEMS = [
   { id: "cinder", name: "Cinder Blade", description: "+6 damage", effects: { damage: 6 } },
   { id: "heart", name: "Ashen Heart", description: "+30 health", effects: { health: 30 } },
