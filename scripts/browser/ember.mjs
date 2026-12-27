@@ -82,22 +82,27 @@ async function exercise(page, hook, classId) {
   const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   await page.key('KeyW', true);
   await page.mouse('mousePressed', 'left', 1);
+  if (hook) await page.wait('basic attack', () => page.evaluate(() => window.vaultTest.snapshot().hero.attack.cooldown > 0));
   // Two distinct moving checkpoints exercise a few seconds of actual simulation, even on a slow GPU.
   const moved = (previous) => page.wait(`${classId} movement to be saved`, async () => {
     const { data } = await page.evaluate(checkpoint);
     return distance(data.player, previous) > 0.1 && data.player;
   });
   const first = await moved(initial.data.player);
+  if (hook && !(distance(initial.hero, (await inspect(page, hook, classId)).hero) > 0.1)) {
+    throw new Error(`${classId} did not move`);
+  }
   await page.key('KeyW', false);
   // Roll back along the ground we just covered, regardless of the generated room shape.
   await page.key('KeyS', true);
   await page.press('Space');
-  if (!hook) await page.wait('dodge cooldown', () => page.evaluate(() => Boolean(document.querySelector('#dodge.waiting'))));
+  await page.wait('dodge cooldown', () => page.evaluate(() => window.vaultTest
+    ? window.vaultTest.snapshot().hero.dodge.cooldown > 0
+    : Boolean(document.querySelector('#dodge.waiting'))));
   await moved(first);
   await page.mouse('mouseReleased', 'left', 0);
   await page.key('KeyS', false);
   const after = await inspect(page, hook, classId);
-  if (!(distance(initial.hero, after.hero) > 0.1)) throw new Error(`${classId} did not move`);
   await page.canvas();
   return after;
 }
