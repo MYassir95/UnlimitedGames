@@ -71,15 +71,20 @@ rename or reuse one. A new effect needs a line in `EFFECT_TEXT` and a rule that 
 `classId: "warden"` marks nodes that only do something for a hero with a shield.
 
 `passives.mjs` holds buying, refunds, the ember reward and the effects on a run. All damage
-bonuses are added together, a counter included, and never multiply. Being hurt stops the
-conditional ones for `FOCUS_BREAK` (3) seconds; a timed block does not hurt, so it keeps
-them. Upgrades from the old ten-node tree are returned as embers at the next start without a
+bonuses are added together, a counter included, and never multiply. Being hurt stops all
+damage from passives of both trees, flat or conditional, for `FOCUS_BREAK` (4) seconds; a
+timed block does not hurt, so it keeps them. Damage from items, relics and subclasses stays.
+A block without timing costs the same share of health however much health has been added, up
+to the full blow (`suffer`). `heroStats()` builds the hero's numbers for the game and the tests. Upgrades from the old ten-node tree are returned as embers at the next start without a
 run in progress; the amount waits in `preferences.refundedEmbers` for the screen to show.
 
 `balance-search.mjs` is only for tests. It looks for the strongest builds that can really
 be bought and lets them fight each guardian without dodging. No build found may win by
-trading blows. One that also holds the shield, never timing it, may only just beat the
-first guardian; without passives it loses to all three. In-run levels and items are not part of this check.
+trading blows with the permanent tree alone. Holding the shield without timing is also tried
+with every way to spend 4, 6 and 8 levels, the most a run gives by each guardian: it loses to
+all three with the passives of the run, and with both trees may at best scrape past the first
+two. Two gaps remain: items, whose damage does not stop when hurt, and standing still without
+the shield, which can still beat the first two guardians with both trees.
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,

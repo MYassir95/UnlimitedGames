@@ -5,7 +5,7 @@ import { createMetaProgression } from "../../template/src/rpg/index.js";
 import { connectedBuild, fightWithoutSkill, strongestWithoutSkill } from "./balance-search.mjs";
 import { BOSSES, CLASSES } from "./data.mjs";
 import { BUILD_LIMIT, EFFECT_TEXT, LEGACY_META_TREE, META_TREE, REGIONS } from "./meta-tree.mjs";
-import { buyNode, canRefund, createPassives, enemyScale, FOCUS_BREAK, healedTo, isBehind, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, slotsUsed } from "./passives.mjs";
+import { buyNode, canRefund, createPassives, enemyScale, FOCUS_BREAK, healedTo, heroStats, isBehind, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, slotsUsed } from "./passives.mjs";
 import { applyEffects, canBuyNode } from "./rules.mjs";
 import { GUARD, SHIELD } from "./guard.mjs";
 
@@ -207,11 +207,33 @@ test("no build found lets a hero beat a guardian by standing still and trading b
   }
 });
 
-test("a Warden who only holds the shield loses to every guardian, and barely beats the first with the best tree", () => {
-  const warden = CLASSES.find(({ id }) => id === "warden");
+test("holding the shield without timing never reliably wins, even with every level spent and the best permanent tree", () => {
+  const warden = CLASSES.find(({ id }) => id === "warden"), levels = [4, 6, 8];
   for (const boss of BOSSES) assert.equal(fightWithoutSkill(warden, boss, [], { shield: true }).left, 0, boss.id);
-  const left = BOSSES.map((boss) => strongestWithoutSkill(warden, boss, { shield: true }).left);
-  assert.ok(left[0] < 0.35 && left[1] < 0.1 && left[2] === 0, left.join(" "));
+  const left = (options) => BOSSES.map((boss, i) => strongestWithoutSkill(warden, boss, { shield: true, points: levels[i], ...options }).left);
+  assert.deepEqual(left({ tries: 0 }), [0, 0, 0], "passives of the run alone");
+  const both = left({ others: [{ effects: warden.subclassBonus }] });
+  assert.ok(both[0] < 0.1 && both[1] < 0.1 && both[2] === 0, both.join(" "));
+});
+
+test("flat damage from passives stops while unfocused, and an untimed block costs the same share of any health", () => {
+  const hero = { ...BASE, shield: true }, nodes = [{ effects: { damage: 6, health: 50 } }, { effects: { damage: -2 } }];
+  const a = heroStats(hero, nodes, [{ effects: { damage: 3, health: 50 } }]), passives = createPassives();
+  const player = { x: 0, z: 0, hp: 200 }, strike = () => passives.strike(a, { target: { x: 0, z: 1, hp: 50, maxHp: 100 }, player }).amount;
+  assert.equal(strike(), 17);
+  assert.equal(passives.suffer(a, player, 10), 10, "a blow the shield did not meet costs what it always did");
+  assert.equal(strike(), 11, "items and drawbacks still count");
+  passives.update(FOCUS_BREAK);
+  assert.equal(strike(), 17);
+  assert.equal(passives.suffer(a, player, 8, 20), 16);
+  assert.equal(passives.suffer(a, player, 15, 20), 20, "never more than the whole blow");
+  assert.equal(passives.suffer({ ...a, health: 70 }, player, 8, 20), 8);
+});
+
+test("shield nodes state the share of a block that really gets through", () => {
+  assert.match(byId.get("walking-fortress").description, /let 60% of the damage through, not 40%/);
+  assert.match(byId.get("all-or-nothing").description, /stop no damage/);
+  assert.equal(GUARD.blockLeak + byId.get("all-or-nothing").effects.blockLeak, 1);
 });
 
 test("raw strength from the whole tree stays small, and even a perfect hit is bounded", () => {
