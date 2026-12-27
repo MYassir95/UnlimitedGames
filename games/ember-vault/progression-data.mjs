@@ -10,14 +10,15 @@ import { burn, haste, mark, root, slow, stagger } from "./loot-data.mjs";
  * Only one node of an `exclusive` group can be owned at a time.
  */
 export const RUN_TREE = [
-  { id: "force", name: "Force", requires: [], x: 0, y: 0, effects: { damageShare: 0.06 } },
+  { id: "force", name: "Force", requires: [], x: 0, y: 0, effects: { damageShare: 0.05 } },
 
   // Stand your ground.
-  { id: "vigor", name: "Vigor", requires: ["force"], x: -2, y: 1, effects: { healthShare: 0.08 } },
+  { id: "vigor", name: "Vigor", requires: ["force"], x: -2, y: 1, effects: { healthShare: 0.04 },
+    triggers: [{ on: "kill", cooldown: 1, do: "heal", amount: 1 }] },
   { id: "bulwark", name: "Bulwark", requires: ["vigor"], x: -3, y: 2,
     triggers: [{ on: "evade", cooldown: 2, do: "ward", share: 0.1, duration: 4 }] },
   { id: "fortitude", name: "Fortitude", requires: ["bulwark"], x: -3, y: 3, kind: "notable",
-    triggers: [{ on: "stagger", cooldown: 5, do: "heal", amount: 6 }], effects: { healthShare: 0.04 } },
+    triggers: [{ on: "stagger", cooldown: 5, do: "heal", amount: 6 }] },
   { id: "iron-oath", name: "Iron Oath", requires: ["fortitude"], x: -3, y: 4, kind: "keystone", exclusive: "oath",
     triggers: [{ on: "hit", do: "status", status: stagger(3) }], effects: { healthShare: 0.3, damageShare: -0.25 } },
   { id: "sunder", name: "Sunder", requires: ["vigor"], x: -2, y: 2,
@@ -35,11 +36,11 @@ export const RUN_TREE = [
     triggers: [{ on: "kill", do: "shards", like: "shot", count: 2, share: 0.5, range: 5 }] },
   { id: "onslaught", name: "Onslaught", requires: ["splinters"], x: 0, y: 3, kind: "notable",
     triggers: [{ on: "kill", do: "status", status: haste(1.25, 2), target: "hero" }],
-    bonuses: [{ when: "crowd", radius: 4, damage: 0.06, most: 0.24 }] },
+    bonuses: [{ when: "crowd", radius: 4, damage: 0.08, most: 0.24 }] },
   { id: "barbs", name: "Barbed Edge", requires: ["fury"], x: 1, y: 2, exclusive: "edge",
-    triggers: [{ on: "hit", every: 3, do: "status", status: slow(2, 0.6) }] },
+    triggers: [{ on: "hit", every: 4, do: "status", status: slow(1.5, 0.6) }] },
   { id: "cull", name: "Cull the Weak", requires: ["barbs"], x: 1, y: 3, kind: "notable",
-    bonuses: [{ when: "wounded", below: 0.35, damage: 0.3 }] },
+    bonuses: [{ when: "wounded", below: 0.35, damage: 0.25 }] },
 
   // Move.
   { id: "reach", name: "Reach", requires: ["force"], x: 2, y: 1, effects: { range: 0.5 } },
@@ -97,7 +98,7 @@ export const RUN_TREE = [
 ];
 
 export const META_TREE = [
-  { id: "kindle", name: "Kindle", cost: 2, requires: [], x: 0, y: 0, effects: { health: 10 } },
+  { id: "kindle", name: "Kindle", cost: 2, requires: [], x: 0, y: 0, triggers: [{ on: "evade", cooldown: 1, perZone: 5, do: "heal", amount: 3 }] },
   // Better answers, not bigger numbers.
   { id: "edge", name: "Edge", cost: 3, requires: ["kindle"], x: -2, y: 1, triggers: [{ on: "evade", do: "empower", damage: 0.25, duration: 3 }] },
   { id: "vessel", name: "Vessel", cost: 4, requires: ["edge"], x: -3, y: 2, triggers: [{ on: "enter", do: "heal", amount: 25, perZone: 1 }] },

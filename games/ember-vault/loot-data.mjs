@@ -3,11 +3,12 @@
  *
  * - `effects` change stats. `healthShare` and `damageShare` are fractions of the class's own.
  * - `triggers` answer an event with an action from sim/trigger-actions.mjs. `share` is a fraction of the hero's damage.
- * - `bonuses`, `toll` and `lastStand` change damage while it is dealt or taken: see sim/bonuses.mjs.
+ * - `bonuses` and `lastStand` change damage while it is dealt or taken: see sim/bonuses.mjs.
  * - `synergies` add any of these while `with` is also owned: an item, node, relic or class id, or `family:<name>`.
  * - `classes` limits who is offered an item. `needs` holds a payoff back until something in the build can set it up.
  *
- * Power that works without dodging stays small on purpose. sim/balance.mjs checks that no build wins by trading blows.
+ * Power that works without dodging stays small on purpose. tools/builds.mjs searches for builds that win by trading
+ * blows, and balance.test.mjs makes sure that none does.
  */
 export const RARITIES = ["common", "uncommon", "rare"];
 
@@ -68,7 +69,7 @@ export const ITEMS = [
   { id: "bramble", name: "Bramble Cuff", rarity: "uncommon", family: "snare",
     triggers: [{ on: "dodge", cooldown: 4, do: "status", status: root(1.4), radius: 2.6 }] },
   { id: "gallows", name: "Gallows Knife", rarity: "common", family: "snare",
-    triggers: [{ on: "evade", do: "status", status: slow(3) }], bonuses: [{ when: "held", damage: 0.3 }] },
+    triggers: [{ on: "evade", do: "status", status: slow(3) }], bonuses: [{ when: "held", damage: 0.25 }] },
   { id: "net", name: "Fowler's Net", rarity: "rare", family: "snare", needs: "held", unlock: "meta:reliquary",
     triggers: [{ on: "kill", against: "held", do: "status", status: root(1.5), radius: 4 },
       { on: "kill", against: "held", do: "status", status: mark(1.3, 4), radius: 4 }] },
@@ -96,28 +97,30 @@ export const ITEMS = [
     synergies: [{ with: "hammer", triggers: [{ on: "stagger", cooldown: 6, do: "heal", amount: 5 }] }] },
   { id: "hood", name: "Headsman's Hood", rarity: "rare", family: "breaker", unlock: "meta:reliquary",
     triggers: [{ on: "kill", against: "stagger", do: "status", status: stagger(30), radius: 3.5 }],
-    bonuses: [{ when: "wounded", below: 0.35, damage: 0.35 }] },
+    bonuses: [{ when: "wounded", below: 0.35, damage: 0.3 }] },
 
   // Gold: what you do not spend works for you.
   { id: "tollknife", name: "Toll-Taker's Knife", rarity: "common", family: "gold",
-    triggers: [{ on: "kill", do: "gold", amount: 1 }], bonuses: [{ when: "gold", per: 10, damage: 0.02, most: 0.16 }],
+    triggers: [{ on: "kill", do: "gold", amount: 1 }], bonuses: [{ when: "gold", per: 10, damage: 0.02, most: 0.1 }],
     synergies: [{ with: "aegis", triggers: [{ on: "kill", do: "gold", amount: 2 }] }] },
   { id: "bowl", name: "Beggar's Bowl", rarity: "common", family: "gold", unlock: "meta:tollhouse",
     triggers: [{ on: "evade", cooldown: 1, do: "gold", amount: 2, perZone: 15 }] },
   { id: "coin", name: "Ferryman's Coin", rarity: "uncommon", family: "gold", unlock: "meta:tollhouse",
-    lastStand: { gold: 35, health: 0.15, perZone: 1 } },
-  { id: "aegis", name: "Gilded Shell", rarity: "rare", family: "gold", unlock: "meta:tollhouse", toll: { share: 0.5, gold: 2 } },
+    lastStand: { gold: 35, health: 0.05, perZone: 1, within: 10 } },
+  { id: "aegis", name: "Gilded Shell", rarity: "rare", family: "gold", unlock: "meta:tollhouse",
+    triggers: [{ on: "evade", do: "shell", gold: 15 }] },
 
   // Blood: strong now, paid for later.
-  { id: "heart", name: "Ashen Heart", rarity: "common", family: "blood", effects: { health: 10 },
-    triggers: [{ on: "lowHealth", cooldown: 20, do: "area", kind: "ash-burst", radius: 3.5, share: 1.2, statuses: [slow(3)] }] },
+  { id: "heart", name: "Ashen Heart", rarity: "common", family: "blood",
+    triggers: [{ on: "lowHealth", cooldown: 20, do: "refresh" },
+      { on: "lowHealth", cooldown: 20, do: "area", kind: "ash-burst", radius: 3.5, share: 1.2, statuses: [slow(3)] }] },
   { id: "leech", name: "Leech Jar", rarity: "uncommon", family: "blood",
     triggers: [{ on: "kill", do: "heal", amount: 4, cooldown: 1 }] },
   { id: "cord", name: "Flagellant's Cord", rarity: "uncommon", family: "blood",
     triggers: [{ on: "lowHealth", do: "status", status: haste(1.4, 4), target: "hero" }],
-    bonuses: [{ when: "low", below: 0.5, damage: 0.25 }] },
-  { id: "bloodstone", name: "Bloodstone", rarity: "rare", family: "blood", effects: { damageShare: 0.35, healthShare: -0.3 },
-    triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }],
+    bonuses: [{ when: "low", below: 0.35, damage: 0.3 }] },
+  { id: "bloodstone", name: "Bloodstone", rarity: "rare", family: "blood", effects: { healthShare: -0.3 },
+    triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }], bonuses: [{ when: "unhurt", seconds: 3, damage: 0.45 }],
     synergies: [{ with: "leech", triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }] }] },
 
   // Focus: skills feed the blade, and the blade feeds skills.
@@ -136,7 +139,7 @@ export const ITEMS = [
   { id: "spurs", name: "Rider's Spurs", rarity: "common", family: "hunt",
     triggers: [{ on: "kill", do: "status", status: haste(1.35, 2.5), target: "hero" }] },
   { id: "surcoat", name: "White Surcoat", rarity: "uncommon", family: "hunt",
-    bonuses: [{ when: "unhurt", seconds: 8, damage: 0.25 }] },
+    bonuses: [{ when: "unhurt", seconds: 8, damage: 0.2 }] },
   { id: "brand", name: "Hunter's Brand", rarity: "uncommon", family: "hunt",
     triggers: [{ on: "evade", do: "status", status: mark(1.3, 4) }],
     synergies: [{ with: "ranger-stalker", triggers: [{ on: "kill", against: "mark", do: "status", status: mark(1.3, 4), radius: 6, nearest: 1 }] }] },
@@ -149,11 +152,11 @@ export const RELICS = [
   { id: "relic:purse", name: "Grave Purse", family: "gold", start: { gold: 40 }, effects: { healthShare: -0.1 } },
   { id: "relic:hourglass", name: "Cracked Hourglass", family: "focus",
     triggers: [{ on: "enter", do: "focus", amount: 50, perZone: 1 }] },
-  { id: "relic:feather", name: "Unstruck Feather", family: "hunt", bonuses: [{ when: "unstruck", damage: 0.3 }] },
-  { id: "relic:nail", name: "Coffin Nail", family: "blood", lastStand: { health: 0.1, perZone: 1 }, effects: { healthShare: -0.15 } },
+  { id: "relic:feather", name: "Unstruck Feather", family: "hunt", bonuses: [{ when: "unstruck", damage: 0.25 }] },
+  { id: "relic:nail", name: "Coffin Nail", family: "blood", lastStand: { health: 0.05, perZone: 1 }, effects: { healthShare: -0.15 } },
   { id: "relic:shroud", name: "Penitent's Shroud", family: "blood", start: { item: "rare" }, effects: { healthShare: -0.2 } },
   { id: "relic:primer", name: "Scholar's Primer", family: "focus", start: { points: 2 }, effects: { prices: 0.4 } },
-  { id: "relic:jaw", name: "Wolf's Jaw", family: "hunt", bonuses: [{ when: "crowd", radius: 4, damage: 0.07, most: 0.35 }] },
+  { id: "relic:jaw", name: "Wolf's Jaw", family: "hunt", bonuses: [{ when: "crowd", radius: 4, damage: 0.1, most: 0.4 }] },
 ];
 
 for (const item of ITEMS) for (const synergy of item.synergies ?? []) synergy.id = `${item.id}+${synergy.with}`;

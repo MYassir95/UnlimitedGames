@@ -61,8 +61,8 @@ export function itemEffects(items, ids = items.map((item) => item.id)) {
 const hasSkills = (classId) => Object.keys(SKILLS[classId] ?? {}).some((slot) => slot !== "basic");
 const skillTrigger = ({ on, do: action }) => on === "skill" || action === "focus" || action === "cooldowns";
 /** Entries that only feed skills, or are only fed by them, do nothing for a class without any. */
-export function needsSkills({ triggers = [], bonuses, effects, toll, lastStand }) {
-  return triggers.length > 0 && triggers.every(skillTrigger) && !bonuses && !effects && !toll && !lastStand;
+export function needsSkills({ triggers = [], bonuses, effects, lastStand }) {
+  return triggers.length > 0 && triggers.every(skillTrigger) && !bonuses && !effects && !lastStand;
 }
 
 /** What each class's skills set up on their own, once it has them. */

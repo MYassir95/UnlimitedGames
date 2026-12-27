@@ -1,5 +1,7 @@
 /** Bonuses to damage add up, never multiply, and stop here. A prepared next hit counts toward the same limit. */
 export const MAX_BONUS = 1.5;
+/** After a blow strikes the hero, bonuses do nothing for this long. It keeps every build in need of its dodge. */
+export const SHAKEN = 2;
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const has = (world, id, ...kinds) => kinds.some((kind) => world.statuses.get(id, kind));
@@ -27,16 +29,19 @@ export const CONDITIONS = {
   unhurt: ({ world, bonuses }, { seconds }) => world.time - bonuses.struckAt >= seconds,
   unstruck: ({ world }) => !world.zone.blows,
   gold: ({ world }, { per }) => Math.floor((world.hero.gold ?? 0) / per),
-  crowd: ({ world }, { radius }) => world.enemies.filter((enemy) => enemy.hp > 0 && distance(world.hero, enemy) <= radius).length,
+  /** A lone enemy is no crowd, so this never helps against a guardian by itself. */
+  crowd: ({ world }, { radius }) => Math.max(0, world.enemies.filter((enemy) => enemy.hp > 0 && distance(world.hero, enemy) <= radius).length - 1),
 };
 
 /**
- * What the build does to damage while it is dealt or taken. The ward and the prepared hit belong to this world only.
+ * What the build does to damage while it is dealt or taken. Ward, shell and prepared hit belong to this world only.
  * Uses left in a zone, and the blows taken there, are saved with the zone.
  */
 export function createBonuses(world) {
   const state = {
-    ward: null, prepared: null, struckAt: -Infinity,
+    ward: null, prepared: null, struckAt: -Infinity, evadedAt: -Infinity, shell: null,
+
+    get shaken() { return world.time - state.struckAt < SHAKEN; },
 
     /** Counts a use against an effect's limit for this zone. False once it is used up. */
     spend(id, limit) {
@@ -60,7 +65,15 @@ export function createBonuses(world) {
       world.bus.emit("vault:prepared", { damage: state.prepared.damage, duration, source });
     },
 
+    /** The next blow breaks the shell and costs gold instead of health, if the hero has that much. */
+    raiseShell(gold, source) {
+      if (state.shell) return;
+      state.shell = { gold, source };
+      world.bus.emit("vault:shell:raised", { gold, source });
+    },
+
     dealt({ amount, overTime }, target) {
+      if (state.shaken) return amount;
       let bonus = 0;
       const blow = { world, target, bonuses: state };
       for (const { bonuses = [] } of world.build.entries) for (const entry of bonuses) {
@@ -88,12 +101,12 @@ export function createBonuses(world) {
         if (held > 0) bus.emit("vault:ward:struck", { amount: held, left: state.ward.amount, broken });
         if (broken || state.ward.until < time) state.ward = null;
       }
-      for (const { id, toll } of build.entries) {
-        if (!toll || !(hero.gold > 0)) continue;
-        const paid = Math.min(Math.ceil(left * toll.share * toll.gold), hero.gold);
-        hero.gold -= paid;
-        left -= Math.min(left * toll.share, paid / toll.gold);
-        if (paid) bus.emit("vault:gold", { amount: -paid, gold: hero.gold, x: hero.x, z: hero.z, source: id });
+      if (state.shell && !overTime && left > 0 && hero.gold >= state.shell.gold) {
+        const { gold, source } = state.shell;
+        state.shell = null;
+        hero.gold -= gold;
+        bus.emit("vault:shell:broken", { gold, amount: left, x: hero.x, z: hero.z, source });
+        left = 0;
       }
       if (left > 0 && !overTime) {
         state.struckAt = time;
@@ -101,7 +114,7 @@ export function createBonuses(world) {
       }
       if (left < hero.hp) return left;
       for (const { id, lastStand } of build.entries) {
-        if (!lastStand || (hero.gold ?? 0) < (lastStand.gold ?? 0) || !state.spend(id, lastStand.perZone)) continue;
+        if (!lastStand || (hero.gold ?? 0) < (lastStand.gold ?? 0) || time - state.evadedAt > (lastStand.within ?? Infinity) || !state.spend(id, lastStand.perZone)) continue;
         if (lastStand.gold) hero.gold -= lastStand.gold;
         const health = Math.max(1, stats.health * lastStand.health);
         if (hero.hp < health) world.runtime.health.heal("hero", health - hero.hp, id);

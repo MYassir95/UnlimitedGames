@@ -158,11 +158,11 @@ test("tree purchases require prerequisites and effects stack without changing th
   assert.equal(canBuyNode(RUN_TREE, [], "force"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "vigor"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "force"), false);
-  const base = { range: 2, health: 50, enemyMultiplier: 1, rewardMultiplier: 1 };
+  const base = { range: 2, speed: 4, enemyMultiplier: 1, rewardMultiplier: 1 };
   const node = (tree, id) => tree.find((entry) => entry.id === id);
-  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(META_TREE, "kindle"), node(META_TREE, "ordeal")]);
-  assert.deepEqual(result, { range: 2.5, health: 60, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
-  assert.equal(base.health, 50);
+  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(META_TREE, "wayfarer"), node(META_TREE, "ordeal")]);
+  assert.deepEqual(result, { range: 2.5, speed: 4.3, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
+  assert.equal(base.speed, 4);
 });
 
 test("only one node of an exclusive group can be owned, and giving it up frees the choice", () => {
@@ -170,8 +170,9 @@ test("only one node of an exclusive group can be owned, and giving it up frees t
   assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "kindling"), false);
   assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "onslaught"), true);
   for (const classId of CLASSES.map(({ id }) => id)) {
-    const tree = runTreeFor(classId, true), groups = Map.groupBy(tree.filter((node) => node.exclusive), (node) => node.exclusive);
-    assert.ok(groups.size >= 2);
+    const tree = runTreeFor(classId, true), names = new Set(tree.flatMap(({ exclusive }) => exclusive ?? []));
+    const groups = [...names].map((name) => [name, tree.filter(({ exclusive }) => exclusive === name)]);
+    assert.ok(groups.length >= 2);
     // Nothing may lie behind two nodes that exclude each other.
     const above = (id) => { const { requires } = tree.find((node) => node.id === id); return [id, ...requires.flatMap(above)]; };
     for (const node of tree) for (const [group, members] of groups) {

@@ -2,8 +2,8 @@ export { META_TREE, RUN_TREE } from "./progression-data.mjs";
 export { ITEMS, RELICS } from "./loot-data.mjs";
 
 export const CLASSES = [
-  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 20 } },
-  { id: "arcanist", name: "Arcanist", health: 85, damage: 24, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 5 } },
+  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 10 } },
+  { id: "arcanist", name: "Arcanist", health: 85, damage: 24, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 2 } },
   { id: "ranger", name: "Ranger", health: 95, damage: 17, range: 5.5, speed: 4.6, color: "#9ccf85", subclass: "Stalker", subclassBonus: { speed: 0.5 } },
 ];
 

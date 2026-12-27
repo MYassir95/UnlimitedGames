@@ -65,6 +65,7 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
       // Rolling through a hazard that ticks avoids it several times. It is still one dodge.
       if (world.time < evadedUntil) return;
       evadedUntil = world.time + DODGE.duration;
+      bonuses.evadedAt = world.time;
       bus.emit("vault:evaded", { ...event, x: world.hero.x, z: world.hero.z });
       fire("evade", event);
     }),

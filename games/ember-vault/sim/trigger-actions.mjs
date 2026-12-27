@@ -68,6 +68,7 @@ export const TRIGGER_ACTIONS = {
   /** Strengthens the next hit. */
   empower(world, { damage, duration }, event, source) { world.bonuses.prepare(damage, duration, source.id); },
   ward(world, { share, duration }) { world.bonuses.raiseWard(world.stats.health * share, duration); },
+  shell(world, { gold }, event, source) { world.bonuses.raiseShell(gold, source.id); },
   gold(world, { amount }, event, source) {
     world.hero.gold = (world.hero.gold ?? 0) + amount;
     world.bus.emit("vault:gold", { amount, gold: world.hero.gold, ...originOf(world, event), source: source.id });

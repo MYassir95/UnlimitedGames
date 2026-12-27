@@ -1,0 +1,153 @@
+/**
+ * Looks for builds that no longer need to dodge. It assembles strong legal builds, has each stand before a guardian and
+ * trade blows, and keeps improving the best ones.
+ *
+ *   node games/ember-vault/tools/builds.mjs [rounds] [seed]
+ *
+ * No build may win that way. `balance.test.mjs` runs a short search and the strongest builds found by long ones.
+ */
+import { pathToFileURL } from "node:url";
+import { createEventBus } from "../../../template/src/core/event-bus.js";
+import { createRng } from "../../../template/src/procgen/index.js";
+import { createMetaProgression } from "../../../template/src/rpg/index.js";
+import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "../data.mjs";
+import { ECONOMY } from "../loot-data.mjs";
+import { canBuyNode, runTreeFor, suitsBuild } from "../rules.mjs";
+import { buildFor } from "../sim/build.mjs";
+import { priceOf } from "../sim/offers.mjs";
+import { createWorld, STEP } from "../sim/world.mjs";
+import { worldAt } from "../zone.mjs";
+
+/** The most a run can bring to each guardian: every enemy on the way killed, every offer found and taken. */
+const ENEMIES = [18, 25, 35], POINTS = [3, 5, 8];
+export const HARDSHIPS = META_TREE.filter(({ kind }) => kind === "hardship").map(({ id }) => id);
+const VETERAN = META_TREE.map(({ id }) => id).filter((id) => !HARDSHIPS.includes(id));
+
+const find = (table, id) => table.find((entry) => entry.id === id);
+const sum = (list) => list.reduce((total, value) => total + value, 0);
+
+function grants({ relic, meta }) {
+  const starts = [...meta.map((id) => find(META_TREE, id)), ...(relic ? [find(RELICS, relic)] : [])].map(({ start = {} }) => start);
+  return { gold: sum(starts.map(({ gold = 0 }) => gold)), points: sum(starts.map(({ points = 0 }) => points)), item: starts.some(({ item }) => item) };
+}
+
+export function limitsFor(build, floor) {
+  const start = grants(build), { gold } = ECONOMY;
+  const stash = Math.max(0, ...build.meta.map((id) => find(META_TREE, id).stash?.limit ?? 0));
+  const earned = ENEMIES.slice(0, floor).map((count, i) => (count - 1) * gold.enemy + gold.elite + (i < floor - 1 ? gold.boss : 0));
+  return { points: POINTS[floor - 1] + start.points, free: floor * 2 + (start.item ? 1 : 0), gold: start.gold + stash + sum(earned) };
+}
+
+const factor = ({ relic }) => 1 + (relic ? find(RELICS, relic).effects?.prices ?? 0 : 0);
+/** The dearest items count as the free ones, and the shops are assumed to sell exactly what the build wants. */
+function goldLeft(build, floor) {
+  const { free, gold } = limitsFor(build, floor);
+  const prices = build.items.map((id) => priceOf(find(ITEMS, id), 1, factor(build))).sort((a, b) => b - a);
+  return gold - sum(prices.slice(free));
+}
+
+const nodesFit = ({ classId, nodes }) => {
+  const tree = runTreeFor(classId, true), owned = [];
+  for (let left = [...nodes]; left.length;) {
+    const next = left.find((id) => canBuyNode(tree, owned, id));
+    if (!next) return false;
+    owned.push(next);
+    left = left.filter((id) => id !== next);
+  }
+  return true;
+};
+export const isLegal = (build, floor) => new Set(build.items).size === build.items.length && nodesFit(build)
+  && build.nodes.length <= limitsFor(build, floor).points && goldLeft(build, floor) >= 0
+  && build.items.every((id) => suitsBuild(find(ITEMS, id), { classId: build.classId, entries: [{ triggers: [{ status: { kind: find(ITEMS, id).needs === "held" ? "root" : "burn" } }] }] }));
+
+/** An open, sealed arena with the guardian three metres away. */
+export function arena(build, floor) {
+  const bus = createEventBus(), definition = BOSSES[floor - 1], center = { x: 8, y: 8 }, at = worldAt(center);
+  const meta = createMetaProgression(bus, { unlocks: build.meta.map((id) => `meta:${id}`) });
+  const player = { x: at.x, z: at.z + 3, hp: 1, level: 1, xp: 0, points: 0, items: build.items, nodes: build.nodes, gold: goldLeft(build, floor), focus: 100 };
+  const data = { classId: build.classId, subclass: build.subclass, relic: build.relic, player };
+  const effects = buildFor(data, meta), strength = effects.stats.enemyMultiplier;
+  const boss = { id: definition.id, kind: definition.id, ...at, hp: definition.health * strength, maxHp: definition.health * strength,
+    damage: definition.damage * strength, speed: definition.speed, xp: 0, timer: 1, boss: true };
+  data.zone = { enemies: [], boss, explored: [], arenaLocked: true, bossDefeated: false };
+  const zone = { width: 17, height: 17, tileSize: 2, layers: [{ name: "terrain", data: Array(289).fill(1) }], arena: { center, radius: 6 }, floor };
+  player.hp = effects.stats.health;
+  const world = createWorld({ data, floor: zone, build: effects, bus, rng: createRng("arena") });
+  bus.emit("vault:zone:entered", { floor: zone, seed: "arena" });
+  return world;
+}
+
+const SLOTS = ["ultimate", "skill2", "skill1"];
+/** Fights until someone falls. `answers(n)` says whether the nth blow is dodged. Nothing else avoids damage. */
+export function fight(build, floor, { answers = () => false, seconds = 240 } = {}) {
+  const world = arena(build, floor), { hero, zone: { boss } } = world;
+  let blows = 0, warned = false;
+  for (let i = 0; i < seconds / STEP && hero.hp > 0 && boss.hp > 0; i++) {
+    const attack = world.enemyAttacks.get(boss.id), due = attack?.windup > 0 && attack.windup < 0.16;
+    if (due && !warned) blows++;
+    warned = due;
+    const distance = Math.hypot(boss.x - hero.x, boss.z - hero.z), close = distance < world.stats.range * 0.85;
+    world.update(STEP, { cursor: boss, attack: true, dodge: due && answers(blows), skill: SLOTS.find((slot) => world.skills.canCast(slot)),
+      holdGround: close, walkTo: close ? null : { x: boss.x, z: boss.z } });
+  }
+  return { won: boss.hp <= 0, dealt: 1 - Math.max(0, boss.hp) / boss.maxHp, health: Math.max(0, hero.hp) / world.stats.health, seconds: world.time };
+}
+
+/** Above 1 is a win by trading blows, the more the healthier. */
+export const tradeScore = (build, floor) => { const { won, dealt, health } = fight(build, floor); return won ? 1 + health : dealt; };
+
+/** A new player's character: nothing found, chosen or bought. */
+export const plain = (classId) => ({ classId, subclass: false, relic: "", meta: [], nodes: [], items: [] });
+export const veteran = (classId) => ({ ...plain(classId), subclass: true, meta: VETERAN });
+
+function change(build, floor, rng) {
+  const next = structuredClone(build), tree = runTreeFor(build.classId, true);
+  const roll = rng.next();
+  if (roll < 0.12) next.relic = rng.pick(["", ...RELICS.map(({ id }) => id)]);
+  else if (roll < 0.55) {
+    if (next.nodes.length && rng.chance(0.6)) next.nodes.splice(rng.int(0, next.nodes.length - 1), 1);
+    for (let i = 0; i < 4; i++) {
+      const open = tree.filter(({ id }) => canBuyNode(tree, next.nodes, id));
+      if (open.length && next.nodes.length < limitsFor(next, floor).points) next.nodes.push(rng.pick(open).id);
+    }
+  } else {
+    if (next.items.length && rng.chance(0.75)) next.items.splice(rng.int(0, next.items.length - 1), 1);
+    if (rng.chance(0.85)) next.items.push(rng.pick(ITEMS).id);
+  }
+  return isLegal(next, floor) ? next : null;
+}
+
+/** Climbs from a veteran without a build, or `from` another one, several times over, and returns the best of all. */
+export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId) } = {}) {
+  let best = null;
+  for (let climb = 0; climb < climbs; climb++) {
+    const rng = createRng(`${seed}:${classId}:${floor}:${climb}`);
+    let build = from, score = tradeScore(build, floor);
+    for (let i = 0; i < rounds; i++) {
+      const next = change(build, floor, rng);
+      if (!next) continue;
+      const result = tradeScore(next, floor);
+      if (result >= score) { build = next; score = result; }
+    }
+    if (!best || score > best.score) best = { score, build };
+  }
+  return best;
+}
+
+export function summary({ score, build }, floor) {
+  const world = arena(build, floor), names = (table, ids) => ids.map((id) => find(table, id).name).join(", ") || "none";
+  const { health, damage } = world.stats;
+  return `${score.toFixed(2)}  ${build.classId} floor ${floor}: ${health} health, ${damage} damage, ${world.hero.gold} gold\n`
+    + `      ${names(ITEMS, build.items)}\n      ${names(RUN_TREE, build.nodes)} | ${build.relic || "no relic"}`;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const rounds = Number(process.argv[2] ?? 600), seed = process.argv[3] ?? "builds", found = [];
+  console.log("Share of the guardian's health dealt while trading blows. 1 or more would be a win.");
+  for (const { id } of CLASSES) for (const floor of [1, 2, 3]) {
+    const best = search(id, floor, { rounds, climbs: 3, seed });
+    found.push([floor, best.build]);
+    console.log(`${tradeScore(plain(id), floor).toFixed(2)} plain\n${summary(best, floor)}`);
+  }
+  if (process.argv.includes("--json")) console.log(JSON.stringify(found));
+}

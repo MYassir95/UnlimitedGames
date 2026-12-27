@@ -1,5 +1,6 @@
-import { CLASSES, ITEMS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BOSSES, CLASSES, ITEMS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { STAGGER_TIME } from "./loot-data.mjs";
+import { SHAKEN } from "./sim/bonuses.mjs";
 import { LOW_HEALTH } from "./sim/triggers.mjs";
 
 /**
@@ -76,6 +77,7 @@ const DO = {
   gold: ({ amount }) => `you gain ${number(amount)} extra gold`,
   heal: ({ amount }) => `you recover ${number(amount)} health`,
   focus: ({ amount }) => `you gain ${number(amount)} Focus`,
+  shell: ({ gold }) => `a shell closes around you. The next blow breaks it and costs ${gold} gold instead of health`,
   refresh: () => "your dodge is ready again at once",
   cooldowns: ({ seconds }) => `your skills are ready ${number(seconds)} s sooner`,
 };
@@ -93,7 +95,7 @@ const BONUS = {
   unhurt: ({ seconds }) => `while no blow has struck you for ${number(seconds)} s`,
   unstruck: () => "in each zone until the first blow strikes you there",
   gold: ({ per, most }) => `for every ${number(per)} gold you carry, up to ${percent(most)}`,
-  crowd: ({ radius, most }) => `for each enemy within ${number(radius)} m, up to ${percent(most)}`,
+  crowd: ({ radius, most }) => `for each enemy beyond the first within ${number(radius)} m, up to ${percent(most)}`,
 };
 
 /** Bare stat changes share one line. The others are sentences of their own. */
@@ -113,26 +115,30 @@ const RULE = {
 };
 
 function limits({ cooldown, perZone, chance }) {
-  return [chance !== undefined && ` This happens ${percent(chance)} of the time.`, cooldown && ` At most once every ${number(cooldown)} s.`,
+  return [chance !== undefined && ` This happens ${percent(chance)} of the time.`, cooldown && ` At most once ${cooldown === 1 ? "a second" : `every ${number(cooldown)} s`}.`,
     perZone && ` ${sentence(`${times(perZone)} in each zone`)}`].filter(Boolean).join("");
 }
 
+/** A second status on the same enemies does not name them again. */
+const sameEnemies = (entry, before) => entry.do === "status" && before?.do === "status" && Boolean(entry.radius)
+  && entry.radius === before.radius && entry.nearest === before.nearest;
 const moment = ({ on, every, against, cooldown, perZone, chance }) => JSON.stringify([on, every, against, cooldown, perZone, chance]);
 
-function linesFor({ triggers = [], bonuses = [], toll, lastStand, taken, start = {}, stash, sight, effects = {}, unlocks = [] }) {
+function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, stash, sight, effects = {}, unlocks = [] }) {
   const lines = [];
   for (let i = 0; i < triggers.length;) {
     // Effects of the same moment share one sentence.
     const [first] = triggers.slice(i), same = triggers.slice(i).findIndex((entry) => moment(entry) !== moment(first));
     const group = same < 0 ? triggers.slice(i) : triggers.slice(i, i + same);
-    lines.push(sentence(`${WHEN[first.on](first)}, ${list(group.map((entry) => DO[entry.do](entry)))}`) + limits(first));
+    const parts = group.map((entry, n) => sameEnemies(entry, group[n - 1]) ? many(entry.status) : DO[entry.do](entry));
+    lines.push(sentence(`${WHEN[first.on](first)}, ${list(parts)}`) + limits(first));
     i += group.length;
   }
   lines.push(...bonuses.map((entry) => sentence(`you deal ${change(entry.damage)} damage ${BONUS[entry.when](entry)}`)));
-  if (toll) lines.push(sentence(`gold pays for ${percent(toll.share)} of every blow, ${number(toll.gold)} gold for each point of health, until you run out`));
   if (lastStand) {
-    const { gold, health, perZone } = lastStand;
-    lines.push(sentence(`${times(perZone)} in each zone, a blow that would kill you leaves you with ${percent(health)} of your health${gold ? `, for ${gold} gold` : ""}`));
+    const { gold, health, perZone, within } = lastStand;
+    lines.push(sentence(`${times(perZone)} in each zone, a blow that would kill you leaves you with ${percent(health)} of your health${gold ? `, for ${gold} gold` : ""}`)
+      + (within ? ` It must come within ${number(within)} s of dodging through an attack.` : ""));
   }
   if (start.gold) lines.push(sentence(`you start each run with ${start.gold} gold`));
   if (start.points) lines.push(sentence(`you start each run with ${start.points} passive point${start.points === 1 ? "" : "s"}`));
@@ -176,6 +182,7 @@ export const TERMS = {
   marked: "Takes more damage from everything you do.",
   rooted: "Cannot move, but can still attack.",
   slowed: "Moves more slowly. Its attacks keep their speed.",
+  struck: `A blow that costs you health also silences all your extra damage for ${number(SHAKEN)} s. One stopped by a ward or a shell does not.`,
   burning: "Loses health each second. A new burn replaces the old one.",
 };
 
@@ -197,5 +204,6 @@ export function unlockHint(id) {
   if (!rule) return "";
   if (rule.event === "deed") return DEED[rule.deed](rule);
   if (rule.event === "completion") return `Finish a run, won or lost: ${percent(rule.chance)} chance.`;
-  return rule.event === "victory" ? "Win a run." : "Defeat this guardian once.";
+  if (rule.event === "boss") return `Defeat the ${BOSSES.find((boss) => boss.id === rule.boss).name.replace(/^The /, "")} once.`;
+  return rule.event === "victory" ? "Win a run." : "Clear the first floor once.";
 }

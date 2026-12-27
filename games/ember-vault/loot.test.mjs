@@ -11,7 +11,7 @@ import { TRIGGER_ACTIONS } from "./sim/trigger-actions.mjs";
 const everything = [...ITEMS, ...RUN_TREE, ...META_TREE, ...RELICS];
 const sources = everything.flatMap((entry) => [entry, ...entry.synergies ?? []]);
 const triggers = sources.flatMap(({ id, triggers: list = [] }) => list.map((entry) => ({ id, entry })));
-const acts = ({ triggers: list, bonuses, toll, lastStand }) => Boolean(list || bonuses || toll || lastStand);
+const acts = ({ triggers: list, bonuses, lastStand }) => Boolean(list || bonuses || lastStand);
 
 test("the ten items and the relic of older saves are still here, and most items change what happens in a fight", () => {
   for (const id of ["cinder", "heart", "boots", "fang", "coal", "mantle", "longbow", "stride", "bloodstone", "ward"]) assert.ok(ITEMS.some((item) => item.id === id), id);

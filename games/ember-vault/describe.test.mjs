@@ -9,7 +9,7 @@ const TABLES = { ITEMS, RUN_TREE, META_TREE, RELICS };
 const all = Object.values(TABLES).flat();
 const text = (entry) => { const { lines, synergies } = describe(entry); return [...lines, ...synergies.map((synergy) => synergy.text)].join(" "); };
 /** Fields that say what an entry does, as opposed to what it is called and where it stands. */
-const RULES = ["effects", "triggers", "bonuses", "synergies", "toll", "lastStand", "taken", "start", "stash"];
+const RULES = ["effects", "triggers", "bonuses", "synergies", "lastStand", "taken", "start", "stash"];
 /** The same for every stagger, so it is explained once in TERMS. */
 const EXPLAINED = (path, holder) => holder.kind === "stagger" && path === "duration";
 

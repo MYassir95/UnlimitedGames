@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_BONUS } from "./bonuses.mjs";
+import { MAX_BONUS, SHAKEN } from "./bonuses.mjs";
 import { play, record, room } from "./fixtures.mjs";
 
 const near = (actual, expected, text) => assert.ok(Math.abs(actual - expected) < 1e-9, `${text ?? ""} expected ${expected}, got ${actual}`);
@@ -28,10 +28,10 @@ test("each condition strengthens only the blows it names", () => {
     hunted: (w) => w.statuses.apply("one", { kind: "root", duration: 1 }),
     wounded: (w) => strike(w, 70),
     far: (w) => { w.enemies[0].z = 13; },
-    low: (w) => hurt(w, 30),
+    low: (w) => { hurt(w, 30); w.bonuses.struckAt = -Infinity; },
     unhurt: (w) => { play(w, 1); w.time = 20; },
     gold: (w) => { w.hero.gold = 25; },
-    crowd: (w) => { w.enemies[0].z = 10; },
+    crowd: (w) => { w.enemies[0].z = 10; w.enemies.push({ ...w.enemies[0], id: "two" }); },
   };
   const options = { below: 0.5, from: 4.5, per: 10, radius: 3, seconds: 8 };
   for (const [when, prepare] of Object.entries(cases)) {
@@ -92,16 +92,24 @@ test("a ward takes the blow first, does not add up, and runs out by itself", () 
   assert.equal(hurt(world, 5), 5);
 });
 
-test("gold pays for part of a blow at its price until the purse is empty", () => {
-  const world = owning({ toll: { share: 0.5, gold: 2 } });
-  world.hero.gold = 25;
-  const events = record(world, "gold");
-  assert.equal(hurt(world, 20), 10);
-  assert.equal(world.hero.gold, 5);
-  assert.equal(hurt(world, 20), 17.5);
-  assert.equal(world.hero.gold, 0);
+test("a shell rises only on an evade, breaks instead of the hero and needs its price", () => {
+  const world = owning({ triggers: [{ on: "evade", do: "shell", gold: 15 }] });
+  world.hero.gold = 32;
+  const events = record(world, "shell:broken", "shell:raised");
+  const evade = () => world.bus.emit("vault:dodge:evade", { attackerId: "one", attack: "rake" });
+  assert.equal(hurt(world, 20), 20, "nothing to begin with");
+  evade();
+  assert.equal(hurt(world, 3, { overTime: true }), 3, "a tick is not worth breaking for");
+  assert.equal(hurt(world, 20), 0);
   assert.equal(hurt(world, 20), 20);
-  assert.deepEqual(events.map(({ amount }) => amount), [-20, -5]);
+  play(world, 60);
+  evade();
+  assert.equal(hurt(world, 20), 0);
+  assert.equal(world.hero.gold, 2);
+  play(world, 60);
+  evade();
+  assert.equal(hurt(world, 5), 5, "too poor");
+  assert.deepEqual(events.map(({ event }) => event), ["shell:raised", "shell:broken", "shell:raised", "shell:broken", "shell:raised"]);
 });
 
 test("a last stand costs its price, leaves its health, and stays used after a reload", () => {
@@ -119,6 +127,34 @@ test("a last stand costs its price, leaves its health, and stays used after a re
   const poor = owning({ lastStand: { gold: 30, health: 0.1, perZone: 1 } });
   hurt(poor, 500);
   assert.equal(poor.hero.hp, 0);
+});
+
+test("a last stand that asks for a recent evade ignores a hero who never dodged", () => {
+  const cautious = () => owning({ lastStand: { health: 0.1, perZone: 1, within: 5 } });
+  const idle = cautious();
+  hurt(idle, 500);
+  assert.equal(idle.hero.hp, 0);
+  for (const [frames, health] of [[60, 12], [6 * 60, 0]]) {
+    const world = cautious();
+    world.enemies[0].timer = 1000;
+    world.bus.emit("vault:dodge:evade", { attackerId: "one", attack: "rake" });
+    play(world, frames);
+    hurt(world, 500);
+    assert.equal(world.hero.hp, health);
+  }
+});
+
+test("a blow that strikes the hero silences every bonus for a moment, one that a ward stops does not", () => {
+  const world = owning({ bonuses: [{ when: "fresh", damage: 0 }, { when: "far", from: 0, damage: 0.5 }] });
+  near(strike(world), 15);
+  world.bonuses.raiseWard(10, 5);
+  hurt(world, 10);
+  near(strike(world), 15);
+  hurt(world, 10);
+  world.bonuses.prepare(0.5, 5, "dagger");
+  near(strike(world), 10);
+  world.time += SHAKEN;
+  near(strike(world), 20, "the prepared hit was kept");
 });
 
 test("a price in damage taken is real", () => {
