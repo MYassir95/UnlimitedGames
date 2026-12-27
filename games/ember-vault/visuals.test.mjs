@@ -8,6 +8,7 @@ import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
 import { parseMotion } from "./render/motion.mjs";
+import { SHIELD_FACE } from "./effects.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { openEnemy, takeCounter } from "./guard.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
@@ -133,6 +134,24 @@ test("an opened enemy reels and carries a mark until it has been countered", () 
   }
 });
 
+test("the mark over an open enemy runs down with the opening, however long it is", () => {
+  for (const [kind, seconds] of [["husk", 1.5], ["elite", 1.5], ["boss", 4]]) {
+    const overlays = createOverlays(), state = createEnemyAttack(), enemy = { id: kind, hp: 100, maxHp: 100, boss: kind === "boss", elite: kind === "elite" };
+    const left = () => {
+      overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
+      let value = null;
+      overlays.object.traverseVisible((node) => { value = node.material?.uniforms?.uLeft?.value ?? value; });
+      return value;
+    };
+    openEnemy(state, seconds);
+    assert.equal(left(), 1, kind);
+    state.opened = seconds / 4;
+    assert.ok(Math.abs(left() - 0.25) < 1e-9, kind);
+    openEnemy(state, seconds);
+    assert.equal(left(), 1, `${kind} opened again`);
+  }
+});
+
 const LOWERED = { up: false, parried: false, points: 50, broken: 0 }, RAISED = { ...LOWERED, up: true };
 
 /** Plays one Warden through [guard, seconds, attack] steps, and reads points in its own space after each. */
@@ -161,6 +180,15 @@ test("the shield comes up in front of the chest, flies aside when it breaks, and
   assert.ok(hit.handL.z < up.handL.z - 0.05, "a blow drives it back");
   assert.ok(broke.handL.x > 0.45, "a break throws it wide");
   assert.ok(after.handL.distanceTo(idle.handL) < 0.05, "carried again");
+});
+
+test("block effects start on the face of the raised shield", () => {
+  const actor = figure("warden");
+  for (let i = 0; i < 12; i += 1) actor.update(still, { time: 10 + i / 60, guard: RAISED });
+  actor.object.updateMatrixWorld(true);
+  // The middle of the drawn shield's front, in the space of the hand that carries it.
+  const face = actor.anchors.handL.localToWorld(new Vector3(-0.135, -0.081, 0.07));
+  assert.ok(face.distanceTo(new Vector3(still.x + SHIELD_FACE.side, SHIELD_FACE.up, still.z + SHIELD_FACE.ahead)) < 0.12, face.toArray().join());
 });
 
 test("a timed block sweeps the shield aside even on a tap, and only the next attack is the counter thrust", () => {

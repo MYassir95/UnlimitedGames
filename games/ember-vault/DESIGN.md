@@ -112,8 +112,7 @@ the round attacks. The leak decides most of this: the guard refills between a gu
 blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an `effects` entry named
 `timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
 `guardState()` gives the HUD the guard left and whether the shield is up, broken or
-ready to be timed. None of it is saved. The mark over an open enemy, the Block meter
-and the sounds are stand-ins. `shield()` in `render/figure-actor.mjs` only reads this state to pick
+ready to be timed. None of it is saved. The Block meter and the sounds are stand-ins. `shield()` in `render/figure-actor.mjs` only reads this state to pick
 the Warden's poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
 
 Combat exposes game-local bus events for presentation integrations:
@@ -137,10 +136,17 @@ dodge dust, the ground thrown up by enemy blows, and falling bodies' dust and as
 It holds state, timing, sizes and colours (`STYLES`, `SWING`) and
 only writes sprites and bands into a batch, so the renderer can change without
 touching it. It is capped by `EFFECT_LIMITS`, freezes during hit stop, and does
-nothing while high effects are off. Effects are matter first (dust, stone, wood, ash) with
+nothing while high effects are off, except for the shield. Effects are matter first (dust, stone, wood, ash) with
 a few small sparks. Burning ground belongs to the wind-up warnings, which are drawn after
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
+
+The `vault:guard:*` events have effects of their own, placed on the raised shield (`SHIELD_FACE`, which a test compares
+with the posed figure). A held blow lights the shield's rim and sprays sparks and splinters off its edge. A timed one is
+paler and drives everything at the attacker. A broken guard has no flash: the rim glows dull red, parts and drops among
+wood and dirt thrown back past the hero. The counter is the heaviest, and only the enemy it was aimed at gets it.
+The rim shows through bodies, so an enemy pressed against the shield cannot hide it. With high effects off these four
+stay, with fewer particles, because a held blow would otherwise look like a missed one.
 
 ## Rendering
 
@@ -171,6 +177,8 @@ numbers match the picture.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.
+  An open enemy carries a cracked iron shield instead. Its bright metal drains and its halves close as `opened` runs
+  out. It also keeps clear of the hero, and lies under every "!".
 - `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch, and lights smoke,
   debris and blade trails with the sun, its shadows and the braziers.
 - `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by
