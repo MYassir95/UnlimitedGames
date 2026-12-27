@@ -12,13 +12,16 @@ import { createArpgCamera, createArpgRuntime, getPlayerMovement, createPointerRa
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, REGIONS, RELICS, RUN_TREE } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { BUILD_LIMIT, describeEffects } from "./meta-tree.mjs";
+import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, takesSlot, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { activeNodes, buyNode, canRefund, createPassives, enemyScale, FOCUS_TEXT, healedTo, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, scoutedPlaces, shopPrice, slotsUsed } from "./passives.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, clearLine, createDodge,
   createEnemyAttack, createHitStop, DODGE, isAttacking, isDodging, isInvulnerable, knockback, leapStep, moveFar, refitBossHealth,
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
+import { counterTargets, createGuard, GUARD, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
 import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
@@ -48,6 +51,7 @@ const numbers = document.querySelector("#numbers");
 const menuButton = document.querySelector("#menu");
 const hint = document.querySelector("#hint");
 const dodgeMeter = document.querySelector("#dodge");
+const blockMeter = document.querySelector("#block");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
 const bus = createEventBus();
@@ -83,10 +87,13 @@ let deathTimer = 0;
 let playerAttack = { cooldown: 0, pending: 0 };
 let bufferedAttack = false;
 let dodge = createDodge();
+let passives = createPassives();
 const pointer = createPointerControls();
 let routeTimer = 0;
 let projectiles = [];
 let enemyAttacks = new Map();
+let guard = createGuard();
+let guardStrike = false;
 let hitStop = createHitStop();
 let saveTimer = 0;
 let hudTimer = 0;
@@ -133,6 +140,7 @@ function setControls(layout) {
   mouseTarget = null;
   bufferedAttack = false;
   dodge.wanted = 0;
+  guard.wanted = 0;
   hint.querySelector("p").replaceChildren(...LAYOUTS[preferences.controls].hint.flatMap(([key, action], index) => {
     const name = document.createElement("b");
     name.textContent = key;
@@ -158,14 +166,39 @@ function nodeEntries(tree, prefix) {
 function stats() {
   const hero = CLASSES.find((entry) => entry.id === data.classId);
   const entries = [
-    ...nodeEntries(META_TREE, "meta:"),
+    ...activeNodes(meta),
     ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id)),
     ...itemEffects(ITEMS.filter((item) => data.player.items.includes(item.id))),
     ...RELICS.filter((item) => item.id === data.relic),
   ];
   if (data.subclass) entries.push({ effects: hero.subclassBonus });
-  return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1 }, entries);
+  return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1,
+    ...(hero.shield ? GUARD : {}) }, entries);
 }
+
+/** Returns the price of upgrades from the old permanent tree, once no run depends on them. */
+function convertOldUpgrades() {
+  const embers = refundLegacy(meta);
+  if (!embers) return;
+  preferences.refundedEmbers = embers;
+  saveMeta();
+}
+
+function healHero(amount, source) {
+  const healing = healedTo(stats(), data.player.hp, amount) - data.player.hp;
+  if (healing > 0) runtime.health.heal("hero", healing, source);
+}
+
+/** Lands the hero's hit on an enemy, with everything the passives add to it. A counter may also strike the enemies near it. */
+function strikeEnemy(target, details, struck = [target]) {
+  const p = data.player, attributes = stats();
+  const { amount, heal } = passives.strike(attributes, { target, player: p, attack: enemyAttacks.get(target.id), counter: details.counter,
+    moving: Math.hypot(velocity.x, velocity.z) > attributes.speed * 0.4 });
+  for (const { id } of struck) bus.emit("rpg:damage:request", { targetId: id, attackerId: "hero", amount, ...details });
+  if (heal) healHero(heal, "riposte");
+}
+
+const hasShield = () => Boolean(CLASSES.find((entry) => entry.id === data.classId).shield);
 
 function checkpoint() {
   if (!data || run.state?.status !== "active") return;
@@ -227,19 +260,25 @@ function showOutcome(victory, floorNumber) {
 
 /** The permanent passives, as the tree screen needs them. Embers are spent between descents only. */
 function metaTree() {
-  const owned = () => nodeEntries(META_TREE, "meta:").map((node) => node.id), locked = Boolean(savedRun());
-  const canTake = (id) => !locked && canBuyNode(META_TREE, owned(), id) && meta.getCurrency("embers") >= META_TREE.find((node) => node.id === id).cost;
-  return { tree: META_TREE, regions: REGIONS, owned, canTake, points: () => meta.getCurrency("embers"),
-    note: locked ? "Embers can be spent once your current descent is over." : "Kept for every descent. Embers spent here do not come back.",
-    take(id) {
-      if (!canTake(id) || !meta.spend("embers", META_TREE.find((node) => node.id === id).cost, "meta-upgrade")) return;
-      meta.unlock(`meta:${id}`);
-      saveMeta();
-    },
+  // Embers may only move between descents; the rules in passives.mjs leave that to this screen.
+  const locked = Boolean(savedRun()), owned = () => ownedNodes(meta), embers = () => meta.getCurrency("embers");
+  const change = (apply) => { apply(); saveMeta(); }, taken = () => META_TREE.filter(({ id }) => meta.isUnlocked(`meta:${id}`));
+  const percent = (value) => `${value < 0 ? "" : "+"}${Math.round(value * 100)}%`;
+  return { tree: META_TREE, regions: REGIONS, owned, points: embers, rule: FOCUS_TEXT,
+    canTake: (id) => !locked && canBuyNode(META_TREE, owned(), id) && embers() >= META_TREE.find((node) => node.id === id).cost,
+    note: locked ? "Embers can be spent once your current descent is over." : "Kept for every descent. Between descents, embers come back in full.",
+    take: (id) => change(() => buyNode(meta, id)),
+    refund: locked ? null : { allowed: (id) => canRefund(owned(), id), give: (id) => change(() => refundNode(meta, id)) },
+    reset: locked ? null : () => change(() => refundAll(meta)),
+    slots: { most: BUILD_LIMIT, used: () => slotsUsed(owned()), takes: takesSlot },
+    classNames: Object.fromEntries(CLASSES.map(({ id, name }) => [id, name])),
     summary() {
-      const total = applyEffects({}, nodeEntries(META_TREE, "meta:"));
-      return [...statNames.map(([key, name]) => [name, `+${round(total[key] ?? 0)}`]), ["Enemy strength", `${Math.round(100 + (total.enemyMultiplier ?? 0) * 100)}%`], ["Embers earned", `${Math.round(100 + (total.rewardMultiplier ?? 0) * 100)}%`]];
-    } };
+      const total = applyEffects({}, taken().filter(({ kind }) => kind === "hardship")), both = total.enemyMultiplier ?? 0, guardians = total.guardianPower ?? 0;
+      return [["Enemy health", both + (total.enemyHealth ?? 0)], ["Enemy damage", both + (total.enemyDamage ?? 0)], ["Enemy speed", total.enemySpeed ?? 0], ["Guardian strength", guardians]]
+        .filter(([, value]) => value).map(([name, value]) => [name, percent(value)])
+        .concat(total.elites ? [["Elite packs in a zone", `+${total.elites}`]] : [], [["Embers earned", percent(total.rewardMultiplier ?? 0)]]);
+    },
+    lines: () => describeEffects(applyEffects({}, taken().filter(({ kind }) => kind !== "hardship"))).split("; ").filter(Boolean) };
 }
 
 const statNames = [["health", "Health"], ["damage", "Damage"], ["range", "Reach"], ["speed", "Speed"]];
@@ -272,6 +311,8 @@ function updateMaxHealth(previousHealth) {
 }
 
 function startRun() {
+  // A run kept from an older version ends here, and with it the older passives.
+  convertOldUpgrades();
   run = makeRun(meta.isUnlocked("floor:3") ? 3 : 2);
   const hero = CLASSES.find((entry) => entry.id === preferences.classId);
   const initial = {
@@ -284,6 +325,10 @@ function startRun() {
     zone: null,
   };
   data = initial;
+  const bonuses = stats();
+  initial.player.points = bonuses.startPoints ?? 0;
+  initial.player.gold = bonuses.startGold ?? 0;
+  if (bonuses.startItem) initial.player.items = [pickItem(ITEMS.filter((item) => initial.itemPool.includes(item.id)), { next: Math.random }, bonuses.luck).id];
   initial.player.hp = stats().health;
   run.start({ data: initial });
 }
@@ -295,24 +340,24 @@ function makeRun(maxFloors = 2) {
 
 function newZoneState() {
   const rng = createRng(`${run.state.seed}:${run.state.floor}:contents`);
-  const multiplier = stats().enemyMultiplier;
+  const attributes = stats(), foe = enemyScale(attributes), guardian = enemyScale(attributes, true);
   const level = run.state.floor;
-  const enemies = floor.encounters.flatMap((pack) => pack.cells.map((cell, index) => {
-    const elite = pack.elite && index === 0;
-    const hp = (25 + level * 8) * multiplier * (elite ? 1.6 : 1);
+  const enemies = floor.encounters.flatMap((pack, packIndex) => pack.cells.map((cell, index) => {
+    const elite = (pack.elite || packIndex <= (attributes.elites ?? 0)) && index === 0;
+    const hp = (25 + level * 8) * foe.health * (elite ? 1.6 : 1);
     return { id: `${pack.id}-${index}`, ...worldAt(cell), hp, maxHp: hp,
-      damage: (5 + level * 2) * multiplier * (elite ? 1.3 : 1), speed: 1.15 + level * 0.1,
+      damage: (5 + level * 2) * foe.damage * (elite ? 1.3 : 1), speed: (1.15 + level * 0.1) * foe.speed,
       xp: elite ? 20 : 12, timer: 0.8, elite };
   }));
   const definition = BOSSES[level - 1];
-  const boss = { id: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
-    maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
-    speed: definition.speed, xp: definition.xp, timer: 1, boss: true };
+  const boss = { id: definition.id, ...worldAt(floor.arena.center), hp: definition.health * guardian.health,
+    maxHp: definition.health * guardian.health, damage: definition.damage * guardian.damage,
+    speed: definition.speed * guardian.speed, xp: definition.xp, timer: 1, boss: true };
   const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
-  const treasure = pickItem(eligible, rng);
-  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng);
+  const treasure = pickItem(eligible, rng, attributes.luck);
+  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng, attributes.luck);
   return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
-    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
+    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: Boolean(attributes.noShop) } };
 }
 
 function enterZone(zone, seed) {
@@ -344,7 +389,7 @@ scenes.add("run", {
       delete data.rooms;
       delete data.current;
     }
-    refitBossHealth(data.zone.boss, BOSSES[context.state.floor - 1].health * stats().enemyMultiplier);
+    refitBossHealth(data.zone.boss, BOSSES[context.state.floor - 1].health * enemyScale(stats(), true).health);
     for (const actor of [data.player, ...data.zone.enemies, data.zone.boss]) {
       if (!canStand(actor.x, actor.z, Boolean(actor.boss && data.zone.arenaLocked))) {
         const cells = [];
@@ -367,6 +412,10 @@ scenes.add("run", {
     playerAttack = { cooldown: 0, pending: 0 };
     bufferedAttack = false;
     dodge = createDodge();
+    passives = createPassives();
+    guard = createGuard(stats().guardPoints);
+    guardStrike = false;
+    blockMeter.hidden = !hasShield();
     pointer.release();
     projectiles = [];
     enemyAttacks = new Map();
@@ -379,7 +428,8 @@ scenes.add("run", {
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
       level: data.player.level, xp: data.player.xp, curve: { baseXp: 24, growth: 1.1 },
     } });
-    runtime.health.register({ id: "hero", maxHealth: stats().health, health: data.player.hp });
+    runtime.health.register({ id: "hero", maxHealth: stats().health, health: Math.min(stats().health, data.player.hp) });
+    if (isNewFloor && context.state.floor > 1) healHero(stats().health * (stats().zoneHeal ?? 0), "new-zone");
     for (const enemy of [...data.zone.enemies, data.zone.boss]) {
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
     }
@@ -391,6 +441,7 @@ scenes.add("run", {
     titleScene = null;
     screens.close();
     revealMap();
+    if (isNewFloor) for (const place of scoutedPlaces(stats(), floor)) revealMap(place);
     checkpoint();
     updateHud();
   },
@@ -406,19 +457,21 @@ bus.on("rpg:health:changed", ({ targetId, health }) => {
     if (enemy) enemy.hp = health;
   }
 });
-bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind }) => {
+bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, blocked = null, counter = false }) => {
   if (!data?.zone) return;
-  animations.get(targetId)?.trigger("hit");
   const target = targetId === "hero" ? data.player : [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!target) return;
-  hitStop.impact({ killing: target.hp <= 0, heavy: amount >= 25 || Boolean(target.boss) });
+  // The shield took it: the hero stands firm and only a little gets through.
+  const held = blocked === "block" && target.hp > 0;
+  if (!held) animations.get(targetId)?.trigger("hit");
+  hitStop.impact({ killing: target.hp <= 0 || counter, heavy: amount >= 25 || Boolean(target.boss) });
   const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
   if (direction && targetId !== "hero" && !braced) knockback(target, direction, moveActor);
   bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-    killing: target.hp <= 0, direction, projectileKind });
+    killing: target.hp <= 0, direction, projectileKind, blocked, counter });
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
-  flashes.set(targetId, visualTime + HIT_FLASH);
-  if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2 : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
+  if (!held) flashes.set(targetId, visualTime + HIT_FLASH);
+  if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? (held ? 0.08 : 0.2) : 0.1 + (counter ? 0.08 : 0) + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
   if (!(view.size.width > 0 && view.size.height > 0)) return;
   const matrix = camera.getViewProjection(view.size.width / view.size.height);
   const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
@@ -426,7 +479,7 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   if (w <= 0) return;
   const element = document.createElement("span");
   element.className = "damage-number";
-  element.textContent = String(Math.ceil(amount));
+  element.textContent = `${Math.ceil(amount)}${counter ? "!" : ""}`;
   element.style.left = `${(1 + (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w) * 50}%`;
   element.style.top = `${(1 - (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w) * 50}%`;
   numbers.append(element);
@@ -442,14 +495,15 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
   const enemy = [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!enemy) return;
   enemyAttacks.delete(enemy.id);
-  const result = runtime.progression.gain(enemy.xp, targetId);
+  const result = runtime.progression.gain(Math.round(enemy.xp * (1 + (stats().xpGain ?? 0))), targetId);
   data.player.level = result.level;
   data.player.xp = result.xp;
   data.player.gold += enemy.boss ? 6 : 2;
+  healHero(stats().killHeal ?? 0, "kill");
   if (enemy.boss) {
     data.zone.bossDefeated = true;
     data.zone.arenaLocked = false;
-    runtime.health.heal("hero", stats().health * 0.25, "guardian-defeated");
+    healHero(stats().health * Math.max(0, 0.25 + (stats().guardianHeal ?? 0)), "guardian-defeated");
     unlock("boss", { boss: enemy.id });
     lastMessage = "The guardian has fallen. Enter the portal.";
   } else lastMessage = `Enemy defeated. +${enemy.xp} XP, +2 gold.`;
@@ -457,10 +511,13 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
   updateHud();
 });
 
+bus.on("vault:dodge:evade", () => passives.evaded());
+
 function finishRun(victory) {
   enemyAttacks.clear();
-  const reward = Math.floor(run.state.floor * 3 * stats().rewardMultiplier);
+  const reward = runEmbers({ floor: run.state.floor, guardians: run.state.floor - (data.zone.bossDefeated ? 0 : 1), multiplier: stats().rewardMultiplier });
   meta.grant("embers", reward, victory ? "victory" : "death");
+  convertOldUpgrades();
   unlock("completion", {});
   if (victory) unlock("victory", {});
   saveMeta();
@@ -483,7 +540,7 @@ function takeItem(kind) {
   const state = data.zone[kind];
   if (Math.hypot(data.player.x - floor[kind].x * TILE_SIZE, data.player.z - floor[kind].y * TILE_SIZE) > 3) return;
   if (state.claimed) return;
-  const price = kind === "shop" ? 5 : 0;
+  const price = kind === "shop" ? shopPrice(state) : 0;
   if (data.player.gold < price) return;
   const previousHealth = stats().health;
   data.player.gold -= price;
@@ -495,6 +552,11 @@ function takeItem(kind) {
     updateMaxHealth(previousHealth);
     lastMessage = `Acquired ${item.name}: ${item.description}.`;
   } else lastMessage = `Already carrying ${item.name}.`;
+  if (kind === "shop" && stats().restock && !state.restocked) {
+    const left = ITEMS.filter((entry) => data.itemPool.includes(entry.id) && !data.player.items.includes(entry.id) && entry.id !== data.zone.treasure.item);
+    const next = pickItem(left, createRng(`${run.state.seed}:${run.state.floor}:restock`), stats().luck);
+    if (next) Object.assign(state, { item: next.id, claimed: false, restocked: true });
+  }
   checkpoint();
   updateHud();
 }
@@ -507,7 +569,7 @@ function updateHud() {
   const cell = cellAt(p.x, p.z);
   const near = (point) => Math.hypot(p.x - point.x * TILE_SIZE, p.z - point.y * TILE_SIZE) < 3;
   const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, data.zone.treasure.claimed,
-    data.zone.shop.claimed, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
+    data.zone.shop.claimed, data.zone.shop.item, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
   if (hudKey === lastHudKey) return;
   lastHudKey = hudKey;
   actions.replaceChildren();
@@ -516,7 +578,7 @@ function updateHud() {
     const state = data.zone[kind];
     if (!state.claimed && state.item && Math.hypot(p.x - floor[kind].x * TILE_SIZE, p.z - floor[kind].y * TILE_SIZE) < 3) {
       const item = ITEMS.find((entry) => entry.id === state.item);
-      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? " (5 gold)" : ""}`, () => takeItem(kind), kind === "shop" && p.gold < 5);
+      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? ` (${shopPrice(state)} gold)` : ""}`, () => takeItem(kind), kind === "shop" && p.gold < shopPrice(state));
     }
   }
   if (canUsePortal(data.zone, p, floor)) button(actions, run.state.floor === run.state.maxFloors ? "Complete descent" : "Enter portal", nextFloor);
@@ -566,12 +628,11 @@ function updateStatus() {
   message.textContent = lastMessage;
 }
 
-function revealMap() {
-  const found = new Set(data.zone.explored);
-  const cell = cellAt(data.player.x, data.player.z);
-  for (let y = Math.max(0, cell.y - 4); y <= Math.min(floor.height - 1, cell.y + 4); y++) {
-    for (let x = Math.max(0, cell.x - 4); x <= Math.min(floor.width - 1, cell.x + 4); x++) {
-      if (Math.hypot(x - cell.x, y - cell.y) <= 4) found.add(y * floor.width + x);
+function revealMap(cell = cellAt(data.player.x, data.player.z)) {
+  const found = new Set(data.zone.explored), sight = 4 + (stats().sight ?? 0);
+  for (let y = Math.max(0, cell.y - sight); y <= Math.min(floor.height - 1, cell.y + sight); y++) {
+    for (let x = Math.max(0, cell.x - sight); x <= Math.min(floor.width - 1, cell.x + sight); x++) {
+      if (Math.hypot(x - cell.x, y - cell.y) <= sight) found.add(y * floor.width + x);
     }
   }
   data.zone.explored = [...found];
@@ -624,6 +685,7 @@ function pressPointer(event) {
   mouseTarget = hit?.entity.id ?? null;
   if (mouseTarget) {
     pointer.pickEnemy();
+    guardStrike = true;
     routeTo(point);
   } else walkToward(point);
 }
@@ -678,6 +740,27 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+const GUARD_LESSONS = {
+  timed: "Timed block. Strike now for a heavy counter.",
+  break: "Shield broken. Dodge until it is back.",
+  round: "Round attacks go under the shield. Dodge them.",
+  behind: "The shield only covers your front.",
+};
+
+/** An enemy's blow reaches the hero: the shield may stop it, take most of it, or be no use against it. */
+function takeBlow(enemy, attack, { id, at, area, damage }, attributes) {
+  const p = data.player, blow = guardBlow(guard, { damage, from: at === "target" ? enemy : area, hero: p, facing: aim, shape: area.shape }, attributes);
+  const { result, reason } = blow, source = { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss) };
+  if (result) bus.emit(`vault:guard:${result}`, { ...source, x: p.x, z: p.z, dx: aim.x, dz: aim.z, share: guardState(guard, attributes).share });
+  else if (reason) bus.emit("vault:guard:bypass", { ...source, reason });
+  lastMessage = GUARD_LESSONS[result ?? reason] ?? lastMessage;
+  if (result === "timed") {
+    openEnemy(attack, attributes.openTime);
+    hitStop.impact({ heavy: true });
+    if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.1, duration: 0.15 });
+  } else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: passives.suffer(attributes, p, blow.damage), blocked: result });
+}
+
 function update(dt) {
   if (data && run.state?.status === "active" && !overlay.children.length && hitStop.consume(dt)) { smoothing.hold(); return; }
   smoothing.begin(camera.target, visualTime);
@@ -694,6 +777,7 @@ function update(dt) {
   smoothing.pose(enemyAttacks, dodge);
   const p = data.player;
   const attributes = stats();
+  passives.update(dt);
   const enemies = [...data.zone.enemies, data.zone.boss];
   const motionFor = (id, actor) => {
     if (!animations.has(id)) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
@@ -746,7 +830,18 @@ function update(dt) {
     if (!pointer.holdingEnemy) mouseTarget = null;
     bus.emit("vault:dodge:start", { x: p.x, z: p.z, dx: dodge.dx, dz: dodge.dz, duration: DODGE.duration });
   }
-  const dodging = isDodging(dodge);
+  const dodging = isDodging(dodge), shielded = hasShield(), blockHeld = shielded && input.isActionDown("block");
+  let raisedNow = false;
+  if (shielded) {
+    raisedNow = updateGuard(guard, dt, { pressed: input.wasActionPressed("block"), held: blockHeld, busy: dodging, swinging: playerAttack.cooldown > 0 }, attributes);
+    if (raisedNow) {
+      cancelPlayerAttack(playerAttack);
+      bufferedAttack = false;
+      guardStrike = false;
+      bus.emit("vault:guard:raise", { x: p.x, z: p.z, dx: aim.x, dz: aim.z, timed: guard.timed });
+    }
+  }
+  const pace = attributes.speed * (guard.raised ? attributes.blockSpeed : 1);
   if (dx || dz) { path = []; mouseTarget = null; }
   else if (path.length) {
     const target = path[0];
@@ -755,8 +850,8 @@ function update(dt) {
     else { dx = (target.x - p.x) / distance; dz = (target.z - p.z) / distance; }
   }
   const response = 1 - Math.exp(-12 * dt);
-  velocity.x += (dx * attributes.speed - velocity.x) * response;
-  velocity.z += (dz * attributes.speed - velocity.z) * response;
+  velocity.x += (dx * pace - velocity.x) * response;
+  velocity.z += (dz * pace - velocity.z) * response;
   const rolled = advanceDodge(dodge, dt);
   if (dodging) {
     velocity = { x: dodge.dx * attributes.speed, z: dodge.dz * attributes.speed };
@@ -778,22 +873,35 @@ function update(dt) {
   if (advancePlayerAttack(playerAttack, dt)) {
     if (data.classId === "warden") {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
-      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage, direction: { ...aim } });
+      if (target) {
+        const counter = takeCounter(enemyAttacks.get(target.id));
+        const struck = counter ? counterTargets(target, enemies, attributes.counterArea)
+          .filter((enemy) => enemy === target || ((!enemy.boss || data.zone.arenaLocked) && clearLine(floor, target, enemy))) : [target];
+        if (counter) bus.emit("vault:guard:counter", { targetId: target.id, struck: struck.map(({ id }) => id), x: target.x, z: target.z });
+        strikeEnemy(target, { direction: { ...aim }, counter }, struck);
+      }
     } else {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
       const direction = target ? aimDirection(p, target, aim) : aim;
       const projectile = { kind: data.classId, x: p.x, z: p.z, dx: direction.x, dz: direction.z,
-        speed: 18, range: attributes.range, remaining: attributes.range, damage: attributes.damage };
+        speed: 18, range: attributes.range, remaining: attributes.range };
       projectiles.push(projectile);
       bus.emit("vault:projectile:spawn", { ...projectile });
     }
   }
-  bufferedAttack ||= attackPressed;
-  if (!isDodging(dodge) && (pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget) && playerAttack.cooldown <= 0) {
+  bufferedAttack ||= attackPressed && !raisedNow;
+  guardStrike &&= Boolean(mouseTarget);
+  // Behind the shield only a new press or a newly picked enemy strikes; a button that is merely still down waits.
+  const guarding = shielded && (guard.raised || (blockHeld && guard.broken <= 0));
+  const wantsAttack = guarding ? mayStrike(guard, attributes) && (bufferedAttack || guardStrike)
+    : pointer.attacking || input.isActionDown("attack") || bufferedAttack || mouseTarget;
+  if (!isDodging(dodge) && wantsAttack && playerAttack.cooldown <= 0) {
     const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
     if (target || !mouseTarget) {
+      lowerGuard(guard);
       startPlayerAttack(playerAttack);
       bufferedAttack = false;
+      guardStrike = false;
       heroMotion.trigger("attack");
       bus.emit("vault:attack:start", { attackerId: "hero", classId: data.classId });
     } else if (aimedEnemy && !path.length) {
@@ -804,8 +912,7 @@ function update(dt) {
     const result = advanceProjectile(projectile, dt, floor, enemies, data.zone.arenaLocked);
     bus.emit("vault:projectile:move", { ...projectile });
     if (result?.type === "hit") {
-      bus.emit("rpg:damage:request", { targetId: result.target.id, attackerId: "hero", amount: projectile.damage,
-        direction: { x: projectile.dx, z: projectile.dz }, projectileKind: projectile.kind });
+      strikeEnemy(result.target, { direction: { x: projectile.dx, z: projectile.dz }, projectileKind: projectile.kind });
     }
     return !result;
   });
@@ -833,7 +940,7 @@ function update(dt) {
       attack = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, attack);
     }
-    if (!isAttacking(attack) && distance > 1) {
+    if (!isAttacking(attack) && !isOpen(attack) && distance > 1) {
       const current = cellAt(enemy.x, enemy.z);
       if (enemy.waypoint && Math.hypot(enemy.waypoint.x - enemy.x, enemy.waypoint.z - enemy.z) < 0.15) delete enemy.waypoint;
       if (!enemy.waypoint) {
@@ -864,15 +971,15 @@ function update(dt) {
       moveFar(enemy, direction, leap, moveActor, Boolean(enemy.boss));
     }
     if (event === "impact") {
-      const { attack: { id, damage }, area } = attack;
+      const { attack: { id, damage, at }, area } = attack;
       bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss), area: { ...area } });
       if (areaHits(floor, area, p)) {
         if (isInvulnerable(dodge)) bus.emit("vault:dodge:evade", { attackerId: enemy.id, attack: id });
-        else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage * damage });
+        else takeBlow(enemy, attack, { id, at, area, damage: enemy.damage * damage }, attributes);
       }
       if (p.hp <= 0) deathTimer = 0.75;
     }
-    const facing = attack.area ? Math.atan2(attack.area.dx, attack.area.dz) : Math.atan2(p.x - enemy.x, p.z - enemy.z);
+    const facing = isOpen(attack) ? enemyMotion.sample().yaw : attack.area ? Math.atan2(attack.area.dx, attack.area.dz) : Math.atan2(p.x - enemy.x, p.z - enemy.z);
     enemyMotion.update({ x: enemy.x, z: enemy.z, yaw: facing, dead: enemy.hp <= 0 }, dt);
     if (p.hp <= 0) break;
   }
@@ -880,6 +987,11 @@ function update(dt) {
   heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(facing.x, facing.z) }, dt);
   dodgeMeter.style.setProperty("--fill", `${(1 - dodge.cooldown / DODGE.cooldown) * 100}%`);
   dodgeMeter.classList.toggle("waiting", dodge.cooldown > 0);
+  if (shielded) {
+    const { share, broken, raised } = guardState(guard, attributes);
+    blockMeter.style.setProperty("--fill", `${share * 100}%`);
+    blockMeter.style.color = broken ? "#8d867b" : raised ? "#fff1d8" : "#cfc5b6";
+  }
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
   camera.follow({
@@ -913,6 +1025,7 @@ function render(alpha) {
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
   const rolled = smoothing.dodge(dodge, drawn.alpha);
   view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    guard: guard.raised && data?.player.hp > 0 ? { parried: guard.parried } : null,
     dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   camera.setTarget(target);
@@ -928,6 +1041,7 @@ try {
 run = makeRun();
 const savedMeta = store.load("roguelike:meta", null);
 if (savedMeta) meta.restore(savedMeta);
+if (!savedRun()) convertOldUpgrades();
 // A saved descent is only opened when the player continues it, so there is one zone to build here either way.
 screens.title();
 warnStorage();

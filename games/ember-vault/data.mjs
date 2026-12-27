@@ -1,7 +1,7 @@
-import { EXTRA_ITEMS, EXTRA_META_NODES, EXTRA_RUN_NODES } from "./progression-data.mjs";
+import { EXTRA_ITEMS, EXTRA_RUN_NODES } from "./progression-data.mjs";
 
 export const CLASSES = [
-  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 20 } },
+  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, shield: true, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 20 } },
   { id: "arcanist", name: "Arcanist", health: 85, damage: 24, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 5 } },
   { id: "ranger", name: "Ranger", health: 95, damage: 17, range: 5.5, speed: 4.6, color: "#9ccf85", subclass: "Stalker", subclassBonus: { speed: 0.5 } },
 ];
@@ -15,16 +15,7 @@ export const RUN_TREE = [
   ...EXTRA_RUN_NODES,
 ];
 
-export const META_TREE = [
-  { id: "kindle", name: "Kindle", description: "+10 health", cost: 2, requires: [], x: 1, y: 0, effects: { health: 10 } },
-  { id: "edge", name: "Edge", description: "+3 damage", cost: 3, requires: ["kindle"], x: 0, y: 1, effects: { damage: 3 } },
-  { id: "ordeal", name: "Ordeal", description: "Enemies +35% health and damage; +50% embers", cost: 3, requires: ["kindle"], x: 2, y: 1, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
-  { id: "crucible", name: "Crucible", description: "Enemies +35% health and damage; +50% embers", cost: 5, requires: ["ordeal"], x: 2, y: 2, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
-  ...EXTRA_META_NODES,
-];
-
-/** Named parts of the permanent tree: `id`, `name`, `x`, `y` and `color`. Nodes point to one with `region`. */
-export const REGIONS = [];
+export { META_TREE, REGIONS } from "./meta-tree.mjs";
 
 export const ITEMS = [
   { id: "cinder", name: "Cinder Blade", description: "+6 damage", effects: { damage: 6 } },

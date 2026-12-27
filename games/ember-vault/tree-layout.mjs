@@ -168,6 +168,8 @@ const WORDS = {
 /** What a node means for the way you play, in words. A node can say it better itself with `play`. */
 export function playLine(node) {
   if (node.play) return node.play;
+  // Other effects say it in their description already, and half a summary would mislead.
+  if (Object.keys(node.effects ?? {}).some((key) => !WORDS[key])) return "";
   const gains = [], losses = [];
   for (const [key, value] of Object.entries(node.effects ?? {})) {
     if (!WORDS[key] || !value) continue;

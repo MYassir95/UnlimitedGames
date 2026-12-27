@@ -19,15 +19,6 @@ export const EXTRA_RUN_NODES = [
   { id: "ranger-stalker", name: "Stalker's Reach", description: "+1.2 range, +5 damage, -10 health", requires: ["ranger-trail"], x: 4, y: 2, classId: "ranger", subclass: true, kind: "keystone", effects: { range: 1.2, damage: 5, health: -10 } },
 ];
 
-export const EXTRA_META_NODES = [
-  { id: "vessel", name: "Vessel", description: "+15 health", cost: 4, requires: ["edge"], x: -1, y: 2, effects: { health: 15 } },
-  { id: "mastery", name: "Mastery", description: "+5 damage", cost: 6, requires: ["vessel"], x: -1, y: 3, kind: "notable", effects: { damage: 5 } },
-  { id: "wayfarer", name: "Wayfarer", description: "+0.35 speed", cost: 4, requires: ["edge"], x: 0, y: 2, effects: { speed: 0.35 } },
-  { id: "long-view", name: "Long View", description: "+0.5 range", cost: 6, requires: ["wayfarer"], x: 0, y: 3, effects: { range: 0.5 } },
-  { id: "gauntlet", name: "Gauntlet", description: "Enemies +25% health and damage; +40% embers", cost: 7, requires: ["crucible"], x: 2, y: 3, kind: "hardship", effects: { enemyMultiplier: 0.25, rewardMultiplier: 0.4 } },
-  { id: "abyss", name: "Abyss", description: "Enemies +35% health and damage; +60% embers", cost: 10, requires: ["gauntlet"], x: 2, y: 4, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.6 } },
-];
-
 export const EXTRA_ITEMS = [
   { id: "coal", name: "Coal Charm", description: "+3 damage; with Ashen Heart: +5 damage", rarity: "common", effects: { damage: 3 }, synergy: { with: "heart", effects: { damage: 5 } } },
   { id: "mantle", name: "Ember Mantle", description: "+15 health, +2 damage", rarity: "common", effects: { health: 15, damage: 2 } },

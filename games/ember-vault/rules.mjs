@@ -1,5 +1,6 @@
 import { createRng } from "../../template/src/procgen/index.js";
 import { RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BUILD_LIMIT } from "./meta-tree.mjs";
 export { generateZone as generateFloor } from "./zone.mjs";
 
 export function generateLegacyFloor({ seed, floor }) {
@@ -27,9 +28,16 @@ export function generateLegacyFloor({ seed, floor }) {
   return { floor, rooms };
 }
 
+/** Hardship nodes are free of the build limit. */
+export const takesSlot = (node) => node.kind !== "hardship";
+
+/** Nodes with `links` (the permanent tree) need any one neighbour; nodes with `requires` (the run tree) need them all. */
 export function canBuyNode(tree, owned, id) {
   const node = tree.find((entry) => entry.id === id);
-  return Boolean(node && !owned.includes(id) && node.requires.every((dependency) => owned.includes(dependency)));
+  if (!node || owned.includes(id)) return false;
+  if (!node.links) return node.requires.every((dependency) => owned.includes(dependency));
+  if (takesSlot(node) && tree.filter((entry) => owned.includes(entry.id) && takesSlot(entry)).length >= BUILD_LIMIT) return false;
+  return Boolean(node.start) || node.links.some((neighbour) => owned.includes(neighbour));
 }
 
 export function applyEffects(base, entries) {
@@ -49,9 +57,9 @@ export function itemEffects(items) {
     ? [item, { effects: item.synergy.effects }] : [item]);
 }
 
-export function pickItem(items, rng) {
+export function pickItem(items, rng, luck = 0) {
   if (!items.length) return undefined;
-  const weights = { common: 6, uncommon: 3, rare: 1 };
+  const weights = { common: 6, uncommon: 3 * (1 + luck), rare: 1 + luck };
   const total = items.reduce((sum, item) => sum + weights[item.rarity ?? "common"], 0);
   let roll = rng.next() * total;
   for (const item of items) {

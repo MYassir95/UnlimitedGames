@@ -7,7 +7,10 @@ export const kindOf = (node) => (RADIUS[node.kind] ? node.kind : node.start ? "s
 
 const ICONS = {
   damage: "M12 1.5l2.4 3.2V14H9.6V4.7zM6 14.6h12v2H6zM11 17h2v5.5h-2z",
-  health: "M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z",
+  shield: "M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z",
+  health: "M12 2c3.6 5 6.8 8.7 6.8 12.800a6.8 6.8 0 0 1-13.6 0C5.2 10.7 8.4 7 12 2z",
+  sight: "M1.5 12C4.5 7.3 8 5 12 5s7.5 2.3 10.5 7c-3 4.7-6.5 7-10.5 7S4.5 16.7 1.5 12zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  gold: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7l4 5-4 5-4-5z",
   range: "M21.5 2.5l-2 8.4-2.3-2.3L6.4 19.4V22H4L2 20l2.6-2.4L15.4 6.8 13.1 4.5z",
   speed: "M4 5l8 7-8 7v-4.2L7.2 12 4 9.2zM12 5l8 7-8 7v-4.2l3.2-2.8L12 9.2z",
   rewardMultiplier: "M12.5 2c.6 4.4 5.7 6.6 5.7 12a6.2 6.2 0 0 1-12.4 0c0-2.7 1.3-4.3 2.7-5.3 0 2.1.7 3.2 1.9 3.5C9.8 8.7 10.2 5 12.5 2z",
@@ -15,10 +18,21 @@ const ICONS = {
   other: "M12 3l3.2 9-3.2 9-3.2-9z",
 };
 const WEIGHT = { damage: 5, health: 20, range: 0.5, speed: 0.4, rewardMultiplier: 0.5, enemyMultiplier: 0.1 };
+/** The symbol of every effect that does not have one of its own. */
+const SYMBOLS = Object.fromEntries(Object.entries({
+  damage: ["punish", "offTempo", "front", "still", "opener", "execute", "lastStand", "bigGame", "smallGame"],
+  speed: ["riposte", "momentum", "momentumStacks", "flank", "moving"],
+  health: ["riposteHeal", "killHeal", "zoneHeal", "guardianHeal", "lastEmber", "noHeal", "healCap"],
+  shield: ["counterDamage", "counterArea", "openTime", "timedWindow", "timedRefund", "blockSpeed", "blockLeak"],
+  sight: ["sight", "scout", "xpGain", "startPoints"], gold: ["goldDamage", "startGold", "startItem", "luck", "restock", "noShop"],
+}).flatMap(([symbol, keys]) => keys.map((key) => [key, symbol])));
 
 /** The symbol that says what a node is mostly about. A node can name one itself with `icon`. */
 export function iconOf(node) {
   if (ICONS[node.icon]) return node.icon;
+  if (node.kind === "hardship") return "enemyMultiplier";
+  const special = Object.keys(node.effects ?? {}).find((key) => SYMBOLS[key]);
+  if (special) return SYMBOLS[special];
   const [best] = Object.entries(node.effects ?? {}).filter(([key, value]) => WEIGHT[key] && value > 0).sort((a, b) => b[1] / WEIGHT[b[0]] - a[1] / WEIGHT[a[0]]);
   return best?.[0] ?? "other";
 }
@@ -46,7 +60,7 @@ const HARSH = { owned: { rim: ["#ffb08c", "#97301c"], bowl: ["#76180f", "#200807
   near: { rim: ["#a06a5b", "#54261c"], icon: "#a5705f" }, locked: { rim: ["#6e5650", "#38221d"], icon: "#7a605a" } };
 
 /** Draws one node around the origin. `state` is owned, ready, near (reachable, but not affordable) or locked. */
-export function drawNode(ctx, { kind, state, icon }, r) {
+export function drawNode(ctx, { kind, state, icon, bound }, r) {
   const look = { ...LOOKS[state], ...(kind === "hardship" ? HARSH[state] : null) };
   const vertical = (colors, size) => {
     const paint = ctx.createLinearGradient(0, -size, 0, size);
@@ -95,6 +109,20 @@ export function drawNode(ctx, { kind, state, icon }, r) {
   ctx.fillStyle = look.icon;
   ctx.fill(new Path2D(ICONS[icon]), "evenodd");
   ctx.restore();
+  // Works for one class only: a small steel shield on the rim.
+  if (bound) {
+    const at = r * (kind === "keystone" ? 0.52 : 0.72);
+    ctx.save();
+    ctx.translate(at, at);
+    ctx.scale(Math.max(5, r * 0.42) / 12, Math.max(5, r * 0.42) / 12);
+    ctx.translate(-12, -12);
+    ctx.fillStyle = state === "locked" ? "#8b99a3" : "#d5e2ea";
+    ctx.strokeStyle = "#060505";
+    ctx.lineWidth = 5;
+    ctx.stroke(new Path2D(ICONS.shield));
+    ctx.fill(new Path2D(ICONS.shield));
+    ctx.restore();
+  }
 }
 
 /** Keeps finished drawings, so that hundreds of nodes cost one image copy each. */
@@ -102,7 +130,7 @@ export function createNodeSprites() {
   const cache = new Map();
   return function sprite(look, r) {
     // A few fixed sizes serve every zoom level.
-    const size = 8 * 1.3 ** Math.ceil(Math.log(Math.max(8, r) / 8) / Math.log(1.3)), key = `${look.kind}|${look.state}|${look.icon}|${size}`;
+    const size = 8 * 1.3 ** Math.ceil(Math.log(Math.max(8, r) / 8) / Math.log(1.3)), key = `${look.kind}|${look.state}|${look.icon}|${look.bound}|${size}`;
     if (!cache.has(key)) {
       if (cache.size > 300) cache.clear();
       const image = document.createElement("canvas"), ctx = image.getContext("2d");

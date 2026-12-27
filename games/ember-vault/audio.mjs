@@ -200,8 +200,13 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play(boss ? "bosswindup" : "windup", { at: seenAt(attackerId), rate: boss ? 1 : pitchOf(attackerId) });
     }),
     bus.on("vault:projectile:spawn", ({ kind }) => play(kind === "ranger" ? "bow" : "cast")),
-    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind }) => {
+    // Stand-ins from the existing clips, until the shield has its own.
+    bus.on("vault:guard:block", () => play("hit", { rate: 0.7, gain: 0.8 })),
+    bus.on("vault:guard:timed", () => play("hit", { rate: 1.5, gain: 1.2 })),
+    bus.on("vault:guard:break", () => play("kill", { rate: 0.7 })),
+    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked }) => {
       if (targetId === "hero") {
+        if (blocked === "block" && !killing) return;
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });
         if (killing) play("fallen", { delay: 0.35 });
         return;

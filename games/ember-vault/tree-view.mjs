@@ -14,9 +14,9 @@ const LINK_LOOK = { locked: ["#5c574d", 1.6], open: ["#8f7a4e", 2], owned: ["#f0
  * It knows nothing about the buying rules: `owned()`, `canTake(id)`, `points()` and `take(id)` come from the game.
  * `tree` may be a small tree with `requires` or a web with `links`; see `tree-layout.mjs`.
  */
-export function createTreeView({ title, note, tree, regions = [], unit, units, owned, points, canTake, take, reset = null, summary, close, closeLabel = "Close" }) {
+export function createTreeView({ title, note, tree, regions = [], unit, units, owned, points, canTake, take, reset = null, refund = null, slots = null, rule = "", classNames = {}, summary, lines = null, close, closeLabel = "Close" }) {
   const layout = layoutTree(tree), near = neighbours(tree), byId = new Map(tree.map((node) => [node.id, node])), many = tree.length > MANY;
-  const art = new Map(tree.map((node) => [node.id, { kind: kindOf(node), icon: iconOf(node) }])), sprite = createNodeSprites();
+  const art = new Map(tree.map((node) => [node.id, { kind: kindOf(node), icon: iconOf(node), bound: Boolean(node.classId && classNames[node.classId]) }])), sprite = createNodeSprites();
   const linkPaths = layout.links.map((link) => ({ ...link, path: new Path2D(link.d) })), big = layout.nodes.size && !many ? 1.3 : 1;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, price = (node) => node.cost ?? 1;
   const amount = (count) => `${count} ${count === 1 ? unit : units}`;
@@ -36,7 +36,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   const stage = el("div", { class: "tree-stage", tabIndex: 0, role: "listbox", "aria-label": `${title}. Arrow keys move between passives, Enter takes one, Page Down goes to the next one you can take.` },
     canvas, el("div", { class: "visually-hidden", role: "presentation" }, ...groups, ...loose));
   const card = el("aside", { class: "tree-card", hidden: true, "aria-label": "Selected passive" });
-  const purse = el("p", { class: "tree-points" }), build = el("dl", { class: "tree-build" }), found = el("span", { class: "tree-found", "aria-live": "polite" });
+  const purse = el("p", { class: "tree-points" }), build = el("dl", { class: "tree-build" }), sums = el("ul"), found = el("span", { class: "tree-found", "aria-live": "polite" });
   const search = el("input", { type: "search", placeholder: "Search", "aria-label": "Search passives by name, effect or region", autocomplete: "off", spellcheck: false });
   const press = (label, action, extra = {}) => el("button", { type: "button", onclick: action, ...extra }, label);
   const regionButtons = [...regionOf.values()].map((region) => {
@@ -46,15 +46,28 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   for (const { region, count, element } of regionButtons) {
     element.style.setProperty("--region", region.color);
     element.append(region.name, count);
+    if (region.theme) element.append(el("small", {}, region.theme));
   }
-  const resetButton = reset && press("Reset all (free)", () => { reset(); refresh(); live.textContent = "All passives reset."; });
+  const resetLabel = refund ? "Refund all" : "Reset all (free)", resetButton = reset && press(resetLabel, () => {
+    // Undoing a large build by accident would hurt, so it takes a second press.
+    if (mine.size > 5 && !resetButton.armed) { arm(true); return; }
+    arm(false);
+    reset();
+    refresh();
+    live.textContent = `All passives returned. ${amount(points())} to spend.`;
+  }, { onblur: () => arm(false) });
+  function arm(on) {
+    resetButton.armed = on;
+    resetButton.textContent = on ? `Return all ${mine.size}? Press again` : resetLabel;
+  }
   const legend = el("ul", { class: "tree-legend" }, ...["ready", "owned"].map((state) => swatch({ kind: "small", state, icon: "other" }, state === "owned" ? "Owned" : "Can take now")),
-    ...["notable", "keystone", "hardship"].filter((kind) => tree.some((node) => node.kind === kind)).map((kind) => swatch({ kind, state: "near", icon: kind === "hardship" ? "enemyMultiplier" : "other" }, KINDS[kind])));
+    ...["notable", "keystone", "hardship"].filter((kind) => tree.some((node) => node.kind === kind)).map((kind) => swatch({ kind, state: "near", icon: kind === "hardship" ? "enemyMultiplier" : "other" }, KINDS[kind])),
+    ...[...new Set(tree.map((node) => classNames[node.classId]).filter(Boolean))].map((name) => swatch({ kind: "small", state: "near", icon: "other", bound: true }, `${name} only`)));
   const element = el("section", { class: "tree-screen", "aria-label": title }, stage,
     el("header", { class: "tree-head" }, el("div", {}, el("h2", {}, title), note && el("p", { class: "tree-note" }, note)), purse),
     many && el("div", { class: "tree-search" }, search, found),
     el("div", { class: "tree-side" }, regionButtons.length > 0 && el("nav", { "aria-label": "Regions" }, ...regionButtons.map((entry) => entry.element)),
-      el("details", { open: !many }, el("summary", {}, "What it adds up to"), build)),
+      many && build, el("details", { open: !many }, el("summary", {}, "What it adds up to"), many ? sums : build, rule && el("p", {}, rule))),
     card,
     el("footer", { class: "tree-foot" }, legend, el("div", { class: "tree-buttons" },
       press("−", () => zoomBy(1 / 1.35), { "aria-label": "Zoom out" }), press("+", () => zoomBy(1.35), { "aria-label": "Zoom in" }), press("Whole tree", () => fit()),
@@ -83,7 +96,8 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       option.setAttribute("aria-selected", String(state === "owned"));
       option.setAttribute("aria-disabled", String(state !== "ready"));
     }
-    purse.replaceChildren(el("b", {}, String(points())), ` ${points() === 1 ? unit : units} to spend`);
+    fill(purse, el("b", {}, String(points())), ` ${points() === 1 ? unit : units} to spend`, slots && el("span", { class: "tree-slots" }, `${slots.used()} of ${slots.most} passives held`));
+    if (lines) fill(sums, ...(lines().length ? lines() : ["Nothing yet"]).map((line) => el("li", {}, line)));
     build.replaceChildren(...summary().flatMap(([name, value, change]) => [el("dt", {}, name), el("dd", {}, value, change ? el("small", {}, change) : null)]));
     if (resetButton) resetButton.disabled = mine.size === 0;
     for (const { region, count } of regionButtons) count.textContent = `${region.members.filter(({ id }) => mine.has(id)).length} / ${region.members.length}`;
@@ -104,6 +118,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       }
       return ids.has(to) && (ids.has(from) || mine.has(from));
     })) };
+    for (const { region, element } of regionButtons) element.classList.toggle("here", region.id === byId.get(id)?.region);
     fillCard(id && byId.get(id));
     draw();
   }
@@ -115,6 +130,14 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
     else stage.removeAttribute("aria-activedescendant");
     if (id && move) show(id);
     point();
+  }
+
+  function giveBack(id) {
+    if (!refund || !mine.has(id) || !refund.allowed(id)) return;
+    refund.give(id);
+    refresh();
+    live.textContent = `${byId.get(id).name} returned. ${amount(points())} to spend.`;
+    stage.focus({ preventScroll: true });
   }
 
   function takeNode(id) {
@@ -133,19 +156,23 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
     card.hidden = !node;
     if (!node) return;
     const state = states.get(node.id), path = pathTo(node.id), { kind } = art.get(node.id), region = regionOf.get(node.region), short = route.cost - points();
+    const places = slots && state !== "owned" ? path.filter(slots.takes).length - (slots.most - slots.used()) : 0, bound = classNames[node.classId];
     const opens = [...near.get(node.id)].map((id) => byId.get(id)).filter((other) => !mine.has(other.id) && (node.links ? !route.ids.has(other.id) : other.requires.includes(node.id)));
     const play = playLine(node);
     card.dataset.kind = kind;
     card.classList.toggle("glance", node.id !== selected);
     fill(card,
-      el("p", { class: "card-kind" }, [KINDS[kind], region?.name].filter(Boolean).join(" · ")),
+      el("p", { class: "card-kind" }, [KINDS[kind], region?.name, bound && !region?.name.includes(bound) && `${bound} only`].filter(Boolean).join(" · ")),
       el("h3", {}, node.name),
       play && el("p", { class: "card-play" }, play),
-      el("p", { class: "card-effect" }, node.description),
+      el("p", { class: play ? "card-effect" : "card-play" }, ...(bound ? node.description.replace(`${bound} only: `, "") : node.description).split("; ").map((line) => el("span", {}, line))),
       opens.length > 0 && el("p", { class: "card-leads" }, el("span", {}, "Leads to "), opens.slice(0, 4).map(({ name }) => name).join(", ") + (opens.length > 4 ? ` and ${opens.length - 4} more` : "")),
       el("p", { class: `card-cost ${state}` }, state === "owned" ? "Owned" : path.length > 1 ? `${path.length} passives, ${amount(route.cost)} to get here` : `Costs ${amount(price(node))}`,
-        state !== "owned" && short > 0 && el("small", {}, `You need ${short} more`)),
-      state === "ready" && node.id === selected && press(`Take for ${amount(price(node))}`, () => takeNode(node.id), { class: "primary" }));
+        state !== "owned" && short > 0 && el("small", {}, `You need ${short} more`),
+        places > 0 && el("small", {}, `No room: return ${places} ${places === 1 ? "passive" : "passives"} first`),
+        state === "owned" && refund && !refund.allowed(node.id) && el("small", {}, "Others you hold are reached through it")),
+      state === "ready" && node.id === selected && press(`Take for ${amount(price(node))}`, () => takeNode(node.id), { class: "primary" }),
+      state === "owned" && node.id === selected && refund?.allowed(node.id) && press(`Return for ${amount(price(node))}`, () => giveBack(node.id)));
   }
 
   function placeCard() {
@@ -171,7 +198,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   function frameOf(ids = null, most = (many ? 1.1 : 1.25) * ui) {
     const points = ids?.length ? ids.map((id) => layout.nodes.get(id)) : null;
     const { left, right, top, bottom } = points ? { left: Math.min(...points.map((p) => p.x)), right: Math.max(...points.map((p) => p.x)), top: Math.min(...points.map((p) => p.y)), bottom: Math.max(...points.map((p) => p.y)) } : layout.bounds;
-    const inset = { left: (many && size.width > 900 ? 230 : 70) * ui, right: 70 * ui, top: 100 * ui, bottom: 112 * ui }, width = Math.max(120, size.width - inset.left - inset.right), height = Math.max(120, size.height - inset.top - inset.bottom);
+    const inset = { left: (many && size.width > 900 ? 230 : 70) * ui, right: 70 * ui, top: (regions.length ? 142 : 100) * ui, bottom: (regions.length ? 128 : 112) * ui }, width = Math.max(120, size.width - inset.left - inset.right), height = Math.max(120, size.height - inset.top - inset.bottom);
     const zoom = Math.min(most, width / (right - left + 90), height / (bottom - top + 60));
     return { zoom, x: (left + right) / 2 - (inset.left - inset.right) / 2 / zoom, y: (top + bottom) / 2 - (inset.top - inset.bottom) / 2 / zoom };
   }
@@ -288,7 +315,8 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       ctx.font = `500 ${Math.round(Math.max(15, Math.min(40, 30 * zoom ** 0.6)))}px ${FONT}`;
       ctx.letterSpacing = "0.2em";
       ctx.textAlign = "center";
-      write(ctx, name.toUpperCase(), at.x, at.y, "#e9dcc2", 5);
+      // With the whole tree in view, every name stays between the bars.
+      write(ctx, name.replace(/ \(.*\)$/, "").toUpperCase(), at.x, fitted ? Math.max(104 * ui, Math.min(size.height - 98 * ui, at.y)) : at.y, "#e9dcc2", 5);
       ctx.letterSpacing = "0px";
       ctx.globalAlpha = 1;
     }
@@ -402,6 +430,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       if (ready.length) select(ready[at < 0 ? 0 : (at + step + ready.length) % ready.length], { move: true });
     } else if (key === "Home") select(tree.find((node) => node.start)?.id ?? tree[0].id, { move: true });
     else if (key === "Enter" || key === " ") { if (selected && !event.repeat) takeNode(selected); }
+    else if (key === "Delete" || key === "Backspace") { if (selected && !event.repeat) giveBack(selected); }
     else if (key === "+" || key === "=") zoomBy(1.25);
     else if (key === "-") zoomBy(0.8);
     else if (key === "0") fit();

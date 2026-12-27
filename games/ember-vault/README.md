@@ -6,7 +6,7 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
-The title screen and **Menu** offer two control layouts, saved with your other
+**Settings** on the title screen and **Menu** in a descent offer two control layouts, saved with your other
 preferences:
 
 | | WASD to move | Click to move |
@@ -15,6 +15,7 @@ preferences:
 | Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
+| Block (Warden) | Hold F | Hold F |
 
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
@@ -33,6 +34,16 @@ usually too early. Some attacks turn with you for a last moment after it, stayin
 until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
 which come round in a set order, and trading blows with one loses.
 
+The Warden can also hold F to raise a shield toward the cursor. It takes blows from
+the front: a quarter of the damage still gets through, the rest wears down the Block
+meter, and you walk at under half speed. An empty meter breaks the shield for 1.6
+seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
+rings, have to be dodged. Raise the shield at the same moment you would dodge and the
+block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a
+broken mark over it. Your first hit on it then does triple damage. The shield has to
+be down for 0.6 seconds before it can be timed again, so tapping F quickly gains
+nothing. Attacking lowers the shield, and dodging always works from behind it.
+
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.
@@ -48,11 +59,15 @@ progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.
 
 Each class has a shared branching passive tree plus a class branch and an
-additional subclass keystone once unlocked and selected. Hover or focus nodes
-to preview their effects and requirements; drag or scroll the graph to pan and
-use the zoom buttons. Passive points may be fully reset for free during a run;
-meta purchases are permanent. Hardship nodes increase both enemy health and
-damage and the ember reward, with current multipliers shown in the meta tree.
+additional subclass keystone once unlocked and selected. This tree and the much larger
+one between runs share a full-screen view. Point at a node to see what it does, the way
+to it and what that costs; click it and use the button on its card to take it. Drag to
+move, scroll to zoom. With the keyboard, arrows move between nodes, Enter takes one,
+Page Down and Page Up step through the nodes you can take, Home goes to the start, `+`, `-`
+and `0` zoom, `/` searches the large tree, Delete returns a permanent passive and Escape
+goes back. Passive points may be fully reset for free during a run;
+permanent passives can be returned for their full price between runs. Hardship nodes increase both enemy health and
+damage and the ember reward, with current totals shown beside the permanent tree.
 Treasure and shop items have weighted rarities; some gain bonuses when paired
 with another item. Their effects and synergies are shown on the item.
 

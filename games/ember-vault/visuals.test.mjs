@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
+import { Group, PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
 import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
 import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
@@ -9,6 +9,7 @@ import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
 import { parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
+import { openEnemy, takeCounter } from "./guard.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
@@ -108,6 +109,39 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
   const warnings = shown({ attack, area, windup: 0.3 });
   assert.ok(warnings.length > 2);
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
+});
+
+test("an opened enemy reels and carries a mark until it has been countered", () => {
+  const overlays = createOverlays(), enemy = { id: "enemy", hp: 100, maxHp: 100 }, state = createEnemyAttack();
+  const marks = () => {
+    overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
+    let count = 0;
+    overlays.object.traverseVisible((node) => { count += Number(Boolean(node.isMesh)); });
+    return count;
+  };
+  assert.equal(marks(), 0);
+  openEnemy(state, 1);
+  assert.ok(marks() > 0);
+  takeCounter(state);
+  assert.equal(marks(), 0);
+  const head = (opened) => pose("gatekeeper", {}, { opened }).local("head");
+  assert.ok(Math.hypot(head(true).y - head(false).y, head(true).z - head(false).z) > 0.03);
+});
+
+test("raising the shield cuts a swing off for good, until the next one starts", () => {
+  const shield = new Group(), actor = createFigureActor({ kind: "warden", hostile: false, motion, shield });
+  const tip = (attack, guard, time) => {
+    actor.update({ ...still, attack }, { time, guard });
+    actor.object.updateMatrixWorld(true);
+    return actor.anchors.tip.getWorldPosition(new Vector3());
+  };
+  const idle = pose("warden").local("tip").z + still.z;
+  tip(0.6, { parried: false }, 10);
+  assert.equal(shield.visible, true);
+  assert.ok(Math.abs(tip(0.5, null, 10.1).z - idle) < 0.1);
+  for (let i = 1; i <= 12; i += 1) tip(0, null, 10.1 + i / 60);
+  assert.equal(shield.visible, false);
+  assert.ok(Math.abs(tip(0.5, null, 11).z - idle) > 0.3);
 });
 
 test("every attack shows the same cue the same time before its blow, after a countdown", () => {

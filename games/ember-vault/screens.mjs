@@ -77,6 +77,15 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
       controls.list);
   }
 
+  /** Says once that the embers of an older tree came back. */
+  function returned() {
+    const embers = preferences.refundedEmbers;
+    if (!embers) return null;
+    delete preferences.refundedEmbers;
+    game.save();
+    return el("p", { class: "returned", role: "status" }, `The lasting passives have been remade. ${embers === 1 ? "Your ember was" : `All ${embers} embers you had spent were`} returned to you.`);
+  }
+
   const screens = {
     get open() { return overlay.children.length > 0; },
     /** True while a screen hides the 3D view completely, so there is no need to draw it. */
@@ -99,7 +108,7 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
     title() {
       const saved = game.savedRun();
       game.showScene();
-      open(el("section", { class: "title-screen" }, el("h2", { class: "game-title" }, title), entries([
+      open(el("section", { class: "title-screen" }, el("h2", { class: "game-title" }, title), returned(), entries([
         saved && ["Continue descent", game.continueRun, `${classes.find(({ id }) => id === saved.classId)?.name}, level ${saved.level}, floor ${saved.floor}`],
         [saved ? "New descent" : "Begin a descent", () => screens.home()],
         ["Lasting passives", () => screens.metaTree(() => screens.title())],
@@ -130,6 +139,7 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
     outcome(victory, floorNumber) {
       open(side("outcome", victory ? "The vault is conquered" : "You have fallen",
         el("p", {}, victory ? `You cleared ${floorNumber} floors and carried the embers home.` : `Your descent ended on floor ${floorNumber}. Your embers remain.`),
+        returned(),
         entries([["Continue", () => screens.home()], ["Lasting passives", () => { game.showScene(); screens.metaTree(() => screens.home()); }]])));
     },
     metaTree(leave) {
