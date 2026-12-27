@@ -154,6 +154,51 @@ The main path from entrance to arena can always be walked without taking hazard 
 New kinds are `archer`, `acolyte`, `bulwark`, `stalker` and `bearer`: `tools/figures/<kind>.py` and
 `assets/models/<kind>.glb`, on the shared skeleton. New clips go into `motion.glb`.
 
+## Contracts between agents
+
+Classes, loot and interface are built at the same time. Each side codes against these shapes, and copes
+when the other side has not landed yet. Changing one means changing it here and saying so.
+
+**Skills** (classes own them, the interface shows them):
+
+```js
+world.skills.table[slot]              // slot: "skill1" | "skill2" | "ultimate"
+  // { id, name, description, cost, cooldown, cast? }, cost and cooldown as this build has them
+world.skills.cooldowns[slot]          // seconds left, absent when ready
+world.skills.canCast(slot)
+world.hero.focus                      // 0 to 100
+bus "vault:skill:refused"             // { slot, skill, reason: "cooldown" | "focus" | "root" | "busy", cost, focus, cooldown }
+```
+
+**Offers** (loot owns them, the interface shows them). An offer is anything the hero can take or buy
+while standing near it. Walking away leaves it there.
+
+```js
+session.offers()                      // those within reach, nearest first
+  // [{ id, kind: "treasure" | "shop" | "elite" | "event", title, mode: "pick" | "buy",
+  //    choices: [{ id, entry, price, affordable, taken }] }]
+  // "pick": taking one closes the offer. "buy": each choice is bought on its own.
+session.takeOffer(offerId, choiceId)  // true when it was taken; emits "vault:item" { kind, id }
+```
+
+**Descriptions** (loot owns the words, for items, passives and relics alike), from `describe.mjs`:
+
+```js
+describe(entry, { build })
+  // { name, kind, rarity?, icon?, lines: ["..."], synergies: [{ text, active }] }
+  // lines[0] says what changes in play. No other file writes effect text.
+```
+
+**Trees** keep `session.runTree()` and `session.metaTree()`. Nodes keep `id`, `name`, `requires`, `x`, `y`,
+`cost?` and `kind`, and may add `exclusive: "<group>"` (one per group) and `skill: "<slot>"`.
+
+**Relics** come from `session.relics()`: `[{ id, entry, unlocked, equipped, hint }]`, with `session.equipRelic(id | "")`.
+
+**Enemies** may carry `affix` (elites) and `phase` (guardians, 1 or 2, changing at half health).
+
+**Actions** have one name in `controls.mjs`: `attack`, `dodge`, `skill1`, `skill2`, `ultimate`, and
+`interact` (`G`), which opens the nearest offer or enters the portal.
+
 ## Working rules
 
 - Read [AGENTS.md](../../AGENTS.md) first. Its rules hold, with these additions.
