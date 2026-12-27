@@ -46,7 +46,8 @@ export function browserError(method, params, requests) {
 // and a screenshot of a blank game can still have a perfectly good HTML overlay.
 function drawnCanvas() {
   return new Promise((resolve) => requestAnimationFrame(() => {
-    const canvases = [...document.querySelectorAll('canvas')].filter((c) =>
+    const main = document.querySelector('canvas#game');
+    const canvases = (main ? [main] : [...document.querySelectorAll('canvas')]).filter((c) =>
       c.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && c.clientWidth && c.clientHeight);
     const area = (c) => c.clientWidth * c.clientHeight;
     const canvas = canvases.sort((a, b) => area(b) - area(a))[0];
