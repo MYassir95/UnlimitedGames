@@ -1,4 +1,25 @@
+import { SHAKEN } from "../sim/bonuses.mjs";
+
 /** What the HUD shows, worked out apart from how it is drawn. */
+
+/** How much is left of something that runs out, in steps of a twentieth, so it is redrawn a few times and not each step. */
+const running = (left, whole) => Math.round(Math.max(0, Math.min(1, left / whole)) * 20) / 20;
+
+/**
+ * What holds for or against the hero's next blow. The silence after being struck counts only for a build with extra damage
+ * to lose. `span` is how long the prepared hit had when it was given.
+ */
+export function standingState({ bonuses, build, hero, time }, span) {
+  const { ward, prepared, shell } = bonuses;
+  const next = prepared && prepared.usedAt === undefined && prepared.until > time ? prepared : null;
+  const silent = bonuses.shaken && Boolean(next || build.entries.some(({ bonuses: own = [] }) => own.some(({ damage }) => damage > 0)));
+  return {
+    ward: ward && ward.until > time ? Math.ceil(ward.amount) : 0,
+    next: next ? Math.round(next.damage * 100) : 0, nextLeft: next ? running(next.until - time, span) : 0,
+    shell: shell?.gold ?? 0, shellHolds: Boolean(shell) && hero.gold >= shell.gold,
+    silent, silentLeft: silent ? running(bonuses.struckAt + SHAKEN - time, SHAKEN) : 0,
+  };
+}
 
 /** Focus still missing for a skill, the time it needs, and which of the two holds it back. */
 export function skillState(skill, { focus, cooldown = 0, casting = false }) {

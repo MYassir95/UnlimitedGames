@@ -2,7 +2,7 @@
 #hud { --inset: max(1.2rem, calc((100vw - 195vh) / 2)); position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 .5rem #000b; }
 #hud button { pointer-events: auto; text-shadow: none; }
 /* Cards lie over the fight, and what they change stays in sight. Any other screen has the window to itself. */
-#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, #hint, .message, .arrival) { visibility: hidden; }
+#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, #hint, .message, .arrival, .standing, .slots) { visibility: hidden; }
 .trough { position: relative; height: var(--thick); background: #0b0a09d9; box-shadow: 0 0 0 1px #000c, 0 0 0 2px #ece4d43d; overflow: hidden; }
 .trough i { position: absolute; inset: 0; transform: scaleX(var(--fill)); transform-origin: var(--from, left); }
 
@@ -62,9 +62,25 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot[data-refused] { animation: refuse .26s linear; }
 @keyframes refuse { 20%, 60% { transform: translateX(-.25rem); } 40%, 80% { transform: translateX(.25rem); } }
 
-.statuses { position: absolute; left: 50%; bottom: 7.4rem; transform: translateX(-50%); display: flex; gap: .5rem; }
-.statuses li { display: flex; align-items: center; gap: .4rem; padding: .2rem .6rem; font-size: .88rem; font-weight: 600; color: #ffcdb4; background: #12100ed9; }
-.statuses .good { color: var(--bone); }
+/* What holds right now: against the hero in a warm tone, for it in bone. The line under each runs out with it. */
+.standing { position: absolute; left: 50%; bottom: 7.2rem; transform: translateX(-50%); display: grid; justify-items: center; gap: .6rem; }
+.statuses { display: flex; gap: .5rem; }
+.statuses li { position: relative; display: flex; align-items: center; gap: .4rem; padding: .25rem .65rem; font-size: .88rem; font-weight: 600; white-space: nowrap; color: #ffcdb4; background: #12100ee6; }
+.statuses .good, .statuses .next { color: var(--bone); }
+.statuses .next .icon { color: var(--ember); }
+.statuses :is(.silent, .next)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; transform: scaleX(var(--left, 1)); transform-origin: left; }
+.statuses [data-state="waiting"] { color: var(--dust); }
+.statuses [data-state="waiting"] .icon { color: inherit; }
+.statuses [data-state="broken"] { color: #f0d9a8; }
+.lesson { max-width: 27rem; padding: .7rem 1rem; line-height: 1.45; text-align: center; text-wrap: balance; background: #12100ef2; box-shadow: inset 0 0 0 1px #ffcdb466; }
+/* A ward cases the bar in steel, and its amount stands before the health it protects. */
+.ward { display: flex; align-items: center; gap: .3rem; margin-right: auto; color: #dbe6ec; }
+.bar-health .ward b { font-size: 1.2rem; }
+.ward .icon { font-size: 1.1rem; }
+.bar-health[data-warded] .trough { box-shadow: 0 0 0 1px #000c, 0 0 0 3px #c9d8e0; }
+/* What gives extra damage goes dark while a blow silences it. */
+.items[data-silent] .bonus { color: #8a8274; background: #0c0b0a; }
+.items[data-silent] .bonus::after { content: ""; position: absolute; left: .2rem; right: .2rem; top: 50%; height: 2px; background: #ffcdb4; transform: rotate(-45deg); }
 
 /* Corners */
 .hud-top-left { position: absolute; left: var(--inset); top: 1.1rem; }
@@ -76,7 +92,7 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .minimap { display: block; width: 14.5rem; height: 11.8rem; }
 .hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; gap: .7rem; }
 .items { display: flex; flex-wrap: wrap-reverse; gap: .3rem; }
-.items li { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: #12100ed9; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #ece4d433; }
+.items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: #12100ed9; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #ece4d433; }
 .items .new { animation: arrive 1.6s ease-out; }
 @keyframes arrive { from { transform: scale(1.9); color: var(--ember); box-shadow: 0 0 0 2px var(--ember); } 40% { transform: none; color: var(--ember); } }
 .progress p { display: flex; align-items: center; gap: .3rem; margin-bottom: .35rem; }
@@ -121,6 +137,8 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 body[data-device="pad"] #hint { padding-right: 1.1rem; }
 body[data-device="pad"] #hint button { display: none; }
 .near:not([hidden]) ~ #hint { bottom: 13.4rem; }
+#hud[data-lesson] #hint { visibility: hidden; }
+.near:not([hidden]) ~ .standing .lesson { margin-bottom: 3.8rem; }
 
 @media (max-width: 1180px) {
   .rail { grid-template-columns: 13.5rem auto 13.5rem; gap: .8rem; }

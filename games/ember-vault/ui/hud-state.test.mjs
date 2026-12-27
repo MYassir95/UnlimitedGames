@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReadiness, guardianState, refusalWords, skillState } from "./hud-state.mjs";
+import { createSession } from "../session.mjs";
+import { createReadiness, guardianState, refusalWords, skillState, standingState } from "./hud-state.mjs";
 
 const skill = { cost: 40, cooldown: 8 };
 
@@ -35,4 +36,39 @@ test("a guardian turns at half health unless the game says which phase it is in"
   assert.equal(guardianState({ hp: 90, maxHp: 100, phase: 2 }).second, true);
   assert.equal(guardianState({ hp: -5, maxHp: 100 }).share, 0);
   assert.equal(guardianState({ hp: 5, maxHp: 100 }, 250, 100).stagger, 1);
+});
+
+test("a ward, a shell and a strengthened hit are shown while they last, with what is left of them", () => {
+  const session = createSession();
+  session.start({ classId: "warden", seed: "standing" });
+  const { world } = session, { bonuses, hero } = world, now = () => standingState(world, 4);
+  assert.deepEqual(now(), { ward: 0, next: 0, nextLeft: 0, shell: 0, shellHolds: false, silent: false, silentLeft: 0 });
+  bonuses.raiseWard(7.2, 1);
+  bonuses.prepare(0.9, 4, "dagger");
+  bonuses.raiseShell(15, "aegis");
+  assert.deepEqual([now().ward, now().next, now().nextLeft, now().shell, now().shellHolds], [8, 90, 1, 15, false]);
+  hero.gold = 15;
+  assert.equal(now().shellHolds, true);
+  for (let n = 0; n < 120; n++) session.update(1 / 60);
+  assert.equal(now().ward, 0);
+  assert.ok(Math.abs(now().nextLeft - 0.5) < 0.06);
+  session.dispose();
+});
+
+test("the silence after a blow is shown only to a build with extra damage to lose", () => {
+  const session = createSession();
+  session.start({ classId: "warden", seed: "standing" });
+  const strike = () => session.world.hit({ targetId: "hero", attackerId: "one", attack: "test", amount: 5 });
+  strike();
+  assert.equal(session.world.bonuses.shaken, true);
+  assert.equal(standingState(session.world, 1).silent, false);
+  session.world.hero.items = ["gallows"];
+  session.checkpoint();
+  session.restore();
+  assert.equal(standingState(session.world, 1).silent, false);
+  strike();
+  assert.deepEqual([standingState(session.world, 1).silent, standingState(session.world, 1).silentLeft], [true, 1]);
+  for (let n = 0; n < 130; n++) session.update(1 / 60);
+  assert.equal(standingState(session.world, 1).silent, false);
+  session.dispose();
 });

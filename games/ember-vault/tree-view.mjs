@@ -122,7 +122,11 @@ export function createTreeView({ tree, label, inspect, choose }) {
   function show(node) {
     shown = node;
     const state = node && states.get(node.id), steps = new Set(state && state.state !== "available" ? state.path.map(({ id }) => id) : []);
-    for (const { node: { id }, element } of nodes.values()) element.classList.toggle("on-path", steps.has(id));
+    for (const { node: { id, exclusive }, element } of nodes.values()) {
+      element.classList.toggle("on-path", steps.has(id));
+      // Only one of a group can be learnt, so looking at one shows what it would cost.
+      element.classList.toggle("rival", Boolean(node?.exclusive) && exclusive === node.exclusive && id !== node.id);
+    }
     for (const { to, path } of edges) path.classList.toggle("on-path", steps.has(to));
     root.classList.toggle("tracing", steps.size > 0);
     inspect(node, state ?? null);

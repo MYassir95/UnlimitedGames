@@ -1,5 +1,5 @@
-import { contracts } from "./contracts.mjs";
 import { button, el, openScreen, resume } from "./elements.mjs";
+import { wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { buildOf } from "./outcome.mjs";
 import { prompt } from "./prompts.mjs";
@@ -7,7 +7,7 @@ import { placeName } from "./words.mjs";
 
 /** One carried thing with what it does, and which of its pairings are at work. */
 export function entryLine(entry, build) {
-  const { name, rarity, lines, synergies } = contracts.describe(entry, { build });
+  const { name, rarity, lines, synergies } = wordsFor(entry, build);
   return el("li", { class: "entry" }, el("span", { class: "tile", "aria-hidden": "true" }, icon(entry)),
     el("div", {}, el("b", {}, name), rarity ? el("small", { class: "rarity" }, rarity) : null, el("p", {}, lines[0]),
       synergies.filter(({ active }) => active).map(({ text }) => el("p", { class: "synergy active" }, icon("check"), text))));

@@ -2,19 +2,30 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['pause', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'low-health', 'death', 'victory'];
+export const runMoments = ['pause', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
   .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
 
+const besideEnemy = (data, rest) => {
+  const { x, z } = nearest(data);
+  Object.assign(data.player, { x, z: z - 1.4, ...rest });
+};
+
 /** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
 const STAGES = {
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
-  offer: ({ player }, { treasure }) => Object.assign(player, treasure),
+  /** The wordiest cards there are, one of them with a pairing at work: if these fit, all do. */
+  offer({ player, zone }, { treasure }) {
+    Object.assign(player, treasure, { items: ['coal'] });
+    zone.offers.find(({ kind }) => kind === 'treasure').choices = ['heart', 'bloodstone', 'bell'].map((id) => ({ id, price: 0, taken: false }));
+  },
   trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 60 }),
   cooldown: ({ player }) => Object.assign(player, { focus: 100 }),
   refused: ({ player }) => Object.assign(player, { focus: 100 }),
   ready: ({ player }) => Object.assign(player, { focus: 100 }),
+  warded: (data) => besideEnemy(data, { gold: 60, items: ['ward', 'aegis', 'dagger', 'gallows'] }),
+  silenced: (data) => besideEnemy(data, { items: ['gallows', 'surcoat', 'boots'] }),
   'low-health': ({ player }) => Object.assign(player, { hp: player.hp * 0.2, focus: 45 }),
   death(data) {
     const { x, z } = nearest(data);
@@ -50,6 +61,19 @@ const cast = (page, skill, after) => page.evaluate((slot, seconds) => {
   window.vaultTest.advance(seconds);
 }, skill, after);
 
+/** Runs in the page. Fights by the real rules, one step at a time, until a dodge or a blow has brought the state about. */
+function fightUntil(state) {
+  const hook = window.vaultTest;
+  for (let n = 0; n < 1200; n++) {
+    const { hero, enemies } = hook.snapshot();
+    if (hero.bonuses[state]) { hook.advance(0.25); return true; }
+    const due = state === 'ward' && enemies.some(({ attack }) => attack?.windup > 0 && attack.windup <= 0.1);
+    hook.advance(1 / 60, { dodge: due });
+  }
+  return false;
+}
+const fight = async (page, state) => { if (!await page.evaluate(fightUntil, state)) throw new Error(`The fight never brought about "${state}"`); };
+
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
@@ -61,6 +85,8 @@ const ACTIONS = {
     await cast(page, 'skill1', 0.1);
     await page.evaluate(() => { window.vaultFixtures?.refuse('skill1', 'cooldown'); window.vaultTest.advance(0.05); });
   },
+  warded: (page) => fight(page, 'ward'),
+  silenced: (page) => fight(page, 'shaken'),
   death: (page) => screen(page, 'dead'),
   async victory(page) { await page.button(/leave the vault/i); await page.press('KeyG'); await screen(page, 'victory'); },
 };

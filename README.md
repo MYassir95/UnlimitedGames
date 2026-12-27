@@ -87,8 +87,9 @@ or a single PNG path. The command prints absolute paths.
   seed is `shot`.
 - Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
   In a run: `start`, `tree`, `combat`, `guardian`, `pause`, `offer`, `trader`,
-  `cooldown`, `refused`, `ready` (the ultimate can be used), `low-health`,
-  `death` and `victory`.
+  `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
+  dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,
+  with damage bonuses to lose), `low-health`, `death` and `victory`.
 - For moments after `tree`, the tool changes a copy of the temporary profile's
   checkpoint, for example the player's place or health, continues through the
   title and waits for the state it should lead to. Smoke tests only read the

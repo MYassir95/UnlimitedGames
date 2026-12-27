@@ -1,6 +1,7 @@
 import { CLASSES } from "../data.mjs";
-import { contracts } from "./contracts.mjs";
+import { skillsOf } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
+import { subclassOf, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { prompt } from "./prompts.mjs";
 import { HEROES, measure } from "./words.mjs";
@@ -33,7 +34,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
   }
 
   function skillList(classId) {
-    const skills = contracts.skills(classId);
+    const skills = skillsOf(classId);
     if (!skills.length) return null;
     return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, ...skill }) =>
       el("article", { class: `skill-line ${slot}` },
@@ -46,10 +47,10 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
 
   /** A row of things to bring: nothing, or one of what has been found. The line below says what the chosen one does. */
   function loadout(hero) {
-    const subclass = contracts.subclass(hero.id), known = meta.isUnlocked(subclass.id);
+    const subclass = subclassOf(hero.id), known = meta.isUnlocked(subclass.id);
     const sworn = known && preferences.subclass;
-    const relics = contracts.relics(session), worn = relics.find(({ equipped }) => equipped);
-    const line = (entry) => contracts.describe(entry).lines[0];
+    const relics = session.relics(), worn = relics.find(({ equipped }) => equipped);
+    const line = (entry) => wordsFor(entry).lines[0];
     // A few relics have room for their names. More of them become a row of marks, and the line below names the one in question.
     const many = relics.length > 2, found = relics.filter(({ unlocked }) => unlocked).length;
     const note = el("p", { class: `slot-note ${many ? "long" : ""}`, "aria-live": "polite" });
@@ -68,7 +69,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
         el("h3", {}, "Relic"),
         el("div", { class: `relics ${many ? "many" : ""}`, role: "group", "aria-label": "Relic", style: { "--count": relics.length } }, relics.map((relic) => {
           const { id, entry, unlocked, equipped, hint } = relic, on = explain(relic);
-          return unlocked ? button(entry.name, () => { contracts.equipRelic(session, equipped ? "" : id); show(); },
+          return unlocked ? button(entry.name, () => { session.equipRelic(equipped ? "" : id); show(); },
             { class: "option", key: id, "aria-pressed": String(equipped), "aria-label": `${entry.name}: ${line(entry)}`, on }, icon(entry), many ? null : entry.name)
             : el("span", { class: "sealed", role: "img", "aria-label": `${entry.name}, locked. ${hint}`, tabindex: many ? "0" : null, data: { key: id }, on },
               many ? icon(entry) : null, icon("lock"), many ? null : entry.name);

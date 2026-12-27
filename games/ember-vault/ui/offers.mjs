@@ -1,5 +1,5 @@
-import { contracts } from "./contracts.mjs";
 import { button, el, openScreen, resume } from "./elements.mjs";
+import { buildWith, termsIn, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { prompt } from "./prompts.mjs";
 import { RARITIES } from "./words.mjs";
@@ -35,19 +35,23 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     // The second half of a double click counts, but not a press that bounced.
     if (now() - lifted < 90) return;
     selected = null;
-    if (!contracts.takeOffer(session, offerId, choice.id)) { draw(offerId); return; }
+    if (!session.takeOffer(offerId, choice.id)) { draw(offerId); return; }
     taken?.(choice);
-    const offer = contracts.offers(session).find(({ id }) => id === offerId);
+    const offer = session.offers().find(({ id }) => id === offerId);
     if (!offer || offer.mode === "pick" || offer.choices.every((entry) => entry.taken)) resume();
     else draw(offerId);
   }
 
-  function card(offerId, choice, index, build, gold) {
-    const { name, kind, rarity = "common", lines, synergies } = contracts.describe(choice.entry, { build });
+  // One place for the words the card in question leaves unexplained, so no card has to be read twice.
+  const terms = el("dl", { class: "terms", id: "terms" });
+  const explain = (lines) => terms.replaceChildren(...termsIn(lines).map(({ word, text }) => el("div", {}, el("dt", {}, word), el("dd", {}, text))));
+
+  function card(offerId, choice, index, gold) {
+    const { name, kind, rarity = "common", lines, synergies } = wordsFor(choice.entry, buildWith(session, { item: choice.id }));
     const { state, text } = choiceState(choice, gold, selected === choice.id), steps = RARITIES[rarity] ?? 1;
-    const label = [`${name}, ${rarity}`, ...lines, ...synergies.map((synergy) => `${synergy.active ? "Active" : "Not active"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
+    const label = [`${name}, ${rarity}`, ...lines, ...synergies.map((synergy) => `${synergy.active ? "Works with what you have" : "Would work later"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
     return el("li", {}, button(name, () => press(offerId, choice),
-      { "aria-label": label, class: `card ${state} ${rarity}`, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
+      { "aria-label": label, "aria-describedby": "terms", class: `card ${state} ${rarity}`, on: { focus: () => explain(lines), pointerenter: () => explain(lines) }, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
         data: { index: index + 1, ...(index === 0 && { start: "" }) } },
       el("span", { class: "card-top" }, el("span", { class: "tile large", "aria-hidden": "true" }, icon(choice.entry)),
         el("span", { class: "rarity" }, el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · "))),
@@ -59,14 +63,15 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
   }
 
   function draw(offerId) {
-    const offer = contracts.offers(session).find(({ id }) => id === offerId);
+    const offer = session.offers().find(({ id }) => id === offerId);
     if (!offer) { resume(); return; }
-    const { build, hero } = session.world, pick = offer.mode === "pick" && offer.choices.length > 1;
+    const { hero } = session.world, pick = offer.mode === "pick" && offer.choices.length > 1;
     const lead = offer.mode === "buy" ? (offer.choices.length > 1 ? "Each is bought on its own." : "For sale.") : pick ? "Take one. The others are lost." : "Yours, if you want it.";
     const root = openScreen("offer", { label: offer.title, back: resume, class: "offer-screen" },
       el("header", { class: "offer-head" }, el("h2", {}, offer.title), el("p", {}, lead),
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),
-      el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, build, hero.gold))),
+      el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, hero.gold))),
+      terms,
       el("p", { class: "visually-hidden", "aria-live": "polite" }, selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to take it.` : ""),
       el("footer", { class: "actions" }, button("Leave it here", resume, { class: "option" }, prompt("back"), "Leave it here")));
     // The number row picks a card, as the skills it sits above would.

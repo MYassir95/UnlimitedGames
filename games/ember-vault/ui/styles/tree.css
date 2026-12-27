@@ -43,6 +43,8 @@
 .node.excluded .node-name { text-decoration: line-through; }
 .node.on-path .outline path { stroke: var(--ember); stroke-width: 3; stroke-dasharray: 5 3; }
 .node.on-path .node-name { color: var(--bone); }
+.node.rival .outline path { stroke: #ffcdb4; stroke-dasharray: 1.5 4; }
+.node.rival .node-name { color: #ffcdb4; }
 .node:hover .node-face { transform: scale(1.08); }
 .node:focus-visible { box-shadow: none; }
 .node:focus-visible .node-face { outline: 2px solid var(--ember); outline-offset: .2rem; }
@@ -53,20 +55,27 @@
 .node:hover, .node:focus { z-index: 2; }
 
 .tree-side { position: absolute; right: 0; top: 4.2rem; bottom: 4rem; width: 20.5rem; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-left: 1px solid var(--hair); background: #100e0c; }
-.tree-card { padding: 1.4rem 1.5rem; overflow: auto; }
-.tree-card header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.1rem; }
+.tree-card { padding: 1.2rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
+.tree-card header { display: flex; align-items: center; gap: 1rem; margin-bottom: .9rem; }
 .tree-card h3 { font-family: var(--display); font-size: 1.4rem; line-height: 1.15; }
 .tree-card .change { font-size: 1.1rem; line-height: 1.45; }
 .tree-card .synergy, .tree-card .aside { margin-top: .5rem; }
-.verdict { display: flex; align-items: center; gap: .6rem; margin-top: 1.1rem; line-height: 1.35; color: var(--dust); }
+.verdict { display: flex; align-items: center; gap: .6rem; margin-top: .9rem; line-height: 1.35; color: var(--dust); }
 .verdict .icon { font-size: 1.05rem; }
 .verdict.available, .verdict.sure { color: var(--bone); font-weight: 600; }
 .verdict.owned { color: var(--bone); }
 .verdict.sure { padding: .7rem .8rem; background: var(--ember-deep); color: #fff7ec; }
-.path { display: grid; margin-top: .6rem; }
-.path li { display: flex; justify-content: space-between; padding: .25rem 0 .25rem .9rem; border-left: 2px dashed var(--ember); }
-.tree-sums { padding: 1.2rem 1.5rem 1.3rem; border-top: 1px solid var(--hair); }
+.tree-card .terms:empty { display: none; }
+.tree-card .terms { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
+/* The way there reads as one line and wraps between steps, never inside one. */
+.path { display: flex; flex-wrap: wrap; margin-top: .5rem; padding-left: .9rem; border-left: 2px dashed var(--ember); line-height: 1.5; }
+.path li { white-space: nowrap; }
+.path li:not(:last-child)::after { content: "\203A" / ""; padding: 0 .45rem; color: var(--dust); }
+.path li:last-child { font-weight: 600; }
+.tree-sums { padding: 1rem 1.5rem 1.1rem; border-top: 1px solid var(--hair); }
 .tree-sums h3 { color: var(--dust); margin-bottom: .5rem; }
+.sums { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4rem; }
+.sums .wide { grid-column: 1 / -1; }
 .sums div { display: flex; justify-content: space-between; align-items: baseline; padding: .2rem 0; color: var(--dust); }
 .sums dd { display: flex; align-items: baseline; gap: .4rem; }
 .sums .changed, .sums .changed b { color: var(--bone); }

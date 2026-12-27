@@ -45,12 +45,15 @@ test('stages encounters next to a live actor without changing the saved run', ()
 
 test('stages interface states on a copy of the run, at the points of its own floor', () => {
   const player = { hp: 100, x: 1, z: 2, gold: 0, focus: 0 };
-  const zone = { boss: { hp: 900 }, bossDefeated: false, enemies: [{ hp: 10, x: 9, z: 9 }, { hp: 10, x: 2, z: 4 }] };
+  const zone = { boss: { hp: 900 }, bossDefeated: false, enemies: [{ hp: 10, x: 9, z: 9 }, { hp: 10, x: 2, z: 4 }],
+    offers: [{ id: 'treasure', kind: 'treasure', choices: [{ id: 'cinder' }] }] };
   const saved = { floor: 1, maxFloors: 2, data: { player, zone } }, untouched = structuredClone(saved);
   const spots = { treasure: { x: 5, z: 6 }, shop: { x: 7, z: 8 }, arena: { x: 20, z: 30 } };
   const at = (moment) => stageInterface(saved, moment, spots).data.player;
   assert.deepEqual([at('offer').x, at('offer').z], [5, 6]);
-  assert.deepEqual([at('trader').x, at('trader').z, at('trader').gold], [7, 8, 26]);
+  assert.equal(stageInterface(saved, 'offer', spots).data.zone.offers[0].choices.length, 3);
+  assert.deepEqual([at('trader').x, at('trader').z, at('trader').gold], [7, 8, 60]);
+  assert.deepEqual([at('silenced').x, at('silenced').items.includes('gallows')], [2, true]);
   assert.equal(at('ready').focus, 100);
   assert.equal(at('low-health').hp, 20);
   assert.deepEqual([at('death').hp, at('death').x], [1, 2]);

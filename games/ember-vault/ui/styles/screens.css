@@ -124,7 +124,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { background: var(--embe
 .run { position: absolute; left: calc(var(--margin) + 22rem); right: 3.4rem; top: 12vh; bottom: 2.5rem; max-width: 56rem; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1.6rem; }
 .run header { display: flex; align-items: center; gap: 1rem; }
 .run h3 { font-family: var(--display); font-size: 1.5rem; }
-.entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); align-content: start; gap: 1.2rem 1.8rem; overflow: auto; }
+.entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); align-content: start; gap: 1.2rem 1.8rem; padding-right: 1rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
 .entry { display: grid; grid-template-columns: auto 1fr; gap: .9rem; align-items: start; }
 .entry b { margin-right: .6rem; }
 .entry p { line-height: 1.4; color: #d8cfbe; margin-top: .1rem; }

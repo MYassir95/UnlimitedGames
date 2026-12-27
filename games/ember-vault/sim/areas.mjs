@@ -15,7 +15,7 @@ function burst(world, area) {
   for (const actor of hostile ? [world.hero] : world.enemies) {
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
-      amount: area.damage ?? 0, statuses: area.statuses, overTime: Boolean(area.interval) });
+      amount: area.damage ?? 0, statuses: area.statuses, overTime: Boolean(area.interval), depth: area.depth });
   }
 }
 

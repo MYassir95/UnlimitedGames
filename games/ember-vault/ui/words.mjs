@@ -29,7 +29,7 @@ export function measure(heroes, hero, key) {
 /** Keeps a number and its unit on one line. */
 export const tidy = (text) => text.replace(/(\d) (?=(s|m|gold|Focus)\b)/g, "$1\u00a0");
 
-export const STATUS_WORDS = { root: "Rooted", slow: "Slowed", burn: "Burning", mark: "Marked", stagger: "Staggered", guard: "Guarded" };
+export const STATUS_WORDS = { root: "Rooted", slow: "Slowed", burn: "Burning", mark: "Marked", stagger: "Staggered", guard: "Guarded", haste: "Hastened" };
 
 export const KIND_WORDS = { notable: "Notable", keystone: "Keystone", hardship: "Hardship", skill: "Skill variant", passive: "Passive" };
 

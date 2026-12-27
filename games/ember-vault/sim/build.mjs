@@ -1,21 +1,29 @@
 import { CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "../data.mjs";
-import { applyEffects, itemEffects } from "../rules.mjs";
+import { activeSynergies, applyEffects } from "../rules.mjs";
 
 export const metaNodes = (meta) => META_TREE.filter((node) => meta.isUnlocked(`meta:${node.id}`));
+const tenth = (value) => Math.round(value * 10) / 10;
 
 /** Keep stats, triggered effects and the tree's breakdown on the same set of sources. */
 export function buildFor(data, meta) {
   const hero = CLASSES.find((entry) => entry.id === data.classId);
   const items = ITEMS.filter((item) => data.player.items.includes(item.id));
+  const passives = RUN_TREE.filter((node) => data.player.nodes.includes(node.id));
+  const relic = RELICS.filter((item) => item.id === data.relic);
+  const owned = [...items, ...passives, ...relic, hero].map(({ id }) => id);
   const sources = {
-    passives: RUN_TREE.filter((node) => data.player.nodes.includes(node.id)),
+    passives,
     meta: metaNodes(meta),
-    items: itemEffects(items),
-    subclass: data.subclass ? [{ effects: hero.subclassBonus }] : [],
-    relic: RELICS.filter((item) => item.id === data.relic),
+    items: [...items, ...activeSynergies([...items, ...passives, ...relic], owned)],
+    subclass: data.subclass ? [{ id: "subclass", effects: hero.subclassBonus }] : [],
+    relic,
   };
   const entries = Object.values(sources).flat();
-  const stats = applyEffects({ health: hero.health, damage: hero.damage, range: hero.range,
-    speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1 }, entries);
+  const stats = applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed,
+    enemyMultiplier: 1, rewardMultiplier: 1, choices: 3, prices: 1, healthShare: 0, damageShare: 0 }, entries);
+  // Shares apply last and add up first, so ten small bonuses never compound.
+  stats.health = Math.max(1, Math.round(stats.health * (1 + stats.healthShare)));
+  stats.damage = tenth(stats.damage * (1 + stats.damageShare));
+  stats.sight = entries.some((entry) => entry.sight);
   return { hero, items, sources, entries, stats };
 }

@@ -179,6 +179,7 @@ session.offers()                      // those within reach, nearest first
   //    choices: [{ id, entry, price, affordable, taken }] }]
   // "pick": taking one closes the offer. "buy": each choice is bought on its own.
 session.takeOffer(offerId, choiceId)  // true when it was taken; emits "vault:item" { kind, id }
+world.zone.offers                     // all of them, for drawing: [{ id, kind, x, z, closed, ... }]
 ```
 
 **Descriptions** (loot owns the words, for items, passives and relics alike), from `describe.mjs`:
@@ -187,6 +188,8 @@ session.takeOffer(offerId, choiceId)  // true when it was taken; emits "vault:it
 describe(entry, { build })
   // { name, kind, rarity?, icon?, lines: ["..."], synergies: [{ text, active }] }
   // lines[0] says what changes in play. No other file writes effect text.
+TERMS                                 // { stagger, ward, marked, ... }: what each word in the lines means
+unlockHint(id)                        // how something locked is earned, in one sentence
 ```
 
 **Trees** keep `session.runTree()` and `session.metaTree()`. Nodes keep `id`, `name`, `requires`, `x`, `y`,

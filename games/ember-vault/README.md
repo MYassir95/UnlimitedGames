@@ -56,11 +56,12 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
-reset it. Explore the continuous zone to find free treasure and a trader (items
-cost gold earned from kills). Their cards say what each thing changes; the first
-press lifts a card and the second takes it, so a stray press costs nothing. The keys
-1 to 4 pick a card too. The fight waits while any screen is open.
-Open the passive tree to spend level-up points.
+reset it. Explore the continuous zone to find a treasure, which offers items to choose
+from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
+offer where it falls. Gold you keep carries over to the next merchant. The cards say what each
+thing changes. The first press lifts a card and the second takes it, so a stray press costs
+nothing, and the keys 1 to 3 pick a card too. The fight waits while any screen is open. Open the
+passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. It rotates with the camera so
@@ -76,10 +77,16 @@ Each class has a shared branching passive tree plus a class branch and an
 additional subclass keystone once unlocked and selected. Point at a node, or move to
 it, to read what it does; a locked one shows the way there and what it costs in all.
 Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run;
-permanent upgrades ask for a second press and stay. Hardship nodes increase both enemy health and
-damage and the ember reward, with current multipliers shown in the meta tree.
-Treasure and shop items have weighted rarities; some gain bonuses when paired
-with another item. Their effects and synergies are shown on the item.
+permanent upgrades ask for a second press and stay. Hardship nodes make runs harder for more
+embers, with current multipliers shown in the permanent tree. Of some passives, only one can be
+learnt at a time, and the tree says which ones a choice shuts out.
+
+Items are common, uncommon or rare, and rarer ones turn up more often further down. Most change
+what happens when you strike, kill, dodge, dodge through an attack, stagger an enemy or run low on
+health, and many work better together with another item, passive or class. Damage bonuses fall silent
+for two seconds after a blow costs you health, so no build replaces dodging: the bottom of the screen
+says so while it lasts, next to a ward, a shell or a strengthened next hit. Relics are carried
+from the start of a run, one at a time, and each is earned in its own way.
 
 The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
 lists the controls and holds the layout, sound and quality. **High quality** adds shadows, bloom, mist, swing
@@ -97,4 +104,6 @@ for less motion, screens change at once and the title camera stands still.
 "Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
 `game.mjs`.
 
-Run the game tests from the repository root with `npm run test:games`.
+Run the game tests from the repository root with `npm run test:games`. After changing items,
+passives, classes or guardians, `node games/ember-vault/tools/builds.mjs` looks for builds that win
+without dodging.

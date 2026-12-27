@@ -1,6 +1,6 @@
 import { BOSSES } from "../data.mjs";
-import { contracts } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
+import { subclassOf, unlocked as unlockedThing } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { duration, placeName } from "./words.mjs";
 
@@ -18,7 +18,7 @@ export const isReward = ({ currency, delta, source }) => currency === "embers" &
 export function buildOf({ world }) {
   const { hero, items, sources } = world.build, { data } = world;
   return { hero, level: data.player.level, gold: data.player.gold, items, passives: sources.passives, build: world.build,
-    subclass: data.subclass ? contracts.subclass(hero.id) : null, relic: sources.relic?.[0] ?? null };
+    subclass: data.subclass ? subclassOf(hero.id) : null, relic: sources.relic?.[0] ?? null };
 }
 
 /** Listens for what the end of a run brings, which the session announces but does not keep. */
@@ -41,9 +41,9 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
   }
 
   function show(victory, floor) {
-    const run = buildOf(session), time = contracts.elapsed(session), killer = killerName(lastBlow), affordable = unspent();
+    const run = buildOf(session), time = session.state.data.elapsed ?? null, killer = killerName(lastBlow), affordable = unspent();
     const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
-    const gains = [...new Set(unlocked)].map((id) => contracts.unlocked(id)).filter(Boolean);
+    const gains = [...new Set(unlocked)].map((id) => unlockedThing(id)).filter(Boolean);
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} fell on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
     const carried = run.items.map((item) => el("li", {}, el("span", { class: "tile small", "aria-hidden": "true" }, icon(item)), item.name));

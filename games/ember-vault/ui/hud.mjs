@@ -2,13 +2,14 @@ import { DODGE } from "../combat.mjs";
 import { BOSSES } from "../data.mjs";
 import * as zones from "../zone.mjs";
 import { drawMinimap } from "../minimap.mjs";
-import { contracts, SLOTS } from "./contracts.mjs";
+import { SLOTS } from "./contracts.mjs";
 import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
 import { createReadiness, guardianState, refusalWords, skillState } from "./hud-state.mjs";
 import { icon } from "./icons.mjs";
 import { offerPrompt } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
-import { placeName, STATUS_WORDS } from "./words.mjs";
+import { createStanding } from "./standing.mjs";
+import { placeName } from "./words.mjs";
 
 /** A message leaves sooner when it hangs over a guardian. */
 const LOW = 0.3, REFUSAL = 1.3, MESSAGE = 5, BRIEF = 2.2;
@@ -45,7 +46,9 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   dodge.name("Dodge");
   dodge.root.id = "dodge";
 
-  const statuses = el("ul", { class: "statuses", "aria-label": "Effects on you" }), items = el("ul", { class: "items", "aria-label": "Carried" });
+  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session });
+  health.root.querySelector("p").prepend(ward);
+  const items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
   const points = el("span", { class: "count" }), treeButton = button("Passives", showTree, { class: "hud-button", key: "passives" }, icon("tree"), points, prompt("tree"));
   const menuButton = button("Menu", showMenu, { class: "hud-button", key: "menu", id: "menu", "aria-label": "Menu" }, icon("menu"), prompt("menu"));
@@ -63,17 +66,18 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
     offer,
     el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
-    el("div", { class: "hud-right" }, treeButton, menuButton), statuses);
+    el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
 
   const set = {
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),
     points: textOf(points), pointsHidden: attributeOf(points, "hidden"), treeName: attributeOf(treeButton, "aria-label"), treeCall: attributeOf(treeButton, "data-call"),
     message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeLabel: attributeOf(foe.root, "aria-label"),
     foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"),
+    ward: textOf(wardAmount), wardHidden: attributeOf(ward, "hidden"), warded: attributeOf(health.root, "data-warded"), silent: attributeOf(items, "data-silent"),
     focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
   };
   const readiness = createReadiness();
-  let classId = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", statusesSeen = "", offerSeen = "", near = null;
+  let classId = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
 
   bus.on("vault:skill:refused", (event) => {
     const slot = slots[event.slot];
@@ -87,6 +91,10 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   });
   // Gold and experience already tell of an ordinary kill, so its line would only bury the ones that matter.
   bus.on("vault:enemy:death", ({ id }) => { if (!session.world.actors.get(id)?.boss) lastMessage = session.message; });
+  bus.on("vault:last-stand", ({ source, gold: paid }) => {
+    const entry = session.world.build.entries.find(({ id }) => id === source);
+    say(`${entry?.name ?? "Something you carry"} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
+  });
 
   function setSkills() {
     const { table } = session.world.skills;
@@ -118,12 +126,17 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     if (readiness(ready)) onReady();
   }
 
-  function drawVitals({ hero, stats, runtime, dodge: roll }) {
+  function drawVitals(world, dt = 0) {
+    const { hero, stats, runtime, dodge: roll } = world, now = standing.update(world, dt);
+    set.ward(String(now.ward));
+    set.wardHidden(!now.ward);
+    set.warded(now.ward > 0);
+    set.silent(now.silent);
     const maximum = Math.round(stats.health), left = Math.max(0, Math.ceil(hero.hp));
     health.value(String(left));
     health.of(`/ ${maximum}`);
     health.fill(share(hero.hp / stats.health));
-    health.name(`Health ${left} of ${maximum}`);
+    health.name(`Health ${left} of ${maximum}${now.ward ? `, ward ${now.ward}` : ""}`);
     set.low(hero.hp > 0 && hero.hp / stats.health <= LOW);
     focus.value(String(Math.floor(hero.focus)));
     focus.of("/ 100");
@@ -156,12 +169,15 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second ? ", second phase" : ""}`);
   }
 
+  function say(text) {
+    set.message(text);
+    messageUntil = clock + (foe.root.hidden ? MESSAGE : BRIEF);
+    set.messageGone(false);
+  }
   function drawMessage() {
     if (session.message !== lastMessage) {
       lastMessage = session.message;
-      set.message(lastMessage);
-      messageUntil = clock + (foe.root.hidden ? MESSAGE : BRIEF);
-      set.messageGone(false);
+      say(lastMessage);
     } else if (messageUntil && clock > messageUntil) {
       messageUntil = 0;
       set.messageGone(true);
@@ -169,23 +185,20 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   }
 
   /** Things that change now and then, compared by their ids. */
-  function drawLists({ hero, build, data, statuses: effects }) {
+  function drawLists(world) {
+    const { hero, build, data } = world;
+    standing.drawStatuses(world);
     const carried = [data.relic, ...hero.items].join();
     if (carried !== itemsSeen) {
       const grown = itemsSeen !== "" && carried.length > itemsSeen.length;
       itemsSeen = carried;
       const entries = [...build.sources.relic, ...build.items];
-      items.replaceChildren(...entries.map((entry, index) => el("li", { class: grown && index === entries.length - 1 ? "new" : "" }, icon(entry), el("span", { class: "visually-hidden" }, entry.name))));
-    }
-    const active = [...(effects.active.get("hero")?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]);
-    if (active.join() !== statusesSeen) {
-      statusesSeen = active.join();
-      statuses.replaceChildren(...active.map((kind) => el("li", { class: kind === "guard" ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
+      items.replaceChildren(...entries.map((entry, index) => el("li", { class: [grown && index === entries.length - 1 && "new", entry.bonuses && "bonus"].filter(Boolean).join(" ") }, icon(entry), el("span", { class: "visually-hidden" }, entry.name))));
     }
   }
 
   function drawOffer() {
-    const [offerNear] = contracts.offers(session);
+    const [offerNear] = session.offers();
     near = offerNear ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
     const last = session.state.floor === session.state.maxFloors;
     const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : offerPrompt(near);
@@ -221,7 +234,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   function update(dt) {
     const { world } = session;
     clock += dt;
-    drawVitals(world);
+    drawVitals(world, dt);
     drawSkills(world.hero, world.skills);
     drawGuardian(world);
     drawMessage();

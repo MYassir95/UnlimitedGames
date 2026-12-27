@@ -1,5 +1,5 @@
 /* What a chest, a trader or an elite holds. The change it makes is the largest thing on a card after its name. */
-.offer-screen { display: grid; align-content: center; justify-items: center; gap: 1.8rem; padding: 1.5rem; background: #090807d1; }
+.offer-screen { display: grid; align-content: safe center; justify-items: center; gap: 1.2rem; padding: 1.1rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; background: #090807d1; }
 .offer-head { display: flex; align-items: baseline; gap: 1.2rem; }
 .offer-head h2 { font-family: var(--display); font-size: 2.2rem; }
 .offer-head > p:not(.purse) { color: var(--dust); font-size: 1.05rem; }
@@ -30,6 +30,8 @@ body[data-device="pad"] .number { display: none; }
 .card.selected .card-foot { color: #fff7ec; background: var(--ember-deep); }
 .card.short .tile, .card.taken .tile { opacity: .6; }
 .card.short .card-foot, .card.taken .card-foot { color: var(--dust); background: #1a1714; }
+/* Two lines are kept for it, so going from card to card moves nothing. */
+.offer-screen .terms { min-height: 2.9rem; justify-items: center; text-align: center; }
 .arming .card { animation: arm .35s ease-out; }
 @keyframes arm { from { transform: translateY(1rem); opacity: 0; } }
 @media (max-height: 680px) { .card { min-height: 22rem; } }
