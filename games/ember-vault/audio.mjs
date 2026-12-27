@@ -28,6 +28,12 @@ export const CUES = Object.freeze({
   bolthit: { clips: 3, gain: 0.66, voices: 4, vary: 0.08 },
   kill: { clips: 3, gain: 0.85, voices: 3, vary: 0.05 },
   hurt: { clips: 4, gain: 0.8, voices: 2, vary: 0.05 },
+  dodge: { clips: 4, gain: 0.3, voices: 1, vary: 0.07 },
+  raise: { clips: 4, gain: 0.2, voices: 1, vary: 0.07 },
+  block: { clips: 5, gain: 0.75, voices: 2, vary: 0.07 },
+  timed: { clips: 3, gain: 0.9, voices: 1, vary: 0.025 },
+  guardbreak: { clips: 2, gain: 0.95, voices: 1, vary: 0.04 },
+  counter: { clips: 3, gain: 1, voices: 1, vary: 0.04 },
   windup: { clips: 4, gain: 0.42, voices: 3, vary: 0.1 },
   bosswindup: { clips: 2, gain: 0.8, voices: 1, vary: 0.04 },
   death: { clips: 4, gain: 0.5, voices: 3, vary: 0.09 },
@@ -200,18 +206,26 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play(boss ? "bosswindup" : "windup", { at: seenAt(attackerId), rate: boss ? 1 : pitchOf(attackerId) });
     }),
     bus.on("vault:projectile:spawn", ({ kind }) => play(kind === "ranger" ? "bow" : "cast")),
-    // Stand-ins from the existing clips, until the shield has its own.
-    bus.on("vault:guard:block", () => play("hit", { rate: 0.7, gain: 0.8 })),
-    bus.on("vault:guard:timed", () => play("hit", { rate: 1.5, gain: 1.2 })),
-    bus.on("vault:guard:break", () => play("kill", { rate: 0.7 })),
-    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked }) => {
+    bus.on("vault:dodge:start", () => play("dodge")),
+    bus.on("vault:guard:raise", () => play("raise")),
+    bus.on("vault:guard:block", () => play("block")),
+    bus.on("vault:guard:timed", () => play("timed")),
+    bus.on("vault:guard:break", () => play("guardbreak")),
+    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
-        if (blocked === "block" && !killing) return;
+        // The shield has already sounded; the ordinary hurt would only blur it.
+        if (blocked && !killing) return;
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });
         if (killing) play("fallen", { delay: 0.35 });
         return;
       }
       const at = seenAt(targetId, { x, z }), heavy = amount >= 25;
+      if (counter) {
+        // One sound for the whole strike, even when it reaches several enemies.
+        play("counter", { at });
+        if (killing) play("kill", { at, rate: pitchOf(targetId), gain: 0.5 });
+        return;
+      }
       const cue = projectileKind === "ranger" ? "arrowhit" : projectileKind === "arcanist" ? "bolthit" : "hit";
       play(cue, { at, rate: pitchOf(targetId) * (heavy ? 0.94 : 1), gain: killing ? 0.75 : heavy ? 1.15 : 1 });
       if (killing) play("kill", { at, rate: pitchOf(targetId) });
