@@ -30,7 +30,7 @@ export function createTitleScene({ still = false } = {}) {
       // The hero stands right of the middle; the wider the window, the further.
       const aside = Math.tan(fov * Math.PI / 360) * distance * Math.max(0, aspect - 0.7) * 0.5;
       camera.setTarget({ x: pose.x + aim.x + Math.cos(camera.yaw) * aside, y: aim.y, z: pose.z + aim.z - Math.sin(camera.yaw) * aside });
-      return { source: camera, time, animations, data: { classId, player: { ...pose, hp: 1 }, zone } };
+      return { source: camera, time, animations, dusk: true, data: { classId, player: { ...pose, hp: 1 }, zone } };
     },
   };
 }

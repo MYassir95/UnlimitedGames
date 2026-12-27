@@ -309,16 +309,6 @@ export function createArrow() {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, emissive: "#6a5a3c", emissiveIntensity: 0.7 }));
 }
 
-/** Stand-in for the Warden's shield: a plain curved iron slab with a rim and a boss, facing +z. */
-export function createShield() {
-  const plate = (radius, height, spread, color) => painted(new THREE.CylinderGeometry(radius, radius, height, 14, 1, true, -spread / 2, spread), color);
-  const boss = painted(place(new THREE.SphereGeometry(0.1, 12, 8).scale(1, 1, 0.5), 0, 0, 0.5), "#6d7379");
-  const shield = new THREE.Mesh(mergeGeometries([plate(0.5, 0.9, 1.3, "#4a4f55"), plate(0.49, 0.98, 1.42, "#24272b"), boss]),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5, side: THREE.DoubleSide }));
-  shield.castShadow = true;
-  return shield;
-}
-
 /** A small pale core inside a churning, smoky shell, soft-edged so it reads as energy rather than a pebble. */
 export function createBolt(shared) {
   return new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14).scale(0.85, 0.85, 1.5), new THREE.ShaderMaterial({

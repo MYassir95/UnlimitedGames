@@ -51,7 +51,8 @@ Serve the repository root over HTTP because the game imports template modules.
 `screens.mjs` holds every full-screen menu and knows nothing of the rules: `game.mjs` gives it
 the functions it needs. `GAME_TITLE` in `game.mjs` is the only place the name is set.
 `title-scene.mjs` composes the view behind the start screens with the game's own renderer: the
-selected hero in the first guardian's hall. A saved run stays closed until **Continue
+selected hero in the first guardian's hall. `render/sky.mjs` holds the low sun, sky and mist used
+only there; the levels keep their own light. A saved run stays closed until **Continue
 descent**, so opening the page builds one zone either way. The 3D view stops drawing while a
 tree covers it, and the whole interface scales with the window.
 
@@ -106,8 +107,9 @@ the round attacks. The leak decides most of this: the guard refills between a gu
 blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an `effects` entry named
 `timedWindow`, `counterArea` or any other key there adds to it; `SHIELD` is fixed.
 `guardState()` gives the HUD the guard left and whether the shield is up, broken or
-ready to be timed. None of it is saved. The drawn shield, the reeling pose, the mark over
-an open enemy, the Block meter and the sounds are stand-ins.
+ready to be timed. None of it is saved. The mark over an open enemy, the Block meter
+and the sounds are stand-ins. `shield()` in `render/figure-actor.mjs` only reads this state to pick
+the Warden's poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
 
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its

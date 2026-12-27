@@ -31,7 +31,9 @@ blender -b --python build.py -- motion && node pack.mjs motion
   Every figure uses it, and it also holds the shared boots and greaves.
   Keep wear and rivets 1-2 cm wide, because that is about one pixel in the game.
 - `rig.py` fits the shared skeleton and imports the library clips. `author.py` makes
-  the clips the libraries lack: bow, staff, cleave, smash, pound and heavy stances.
+  the clips the libraries lack: bow, staff, cleave, smash, pound, heavy
+  stances, the Warden's shield and counter, and the reel of an opened enemy.
+- `shield.py` builds the Warden's shield, fixed to the left hand.
 - `motion.glb` holds all clips once, for every figure.
 - Figures are about 1.83 m tall, face -Y in Blender and hold the weapon in the right
   hand (-X) along the `weapon` bone. In game they face +z.

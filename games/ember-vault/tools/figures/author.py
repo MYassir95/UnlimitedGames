@@ -85,3 +85,23 @@ up=lambda p,x:(p,(x,.3,-.1),(-.15*x,-.35,1),(-x*.5,-.8,0))
 author('pound',[(0,gi(0,0)),(7,dict(sink=.0,lean=4,look=(0,0),**fists((-.42,-.42,1.34),(.42,-.42,1.34)))),(14,dict(sink=-.10,lean=-22,look=(0,-8),right=up((-.24,.02,1.96),-1),left=up((.24,.02,1.96),1))),
     (17,dict(sink=.0,lean=14,look=(0,4),right=((-.18,-.60,1.56),(-1,.2,.1),(0,-1,.2),(.8,0,.3)),left=((.18,-.60,1.56),(1,.2,.1),(0,-1,.2),(-.8,0,.3)))),
     (20,dict(sink=.24,step=.10,lean=58,look=(0,18),right=((-.17,-.78,.52),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.52),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(26,dict(sink=.25,step=.10,lean=60,look=(0,18),right=((-.17,-.78,.49),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.49),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(38,gi(0,0))])
+# ---- shield on the left forearm: the fist's bar is the shield's top, the forearm lies across its back
+CROSS=(-1,-.22,.05)
+def shield(p,fore=CROSS,top=(0,.04,1),elbow=(1,.1,-.7)): return (p,elbow,fore,top,True)
+sword=lambda p,bar,fingers=(-.1,-1,.1):(p,(-1,.6,-.4),fingers,bar)
+ca=lambda f,y:dict(base=('guard',f),look=(0,2),left=shield((.33,-.33,1.04+y),(-.45,-1,.02),(.16,.05,1),(1,.5,-.5)))
+author('shield_carry',[(0,ca(0,0)),(24,ca(24,.008)),(48,ca(0,0))])
+READY=sword((-.42,-.06,1.18),(.10,-.72,.66)); UP=(-.07,-.50,1.24)
+hold=lambda f,y=0,**k:dict(base=('guard',f),turn=-14,lean=9,look=(-3,5),left=shield((UP[0],UP[1],UP[2]+y)),right=READY)|k
+author('shield_up',[(0,hold(0)),(24,hold(24,.008)),(48,hold(0))])
+author('shield_hit',[(0,hold(0)),(2,hold(0,turn=6,lean=-6,look=(2,8),left=shield((-.02,-.33,1.20),(-1,.10,.05),(.10,.30,1)),right=sword((-.46,.02,1.10),(-.15,-.62,.75)))),(5,hold(0,turn=-6,lean=6,left=shield((-.05,-.42,1.21),top=(.03,.14,1)))),(11,hold(0))])
+author('shield_parry',[(0,hold(0)),(3,hold(0,turn=26,lean=12,look=(0,4),left=shield((.24,-.62,1.42),(-.62,-1,.25),(.45,-.10,1),(1,.2,-.5)),right=sword((-.44,.10,1.28),(-.05,-.35,.95)))),(7,hold(0,turn=30,lean=10,look=(0,4),left=shield((.36,-.52,1.40),(-.40,-1,.20),(.55,-.05,1),(1,.3,-.4)),right=sword((-.42,.10,1.34),(0,-.35,.95)))),(18,hold(0))])
+sag=lambda f,y=0:dict(base=('guard',f),turn=8,lean=30+y*200,look=(6,24),left=shield((.40,-.26,.80-y),(-.1,-.55,-1),(.35,-1,.35),(1,.6,0)),right=sword((-.40,-.24,.84-y),(-.10,-.72,-.62),(0,-.8,-.6)))
+author('shield_break',[(0,hold(0)),(3,dict(base=('guard',0),turn=24,lean=-22,look=(12,-10),left=shield((.66,-.16,1.44),(.6,-1,.35),(1,.25,.75),(.6,.6,-.6)),right=sword((-.60,.02,1.22),(-.62,-.45,.70),(-.6,-1,.1)))),(9,dict(base=('guard',0),turn=14,lean=10,look=(8,10),left=shield((.52,-.20,.96),(.1,-1,-.6),(.75,-.4,.8),(1,.6,0)),right=sword((-.52,-.12,.98),(-.35,-.90,-.10),(-.3,-1,-.3)))),(15,sag(0)),(23,sag(12,.012)),(31,sag(24)),(39,ca(24,0))])
+author('counter',[(0,dict(base=('guard',0),turn=20,lean=4,left=shield((.30,-.50,1.32),(-.40,-1,.15),(.50,0,1),(1,.3,-.4)),right=sword((-.42,.08,1.30),(0,-.45,.9)))),
+    (6,dict(base=('guard',0),turn=-34,lean=4,look=(-4,2),left=shield((.16,-.56,1.30),(-.7,-1,.1),(.25,0,1),(1,.2,-.5)),right=sword((-.36,.20,1.30),(.10,-1,.10),(-.05,-1,-.1)))),
+    (10,dict(base=('guard',0),turn=44,lean=22,look=(0,6),left=shield((.46,-.10,1.12),(.1,-1,-.1),(.8,0,.8),(1,.6,-.3)),right=((-.06,-.74,1.26),(-1,.2,-.5),(0,-1,-.1),(.02,-1,-.10),True))),
+    (15,dict(base=('guard',0),turn=46,lean=24,look=(0,6),left=shield((.48,-.08,1.10),(.1,-1,-.1),(.8,0,.8),(1,.6,-.3)),right=((-.05,-.75,1.24),(-1,.2,-.5),(0,-1,-.1),(.03,-1,-.12),True))),(26,ca(0,0))])
+# ---- an enemy thrown open by a timed block: flung back, then swaying with its weapon down
+daze=lambda f,y,t:dict(base=('guard',f),turn=16+t,lean=14+y*150,tilt=t,look=(10+t,20),right=((-.52,-.18,.90-y),(-1,.6,-.2),(-.2,-.8,-.6),(-.35,-.75,-.45)),left=((.50,-.12,.90-y),(1,.6,-.2),(.2,-.8,-.7),(-.4,-.6,.4)))
+author('reel',[(0,dict(base=('guard',0))),(4,dict(base=('guard',0),turn=34,lean=-30,look=(16,-22),right=((-.66,.14,1.50),(-1,.4,.1),(-.8,-.6,.4),(-.6,.35,.8)),left=((.60,-.10,1.42),(1,.4,-.2),(.8,-.6,.3),(-.2,-.5,.8)))),(12,daze(0,0,-5)),(22,daze(12,.015,5)),(32,daze(24,0,-5)),(38,dict(base=('guard',0)))])

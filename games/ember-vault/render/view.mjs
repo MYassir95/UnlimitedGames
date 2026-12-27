@@ -12,7 +12,8 @@ import { FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
-import { createArrow, createBolt, createShield } from "./props.mjs";
+import { createArrow, createBolt } from "./props.mjs";
+import { createSky, DUSK } from "./sky.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
@@ -65,7 +66,9 @@ export function createVaultView(canvas, { onProgress } = {}) {
   scene.add(batch.object, overlays.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
-  const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  const day = { sun: new THREE.Vector3(17, 21, 20), color: moon.color.clone(), intensity: moon.intensity, sunlit: shared.uSunlit.value.clone() }, sky = createSky(shared);
+  scene.add(sky);
+  const moonOffset = day.sun.clone(), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
   let high = true, density = 1, assets = null, materials = null, environment = null, post = null, current = null, disposed = false, pacer = createPacer(), drawnAt = 0;
 
   function fit() {
@@ -108,7 +111,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   function actorFor(id, actor, kind, hostile) {
     if (!actors.has(id)) {
       const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
-      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, shield: kind === "warden" ? createShield() : null,
+      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion,
         materials: [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })] });
       actors.set(id, view);
       scene.add(view.object);
@@ -142,6 +145,18 @@ export function createVaultView(canvas, { onProgress } = {}) {
     moon.target.position.copy(target).addScaledVector(lightRight, a).addScaledVector(lightUp, b);
     moon.position.copy(moon.target.position).add(moonOffset);
     moon.target.updateMatrixWorld();
+  }
+
+  /** Changes the sun between the levels' own light and the start screen's. */
+  function setDusk(dusk) {
+    if (sky.visible === dusk) return;
+    const light = dusk ? DUSK : day;
+    sky.visible = dusk;
+    moonOffset.copy(light.sun);
+    moon.color.copy(light.color);
+    moon.intensity = light.intensity;
+    shared.uSunlit.value.copy(light.sunlit);
+    shared.uSun.value.copy(light.sun).normalize();
   }
 
   function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
@@ -214,12 +229,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, guard = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, guard = null, dusk = false, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
       drawnAt = now;
+      setDusk(dusk);
       placeCamera(source);
+      sky.position.copy(eye);
       placeMoon();
       shared.uTime.value = time;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
@@ -264,6 +281,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
       post?.dispose();
       batch.dispose();
       overlays.dispose();
+      sky.geometry.dispose();
+      sky.material.dispose();
       surroundings.dispose();
       renderer.dispose();
     },

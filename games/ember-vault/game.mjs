@@ -1031,7 +1031,7 @@ function render(alpha) {
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
   const rolled = smoothing.dodge(dodge, drawn.alpha);
   view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
-    guard: guard.raised && data?.player.hp > 0 ? { parried: guard.parried } : null,
+    guard: data?.player.hp > 0 && hasShield() ? { up: guard.raised, parried: guard.parried, points: guard.points, broken: guard.broken } : null,
     dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   camera.setTarget(target);

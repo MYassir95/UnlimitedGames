@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Group, PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
+import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
 import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
 import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
@@ -124,24 +124,53 @@ test("an opened enemy reels and carries a mark until it has been countered", () 
   assert.ok(marks() > 0);
   takeCounter(state);
   assert.equal(marks(), 0);
-  const head = (opened) => pose("gatekeeper", {}, { opened }).local("head");
-  assert.ok(Math.hypot(head(true).y - head(false).y, head(true).z - head(false).z) > 0.03);
+  for (const kind of ENEMIES) {
+    const actor = figure(kind), head = () => { actor.object.updateMatrixWorld(true); return actor.anchors.head.getWorldPosition(new Vector3()).z; }, seen = [];
+    actor.update(still, { time: 10 });
+    const before = head();
+    for (let i = 1; i <= 10; i += 1) { actor.update(still, { time: 10 + i / 60, opened: true }); seen.push(head()); }
+    assert.ok(Math.min(...seen) < before - 0.06, `${kind} is thrown back`);
+  }
 });
 
-test("raising the shield cuts a swing off for good, until the next one starts", () => {
-  const shield = new Group(), actor = createFigureActor({ kind: "warden", hostile: false, motion, shield });
-  const tip = (attack, guard, time) => {
-    actor.update({ ...still, attack }, { time, guard });
+const LOWERED = { up: false, parried: false, points: 50, broken: 0 }, RAISED = { ...LOWERED, up: true };
+
+/** Plays one Warden through [guard, seconds, attack] steps, and reads points in its own space after each. */
+function shieldPlay(steps) {
+  const actor = figure("warden"), seen = [];
+  let time = 10;
+  for (const [guard, seconds, attack = 0] of steps) {
+    for (let left = Math.round(seconds * 60); left > 0; left--) actor.update({ ...still, attack }, { time: time += 1 / 60, guard });
     actor.object.updateMatrixWorld(true);
-    return actor.anchors.tip.getWorldPosition(new Vector3());
-  };
-  const idle = pose("warden").local("tip").z + still.z;
-  tip(0.6, { parried: false }, 10);
-  assert.equal(shield.visible, true);
-  assert.ok(Math.abs(tip(0.5, null, 10.1).z - idle) < 0.1);
-  for (let i = 1; i <= 12; i += 1) tip(0, null, 10.1 + i / 60);
-  assert.equal(shield.visible, false);
-  assert.ok(Math.abs(tip(0.5, null, 11).z - idle) > 0.3);
+    seen.push(Object.fromEntries(["handL", "tip", "head"].map((name) => [name, actor.anchors[name].getWorldPosition(new Vector3()).sub(new Vector3(still.x, 0, still.z))])));
+  }
+  return seen;
+}
+
+test("raising the shield cuts a swing off for good, until the next one starts", () => {
+  const [idle, , , cut, , next] = shieldPlay([[LOWERED, 0.2], [LOWERED, 0.1, 0.6], [RAISED, 0.2, 0.55], [LOWERED, 0.4, 0.5], [LOWERED, 0.2], [LOWERED, 0.1, 0.5]]);
+  assert.ok(Math.abs(cut.tip.z - idle.tip.z) < 0.15);
+  assert.ok(next.tip.z - idle.tip.z > 0.3);
+});
+
+test("the shield comes up in front of the chest, flies aside when it breaks, and rests at the side again", () => {
+  const broken = { ...LOWERED, points: 0 };
+  const [idle, up, hit, , broke, , after] = shieldPlay([[LOWERED, 0.2], [RAISED, 0.2], [{ ...RAISED, points: 30 }, 0.1],
+    [{ ...broken, broken: 1.55 }, 1 / 60], [{ ...broken, broken: 1.45 }, 0.1], [{ ...broken, broken: 0.6 }, 0.5], [broken, 0.4]]);
+  assert.ok(up.handL.z > idle.handL.z + 0.25 && Math.abs(up.handL.x) < 0.2, "raised");
+  assert.ok(hit.handL.z < up.handL.z - 0.05, "a blow drives it back");
+  assert.ok(broke.handL.x > 0.45, "a break throws it wide");
+  assert.ok(after.handL.distanceTo(idle.handL) < 0.05, "carried again");
+});
+
+test("a timed block sweeps the shield aside even on a tap, and only the next attack is the counter thrust", () => {
+  const parried = { ...RAISED, parried: true };
+  const [up, swept, , thrust, , slash] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12], [LOWERED, 0.1, 0.5], [LOWERED, 0.5], [LOWERED, 0.1, 0.5]]);
+  const [, , tapped] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12]]);
+  assert.ok(tapped.handL.x > up.handL.x + 0.2 && swept.handL.distanceTo(up.handL) < 0.3);
+  const [, plain] = shieldPlay([[LOWERED, 0.3], [LOWERED, 0.1, 0.5]]);
+  assert.ok(thrust.tip.z > 1.2 && Math.abs(thrust.tip.x) < 0.35, `the point is at ${thrust.tip.x}, ${thrust.tip.z}`);
+  assert.ok(thrust.tip.distanceTo(plain.tip) > 0.2 && slash.tip.distanceTo(plain.tip) < 0.1);
 });
 
 test("every attack shows the same cue the same time before its blow, after a countdown", () => {
