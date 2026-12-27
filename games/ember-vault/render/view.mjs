@@ -204,7 +204,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, hazardTime, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, hazardTime, eventStates, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -236,7 +236,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       drawProjectiles(projectiles);
       overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
-      const lit = environment.update({ zone, time, hazardTime, yaw: source.yaw, focus: target, pixels });
+      const lit = environment.update({ zone, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
       if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;

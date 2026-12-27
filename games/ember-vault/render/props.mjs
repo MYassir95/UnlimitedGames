@@ -183,7 +183,8 @@ const TRAP = /* glsl */`
       // Fractures open under the loose flags, leaving a dark hollow with falling fragments.
       vec2 uv = vWorld.xz * 1.7 + 0.17 * grain;
       float fault = min(abs(noise2(uv) - 0.5), abs(noise2(uv * 1.3 + 7.0) - 0.5));
-      float width = 0.022 + 0.028 * uHeat + uStrike * (0.16 + 0.23 * uProgress);
+      float collapse = uStrike * (1.0 - smoothstep(0.45, 0.95, edge + 0.16 * grain));
+      float width = 0.022 + 0.028 * uHeat + collapse * (0.13 + 0.2 * uProgress);
       opening = 1.0 - smoothstep(width, width + 0.03, fault);
       metal = face * vec3(0.5, 0.43, 0.29) * (0.3 + 0.7 * smoothstep(width, width + 0.12, fault));
       hot = max(band(fault, width, 0.024), opening * 0.15) * (1.0 - 0.8 * uStrike);
@@ -197,7 +198,8 @@ const TRAP = /* glsl */`
     color += hot * ember * (0.19 + uHeat * 0.65 + uStrike * 0.34);
     color += ember * (0.07 * uHeat + 0.12 * uStrike) * wear;
     #ifdef LEDGE
-      color *= 1.0 - 0.96 * uStrike * opening;
+      color *= 1.0 - 0.96 * collapse * opening;
+      color += vec3(0.014, 0.033, 0.035) * collapse * noise2(p * 2.3 + uTime * 0.2);
       rim *= smoothstep(0.1, 0.7, grain + uHeat);
     #endif
     color = mix(color, vec3(0.012), smoothstep(0.85, 0.91, edge));
@@ -367,6 +369,95 @@ export function createRelic(color, shared) {
     gem.rotation.y = time * 0.8;
     cage.rotation.set(time * 0.5, time * 0.9, 0);
     cage2.rotation.set(Math.PI / 2 - time * 0.4, 0, time * 0.7);
+  };
+  return group;
+}
+
+const EVENT_LIGHT = { shrine: "#63dfeb", ambush: "#c198ff", champion: "#ffd27a" };
+
+// These are suspended apparitions, so actors can walk through them. The only
+// permanent part of each site is the flush, weathered seal in the paving.
+function emblem(kind, color) {
+  const gold = "#b98c48", dark = "#302428", silver = "#dfd9bd", parts = [];
+  const add = (geometry, tint, ...pose) => parts.push(painted(place(geometry, ...pose), tint));
+  const bar = (w, h, d, tint, ...pose) => add(new THREE.BoxGeometry(w, h, d), tint, ...pose);
+  if (kind === "shrine") {
+    // A tall reliquary, framed by the halves of a pointed arch.
+    add(new THREE.OctahedronGeometry(0.39).scale(0.72, 1.65, 0.72), color, 0, 0, 0);
+    for (const side of [-1, 1]) {
+      const arc = new THREE.CatmullRomCurve3([[-0.1, -0.83], [0.41, -0.31], [0.42, 0.3], [0, 0.94]]
+        .map(([x, y]) => new THREE.Vector3(x * side, y, 0)));
+      add(new THREE.TubeGeometry(arc, 16, 0.055, 6), gold, 0, 0, 0);
+      add(new THREE.OctahedronGeometry(0.12), silver, side * 0.51, 0.08, 0);
+    }
+    add(new THREE.TorusGeometry(0.62, 0.025, 6, 32), gold, 0, 0, 0, 0.95);
+  } else if (kind === "ambush") {
+    // Iron straps over a barrel lid and a heavy seal on the front.
+    bar(1.38, 0.62, 0.84, dark, 0, -0.16, 0);
+    add(new THREE.CylinderGeometry(0.42, 0.42, 1.36, 16), "#71432d", 0, 0.12, 0, 0, 0, Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const x = side * 0.52;
+      bar(0.105, 0.65, 0.91, gold, x, -0.16, 0);
+      add(new THREE.CylinderGeometry(0.454, 0.454, 0.105, 16), gold, x, 0.12, 0, 0, 0, Math.PI / 2);
+    }
+    for (const y of [-0.44, 0.1]) bar(1.43, 0.08, 0.9, gold, 0, y, 0);
+    bar(0.32, 0.32, 0.08, gold, 0, 0.06, -0.48, 0, 0, Math.PI / 4);
+    add(new THREE.OctahedronGeometry(0.16), color, 0, 0.06, -0.57);
+  } else {
+    // A downturned sword, with a swept guard and a faceted pommel.
+    add(new THREE.CylinderGeometry(0.19, 0.12, 1.2, 4), silver, 0, -0.17, 0);
+    add(new THREE.ConeGeometry(0.12, 0.33, 4), silver, 0, -0.93, 0, Math.PI);
+    bar(0.15, 0.6, 0.14, dark, 0, 0.68, 0);
+    for (const side of [-1, 1]) {
+      bar(0.63, 0.11, 0.17, gold, side * 0.29, 0.44, 0, 0, 0, side * 0.32);
+      add(new THREE.OctahedronGeometry(0.12), color, side * 0.59, 0.55, 0);
+    }
+    for (const y of [0.37, 1.01]) add(new THREE.OctahedronGeometry(0.2), gold, 0, y, 0);
+    add(new THREE.TorusGeometry(0.64, 0.032, 6, 36), gold, 0, 0, 0.12);
+  }
+  return mergeGeometries(parts);
+}
+
+export function createEventSite(event, shared) {
+  const group = new THREE.Group(), color = EVENT_LIGHT[event.kind], point = worldAt(event.cell);
+  group.position.set(point.x, 0, point.z);
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.6,
+    emissive: color, transparent: true, depthWrite: false });
+  const sign = new THREE.Mesh(emblem(event.kind, color), metal);
+  const strength = { value: 1 };
+  const seal = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...GLOW, side: THREE.FrontSide, uniforms: { uTime: shared.uTime, uStrength: strength, uColor: { value: new THREE.Color(color) } },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`varying vec2 vUv; uniform vec3 uColor; uniform float uStrength, uTime; ${NOISE}
+      float line(float d, float w) { return 1.0 - smoothstep(w * 0.4, w, abs(d)); }
+      void main() {
+        float r = length(vUv), angle = atan(vUv.y, vUv.x);
+        float wear = 0.32 + noise2(vUv * 17.0) * 0.55 + noise2(vUv * 48.0) * 0.33;
+        float fold = abs(fract(angle * 8.0 / 6.28318 + 0.5) - 0.5);
+        float star = line(abs(r - 0.6) + fold * 0.55 - 0.3, 0.024);
+        float carving = max(star, max(line(r - 0.72, 0.022), line(r - 0.47, 0.016)));
+        float lights = line(r - 0.59, 0.035) * line(fold, 0.065);
+        float spark = 0.7 + 0.3 * sin(uTime * 2.5 - angle * 4.0);
+        float glow = (lights * 1.1 + star * spark * 0.52 + max(0.0, 1.0 - r) * 0.26) * uStrength;
+        float stone = 1.0 - smoothstep(0.73, 0.83, r + 0.045 * wear);
+        gl_FragColor = vec4((uColor * glow + vec3(0.19, 0.12, 0.051) * carving) * wear, stone * 0.52 + carving * 0.4);
+        ${OUTPUT}
+      }`,
+  }));
+  seal.position.y = 0.035;
+  seal.renderOrder = 4;
+  sign.renderOrder = 7;
+  group.add(seal, sign);
+  group.userData.color = color;
+  group.userData.update = (time, state = "untouched") => {
+    const active = state === "active";
+    sign.visible = state !== "used";
+    strength.value = !sign.visible ? 0 : active ? 2 + 0.4 * Math.sin(time * 5) : 0.8;
+    metal.emissiveIntensity = active ? 0.58 : 0.15;
+    const near = Math.hypot(shared.uFocus.value.x - point.x, shared.uFocus.value.z - point.z);
+    metal.opacity = 0.18 + 0.8 * THREE.MathUtils.smoothstep(near, 0.65, 2.1);
+    sign.position.y = (active ? 1.78 : 1.31) + Math.sin(time * 1.7) * 0.1;
+    sign.rotation.set(0.52, active ? time * 1.4 : 0.24 * Math.sin(time), event.kind === "champion" ? 0.38 : 0, "YXZ");
   };
   return group;
 }
