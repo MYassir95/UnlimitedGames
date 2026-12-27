@@ -46,7 +46,7 @@ test("content identifiers, prerequisites and unlock targets are valid", () => {
   }
   for (const tree of [RUN_TREE, META_TREE]) {
     for (const node of tree) {
-      for (const id of node.requires) assert.ok(tree.some((entry) => entry.id === id));
+      for (const id of node.requires ?? node.links) assert.ok(tree.some((entry) => entry.id === id));
       assert.ok(Object.values(node.effects).every(Number.isFinite));
     }
   }
@@ -157,7 +157,7 @@ test("tree purchases require prerequisites and effects stack without changing th
   assert.equal(canBuyNode(RUN_TREE, ["force"], "vigor"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "force"), false);
   const base = { damage: 10, health: 50, enemyMultiplier: 1, rewardMultiplier: 1 };
-  const result = applyEffects(base, [RUN_TREE[0], RUN_TREE[1], META_TREE[2]]);
+  const result = applyEffects(base, [RUN_TREE[0], RUN_TREE[1], { effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } }]);
   assert.deepEqual(result, { damage: 15, health: 75, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
   assert.equal(base.damage, 10);
 });
@@ -172,8 +172,8 @@ test("milestones, class-specific subclass and probabilistic victory rewards", ()
   assert.deepEqual(unlocksFor("victory", {}), ["floor:3"]);
 });
 
-test("class and meta trees are reachable, bounded and have no orphan prerequisites", () => {
-  for (const tree of [META_TREE, ...CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])]) {
+test("class trees are reachable, bounded and have no orphan prerequisites", () => {
+  for (const tree of [...CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])]) {
     const ids = new Set(tree.map((node) => node.id));
     assert.equal(ids.size, tree.length);
     const reached = new Set();

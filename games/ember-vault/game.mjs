@@ -14,6 +14,7 @@ import { createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { activeNodes, createPassives, enemyScale, healedTo, refundLegacy, runEmbers, scoutedPlaces, shopPrice } from "./passives.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
 import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelPlayerAttack, canStandInZone, clearLine, createDodge,
@@ -76,6 +77,7 @@ let deathTimer = 0;
 let playerAttack = { cooldown: 0, pending: 0 };
 let bufferedAttack = false;
 let dodge = createDodge();
+let passives = createPassives();
 const pointer = createPointerControls();
 let routeTimer = 0;
 let projectiles = [];
@@ -156,13 +158,35 @@ function nodeEntries(tree, prefix) {
 function stats() {
   const hero = CLASSES.find((entry) => entry.id === data.classId);
   const entries = [
-    ...nodeEntries(META_TREE, "meta:"),
+    ...activeNodes(meta),
     ...RUN_TREE.filter((node) => data.player.nodes.includes(node.id)),
     ...itemEffects(ITEMS.filter((item) => data.player.items.includes(item.id))),
     ...RELICS.filter((item) => item.id === data.relic),
   ];
   if (data.subclass) entries.push({ effects: hero.subclassBonus });
   return applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed, enemyMultiplier: 1, rewardMultiplier: 1 }, entries);
+}
+
+/** Returns the price of upgrades from the old permanent tree, once no run depends on them. */
+function convertOldUpgrades() {
+  const embers = refundLegacy(meta);
+  if (!embers) return;
+  preferences.refundedEmbers = embers;
+  saveMeta();
+}
+
+function healHero(amount, source) {
+  const healing = healedTo(stats(), data.player.hp, amount) - data.player.hp;
+  if (healing > 0) runtime.health.heal("hero", healing, source);
+}
+
+/** Lands the hero's hit on an enemy, with everything the passives add to it. */
+function strikeEnemy(target, details) {
+  const p = data.player, attributes = stats();
+  const { amount, heal } = passives.strike(attributes, { target, player: p, attack: enemyAttacks.get(target.id),
+    moving: Math.hypot(velocity.x, velocity.z) > attributes.speed * 0.4 });
+  bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount, ...details });
+  if (heal) healHero(heal, "riposte");
 }
 
 function checkpoint() {
@@ -460,6 +484,10 @@ function startRun() {
     zone: null,
   };
   data = initial;
+  const bonuses = stats();
+  initial.player.points = bonuses.startPoints ?? 0;
+  initial.player.gold = bonuses.startGold ?? 0;
+  if (bonuses.startItem) initial.player.items = [pickItem(ITEMS.filter((item) => initial.itemPool.includes(item.id)), { next: Math.random }, bonuses.luck).id];
   initial.player.hp = stats().health;
   run.start({ data: initial });
 }
@@ -471,24 +499,24 @@ function makeRun(maxFloors = 2) {
 
 function newZoneState() {
   const rng = createRng(`${run.state.seed}:${run.state.floor}:contents`);
-  const multiplier = stats().enemyMultiplier;
+  const attributes = stats(), foe = enemyScale(attributes), guardian = enemyScale(attributes, true);
   const level = run.state.floor;
-  const enemies = floor.encounters.flatMap((pack) => pack.cells.map((cell, index) => {
-    const elite = pack.elite && index === 0;
-    const hp = (25 + level * 8) * multiplier * (elite ? 1.6 : 1);
+  const enemies = floor.encounters.flatMap((pack, packIndex) => pack.cells.map((cell, index) => {
+    const elite = (pack.elite || packIndex <= (attributes.elites ?? 0)) && index === 0;
+    const hp = (25 + level * 8) * foe.health * (elite ? 1.6 : 1);
     return { id: `${pack.id}-${index}`, ...worldAt(cell), hp, maxHp: hp,
-      damage: (5 + level * 2) * multiplier * (elite ? 1.3 : 1), speed: 1.15 + level * 0.1,
+      damage: (5 + level * 2) * foe.damage * (elite ? 1.3 : 1), speed: (1.15 + level * 0.1) * foe.speed,
       xp: elite ? 20 : 12, timer: 0.8, elite };
   }));
   const definition = BOSSES[level - 1];
-  const boss = { id: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
-    maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
-    speed: definition.speed, xp: definition.xp, timer: 1, boss: true };
+  const boss = { id: definition.id, ...worldAt(floor.arena.center), hp: definition.health * guardian.health,
+    maxHp: definition.health * guardian.health, damage: definition.damage * guardian.damage,
+    speed: definition.speed * guardian.speed, xp: definition.xp, timer: 1, boss: true };
   const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
-  const treasure = pickItem(eligible, rng);
-  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng);
+  const treasure = pickItem(eligible, rng, attributes.luck);
+  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng, attributes.luck);
   return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
-    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
+    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: Boolean(attributes.noShop) } };
 }
 
 function enterZone(zone, seed) {
@@ -520,7 +548,7 @@ scenes.add("run", {
       delete data.rooms;
       delete data.current;
     }
-    refitBossHealth(data.zone.boss, BOSSES[context.state.floor - 1].health * stats().enemyMultiplier);
+    refitBossHealth(data.zone.boss, BOSSES[context.state.floor - 1].health * enemyScale(stats(), true).health);
     for (const actor of [data.player, ...data.zone.enemies, data.zone.boss]) {
       if (!canStand(actor.x, actor.z, Boolean(actor.boss && data.zone.arenaLocked))) {
         const cells = [];
@@ -543,6 +571,7 @@ scenes.add("run", {
     playerAttack = { cooldown: 0, pending: 0 };
     bufferedAttack = false;
     dodge = createDodge();
+    passives = createPassives();
     pointer.release();
     projectiles = [];
     enemyAttacks = new Map();
@@ -555,7 +584,8 @@ scenes.add("run", {
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
       level: data.player.level, xp: data.player.xp, curve: { baseXp: 24, growth: 1.1 },
     } });
-    runtime.health.register({ id: "hero", maxHealth: stats().health, health: data.player.hp });
+    runtime.health.register({ id: "hero", maxHealth: stats().health, health: Math.min(stats().health, data.player.hp) });
+    if (isNewFloor && context.state.floor > 1) healHero(stats().health * (stats().zoneHeal ?? 0), "new-zone");
     for (const enemy of [...data.zone.enemies, data.zone.boss]) {
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
     }
@@ -566,6 +596,7 @@ scenes.add("run", {
     showHint();
     overlay.replaceChildren();
     revealMap();
+    if (isNewFloor) for (const place of scoutedPlaces(stats(), floor)) revealMap(place);
     checkpoint();
     updateHud();
   },
@@ -617,14 +648,15 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
   const enemy = [...data.zone.enemies, data.zone.boss].find((entry) => entry.id === targetId);
   if (!enemy) return;
   enemyAttacks.delete(enemy.id);
-  const result = runtime.progression.gain(enemy.xp, targetId);
+  const result = runtime.progression.gain(Math.round(enemy.xp * (1 + (stats().xpGain ?? 0))), targetId);
   data.player.level = result.level;
   data.player.xp = result.xp;
   data.player.gold += enemy.boss ? 6 : 2;
+  healHero(stats().killHeal ?? 0, "kill");
   if (enemy.boss) {
     data.zone.bossDefeated = true;
     data.zone.arenaLocked = false;
-    runtime.health.heal("hero", stats().health * 0.25, "guardian-defeated");
+    healHero(stats().health * Math.max(0, 0.25 + (stats().guardianHeal ?? 0)), "guardian-defeated");
     unlock("boss", { boss: enemy.id });
     lastMessage = "The guardian has fallen. Enter the portal.";
   } else lastMessage = `Enemy defeated. +${enemy.xp} XP, +2 gold.`;
@@ -632,10 +664,13 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
   updateHud();
 });
 
+bus.on("vault:dodge:evade", () => passives.evaded());
+
 function finishRun(victory) {
   enemyAttacks.clear();
-  const reward = Math.floor(run.state.floor * 3 * stats().rewardMultiplier);
+  const reward = runEmbers({ floor: run.state.floor, guardians: run.state.floor - (data.zone.bossDefeated ? 0 : 1), multiplier: stats().rewardMultiplier });
   meta.grant("embers", reward, victory ? "victory" : "death");
+  convertOldUpgrades();
   unlock("completion", {});
   if (victory) unlock("victory", {});
   saveMeta();
@@ -658,7 +693,7 @@ function takeItem(kind) {
   const state = data.zone[kind];
   if (Math.hypot(data.player.x - floor[kind].x * TILE_SIZE, data.player.z - floor[kind].y * TILE_SIZE) > 3) return;
   if (state.claimed) return;
-  const price = kind === "shop" ? 5 : 0;
+  const price = kind === "shop" ? shopPrice(state) : 0;
   if (data.player.gold < price) return;
   const previousHealth = stats().health;
   data.player.gold -= price;
@@ -670,6 +705,11 @@ function takeItem(kind) {
     updateMaxHealth(previousHealth);
     lastMessage = `Acquired ${item.name}: ${item.description}.`;
   } else lastMessage = `Already carrying ${item.name}.`;
+  if (kind === "shop" && stats().restock && !state.restocked) {
+    const left = ITEMS.filter((entry) => data.itemPool.includes(entry.id) && !data.player.items.includes(entry.id) && entry.id !== data.zone.treasure.item);
+    const next = pickItem(left, createRng(`${run.state.seed}:${run.state.floor}:restock`), stats().luck);
+    if (next) Object.assign(state, { item: next.id, claimed: false, restocked: true });
+  }
   checkpoint();
   updateHud();
 }
@@ -682,7 +722,7 @@ function updateHud() {
   const cell = cellAt(p.x, p.z);
   const near = (point) => Math.hypot(p.x - point.x * TILE_SIZE, p.z - point.y * TILE_SIZE) < 3;
   const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, data.zone.treasure.claimed,
-    data.zone.shop.claimed, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
+    data.zone.shop.claimed, data.zone.shop.item, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
   if (hudKey === lastHudKey) return;
   lastHudKey = hudKey;
   actions.replaceChildren();
@@ -691,7 +731,7 @@ function updateHud() {
     const state = data.zone[kind];
     if (!state.claimed && state.item && Math.hypot(p.x - floor[kind].x * TILE_SIZE, p.z - floor[kind].y * TILE_SIZE) < 3) {
       const item = ITEMS.find((entry) => entry.id === state.item);
-      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? " (5 gold)" : ""}`, () => takeItem(kind), kind === "shop" && p.gold < 5);
+      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? ` (${shopPrice(state)} gold)` : ""}`, () => takeItem(kind), kind === "shop" && p.gold < shopPrice(state));
     }
   }
   if (canUsePortal(data.zone, p, floor)) button(actions, run.state.floor === run.state.maxFloors ? "Complete descent" : "Enter portal", nextFloor);
@@ -741,12 +781,11 @@ function updateStatus() {
   message.textContent = lastMessage;
 }
 
-function revealMap() {
-  const found = new Set(data.zone.explored);
-  const cell = cellAt(data.player.x, data.player.z);
-  for (let y = Math.max(0, cell.y - 4); y <= Math.min(floor.height - 1, cell.y + 4); y++) {
-    for (let x = Math.max(0, cell.x - 4); x <= Math.min(floor.width - 1, cell.x + 4); x++) {
-      if (Math.hypot(x - cell.x, y - cell.y) <= 4) found.add(y * floor.width + x);
+function revealMap(cell = cellAt(data.player.x, data.player.z)) {
+  const found = new Set(data.zone.explored), sight = 4 + (stats().sight ?? 0);
+  for (let y = Math.max(0, cell.y - sight); y <= Math.min(floor.height - 1, cell.y + sight); y++) {
+    for (let x = Math.max(0, cell.x - sight); x <= Math.min(floor.width - 1, cell.x + sight); x++) {
+      if (Math.hypot(x - cell.x, y - cell.y) <= sight) found.add(y * floor.width + x);
     }
   }
   data.zone.explored = [...found];
@@ -870,6 +909,7 @@ function update(dt) {
   smoothing.pose(enemyAttacks, dodge);
   const p = data.player;
   const attributes = stats();
+  passives.update(dt);
   const enemies = [...data.zone.enemies, data.zone.boss];
   const motionFor = (id, actor) => {
     if (!animations.has(id)) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
@@ -954,12 +994,12 @@ function update(dt) {
   if (advancePlayerAttack(playerAttack, dt)) {
     if (data.classId === "warden") {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
-      if (target) bus.emit("rpg:damage:request", { targetId: target.id, attackerId: "hero", amount: attributes.damage, direction: { ...aim } });
+      if (target) strikeEnemy(target, { direction: { ...aim } });
     } else {
       const target = selectAimedTarget(floor, p, aim, enemies, attributes.range, data.zone.arenaLocked);
       const direction = target ? aimDirection(p, target, aim) : aim;
       const projectile = { kind: data.classId, x: p.x, z: p.z, dx: direction.x, dz: direction.z,
-        speed: 18, range: attributes.range, remaining: attributes.range, damage: attributes.damage };
+        speed: 18, range: attributes.range, remaining: attributes.range };
       projectiles.push(projectile);
       bus.emit("vault:projectile:spawn", { ...projectile });
     }
@@ -980,8 +1020,7 @@ function update(dt) {
     const result = advanceProjectile(projectile, dt, floor, enemies, data.zone.arenaLocked);
     bus.emit("vault:projectile:move", { ...projectile });
     if (result?.type === "hit") {
-      bus.emit("rpg:damage:request", { targetId: result.target.id, attackerId: "hero", amount: projectile.damage,
-        direction: { x: projectile.dx, z: projectile.dz }, projectileKind: projectile.kind });
+      strikeEnemy(result.target, { direction: { x: projectile.dx, z: projectile.dz }, projectileKind: projectile.kind });
     }
     return !result;
   });
@@ -1044,7 +1083,7 @@ function update(dt) {
       bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: id, boss: Boolean(enemy.boss), area: { ...area } });
       if (areaHits(floor, area, p)) {
         if (isInvulnerable(dodge)) bus.emit("vault:dodge:evade", { attackerId: enemy.id, attack: id });
-        else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: enemy.damage * damage });
+        else bus.emit("rpg:damage:request", { targetId: "hero", attackerId: enemy.id, amount: passives.suffer(attributes, p, enemy.damage * damage) });
       }
       if (p.hp <= 0) deathTimer = 0.75;
     }
@@ -1095,6 +1134,7 @@ try {
 }
 run = makeRun();
 run.restore();
+if (run.state?.status !== "active") convertOldUpgrades();
 if (!data?.zone) {
   // The menu needs a room behind it before any run exists.
   const hall = generateFloor({ seed: "threshold", floor: 1 });
