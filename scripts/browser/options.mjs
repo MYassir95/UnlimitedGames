@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { classes } from './ember.mjs';
+import { homeMoments, runMoments } from './interface.mjs';
 
-export const moments = ['title', 'preparation', 'start', 'tree', 'combat', 'guardian'];
+const before = ['title', ...homeMoments, 'preparation'];
+export const moments = [...before, 'start', 'tree', 'combat', 'guardian', ...runMoments];
 
 export function options([command, ...args]) {
   const shot = command === 'shot';
@@ -33,8 +35,8 @@ export function options([command, ...args]) {
   if (!['low', 'high'].includes(quality)) throw new Error('--quality must be high or low');
   const seed = values.seed;
   if (seed !== undefined && !seed.trim()) throw new Error('--seed cannot be empty');
-  if ((seed || floor > 1 || values.camera) && selected.every((m) => ['title', 'preparation'].includes(m))) {
-    throw new Error('Seed, floor and camera require a run moment (start, tree, combat or guardian).');
+  if ((seed || floor > 1 || values.camera) && selected.every((m) => before.includes(m))) {
+    throw new Error(`Seed, floor and camera require a run moment (${moments.filter((m) => !before.includes(m)).join(', ')}).`);
   }
   if (game !== 'ember-vault' && (selected.some((m) => m !== 'start') ||
       values.class || values.quality || values.floor || values.camera || seed)) {

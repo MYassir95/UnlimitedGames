@@ -5,8 +5,9 @@
  */
 export async function installFixtures() {
   const [{ SKILLS }, { contracts }] = await Promise.all(['./sim/skills.mjs', './ui/contracts.mjs'].map((file) => import(new URL(file, document.baseURI))));
+  let world;
   const skill = (id, name, cost, cooldown, description) => ({ id, name, cost, cooldown, description, icon: id, cast: 0.2, cancelOnDodge: true,
-    land(world) { for (const { id: targetId } of world.enemies.filter((enemy) => Math.hypot(enemy.x - world.hero.x, enemy.z - world.hero.z) < 4)) world.hit({ targetId, attackerId: 'hero', amount: world.stats.damage * 2 }); } });
+    land(current) { world = current; for (const { id: targetId } of world.enemies.filter((enemy) => Math.hypot(enemy.x - world.hero.x, enemy.z - world.hero.z) < 4)) world.hit({ targetId, attackerId: 'hero', amount: world.stats.damage * 2 }); } });
   const kits = {
     warden: {
       skill1: skill('shield-bash', 'Shield Bash', 20, 4, 'Rush forward and stagger whoever is in the way.'),
@@ -53,5 +54,8 @@ export async function installFixtures() {
     if (shown.mode === 'pick') shown = null;
     return true;
   };
-  window.vaultFixtures = { offer(kind) { shown = structuredClone(kind === 'shop' ? trader : kind ? chest : null); } };
+  /** The rules announce refusals once skills are in. Until then this says what they would. */
+  const refuse = (slot, reason) => world?.skills.table[slot].cast === 0.2 && world.bus.emit('vault:skill:refused', { slot, skill: world.skills.table[slot].id, reason,
+    cost: world.skills.table[slot].cost, focus: world.hero.focus, cooldown: world.skills.cooldowns[slot] ?? 0 });
+  window.vaultFixtures = { refuse, offer(kind) { shown = structuredClone(kind === 'shop' ? trader : kind ? chest : null); } };
 }

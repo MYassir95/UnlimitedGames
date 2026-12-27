@@ -1,0 +1,91 @@
+import { prepare } from './ember.mjs';
+
+/** Screens before a run, then states of the interface during and after one. */
+export const homeMoments = ['settings', 'permanent-tree'];
+export const runMoments = ['pause', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'low-health', 'death', 'victory'];
+
+const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
+  .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+
+/** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
+const STAGES = {
+  pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
+  offer: ({ player }, { treasure }) => Object.assign(player, treasure),
+  trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 26 }),
+  cooldown: ({ player }) => Object.assign(player, { focus: 100 }),
+  refused: ({ player }) => Object.assign(player, { focus: 100 }),
+  ready: ({ player }) => Object.assign(player, { focus: 100 }),
+  'low-health': ({ player }) => Object.assign(player, { hp: player.hp * 0.2, focus: 45 }),
+  death(data) {
+    const { x, z } = nearest(data);
+    Object.assign(data.player, { hp: 1, x, z: z - 1.2 });
+  },
+  victory({ player, zone }, { arena }) {
+    zone.boss.hp = 0;
+    zone.bossDefeated = true;
+    Object.assign(player, arena);
+  },
+};
+
+export function stageInterface(saved, moment, spots) {
+  const run = structuredClone(saved);
+  STAGES[moment](run.data, spots);
+  // One floor is enough to see how a finished run is told.
+  if (moment === 'victory') run.maxFloors = run.floor;
+  return run;
+}
+
+/** Runs in the page, which builds the saved floor with the game's own generator. */
+async function floorSpots({ seed, floor, data }) {
+  const load = (file) => import(new URL(file, document.baseURI));
+  const [{ floorForRun }, { worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
+  const built = floorForRun({ seed: `${seed}:floor:${floor}`, floor }, data);
+  return { treasure: worldAt(built.treasure), shop: worldAt(built.shop), arena: worldAt(built.arena.center) };
+}
+
+const screen = (page, name) => page.wait(`the ${name} screen`, () => page.evaluate((want) => document.querySelector('#overlay').dataset.screen === want, name));
+/** Casts through the hook, then lets `after` seconds pass, so the picture is the same on any machine. */
+const cast = (page, skill, after) => page.evaluate((slot, seconds) => {
+  window.vaultTest.advance(1 / 60, { skill: slot });
+  window.vaultTest.advance(seconds);
+}, skill, after);
+
+/** What is done once the staged run goes on. The rest need nothing. */
+const ACTIONS = {
+  async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
+  async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  async trader(page) { await page.button(/trader|shop/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  async cooldown(page) { await cast(page, 'skill1', 0.9); await cast(page, 'skill2', 1.4); },
+  async refused(page) {
+    await cast(page, 'skill1', 0.9);
+    await cast(page, 'skill1', 0.1);
+    await page.evaluate(() => { window.vaultFixtures?.refuse('skill1', 'cooldown'); window.vaultTest.advance(0.05); });
+  },
+  death: (page) => screen(page, 'dead'),
+  async victory(page) { await page.button(/leave the vault/i); await page.press('KeyG'); await screen(page, 'victory'); },
+};
+
+export async function shootHome(page, config, capture) {
+  if (config.moments.includes('settings')) {
+    await page.click(/\bsettings\b/i);
+    await capture(page, config, 'settings');
+    await page.click(/\bback\b/i);
+  }
+  if (!config.moments.includes('permanent-tree')) return;
+  await prepare(page, config.classId);
+  await page.click(/permanent tree/i);
+  await capture(page, config, 'permanent-tree');
+  await page.click(/\bclose\b/i);
+  await page.click(/^title$/i);
+}
+
+export async function shootRun(page, saved, config, { restore, capture }) {
+  const wanted = runMoments.filter((moment) => config.moments.includes(moment));
+  if (!wanted.length) return;
+  const spots = await page.evaluate(floorSpots, saved);
+  for (const moment of wanted) {
+    await restore(stageInterface(saved, moment, spots));
+    await ACTIONS[moment]?.(page);
+    await capture(page, config, moment);
+  }
+}
