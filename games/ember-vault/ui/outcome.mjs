@@ -11,6 +11,9 @@ export function killerName(enemy) {
   return BOSSES.find(({ id }) => id === enemy.id || id === enemy.kind)?.name ?? enemy.name ?? KILLERS[enemy.kind] ?? null;
 }
 
+/** The run's end also moves other counters that the permanent progress keeps, and those are not embers. */
+export const isReward = ({ currency, delta, source }) => currency === "embers" && delta > 0 && ["death", "victory"].includes(source);
+
 /** What a run was made of, from the session's own state. Nothing here is counted by the interface. */
 export function buildOf({ world }) {
   const { hero, items, sources } = world.build, { data } = world;
@@ -22,7 +25,7 @@ export function buildOf({ world }) {
 export function createOutcome({ session, showHome, showTree, unspent }) {
   const { bus } = session;
   let earned = 0, unlocked = [], lastBlow = null;
-  bus.on("rpg:meta:currency-changed", ({ delta, source }) => { if (delta > 0 && ["death", "victory"].includes(source)) earned += delta; });
+  bus.on("rpg:meta:currency-changed", (change) => { if (isReward(change)) earned += change.delta; });
   bus.on("rpg:meta:unlocked", ({ id }) => unlocked.push(id));
   bus.on("vault:impact", ({ targetId, attackerId, killing }) => { if (targetId === "hero" && killing) lastBlow = session.world.actors.get(attackerId); });
   bus.on("vault:zone:entered", ({ floor }) => { if (floor.floor === 1) { earned = 0; unlocked = []; } lastBlow = null; });

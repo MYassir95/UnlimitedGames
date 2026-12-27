@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CLASSES } from "../data.mjs";
-import { killerName } from "./outcome.mjs";
+import { isReward, killerName } from "./outcome.mjs";
 import { choiceState, offerPrompt } from "./offers.mjs";
 import { duration, HEROES, measure, tidy } from "./words.mjs";
 
@@ -44,4 +44,11 @@ test("a prompt says what is near without opening it", () => {
   assert.equal(offerPrompt({ mode: "pick", title: "Treasure", choices: choices(false, false, false) }).note, "Choose one of 3");
   assert.equal(offerPrompt({ mode: "pick", title: "Treasure", choices: choices(false) }).note, "Take what is inside");
   assert.equal(offerPrompt({ mode: "buy", title: "Trader", choices: choices(true, false) }).note, "1 for sale");
+});
+
+test("only embers given at the end of a run count as earned", () => {
+  assert.ok(isReward({ currency: "embers", delta: 3, source: "death" }));
+  assert.ok(isReward({ currency: "embers", delta: 9, source: "victory" }));
+  assert.ok(!isReward({ currency: "falls", delta: 1, source: "death" }));
+  assert.ok(!isReward({ currency: "embers", delta: -3, source: "meta-upgrade" }));
 });

@@ -11,7 +11,7 @@ const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
 const STAGES = {
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
   offer: ({ player }, { treasure }) => Object.assign(player, treasure),
-  trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 26 }),
+  trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 60 }),
   cooldown: ({ player }) => Object.assign(player, { focus: 100 }),
   refused: ({ player }) => Object.assign(player, { focus: 100 }),
   ready: ({ player }) => Object.assign(player, { focus: 100 }),
@@ -54,7 +54,7 @@ const cast = (page, skill, after) => page.evaluate((slot, seconds) => {
 const ACTIONS = {
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
-  async trader(page) { await page.button(/trader|shop/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  async trader(page) { await page.button(/trader|merchant|shop/i); await page.press('KeyG'); await screen(page, 'offer'); },
   async cooldown(page) { await cast(page, 'skill1', 0.9); await cast(page, 'skill2', 1.4); },
   async refused(page) {
     await cast(page, 'skill1', 0.9);
