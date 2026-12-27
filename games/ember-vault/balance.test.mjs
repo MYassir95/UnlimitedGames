@@ -36,6 +36,20 @@ const STRONGEST = [
     items: ["cinder", "heart", "gallows", "bramble", "mantle", "cord", "tollknife", "boots", "brand", "bell", "leech", "rosary", "bowl", "net", "surcoat"] },
 ];
 
+/** The builds that forgive a careless player most, found with `--dodge=3`. */
+const FORGIVING = [
+  { classId: "warden", relic: "relic:primer",
+    nodes: ["force", "warden-guard", "warden-bastion", "warden-riposte", "warden-weight", "reach", "precision", "pursuit", "vigor", "bulwark", "sunder"],
+    items: ["rosary", "mantle", "ward", "leech", "aegis", "cinder", "cord", "bramble", "net"] },
+  { classId: "arcanist", relic: "relic:nail",
+    nodes: ["force", "fury", "barbs", "cull", "vigor", "bulwark", "fortitude", "reach", "precision"],
+    items: ["aegis", "hood", "bloodstone", "heart", "coal", "brand", "hammer", "mirror", "bell", "leech", "fang", "dagger", "mantle", "rosary"] },
+  { classId: "ranger", relic: "relic:primer",
+    nodes: ["force", "reach", "precision", "fury", "kindling", "vigor", "bulwark", "fortitude", "ranger-trail", "ranger-quarry", "ranger-stalker"],
+    items: ["mirror", "tollknife", "surcoat", "aegis", "longbow", "hammer", "bell", "bowl", "heart", "ward", "boots", "dagger", "coal", "spurs"] },
+];
+
+/** One build of dodging per class. */
 const BUILDS = {
   warden: { nodes: ["force", "warden-guard", "warden-riposte", "warden-reprisal"], items: ["dagger", "ward", "mirror"] },
   arcanist: { nodes: ["force", "arcanist-spark", "arcanist-afterimage", "arcanist-clarity"], items: ["rosary", "mirror", "bramble"] },
@@ -55,6 +69,17 @@ test("neither the strongest known builds nor any found near them win by trading 
     assert.ok(isLegal(from, floor), `${known.classId}, floor ${floor}, is no longer a legal build`);
     const { score, build } = search(known.classId, floor, { rounds: 30, from });
     assert.ok(score < 1, `floor ${floor}: ${score.toFixed(2)} ${JSON.stringify(build)}`);
+  }
+});
+
+test("no build lets a hero who dodges only every third blow leave the last guardian barely hurt", () => {
+  const answers = (blow) => blow % 3 === 0;
+  for (const known of FORGIVING) {
+    const from = { ...veteran(known.classId), ...known };
+    assert.ok(isLegal(from, 3), `${known.classId} is no longer a legal build`);
+    const { score, build } = search(known.classId, 3, { rounds: 20, from, answers });
+    assert.ok(score < 1.67, `${score.toFixed(2)} ${JSON.stringify(build)}`);
+    assert.ok(tradeScore(plain(known.classId), 3, answers) < 1, `a plain ${known.classId} loses`);
   }
 });
 

@@ -185,7 +185,9 @@ helps one who dodges, kills or staggers may be large. `node games/ember-vault/to
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
 deals 95% of a guardian's health before it falls; a plain character deals 23% to 61%.
-`balance.test.mjs` repeats a short search from the best ones, and checks that a plain character
+With `--dodge=3` it answers every third blow instead, to show how careless a build lets a player be.
+Wards and heals are sized so that this still costs most of the hero's health on the last floor.
+`balance.test.mjs` repeats short searches from the best ones, and checks that a plain character
 who dodges defeats all three guardians. Run the tool after changing items, passives, class
 numbers, skills or guardians, and put stronger finds into that test.
 

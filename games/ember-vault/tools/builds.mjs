@@ -2,9 +2,10 @@
  * Looks for builds that no longer need to dodge. It assembles strong legal builds, has each stand before a guardian and
  * trade blows, and keeps improving the best ones.
  *
- *   node games/ember-vault/tools/builds.mjs [rounds] [seed]
+ *   node games/ember-vault/tools/builds.mjs [rounds] [seed] [--dodge=3]
  *
- * No build may win that way. `balance.test.mjs` runs a short search and the strongest builds found by long ones.
+ * No build may win that way. With `--dodge=3` it answers every third blow, which shows how careless a build lets one be.
+ * `balance.test.mjs` runs a short search and the strongest builds found by long ones.
  */
 import { pathToFileURL } from "node:url";
 import { createEventBus } from "../../../template/src/core/event-bus.js";
@@ -94,7 +95,10 @@ export function fight(build, floor, { answers = () => false, seconds = 240 } = {
 }
 
 /** Above 1 is a win by trading blows, the more the healthier. */
-export const tradeScore = (build, floor) => { const { won, dealt, health } = fight(build, floor); return won ? 1 + health : dealt; };
+export function tradeScore(build, floor, answers) {
+  const { won, dealt, health } = fight(build, floor, { answers });
+  return won ? 1 + health : dealt;
+}
 
 /** A new player's character: nothing found, chosen or bought. */
 export const plain = (classId) => ({ classId, subclass: false, relic: "", meta: [], nodes: [], items: [] });
@@ -118,15 +122,15 @@ function change(build, floor, rng) {
 }
 
 /** Climbs from a veteran without a build, or `from` another one, several times over, and returns the best of all. */
-export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId) } = {}) {
+export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId), answers } = {}) {
   let best = null;
   for (let climb = 0; climb < climbs; climb++) {
     const rng = createRng(`${seed}:${classId}:${floor}:${climb}`);
-    let build = from, score = tradeScore(build, floor);
+    let build = from, score = tradeScore(build, floor, answers);
     for (let i = 0; i < rounds; i++) {
       const next = change(build, floor, rng);
       if (!next) continue;
-      const result = tradeScore(next, floor);
+      const result = tradeScore(next, floor, answers);
       if (result >= score) { build = next; score = result; }
     }
     if (!best || score > best.score) best = { score, build };
@@ -142,12 +146,13 @@ export function summary({ score, build }, floor) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const rounds = Number(process.argv[2] ?? 600), seed = process.argv[3] ?? "builds", found = [];
-  console.log("Share of the guardian's health dealt while trading blows. 1 or more would be a win.");
+  const [rounds = 600, seed = "builds"] = process.argv.slice(2).filter((word) => !word.startsWith("--")), found = [];
+  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), answers = (blow) => blow % nth === 0;
+  console.log(`Share of the guardian's health dealt before falling, ${nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
   for (const { id } of CLASSES) for (const floor of [1, 2, 3]) {
-    const best = search(id, floor, { rounds, climbs: 3, seed });
+    const best = search(id, floor, { rounds: Number(rounds), climbs: 3, seed, answers });
     found.push([floor, best.build]);
-    console.log(`${tradeScore(plain(id), floor).toFixed(2)} plain\n${summary(best, floor)}`);
+    console.log(`${tradeScore(plain(id), floor, answers).toFixed(2)} plain\n${summary(best, floor)}`);
   }
   if (process.argv.includes("--json")) console.log(JSON.stringify(found));
 }

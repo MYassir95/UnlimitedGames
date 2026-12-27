@@ -130,7 +130,7 @@ function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, s
     // Effects of the same moment share one sentence.
     const [first] = triggers.slice(i), same = triggers.slice(i).findIndex((entry) => moment(entry) !== moment(first));
     const group = same < 0 ? triggers.slice(i) : triggers.slice(i, i + same);
-    const parts = group.map((entry, n) => sameEnemies(entry, group[n - 1]) ? many(entry.status) : DO[entry.do](entry));
+    const parts = group.map((entry, n) => sameEnemies(entry, group[n - 1]) ? many(entry.status).replace(/^are /, "") : DO[entry.do](entry));
     lines.push(sentence(`${WHEN[first.on](first)}, ${list(parts)}`) + limits(first));
     i += group.length;
   }
