@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { worldAt } from "../zone.mjs";
-import { brazierGeometry, columnGeometry, createAbyss, createFlames, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
+import { brazierGeometry, columnGeometry, createAbyss, createFlames, createHazard, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
 import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
 import { DROP, buildTerrain } from "./terrain.mjs";
@@ -23,7 +23,7 @@ function lightZone(floor, shared, moon) {
   shared.uSunlit.value.setRGB(...light.sky);
   shared.uStone.value.setRGB(...light.stone);
   shared.uTorch.value.setRGB(...light.torch);
-  shared.uBelow.value.setRGB(...(floor.theme === "vault" ? [0.42, 0.052, 0.006] : [0, 0, 0]));
+  shared.uBelow.value.setRGB(...(floor.theme === "vault" ? [0.29, 0.039, 0.006] : [0, 0, 0]));
   if (moon) {
     moon.color.set(light.moon);
     moon.intensity = light.power;
@@ -168,18 +168,21 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
     group.add(relic);
   }
   const center = worldAt(floor.arena.center), portal = createPortal(shared);
+  const hazards = (floor.hazards ?? []).map((h) => createHazard(h, textures, shared));
+  for (const hazard of hazards) group.add(hazard);
   portal.position.set(center.x, 0, center.z);
   group.add(portal);
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
   const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
   shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
-  for (const item of [flames, relics.treasure, relics.shop, portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
+  for (const item of [flames, relics.treasure, relics.shop, portal, abyss, ...hazards, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
   return {
     group, center,
-    update({ zone, time, yaw, focus, pixels }) {
+    update({ zone, time, yaw, focus, pixels, hazardTime = time }) {
+      for (const hazard of hazards) hazard.userData.update(hazardTime);
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
       if (flames.userData.scale) flames.userData.scale.value = pixels;

@@ -1,5 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { TILE_SIZE, hazardPhase, worldAt } from "../zone.mjs";
 import { MIST, NOISE } from "./materials.mjs";
 import { createNoise } from "./terrain.mjs";
 
@@ -79,8 +80,8 @@ const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlend
 const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
 
 /** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. */
-export function createFlames(points, shared, { high }) {
-  const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+export function createFlames(points, shared, { high, size = 1, power = 1 }) {
+  const quad = new THREE.PlaneGeometry(size, size).translate(0, size / 2, 0);
   const flame = new THREE.InstancedBufferGeometry();
   flame.index = quad.index;
   flame.attributes.position = quad.attributes.position;
@@ -88,7 +89,7 @@ export function createFlames(points, shared, { high }) {
   flame.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p, i) => [p.x, p.y, p.z, i * 1.37])), 4));
   flame.instanceCount = points.length;
   const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
-    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus },
+    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power } },
     vertexShader: /* glsl */`attribute vec4 place; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
         vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(place.xz - uFocus.xz));
@@ -97,7 +98,7 @@ export function createFlames(points, shared, { high }) {
         vec3 at = place.xyz + right * position.x * 0.95 + up * position.y * 1.15;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
-    fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime; ${NOISE}
+    fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime, uPower; ${NOISE}
       void main() {
         vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y); float t = uTime * 1.7 + vSeed * 5.0;
         float sway = (noise2(vec2(p.y * 2.2 - t * 1.4, vSeed)) - 0.5) * 0.62 * p.y;
@@ -110,6 +111,7 @@ export function createFlames(points, shared, { high }) {
         color = mix(color, vec3(1.0, 0.86, 0.5), smoothstep(0.38, 0.8, heat));
         float halo = pow(max(0.0, 1.0 - length(vec2(p.x * 0.95, (p.y - 0.28) * 1.35))), 2.4) * 0.16;
         gl_FragColor = vec4(color * shape * (1.3 + heat * 2.6) + vec3(1.0, 0.36, 0.09) * halo, shape * 0.55) * (1.0 - vFar * 0.75);
+        gl_FragColor.rgb *= uPower;
         ${OUTPUT}
       }`,
   }));
@@ -143,6 +145,108 @@ export function createFlames(points, shared, { high }) {
     group.add(embers);
     group.userData.scale = embers.material.uniforms.uScale;
   }
+  return group;
+}
+
+// Trap markings stay below attack warnings. The broken brass edging fills in
+// from the corners, then the whole mechanism fires on the same clock as damage.
+const TRAP = /* glsl */`
+  uniform float uHeat, uStrike, uProgress, uTime;
+  uniform sampler2D uStone;
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  ${NOISE}
+  float band(float a, float b, float w) { return 1.0 - smoothstep(w * 0.5, w, abs(a - b)); }
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0, q = abs(p);
+    float edge = max(q.x, q.y), along = min(q.x, q.y);
+    float grain = noise2(vWorld.xz * 16.0), wear = 0.65 + 0.5 * grain;
+    float rim = band(edge, 0.93, 0.064), rivet = length(q - 0.8);
+    vec3 face = texture2D(uStone, vWorld.xz * 0.58).rgb;
+    vec3 iron = vec3(0.056, 0.063, 0.068) * wear + face * 0.08;
+    vec3 brass = vec3(0.32, 0.17, 0.043) * wear;
+    vec3 metal = mix(iron, brass, band(edge, 0.8, 0.022) + band(rivet, 0.055, 0.034));
+    float opening, hot;
+    #ifdef BLADES
+      float slot = abs(mod(p.x + 0.25, 0.5) - 0.25);
+      float inside = 1.0 - smoothstep(0.63, 0.68, q.y);
+      opening = inside * (1.0 - smoothstep(0.045, 0.082, slot));
+      metal += vec3(0.24, 0.27, 0.3) * band(slot, 0.106, 0.027) * inside;
+      hot = opening * (0.25 + 0.75 * band(slot, 0.0, 0.055));
+    #elif defined(VENT)
+      float d = length(p);
+      float slots = abs(mod(p.y + 0.11, 0.22) - 0.11);
+      opening = (1.0 - smoothstep(0.58, 0.61, d)) * smoothstep(0.026, 0.05, slots);
+      metal += brass * (band(d, 0.68, 0.05) + band(d, 0.58, 0.02));
+      hot = opening * (0.44 + 0.56 * noise2(p * 4.0 - uTime * 2.0));
+    #else
+      // Fractures open under the loose flags, leaving a dark hollow with falling fragments.
+      vec2 uv = vWorld.xz * 1.7 + 0.17 * grain;
+      float fault = min(abs(noise2(uv) - 0.5), abs(noise2(uv * 1.3 + 7.0) - 0.5));
+      float width = 0.022 + 0.028 * uHeat + uStrike * (0.16 + 0.23 * uProgress);
+      opening = 1.0 - smoothstep(width, width + 0.03, fault);
+      metal = face * vec3(0.5, 0.43, 0.29) * (0.3 + 0.7 * smoothstep(width, width + 0.12, fault));
+      hot = max(band(fault, width, 0.024), opening * 0.15) * (1.0 - 0.8 * uStrike);
+    #endif
+    vec3 color = mix(metal, vec3(0.005, 0.003, 0.002), opening);
+    float teeth = smoothstep(0.075, 0.14, abs(fract(along * 3.0) - 0.5));
+    float advance = smoothstep(0.96 - uHeat, 1.04 - uHeat, along);
+    float flare = 0.75 + 0.25 * sin(uTime * 18.0);
+    vec3 ember = mix(vec3(0.62, 0.225, 0.042), vec3(1.0, 0.51, 0.075), uHeat);
+    ember = mix(ember, vec3(1.0, 0.136, 0.018), uStrike);
+    color += hot * ember * (0.19 + uHeat * 0.65 + uStrike * 0.34);
+    color += ember * (0.07 * uHeat + 0.12 * uStrike) * wear;
+    #ifdef LEDGE
+      color *= 1.0 - 0.96 * uStrike * opening;
+      rim *= smoothstep(0.1, 0.7, grain + uHeat);
+    #endif
+    color = mix(color, vec3(0.012), smoothstep(0.85, 0.91, edge));
+    color += rim * teeth * ember * (0.19 * wear + advance * flare * 0.82 + uStrike * 0.4);
+    gl_FragColor = vec4(color, 1.0);
+    ${OUTPUT}
+  }`;
+
+export function createHazard(hazard, textures, shared) {
+  const group = new THREE.Group(), points = hazard.cells.map(worldAt);
+  const uniforms = { uHeat: { value: 0 }, uStrike: { value: 0 }, uProgress: { value: 0 },
+    uTime: { value: 0 }, uStone: { value: textures.stone_color } };
+  const plate = new THREE.ShaderMaterial({
+    uniforms, defines: { [hazard.kind.toUpperCase()]: 1 },
+    vertexShader: `varying vec2 vUv; varying vec3 vWorld; void main() {
+      vUv = uv; vWorld = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: TRAP,
+  });
+  const tiles = points.map(({ x, z }) => new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2).translate(x, 0.025, z));
+  group.add(new THREE.Mesh(mergeGeometries(tiles), plate));
+  let action;
+  if (hazard.kind === "vent") {
+    const jets = points.flatMap(({ x, z }) => [-1, 0, 1].map((i) => ({ x: x + i * 0.36, y: 0.02, z: z + i * 0.17 })));
+    action = createFlames(jets, { ...uniforms, uFocus: shared.uFocus }, { high: false, size: 1.8, power: 0.32 });
+  } else {
+    const blades = hazard.kind === "blades";
+    const parts = [];
+    for (const { x, z } of points) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      const piece = blades ? new THREE.ConeGeometry(0.22, 1.02, 4).scale(0.36, 1, 1)
+        : new THREE.DodecahedronGeometry(0.11 + 0.035 * (i + j)).scale(1, 0.52, 1);
+      parts.push(place(piece, x + i * 0.5, blades ? 0.51 : 0.42 + i * j * 0.22, z + j * 0.42, blades ? 0 : j));
+    }
+    action = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({
+      color: blades ? "#dedde4" : "#776b54", emissive: blades ? "#725c3c" : "#302319", flatShading: true, transparent: true, depthWrite: false,
+    }));
+    action.renderOrder = 8;
+  }
+  group.add(action);
+  group.userData.update = (time) => {
+    const { phase, progress } = hazardPhase(hazard, time);
+    const active = phase === "active";
+    uniforms.uTime.value = time;
+    uniforms.uProgress.value = progress;
+    uniforms.uHeat.value = active ? 1 : phase === "warn" ? 0.25 + 0.75 * progress : 0;
+    uniforms.uStrike.value = Number(active);
+    action.visible = active;
+    if (active && hazard.kind === "blades") action.scale.y = Math.min(1, 0.2 + progress * 10, 0.2 + (1 - progress) * 10);
+    if (active && hazard.kind === "ledge") action.scale.y = 4 * progress * (1 - progress);
+  };
   return group;
 }
 

@@ -17,7 +17,7 @@ export function createPresentation({ session, view }) {
   const smoothing = createSmoothing(), shake = createScreenShake(bus);
   const animations = new Map(), flashes = new Map();
   const idle = { enemyAttacks: new Map(), dodge: createDodge(), projectiles: [] };
-  let visualTime = 0;
+  let visualTime = 0, previousTime = 0;
   const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
   const actorOf = (id) => session.world?.actors.get(id);
   const effects = createCombatEffects({ bus, poseOf, actorOf, weaponOf: () => view.hero });
@@ -28,6 +28,7 @@ export function createPresentation({ session, view }) {
     animations.clear();
     flashes.clear();
     effects.reset();
+    previousTime = 0;
     view.enterZone(floor, seed);
     audio.enterZone(planAlcoves(floor, seed).filter(({ kind }) => kind === "brazier"));
     camera.followImmediately({ x: point.x, y: 0, z: point.z });
@@ -55,6 +56,7 @@ export function createPresentation({ session, view }) {
   });
 
   function begin(dt, playing) {
+    previousTime = session.world?.time ?? 0;
     smoothing.begin(camera.target, visualTime);
     visualTime += dt;
     effects.update(dt);
@@ -87,7 +89,8 @@ export function createPresentation({ session, view }) {
     camera.setTarget({ x: drawn.target.x + shake.offset.x * sway, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway });
     const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
     const rolled = smoothing.dodge(dodge, drawn.alpha);
-    view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    const hazardTime = previousTime + ((session.world?.time ?? 0) - previousTime) * drawn.alpha;
+    view.render({ source: camera, data, time: drawn.time, hazardTime, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
       drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
     camera.setTarget(target);
