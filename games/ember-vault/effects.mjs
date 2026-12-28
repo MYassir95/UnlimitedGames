@@ -56,6 +56,34 @@ const STYLES = {
     graze: { ...dust, count: 3, speed: [2, 3.6], spread: 0.35, size: [0.09, 0.34], life: [0.25, 0.45], color: "#b4aea2", opacity: 0.36 },
     glint: { ...sparks, count: 5, speed: [5, 9], spread: 0.3, gravity: 5, color: "#fbf3df", cool: "#8d8878" },
   }),
+  // The shield. A held blow sprays off its edge, a timed one drives everything back at the attacker, and a broken guard
+  // throws dull wood and dirt past the hero, without a flash.
+  block: styled({
+    dust: { ...dust, count: 3, speed: [0.8, 1.8], size: [0.16, 0.46], life: [0.35, 0.6], opacity: 0.55 },
+    flash: { size: [0.24, 0.36], life: [0.08, 0.08], color: "#ffd09a", opacity: 0.5 },
+    splinters: { ...chips, form: "splinter", aspect: 4.5, size: [0.03, 0.026], speed: [2.5, 5.5], spread: 0.6, lift: 1.8, color: "#a5804f" },
+    sparks: { ...sparks, speed: [3.5, 8.5], spread: 0.45, life: [0.22, 0.42], size: [0.026, 0.01], lead: 0.06 },
+  }),
+  timed: styled({
+    ring: { ...dust, count: 1, speed: [3.2, 4.6], spread: 0.15, drag: 3.6, lift: 0.15, size: [0.26, 0.85], life: [0.45, 0.75], opacity: 0.8 },
+    flash: { size: [0.3, 0.44], life: [0.08, 0.08], color: "#fff0d8", opacity: 0.6 },
+    glance: { size: [0.05, 0.012], aspect: 19, life: [0.15, 0.15], spread: 0, color: "#fff6e4", opacity: 0.95 },
+    chips: { ...chips, count: 5, speed: [4, 8], spread: 0.5, size: [0.05, 0.04], color: "#8b9095" },
+    sparks: { ...sparks, count: 26, speed: [8, 17], spread: 0.42, life: [0.25, 0.5], size: [0.03, 0.01], lead: 0.07, color: "#fff3d6", cool: "#c06a2c" },
+  }),
+  break: styled({
+    dust: { ...dust, count: 9, speed: [1.2, 3.4], spread: 1.1, size: [0.36, 1.15], life: [0.7, 1.15], jitter: 0.2, color: "#857c72", opacity: 0.62 },
+    boards: { ...chips, count: 9, speed: [2.5, 5.5], spread: 1, size: [0.2, 0.17], life: [0.7, 1.1], lift: 3.2, color: "#8c7a63" },
+    splinters: { ...chips, form: "splinter", count: 22, aspect: 5, speed: [3, 7.5], spread: 1.2, size: [0.056, 0.05], life: [0.6, 1], lift: 2.8, color: "#b09c7e" },
+    sparks: { ...sparks, count: 5, speed: [3, 6], spread: 0.9, color: "#e08a4a", cool: "#5a2212" },
+  }),
+  // The one heavy hit on an open enemy, on top of the Warden's own impact.
+  counter: styled({
+    ring: { ...dust, count: 1, speed: [2.2, 3.6], spread: 0.2, lift: 0.2, size: [0.3, 1], life: [0.5, 0.85], opacity: 0.85 },
+    lance: { size: [0.055, 0.012], aspect: 17, life: [0.17, 0.17], spread: 0, color: "#fff1d8", opacity: 0.95 },
+    chips: { ...chips, count: 16, speed: [4, 10], spread: 0.6, size: [0.12, 0.1], life: [0.45, 0.8], lift: 2.8 },
+    sparks: { ...sparks, count: 34, speed: [9, 20], spread: 0.45, life: [0.3, 0.6], size: [0.034, 0.012], lead: 0.07 },
+  }),
   // What each attacker's blow throws up from the ground it hits.
   strike: {
     ordinary: styled({ dust: { ...dust, speed: [0.5, 1.2], size: [0.18, 0.46], opacity: 0.46 } }),
@@ -74,6 +102,16 @@ const STYLES = {
   }),
 };
 const MAX_STRIKE_SPOTS = 22;
+
+/** The middle of the raised shield's face, seen from the hero: metres to his left, up and ahead. */
+export const SHIELD_FACE = Object.freeze({ side: 0.14, up: 1.31, ahead: 0.62 });
+/** Half the shield's outline from its top centre to its foot, as metres to the side and up from the face. */
+const SHIELD_EDGE = [[0, 0.4], [0.3, 0.36], [0.31, 0.16], [0.3, 0], [0.26, -0.18], [0.17, -0.38], [0.02, -0.54]];
+/** The iron rim catching the light when a blow lands on it. When the guard breaks it glows a dull red, and its halves part and drop. */
+const RIM = { block: { color: [1, 0.76, 0.44], opacity: 0.9, width: 0.03, life: 0.13 }, timed: { color: [1, 0.95, 0.84], opacity: 1, width: 0.046, life: 0.13 },
+  break: { color: [0.82, 0.13, 0.06], opacity: 0.95, width: 0.05, life: 0.5, apart: 0.5, drop: 0.55 } };
+/** Share of the shield's particles that are left while high effects are off. */
+const PLAIN = 0.45;
 
 const SWING = { color: "#aeb6bd", opacity: 0.26, tipColor: "#eef0ee", tipOpacity: 0.62, tipWidth: 0.05 };
 /** Death progress at which a falling body reaches the ground. */
@@ -118,6 +156,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   let swinging = false;
   let blade = null;
   let roll = null;
+  let rim = null;
+  let countered = null;
 
   function bladeNow() {
     const weapon = weaponOf();
@@ -146,6 +186,38 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     const actor = actorOf(id);
     return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
   };
+  /** Emits fewer particles while high effects are off. */
+  const throwOut = (style, { count = style.count, ...at }) => particles.emit(style, { ...at, count: enabled ? count : Math.ceil(count * PLAIN) });
+  /** Where the hero holds the shield: `place` takes metres to the left of its face, up and ahead. */
+  function shieldOf({ x, z, dx, dz }) {
+    const hero = poseOf("hero") ?? { x, z };
+    const place = (side = 0, up = 0, ahead = 0) => {
+      const left = SHIELD_FACE.side + side, front = SHIELD_FACE.ahead + ahead;
+      return { x: hero.x + dx * front + dz * left, y: SHIELD_FACE.up + up, z: hero.z + dz * front - dx * left };
+    };
+    return { place, dx, dz };
+  }
+  /** Dust running out along the ground, over `width` radians around the angle `towards`. */
+  function ring(style, at, towards, width, count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = towards + width * ((i + 0.5) / count - 0.5), x = Math.sin(angle), z = Math.cos(angle);
+      particles.emit(style, { ...at, x: at.x + x * 0.25, z: at.z + z * 0.25, direction: { x, y: 0.05, z } });
+    }
+  }
+  /** Light along the shield's rim. Bands show through bodies, so an enemy pressed against the shield cannot hide it. */
+  function writeRim(batch, pose) {
+    const { place } = shieldOf({ x: pose.x, z: pose.z, dx: Math.sin(pose.yaw), dz: Math.cos(pose.yaw) });
+    const gone = 1 - rim.left / rim.life, strength = rim.opacity * (rim.apart ? 1 - gone ** 3 : (1 - gone) ** 1.5);
+    const apart = (rim.apart ?? 0) * (1 - (1 - gone) ** 2), drop = (rim.drop ?? 0) * gone * gone;
+    for (const flip of [-1, 1]) SHIELD_EDGE.slice(1).forEach(([side, up], i) => {
+      const [fromSide, fromUp] = SHIELD_EDGE[i], length = Math.hypot(side - fromSide, up - fromUp);
+      const across = (up - fromUp) / length * rim.width * flip, over = (side - fromSide) / length * rim.width;
+      // One border lies deeper than the other, so the rim keeps its width when it is seen edge-on.
+      const at = (sideways, height, deep) => place(sideways + flip * (apart + 0.04 * Number(apart > 0)), height - drop, deep * rim.width);
+      batch.band(at(fromSide * flip - across, fromUp + over, 1), at(fromSide * flip + across, fromUp - over, -1), strength,
+        at(side * flip - across, up + over, 1), at(side * flip + across, up - over, -1), strength, rim.color);
+    });
+  }
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
@@ -171,6 +243,34 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.dodge.graze, at);
       particles.emit(STYLES.dodge.glint, at);
     }),
+    // The shield answers even with high effects off: there is nothing else to tell a held blow from one that missed.
+    bus.on("vault:guard:block", (blow) => {
+      const { place, dx, dz } = shieldOf(blow);
+      rim = { ...RIM.block, left: RIM.block.life };
+      throwOut(STYLES.block.flash, { ...place(), count: 1 });
+      // Off the edge on every side, so that it shows past a body on either side of the shield.
+      for (const [side, up] of [[-1, 0.5], [1, 0.5], [-0.75, -0.6], [0.75, -0.6], [0, 1]]) {
+        const at = { ...place(side * 0.3, up * 0.36), direction: { x: dz * side + dx * 0.3, y: up * 0.7 + 0.25, z: -dx * side + dz * 0.3 } };
+        throwOut(STYLES.block.sparks, { ...at, count: 5 });
+        throwOut(STYLES.block.splinters, { ...at, count: 2 });
+      }
+      if (enabled) particles.emit(STYLES.block.dust, { ...place(0, 0.12 - SHIELD_FACE.up, -0.7), direction: { x: -dx, y: 0.2, z: -dz } });
+    }),
+    bus.on("vault:guard:timed", (blow) => {
+      const { place, dx, dz } = shieldOf(blow), face = place(), away = { x: dx, y: 0.22, z: dz };
+      rim = { ...RIM.timed, left: RIM.timed.life };
+      throwOut(STYLES.timed.flash, { ...face, count: 1 });
+      throwOut(STYLES.timed.sparks, { ...face, direction: away });
+      throwOut(STYLES.timed.chips, { ...face, direction: away });
+      throwOut(STYLES.timed.glance, { ...face, direction: { x: dz, y: 0.35, z: -dx }, count: 1 });
+      if (enabled) ring(STYLES.timed.ring, place(0, 0.14 - SHIELD_FACE.up, -0.2), Math.atan2(dx, dz), 2.6, 10);
+    }),
+    bus.on("vault:guard:break", (blow) => {
+      const { place, dx, dz } = shieldOf(blow), face = place(), back = { x: -dx, y: 0.5, z: -dz };
+      rim = { ...RIM.break, left: RIM.break.life };
+      for (const style of [STYLES.break.dust, STYLES.break.boards, STYLES.break.splinters, STYLES.break.sparks]) throwOut(style, { ...face, direction: back });
+    }),
+    bus.on("vault:guard:counter", ({ targetId }) => { countered = targetId; }),
     on("vault:attack:strike", ({ attackerId, boss, area: { x, z, dx, dz, shape } }) => {
       const style = (boss && STYLES.strike[attackerId]) || STYLES.strike[boss ? "gatekeeper" : "ordinary"];
       const many = !boss ? 3 : shape.points || shape.turns ? MAX_STRIKE_SPOTS : 18;
@@ -199,7 +299,19 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.flight[kind === "ranger" ? "ranger" : "arcanist"], at);
       if (kind !== "ranger" && random() < 0.4) particles.emit(STYLES.flight.smoke, at);
     }),
-    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind }) => {
+    bus.on("vault:impact", ({ targetId, x, z, direction, counter }) => {
+      if (!counter || targetId !== countered) return;
+      countered = null;
+      const seen = poseOf(targetId) ?? { x, z }, size = sizeOf(targetId), dx = direction?.x ?? 0, dz = direction?.z ?? 0;
+      const at = { x: seen.x - dx * 0.36 * size, y: 1.2 * Math.min(1.3, size), z: seen.z - dz * 0.36 * size, scale: actorOf(targetId)?.boss ? 1.5 : 1 };
+      const away = { x: dx, y: 0.16, z: dz };
+      throwOut(STYLES.counter.lance, { ...at, direction: away, count: 1 });
+      throwOut(STYLES.counter.sparks, { ...at, direction: away });
+      throwOut(STYLES.counter.chips, { ...at, direction: away });
+      if (enabled) ring(STYLES.counter.ring, { x: seen.x, y: 0.14, z: seen.z, scale: at.scale }, Math.atan2(dx, dz), Math.PI * 2, 11);
+    }),
+    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, blocked }) => {
+      if (blocked === "block" && !killing) return;
       // Knockback has already moved the actor; the pose is where the player sees it being hit.
       const seen = poseOf(targetId) ?? { x, z };
       if (targetId === "hero") {
@@ -273,8 +385,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
 
   return {
     update(dt) {
-      if (!enabled) return;
       particles.update(dt);
+      if (rim && (rim.left -= dt) <= 0) rim = null;
+      if (!enabled) return;
       // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
       swing.update(swinging ? dt : dt * 3);
       if (swinging) {
@@ -285,8 +398,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { alpha = 1, projectiles = [] } = {}) {
-      if (!enabled) return;
       batch.begin(viewProjection);
+      const guarded = rim && poseOf("hero", alpha);
+      if (guarded) writeRim(batch, guarded);
+      if (!enabled) {
+        particles.write(batch);
+        batch.flush();
+        return;
+      }
       const pose = swinging ? poseOf("hero", alpha) : null;
       // Sampled here because the figure has just been posed for this frame, so the trail ends on the drawn blade.
       const next = pose && pose.attack >= CUT.to && pose.attack <= CUT.from ? bladeNow() : null;
@@ -308,7 +427,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       swing.clear();
       deaths.clear();
       swinging = false;
-      roll = null;
+      roll = rim = countered = null;
     },
     setEnabled(value) {
       enabled = Boolean(value);

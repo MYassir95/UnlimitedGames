@@ -31,6 +31,7 @@ npm run build:pages                  # build the site into _site/ (ignored by Gi
 
 **Only one copy of the game may run at a time, across all sessions.** Before
 starting one, make sure no other session has one open; if you cannot tell, ask.
+Agents always start it for tests with `NO_OPEN=1 npm run play -- ember-vault`, which opens no tab in the user's browser.
 Close the browser, any headless browser and the server when the work and its PR
 are done.
 

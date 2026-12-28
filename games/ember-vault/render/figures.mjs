@@ -4,6 +4,7 @@
  * Enemy attacks name a swing instead (see attacks.mjs): 0 to 1 is the wind-up and 1 to 2 the attack, so the blow lands at 1.5.
  * `ease` mixes the relaxed idle into a guard stance per [legs, body, right arm]; `upright` straightens the back.
  * `carry` is how far the arms keep to the idle stance while moving, per [body, right arm].
+ * `shield` marks a left arm that carries one, and `counter` replaces the attack after a timed block.
  * `reach` is the distance from the grip to the weapon's far end, or to the crystal for a staff.
  */
 export const SWINGS = {
@@ -16,8 +17,17 @@ export const SWINGS = {
 /** The dodge roll: 0 to 1 covers the ground, and the rest is getting back up while already free to act. */
 export const ROLL = { clip: "roll", keys: [[0, 3], [0.55, 14], [1, 21], [1.5, 25]], fade: [0.12, 1, 1.5] };
 
+/**
+ * The shield. `carry` holds the left arm at rest and `up` is the raised guard; the others play over it once.
+ * `parry` counts as raised for `flung` frames even if the key was only tapped. `break` runs as long as the shield is gone.
+ */
+export const BLOCK = { carry: "shield_carry", up: "shield_up", hit: "shield_hit", parry: "shield_parry", broken: "shield_break", flung: 9 };
+/** An enemy opened by a timed block: thrown back until `sway`, then rocking between the two frames while it stays open. */
+export const REEL = { clip: "reel", sway: [12, 32] };
+
 export const FIGURES = {
-  warden: { idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, carry: [0, 0.6], reach: 0.99, attack: { clip: "slash", keys: [[0, 3], [0.33, 8], [0.5, 10.5], [0.6, 12], [0.75, 19], [1, 33]], fade: [0.14, 0.78] } },
+  warden: { shield: true, idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, carry: [0, 0.6], reach: 0.99, attack: { clip: "slash", keys: [[0, 3], [0.33, 8], [0.5, 10.5], [0.6, 12], [0.75, 19], [1, 33]], fade: [0.14, 0.78] },
+    counter: { clip: "counter", keys: [[0, 0], [0.3, 6], [0.5, 10], [0.72, 15], [1, 26]], fade: [0.1, 0.8] } },
   ranger: { idle: "bow_idle", carry: [0.85, 0.9], reach: 0.3, arrow: true, attack: { clip: "bow", keys: [[0, 3], [0.3, 11], [0.5, 15], [0.68, 19], [1, 30]], fade: [0.16, 0.8] } },
   arcanist: { idle: "staff_idle", carry: [0.25, 0.8], reach: 0.85, glow: "#8d5bff", attack: { clip: "cast", keys: [[0, 1], [0.3, 6], [0.5, 12], [0.68, 16], [1, 29]], fade: [0.16, 0.78] } },
   cultist: { idle: "lurk", carry: [0, 0.2], reach: 0.4 },

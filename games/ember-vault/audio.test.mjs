@@ -91,8 +91,28 @@ test("attacks and hits sound different for each class, and kills add weight", as
   assert.deepEqual(heard(() => hit({ projectileKind: "ranger" })), ["arrowhit"]);
   assert.deepEqual(heard(() => hit({ projectileKind: "arcanist", killing: true })), ["bolthit", "kill"]);
   assert.deepEqual(heard(() => hit({ targetId: "hero", attackerId: "foe" })), ["hurt"]);
+  assert.deepEqual(heard(() => hit({ targetId: "hero", attackerId: "foe", blocked: "block" })), []);
   assert.deepEqual(heard(() => bus.emit("vault:attack:start", { attackerId: "foe" })), ["windup"]);
   assert.deepEqual(heard(() => bus.emit("vault:attack:start", { attackerId: "boss", boss: true })), ["bosswindup"]);
+});
+
+test("each answer of the shield has its own sound, without the ordinary hit or hurt on top", async (t) => {
+  const { bus, start, hit, cues, played, advance } = setup(t);
+  await start();
+  const heard = (act) => { played.length = 0; advance(1); act(); return cues(); };
+  const blow = (result, extra) => () => {
+    bus.emit(`vault:guard:${result}`, { attackerId: "foe" });
+    hit({ targetId: "hero", attackerId: "foe", blocked: result, ...extra });
+  };
+  assert.deepEqual(heard(() => bus.emit("vault:guard:raise", { timed: true })), ["raise"]);
+  assert.deepEqual(heard(blow("block")), ["block"]);
+  assert.deepEqual(heard(blow("break")), ["guardbreak"]);
+  assert.deepEqual(heard(blow("block", { killing: true })), ["block", "hurt", "fallen"]);
+  assert.deepEqual(heard(() => bus.emit("vault:guard:timed", { attackerId: "foe" })), ["timed"]);
+  assert.deepEqual(heard(() => { hit({ counter: true, amount: 60 }); hit({ counter: true, amount: 60, targetId: "boss" }); }), ["counter"]);
+  assert.deepEqual(heard(() => hit({ counter: true, killing: true })), ["counter", "kill"]);
+  assert.deepEqual(heard(() => { bus.emit("vault:guard:bypass", { reason: "round" }); hit({ targetId: "hero", blocked: null }); }), ["hurt"]);
+  assert.deepEqual(heard(() => bus.emit("vault:dodge:start", {})), ["dodge"]);
 });
 
 test("an impact starts at once and past the silence the encoder adds", async (t) => {

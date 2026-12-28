@@ -1,6 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { enemyKind } from "../attacks.mjs";
 import { EFFECT_LIMITS } from "../effects.mjs";
+import { isOpen } from "../guard.mjs";
 import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -12,6 +13,7 @@ import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
 import { createArrow, createBolt } from "./props.mjs";
+import { createSky, DUSK } from "./sky.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
@@ -64,7 +66,9 @@ export function createVaultView(canvas, { onProgress } = {}) {
   scene.add(batch.object, overlays.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
-  const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  const day = { sun: new THREE.Vector3(17, 21, 20), color: moon.color.clone(), intensity: moon.intensity, sunlit: shared.uSunlit.value.clone() }, sky = createSky(shared);
+  scene.add(sky);
+  const moonOffset = day.sun.clone(), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
   let high = true, density = 1, assets = null, materials = null, environment = null, post = null, current = null, disposed = false, pacer = createPacer(), drawnAt = 0;
 
   function fit() {
@@ -78,6 +82,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
     post = high ? createPost(renderer, { width: pixels.x, height: pixels.y }) : null;
   }
 
+  /** Lets go of the hero's figure when the class changes on the start screens. */
+  function wear(classId) {
+    const known = actors.get("hero");
+    if (known && worn !== classId) { known.object.removeFromParent(); known.dispose(); actors.delete("hero"); }
+    worn = classId;
+  }
+
+  let worn = "";
   function clearActors() {
     for (const view of actors.values()) { view.object.removeFromParent(); view.dispose(); }
     actors.clear();
@@ -133,6 +145,18 @@ export function createVaultView(canvas, { onProgress } = {}) {
     moon.target.position.copy(target).addScaledVector(lightRight, a).addScaledVector(lightUp, b);
     moon.position.copy(moon.target.position).add(moonOffset);
     moon.target.updateMatrixWorld();
+  }
+
+  /** Changes the sun between the levels' own light and the start screen's. */
+  function setDusk(dusk) {
+    if (sky.visible === dusk) return;
+    const light = dusk ? DUSK : day;
+    sky.visible = dusk;
+    moonOffset.copy(light.sun);
+    moon.color.copy(light.color);
+    moon.intensity = light.intensity;
+    shared.uSunlit.value.copy(light.sunlit);
+    shared.uSun.value.copy(light.sun).normalize();
   }
 
   function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
@@ -205,12 +229,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, guard = null, dusk = false, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
       drawnAt = now;
+      setDusk(dusk);
       placeCamera(source);
+      sky.position.copy(eye);
       placeMoon();
       shared.uTime.value = time;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
@@ -220,13 +246,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
+        wear(data.classId);
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, guard, flash: hitFlash(flashes.get("hero"), time) });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemyKind(enemy), true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, opened: isOpen(attack), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
@@ -254,6 +281,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
       post?.dispose();
       batch.dispose();
       overlays.dispose();
+      sky.geometry.dispose();
+      sky.material.dispose();
       surroundings.dispose();
       renderer.dispose();
     },

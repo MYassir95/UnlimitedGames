@@ -7,13 +7,18 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 
 ## Slice
 
-- Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
+- Choose Warden, Arcanist, or Ranger. Move with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
-  Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
+  The camera never turns: it looks down at about 60 degrees, steep enough that a boss
+  between it and the hero hides little of the hero and that warnings keep their shape. The wheel zooms
+  between 16 and 24 metres (20 at the start), which keeps the space around the hero in view.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
+- The Warden can also hold right click or F to block; the two act as one
+  control. Raised at the moment a dodge would work, the shield stops the blow
+  and opens the enemy to one heavy counter.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
   guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -22,15 +27,15 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   Class and unlocked subclass branches include trade-off keystones. The whole
   run tree can be reset for free. Treasure and purchased items last only for
   the run; weighted rarities and item pairs provide build choices.
-- Spend persistent embers between runs on a separate tree. Challenge nodes
-  increase enemy power and the embers earned at the end of a run. Meta
-  purchases are permanent and their combined multipliers are displayed.
+- Spend persistent embers between runs on a separate, much larger tree. Hardship nodes
+  make the vault harder and raise the embers earned. At most 40 other nodes can be owned,
+  so every hero is a build, and any node can be returned for its full price between runs.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
   subclass for the selected class. Completing a run can unlock a persistent relic that
   may be equipped before a later run.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
-  Death and victory end the run permanently.
+  Death and victory end the run permanently, and so does ending it from the pause menu.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
 
 ## Data and composition
@@ -40,11 +45,59 @@ modules. Tree prerequisites and stat modifiers share pure functions so content
 can grow without UI-specific rules. A seeded, widened cave tilemap and its
 smoothed contour build each continuous zone, with connected points of
 interest and grid navigation. Static surfaces and rocks are batched and remain
-drawn across camera rotations. Existing zone saves retain their old layout.
+drawn as the camera moves. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
+
+`screens.mjs` holds every full-screen menu and knows nothing of the rules: `game.mjs` gives it
+the functions it needs. `GAME_TITLE` in `game.mjs` is the only place the name is set.
+`title-scene.mjs` composes the view behind the start screens with the game's own renderer: the
+selected hero in the first guardian's hall. `render/sky.mjs` holds the low sun, sky and mist used
+only there; the levels keep their own light. A saved run stays closed until **Continue
+descent**, so opening the page builds one zone either way. The 3D view stops drawing while a
+tree covers it, and the whole interface scales with the window.
+
+`tree-view.mjs` shows any passive tree from data. `tree-layout.mjs` works out places, routes,
+costs and search without drawing, and `tree-art.mjs` draws the nodes. New nodes, regions and
+effects need no change there. A node may add `play` (one line on how it changes your play)
+and `icon`. Ownership, prices and what can be taken or returned come in as functions. The
+tree is a canvas, redrawn only when something changes, with a hidden list of the same nodes for
+the keyboard and screen readers. Refunds are full price but only between runs: `metaTree()` in
+`game.mjs` locks the tree while a run is saved, because `passives.mjs` does not check it.
+
+The permanent tree is a web, not a grid. `meta-tree.mjs` holds its regions, nodes, effect
+wording and `BUILD_LIMIT`; `meta-layout.mjs` places each region from one template, so all
+seven fill equal slices. A node can be bought when it is a `start` node or any node in its
+`links` is owned; the in-run tree still needs all of `requires`. Node ids are saved, so never
+rename or reuse one. A new effect needs a line in `EFFECT_TEXT` and a rule that reads it.
+`classId: "warden"` marks nodes that only do something for a hero with a shield.
+
+A descent can be left in two ways. `leaveRun()` in `game.mjs` saves it and shows the title screen.
+`fight.mjs` adds the fight's timers to every checkpoint: guard, dodge, own swing, broken focus,
+shots and enemy attacks. So neither leaving nor reloading the page mends the shield or calls off a
+blow; a new timer that matters in a fight belongs there too. `endRun()` ends it as "You turned
+back" and pays `runEmbers()` with `early`, without the fixed 3 embers, or starting and ending
+descents would earn them. It unlocks nothing. Starting over a saved descent pays the same. A hero
+at 0 health dies whichever way is chosen. The end of a run is saved before its embers, so closing
+the page cannot pay twice.
+
+`passives.mjs` holds buying, refunds, the ember reward and the effects on a run. All damage
+bonuses are added together, a counter included, and never multiply. Being hurt stops all
+damage from passives of both trees, flat or conditional, for `FOCUS_BREAK` (4) seconds; a
+timed block does not hurt, so it keeps them. Damage from items, relics and subclasses stays.
+A block without timing costs the same share of health however much health has been added, up
+to the full blow (`suffer`). `heroStats()` builds the hero's numbers for the game and the tests. Upgrades from the old ten-node tree are returned as embers at the next start without a
+run in progress; the amount waits in `preferences.refundedEmbers` for the screen to show.
+
+`balance-search.mjs` is only for tests. It looks for the strongest builds that can really
+be bought and lets them fight each guardian without dodging. No build found may win by
+trading blows with the permanent tree alone. Holding the shield without timing is also tried
+with every way to spend 4, 6 and 8 levels, the most a run gives by each guardian: it loses to
+all three with the passives of the run, and with both trees may at best scrape past the first
+two. Two gaps remain: items, whose damage does not stop when hurt, and standing still without
+the shield, which can still beat the first two guardians with both trees.
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
@@ -61,15 +114,33 @@ the key bindings, control lists and hints of both layouts. Boss health in
 `data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves
 from before that change keep the share of health their boss had left.
 
+`guard.mjs` holds the Warden's shield, also without drawing. Classes with `shield` in
+`data.mjs` have it. Its timed window is as long as a dodge protects, so one press after
+the cue serves both. The shape of a warning says which answer works: `isBlockable()`
+accepts cones and lines, while circles and rings must be dodged. A shot has no shape and
+can always be blocked; a timed block stops it without opening the shooter. Holding is
+kept in check by the guard it costs, the damage that leaks through, the slow walk and
+the round attacks. The leak decides most of this: the guard refills between a guardian's
+blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an
+`effects` entry named `timedWindow`, `counterArea` or any other key there adds to it;
+`SHIELD` is fixed. `guardState()` gives the HUD the guard left and whether the shield is
+up, broken or ready to be timed. The Block meter is a stand-in.
+`shield()` in `render/figure-actor.mjs` only reads this state to pick the Warden's
+poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
+
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its
 wind-up time and position; `vault:attack:strike` follows when that attack hits its
 area, whether or not the player is in it. `vault:dodge:start` carries position,
 direction and duration, and `vault:dodge:evade` names the attacker and attack that
-a dodge's invulnerability avoided. `vault:projectile:spawn` and
+a dodge's invulnerability avoided. `vault:guard:raise` says whether the shield can be
+timed; `vault:guard:block`, `vault:guard:timed` and `vault:guard:break` name the attacker and
+attack with the hero's position, facing and `share` of guard left; `vault:guard:bypass`
+gives the `reason` a raised shield did not help, `round` or `behind`; and
+`vault:guard:counter` names the target and every enemy `struck`. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind and killing flag, and `vault:enemy:death` identifies the
+projectile kind, killing and `counter` flags, and `blocked` (`block` or `break`), and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
@@ -78,10 +149,17 @@ dodge dust, the ground thrown up by enemy blows, and falling bodies' dust and as
 It holds state, timing, sizes and colours (`STYLES`, `SWING`) and
 only writes sprites and bands into a batch, so the renderer can change without
 touching it. It is capped by `EFFECT_LIMITS`, freezes during hit stop, and does
-nothing while high effects are off. Effects are matter first (dust, stone, wood, ash) with
+nothing while high effects are off, except for the shield. Effects are matter first (dust, stone, wood, ash) with
 a few small sparks. Burning ground belongs to the wind-up warnings, which are drawn after
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
+
+The `vault:guard:*` events have effects of their own, placed on the raised shield (`SHIELD_FACE`, which a test compares
+with the posed figure). A held blow lights the shield's rim and sprays sparks and splinters off its edge. A timed one is
+paler and drives everything at the attacker. A broken guard has no flash: the rim glows dull red, parts and drops among
+wood and dirt thrown back past the hero. The counter is the heaviest, and only the enemy it was aimed at gets it.
+The rim shows through bodies, so an enemy pressed against the shield cannot hide it. With high effects off these four
+stay, with fewer particles, because a held blow would otherwise look like a missed one.
 
 ## Rendering
 
@@ -112,6 +190,8 @@ numbers match the picture.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.
+  An open enemy carries a cracked iron shield instead. Its bright metal drains and its halves close as `opened` runs
+  out. It also keeps clear of the hero, and lies under every "!".
 - `batch.mjs` gives `effects.mjs` the same interface as the template's soft batch, and lights smoke,
   debris and blade trails with the sun, its shadows and the braziers.
 - `figure-actor.mjs` draws every hero and enemy: one skinned model per kind, shared by
@@ -158,6 +238,6 @@ moments without an event (portal, item, victory).
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, advanced loot affixes, controller
+a larger in-run tree, advanced loot affixes, controller
 support, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

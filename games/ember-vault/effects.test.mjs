@@ -32,6 +32,64 @@ function setup() {
   return { bus, poses, effects, draw, hit };
 }
 
+test("a blocked blow draws the shield's sparks and not the hero's blood", () => {
+  const count = (blocked, killing = false) => {
+    const { draw, hit } = setup();
+    hit({ attackerId: "foe", targetId: "hero", x: 0, z: 0, blocked, killing });
+    return draw().sprites.length;
+  };
+  assert.equal(count("block"), 0);
+  assert.ok(count("break") > 0 && count("block", true) > 0);
+  const shield = (result) => {
+    const { bus, draw } = setup();
+    bus.emit(`vault:guard:${result}`, { attackerId: "foe", x: 0, z: 0, dx: 1, dz: 0 });
+    return draw().sprites.length;
+  };
+  assert.ok(shield("block") > 0 && shield("timed") > shield("block"));
+});
+
+test("a timed block drives its sparks at the attacker, a broken guard throws its wood back past the hero", () => {
+  for (const [dx, dz] of [[1, 0], [0, -1], [-0.6, 0.8]]) {
+    const travel = (result) => {
+      const { bus, effects, draw } = setup();
+      bus.emit(`vault:guard:${result}`, { attackerId: "foe", x: 0, z: 0, dx, dz });
+      const ahead = () => { const { sprites } = draw(); return sprites.reduce((sum, s) => sum + s.x * dx + s.z * dz, 0) / sprites.length; };
+      const before = ahead();
+      for (let i = 0; i < 6; i += 1) effects.update(1 / 60);
+      return ahead() - before;
+    };
+    assert.ok(travel("timed") > 0.2 && travel("break") < -0.1, `towards ${dx},${dz}`);
+  }
+});
+
+test("a broken guard parts the shield's outline, a held one keeps it whole", () => {
+  const widened = (result) => {
+    const { bus, effects, draw } = setup();
+    bus.emit(`vault:guard:${result}`, { attackerId: "foe", x: 0, z: 0, dx: 0, dz: 1 });
+    const width = () => { const x = draw().bands.map(({ a }) => a.x); return Math.max(...x) - Math.min(...x); };
+    const before = width();
+    for (let i = 0; i < 6; i += 1) effects.update(1 / 60);
+    return width() - before;
+  };
+  assert.ok(widened("break") > 0.2);
+  assert.ok(Math.abs(widened("block")) < 0.01);
+});
+
+test("only the enemy the counter was aimed at gets the heavy effect, and only once", () => {
+  const size = (countered, extra) => {
+    const { bus, effects, hit } = setup();
+    if (countered) bus.emit("vault:guard:counter", { targetId: countered, struck: [], x: 3, z: 0 });
+    hit(extra);
+    const first = effects.size;
+    hit(extra);
+    return [first, effects.size - first];
+  };
+  const [plain] = size(null), [heavy, next] = size("foe", { counter: true }), [other] = size("boss", { counter: true });
+  assert.ok(heavy > plain + 30);
+  assert.equal(next, plain);
+  assert.equal(other, plain);
+});
+
 test("impact sparks fly along the hit direction for every attack kind", () => {
   for (const projectileKind of [undefined, "ranger", "arcanist"]) {
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0.6, -0.8]]) {
@@ -159,6 +217,22 @@ test("low effects emit and draw nothing, and switching clears what is live", () 
   everything();
   assert.equal(effects.size + effects.trailSize, 0);
   assert.deepEqual(draw({ projectiles }), { sprites: [], bands: [] });
+});
+
+test("low effects still show what the shield did, with fewer particles", () => {
+  for (const result of ["block", "timed", "break"]) {
+    const [full, plain] = [true, false].map((enabled) => {
+      const { bus, effects, draw } = setup();
+      effects.setEnabled(enabled);
+      bus.emit(`vault:guard:${result}`, { attackerId: "foe", x: 0, z: 0, dx: 1, dz: 0 });
+      const drawn = draw();
+      for (let i = 0; i < 90; i += 1) effects.update(1 / 60);
+      assert.deepEqual(draw(), { sprites: [], bands: [] }, `${result} ends`);
+      return drawn;
+    });
+    assert.ok(plain.sprites.length > 0 && plain.sprites.length < full.sprites.length * 0.7, result);
+    assert.ok(plain.bands.length > 0, `${result} shows on the rim`);
+  }
 });
 
 test("a crowded fight stays within the particle limit and still shows the newest hit", () => {

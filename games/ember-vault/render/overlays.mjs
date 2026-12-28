@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three/three.module.js";
+import { isOpen } from "../guard.mjs";
 import { overheadHeight, windupState } from "../visuals.mjs";
 import { NOISE, SLABS } from "./materials.mjs";
 
@@ -174,18 +175,44 @@ const edgeMaterial = () => new THREE.ShaderMaterial({ ...GROUND,
     ${WEIGHTED}
   }` });
 
-/** The hero's body and the "!" at size 1 with its dark outline, in metres. */
-const HERO = { half: 0.6, height: 2.1, margin: 0.35 }, MARK = { half: 0.125, top: 0.3, bottom: 0.36 }, spot = new THREE.Vector3();
+/**
+ * An open enemy's guard: a worn iron shield cracked in two. `uLeft` runs from 1 to 0 with the opening; the bright metal
+ * drains towards the foot and the halves close, until they meet and the chance is gone.
+ */
+const openMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  uniforms: { uLeft: { value: 1 } },
+  vertexShader: "varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform float uLeft; varying vec2 vAt; ${NOISE}
+  void main() {
+    float zig = abs(fract(vAt.y * 4.2 + 0.2) - 0.5) * 0.15 - 0.037, side = vAt.x < zig ? -1.0 : 1.0;
+    float open = 0.028 + 0.062 * uLeft;
+    vec2 p = vec2(vAt.x - side * open, vAt.y);
+    float foot = clamp((0.05 - p.y) / 0.36, 0.0, 1.0), wide = 0.225 * pow(max(0.0, 1.0 - pow(foot, 2.1)), 0.8);
+    float within = min(min(wide - abs(p.x), 0.25 + 0.03 * (1.0 - abs(p.x) / 0.225) - p.y), (p.x - zig) * side * 0.95);
+    float soft = max(fwidth(vAt.y), 0.002), body = smoothstep(-soft, soft, within);
+    float around = smoothstep(-0.045 - soft, -0.045 + soft, within) * 0.88;
+    float level = mix(-0.31, 0.29, uLeft), lit = 1.0 - smoothstep(-soft, soft, p.y - level);
+    float worn = 0.72 + 0.5 * noise2(p * vec2(46.0, 15.0) + 3.0) * noise2(p * 9.0 + 8.0), rim = 1.0 - smoothstep(0.024, 0.036, within);
+    vec3 iron = mix(vec3(0.055, 0.05, 0.047) + 0.17 * rim, vec3(0.5, 0.45, 0.375), lit) * worn * (0.82 + 0.35 * rim + 0.5 * p.y);
+    gl_FragColor = vec4(mix(vec3(0.012, 0.009, 0.008), iron, body), max(body, around));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb *= gl_FragColor.a;
+  }` });
+
+/** The hero's body, and the "!" and the mark of an open enemy at size 1 with their dark outlines, in metres. */
+const HERO = { half: 0.6, height: 2.1, margin: 0.35 }, MARK = { half: 0.125, top: 0.3, bottom: 0.36 }, OPENING = { half: 0.36, top: 0.34, bottom: 0.38 }, spot = new THREE.Vector3();
 
 /**
- * How far a "!" drawn `up` metres above `root` moves sideways on screen to leave the hero uncovered. It slides along
+ * How far a mark such as the "!", drawn `up` metres above `root` moves sideways on screen to leave the hero uncovered. It slides along
  * at the height of its attacker's head, so it still belongs to the attacker. Keeps to `side` (-1 or 1) unless the
  * other one is clearly shorter, so it doesn't flicker between the two.
  */
-function besideHero(root, up, size, hero, camera, side) {
+function besideHero(root, up, size, hero, camera, side, { half: across, top, bottom } = MARK) {
   const view = camera.matrixWorldInverse;
   spot.copy(root).applyMatrix4(view);
-  const depth = -spot.z, x = spot.x, y = spot.y + up, half = MARK.half * size;
+  const depth = -spot.z, x = spot.x, y = spot.y + up, half = across * size;
   let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
   for (const height of [0, HERO.height]) {
     spot.set(hero.x, height, hero.z).applyMatrix4(view);
@@ -198,7 +225,7 @@ function besideHero(root, up, size, hero, camera, side) {
     high = Math.max(high, (spot.y + HERO.margin) * scale);
   }
   if (x + half <= left || x - half >= right) return 0;
-  const near = 1 - THREE.MathUtils.smoothstep(Math.max(low - y - MARK.top * size, y - MARK.bottom * size - high), 0, 0.3);
+  const near = 1 - THREE.MathUtils.smoothstep(Math.max(low - y - top * size, y - bottom * size - high), 0, 0.3);
   const over = right + half - x, under = left - half - x, lead = side * 0.25;
   return near * (over - lead < -under + lead ? over : under);
 }
@@ -206,8 +233,8 @@ function besideHero(root, up, size, hero, camera, side) {
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
 export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) } } = {}) {
   const ground = { uArena, uHall, uPaving: { value: null }, uLoose: { value: 0 } };
-  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
-  const bar = new THREE.PlaneGeometry(1, 1);
+  const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map(), openings = new Map();
+  const bar = new THREE.PlaneGeometry(1, 1), plate = new THREE.PlaneGeometry(0.8, 0.8);
   const mark = new THREE.ShapeGeometry([
     new THREE.Shape([[-0.085, 0.24], [0.085, 0.24], [0.04, -0.1], [-0.04, -0.1]].map(([x, y]) => new THREE.Vector2(x, y))),
     new THREE.Shape([[0, -0.15], [0.065, -0.22], [0, -0.29], [-0.065, -0.22]].map(([x, y]) => new THREE.Vector2(x, y))),
@@ -228,7 +255,10 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       frame: mesh(bar, "frame", 34, board), health: mesh(bar, "health", 35, board) };
     mesh(mark, "shade", 36, warning).scale.set(1.45, 1.24, 1);
     mesh(mark, "mark", 37, warning);
-    root.add(board, warning);
+    // Under the bars and every "!", so that a neighbour's cue is never covered.
+    entry.opening = new THREE.Mesh(plate, openMaterial());
+    entry.opening.renderOrder = 32;
+    root.add(board, warning, entry.opening);
     object.add(root);
     entries.push(entry);
     return entry;
@@ -271,6 +301,13 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     }
     for (let i = used; i < grounds.length; i++) grounds[i].root.visible = false;
   }
+  /** The share of an enemy's opening that is left. It may last longer than usual, so its start is remembered. */
+  function openShare(id, { opened }) {
+    const known = openings.get(id);
+    const whole = known && opened <= known.last ? known.whole : opened;
+    openings.set(id, { whole, last: opened });
+    return opened / whole;
+  }
   return {
     object,
     /** Takes the paving texture the floor is drawn with. `loose` when the floor scatters it to hide its repeats. */
@@ -278,14 +315,15 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       ground.uPaving.value = texture;
       ground.uLoose.value = Number(loose);
     },
-    /** `hero` is where the hero is drawn, so that no "!" covers him. */
+    /** `hero` is where the hero is drawn, so that no mark covers him. */
     update(enemies, camera, attacks = [], time = 0, hero = null) {
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
-        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
-        if (!windup.cued) sides.delete(enemy.id);
-        if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
+        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp, open = isOpen(attack) && attack.counter;
+        if (!windup.cued && !open) sides.delete(enemy.id);
+        if (!open) openings.delete(enemy.id);
+        if (enemy.hp <= 0 || (!windup.cued && !hurt && !open)) continue;
         const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
@@ -296,19 +334,27 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
         entry.health.scale.set(width * share, 0.055, 1);
         entry.health.position.x = -width * (1 - share) / 2;
         entry.warning.visible = windup.cued;
-        if (!windup.cued) continue;
-        // Above the bar on screen, whatever the camera's angle. It lands large and settles.
-        const size = (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
-        const up = 0.16 + size * 0.35, aside = hero ? besideHero(entry.root.position, up, size, hero, camera, sides.get(enemy.id) ?? 0) : 0;
+        entry.opening.visible = open;
+        if (!windup.cued && !open) continue;
+        // Above the bar on screen, whatever the camera's angle. The "!" lands large and settles.
+        const size = open ? (enemy.boss ? 1.5 : enemy.elite ? 1.1 : 0.95) : (enemy.boss ? 0.8 : 0.62) * (1 + windup.flash * (enemy.boss ? 0.7 : 0.35));
+        const up = open ? 0.12 + size * 0.36 : 0.16 + size * 0.35;
+        const aside = hero ? besideHero(entry.root.position, up, size, hero, camera, sides.get(enemy.id) ?? 0, open ? OPENING : MARK) : 0;
         if (aside) sides.set(enemy.id, Math.sign(aside));
+        if (open) {
+          entry.opening.material.uniforms.uLeft.value = openShare(enemy.id, attack);
+          entry.opening.position.set(aside, up, 0);
+          entry.opening.scale.setScalar(size);
+          continue;
+        }
         entry.warning.position.set(aside, up, 0);
         entry.warning.scale.setScalar(size);
       }
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },
     dispose() {
-      const areas = grounds.flatMap(({ area, edge }) => [area.material, edge.material]), geometries = [...shapes.values()].flatMap(Object.values);
-      for (const item of [bar, mark, ...areas, ...geometries, ...Object.values(paints)]) item.dispose();
+      const areas = grounds.flatMap(({ area, edge }) => [area.material, edge.material]), marks = entries.map(({ opening }) => opening.material), geometries = [...shapes.values()].flatMap(Object.values);
+      for (const item of [bar, plate, mark, ...areas, ...marks, ...geometries, ...Object.values(paints)]) item.dispose();
     },
   };
 }

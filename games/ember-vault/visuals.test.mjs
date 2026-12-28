@@ -8,7 +8,9 @@ import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
 import { parseMotion } from "./render/motion.mjs";
+import { SHIELD_FACE } from "./effects.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
+import { openEnemy, takeCounter } from "./guard.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
@@ -108,6 +110,95 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
   const warnings = shown({ attack, area, windup: 0.3 });
   assert.ok(warnings.length > 2);
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
+});
+
+test("an opened enemy reels and carries a mark until it has been countered", () => {
+  const overlays = createOverlays(), enemy = { id: "enemy", hp: 100, maxHp: 100 }, state = createEnemyAttack();
+  const marks = () => {
+    overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
+    let count = 0;
+    overlays.object.traverseVisible((node) => { count += Number(Boolean(node.isMesh)); });
+    return count;
+  };
+  assert.equal(marks(), 0);
+  openEnemy(state, 1);
+  assert.ok(marks() > 0);
+  takeCounter(state);
+  assert.equal(marks(), 0);
+  for (const kind of ENEMIES) {
+    const actor = figure(kind), head = () => { actor.object.updateMatrixWorld(true); return actor.anchors.head.getWorldPosition(new Vector3()).z; }, seen = [];
+    actor.update(still, { time: 10 });
+    const before = head();
+    for (let i = 1; i <= 10; i += 1) { actor.update(still, { time: 10 + i / 60, opened: true }); seen.push(head()); }
+    assert.ok(Math.min(...seen) < before - 0.06, `${kind} is thrown back`);
+  }
+});
+
+test("the mark over an open enemy runs down with the opening, however long it is", () => {
+  for (const [kind, seconds] of [["husk", 1.5], ["elite", 1.5], ["boss", 4]]) {
+    const overlays = createOverlays(), state = createEnemyAttack(), enemy = { id: kind, hp: 100, maxHp: 100, boss: kind === "boss", elite: kind === "elite" };
+    const left = () => {
+      overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
+      let value = null;
+      overlays.object.traverseVisible((node) => { value = node.material?.uniforms?.uLeft?.value ?? value; });
+      return value;
+    };
+    openEnemy(state, seconds);
+    assert.equal(left(), 1, kind);
+    state.opened = seconds / 4;
+    assert.ok(Math.abs(left() - 0.25) < 1e-9, kind);
+    openEnemy(state, seconds);
+    assert.equal(left(), 1, `${kind} opened again`);
+  }
+});
+
+const LOWERED = { up: false, parried: false, points: 50, broken: 0 }, RAISED = { ...LOWERED, up: true };
+
+/** Plays one Warden through [guard, seconds, attack] steps, and reads points in its own space after each. */
+function shieldPlay(steps) {
+  const actor = figure("warden"), seen = [];
+  let time = 10;
+  for (const [guard, seconds, attack = 0] of steps) {
+    for (let left = Math.round(seconds * 60); left > 0; left--) actor.update({ ...still, attack }, { time: time += 1 / 60, guard });
+    actor.object.updateMatrixWorld(true);
+    seen.push(Object.fromEntries(["handL", "tip", "head"].map((name) => [name, actor.anchors[name].getWorldPosition(new Vector3()).sub(new Vector3(still.x, 0, still.z))])));
+  }
+  return seen;
+}
+
+test("raising the shield cuts a swing off for good, until the next one starts", () => {
+  const [idle, , , cut, , next] = shieldPlay([[LOWERED, 0.2], [LOWERED, 0.1, 0.6], [RAISED, 0.2, 0.55], [LOWERED, 0.4, 0.5], [LOWERED, 0.2], [LOWERED, 0.1, 0.5]]);
+  assert.ok(Math.abs(cut.tip.z - idle.tip.z) < 0.15);
+  assert.ok(next.tip.z - idle.tip.z > 0.3);
+});
+
+test("the shield comes up in front of the chest, flies aside when it breaks, and rests at the side again", () => {
+  const broken = { ...LOWERED, points: 0 };
+  const [idle, up, hit, , broke, , after] = shieldPlay([[LOWERED, 0.2], [RAISED, 0.2], [{ ...RAISED, points: 30 }, 0.1],
+    [{ ...broken, broken: 1.55 }, 1 / 60], [{ ...broken, broken: 1.45 }, 0.1], [{ ...broken, broken: 0.6 }, 0.5], [broken, 0.4]]);
+  assert.ok(up.handL.z > idle.handL.z + 0.25 && Math.abs(up.handL.x) < 0.2, "raised");
+  assert.ok(hit.handL.z < up.handL.z - 0.05, "a blow drives it back");
+  assert.ok(broke.handL.x > 0.45, "a break throws it wide");
+  assert.ok(after.handL.distanceTo(idle.handL) < 0.05, "carried again");
+});
+
+test("block effects start on the face of the raised shield", () => {
+  const actor = figure("warden");
+  for (let i = 0; i < 12; i += 1) actor.update(still, { time: 10 + i / 60, guard: RAISED });
+  actor.object.updateMatrixWorld(true);
+  // The middle of the drawn shield's front, in the space of the hand that carries it.
+  const face = actor.anchors.handL.localToWorld(new Vector3(-0.135, -0.081, 0.07));
+  assert.ok(face.distanceTo(new Vector3(still.x + SHIELD_FACE.side, SHIELD_FACE.up, still.z + SHIELD_FACE.ahead)) < 0.12, face.toArray().join());
+});
+
+test("a timed block sweeps the shield aside even on a tap, and only the next attack is the counter thrust", () => {
+  const parried = { ...RAISED, parried: true };
+  const [up, swept, , thrust, , slash] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12], [LOWERED, 0.1, 0.5], [LOWERED, 0.5], [LOWERED, 0.1, 0.5]]);
+  const [, , tapped] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12]]);
+  assert.ok(tapped.handL.x > up.handL.x + 0.2 && swept.handL.distanceTo(up.handL) < 0.3);
+  const [, plain] = shieldPlay([[LOWERED, 0.3], [LOWERED, 0.1, 0.5]]);
+  assert.ok(thrust.tip.z > 1.2 && Math.abs(thrust.tip.x) < 0.35, `the point is at ${thrust.tip.x}, ${thrust.tip.z}`);
+  assert.ok(thrust.tip.distanceTo(plain.tip) > 0.2 && slash.tip.distanceTo(plain.tip) < 0.1);
 });
 
 test("every attack shows the same cue the same time before its blow, after a countdown", () => {
