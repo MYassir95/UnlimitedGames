@@ -180,7 +180,6 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       if (ownerId !== "hero") return;
       world.hero.points += 1;
       deed("level", level);
-      message = `Level ${level}! Open the passive tree to spend a point.`;
     }),
     bus.on("rpg:health:depleted", ({ targetId }) => reward(targetId)),
     bus.on("vault:enemy:death", checkpoint),

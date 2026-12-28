@@ -1,4 +1,4 @@
-import { button, el } from "./ui/elements.mjs";
+import { button, el, placeFocus } from "./ui/elements.mjs";
 import { icon } from "./ui/icons.mjs";
 import { nextInDirection } from "./ui/navigation.mjs";
 import { boundsOf, clampView, columnFor, costOf, fitView, linkPath, stateOf } from "./ui/tree-model.mjs";
@@ -16,6 +16,7 @@ const OUTLINES = {
   skill: "M20 -2L42 20L20 42L-2 20Z",
   hardship: "M1 4H39L20 40Z",
 };
+const METALS = { cold: ["#3b342c", "#1b1714", "#0d0b0a"], lit: ["#8a4a20", "#3d1d0c", "#1a0d06"], gold: ["#fff3d6", "#e9c68b", "#9a6a33"] };
 const STATE_WORDS = { owned: "Learned", available: "Available", expensive: "Too expensive", locked: "Locked", excluded: "Excluded" };
 const BADGES = { owned: "check", locked: "lock", excluded: "cross" };
 const svg = (tag, attributes) => {
@@ -29,7 +30,7 @@ const outlineOf = (node) => (node.skill ? "skill" : OUTLINES[node.kind] ? node.k
 export const stateMark = (state) => el("span", { class: `node-mark ${state}`, "aria-hidden": "true" }, outline("passive"), BADGES[state] ? icon(BADGES[state]) : null);
 function outline(kind) {
   const shape = svg("svg", { viewBox: "-3 -3 46 46", class: "outline", "aria-hidden": "true" });
-  shape.append(svg("path", { d: OUTLINES[kind] }));
+  shape.append(svg("path", { d: OUTLINES[kind], class: "rim" }), svg("path", { d: OUTLINES[kind], class: "face" }));
   return shape;
 }
 
@@ -55,6 +56,14 @@ export function createTreeView({ tree, label, inspect, choose }) {
     links.append(path);
     edges.push({ from: id, to: node.id, path, ends: [source, node] });
   }
+  // Metal for the faces of the nodes: lit from above, as everything here is.
+  const metals = svg("defs", {});
+  for (const [name, stops] of Object.entries(METALS)) {
+    const gradient = svg("radialGradient", { id: `node-${name}`, cx: "50%", cy: "22%", r: "85%" });
+    gradient.append(...stops.map((colour, index) => svg("stop", { offset: index / (stops.length - 1), "stop-color": colour })));
+    metals.append(gradient);
+  }
+  links.prepend(metals);
   surface.append(links);
 
   for (const node of tree) {
@@ -67,6 +76,8 @@ export function createTreeView({ tree, label, inspect, choose }) {
     surface.append(element);
   }
   root.append(surface);
+  // Where the tree grows from. The seal cut into the stone behind it has its middle there.
+  const roots = tree.filter(({ requires }) => !requires.length);
 
   function layOut(width) {
     if (Math.abs(width - column) < 0.01) return;
@@ -75,6 +86,7 @@ export function createTreeView({ tree, label, inspect, choose }) {
     links.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
     Object.assign(surface.style, { width: `${size.width}rem`, height: `${size.height}rem` });
     surface.style.setProperty("--column", `${column}rem`);
+    for (const axis of ["x", "y"]) surface.style.setProperty(`--root-${axis}`, `${roots.reduce((sum, node) => sum + at(node)[axis], 0) / Math.max(1, roots.length)}rem`);
     for (const { node, element } of nodes.values()) {
       const { x, y } = at(node);
       Object.assign(element.style, { left: `${x}rem`, top: `${y}rem` });
@@ -204,7 +216,14 @@ export function createTreeView({ tree, label, inspect, choose }) {
     /** Starts the keyboard on the node most worth looking at: the first that can be learnt. */
     focusFirst() {
       const first = tree.find((node) => states.get(node.id).state === "available") ?? tree.find((node) => states.get(node.id).state !== "owned") ?? tree[0];
-      nodes.get(first.id).element.focus({ preventScroll: true });
+      placeFocus(nodes.get(first.id).element);
+    },
+    /** The moment a node is learnt. */
+    celebrate({ id }) {
+      const { classList } = nodes.get(id).element;
+      classList.remove("learnt");
+      void root.offsetWidth;
+      classList.add("learnt");
     },
   };
 }

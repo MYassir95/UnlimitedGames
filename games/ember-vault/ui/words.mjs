@@ -29,6 +29,9 @@ export function measure(heroes, hero, key) {
 /** Keeps a number and its unit on one line. */
 export const tidy = (text) => text.replace(/(\d) (?=(s|m|gold|Focus)\b)/g, "$1\u00a0");
 
+/** The parts of a sentence, where every second one is a number with its unit. */
+export const split = (text) => text.split(/([+\u2212-]?\d+(?:\.\d+)?(?:%|\u00a0(?:m|s|gold|Focus)\b)?)/);
+
 export const STATUS_WORDS = { root: "Rooted", slow: "Slowed", burn: "Burning", mark: "Marked", stagger: "Staggered", guard: "Guarded", haste: "Hastened" };
 
 export const KIND_WORDS = { notable: "Notable", keystone: "Keystone", hardship: "Hardship", skill: "Skill variant", passive: "Passive" };

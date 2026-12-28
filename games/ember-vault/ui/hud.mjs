@@ -91,10 +91,22 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   });
   // Gold and experience already tell of an ordinary kill, so its line would only bury the ones that matter.
   bus.on("vault:enemy:death", ({ id }) => { if (!session.world.actors.get(id)?.boss) lastMessage = session.message; });
+  bus.on("rpg:level:up", ({ ownerId, level: reached }) => {
+    if (ownerId !== "hero") return;
+    title.replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
+    pulse(xp, "full");
+  });
   bus.on("vault:last-stand", ({ source, gold: paid }) => {
     const entry = session.world.build.entries.find(({ id }) => id === source);
     say(`${entry?.name ?? "Something you carry"} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
   });
+
+  /** Runs an element's one-off animation from its start. */
+  function pulse(element, name) {
+    element.classList.remove(name);
+    void element.offsetWidth;
+    element.classList.add(name);
+  }
 
   function setSkills() {
     const { table } = session.world.skills;
@@ -261,7 +273,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
       place.replaceChildren(el("b", {}, placeName(floor)), el("small", {}, `Floor ${floor} of ${maxFloors}`));
       lastMessage = session.message;
       set.messageGone(true);
-      title.replaceChildren(el("div", {}, el("b", {}, placeName(floor)), el("small", {}, lastMessage)));
+      title.replaceChildren(el("div", {}, el("b", { class: "metal" }, placeName(floor)), el("span", { class: "rule" }), el("small", {}, lastMessage)));
       for (const slot of Object.values(slots)) { slot.until = 0; slot.refused(null); }
       refresh();
     },

@@ -1,0 +1,63 @@
+/*
+ * What the interface is made of: slate cut to a slab, metal cast around it, and light that falls on both from above.
+ * A thing wears the metal of its worth, and ember is still spent only on what is chosen, ready or asked for right now.
+ */
+:root { --light: #9a917f; --mid: #5f574a; --dark: #2c2722; --gleam: #cfc3ab33; }
+.uncommon { --light: #c3dfcf; --mid: #6f9384; --dark: #2f463e; --gleam: #8fc7ad40; }
+.rare, .gilt { --light: #ffe9b8; --mid: #c99a55; --dark: #6b4720; --gleam: #ffc46b66; }
+
+/* Slab: stone inside, a cast frame at the edge, corners bitten out of both. `--edge` is the size of a corner. */
+.slab { --edge: 1.9rem; position: relative; isolation: isolate; }
+.slab::before, .slab::after { content: ""; position: absolute; pointer-events: none; }
+.slab::before { --bite: calc(var(--edge) * .53); inset: calc(var(--edge) * .17); z-index: -1; background: radial-gradient(ellipse 85% 14rem at 50% 0, var(--gleam), transparent), linear-gradient(to bottom, #17131099, #0b0908d9 70%), url("../../assets/textures/rock_color.webp") 30% 20% / 34rem, #14110f; box-shadow: inset 0 0 3rem #000b; -webkit-mask: radial-gradient(var(--bite) at var(--bite) var(--bite), #0000 97%, #000) calc(var(--bite) * -1) calc(var(--bite) * -1); mask: radial-gradient(var(--bite) at var(--bite) var(--bite), #0000 97%, #000) calc(var(--bite) * -1) calc(var(--bite) * -1); transition: filter .15s; }
+.slab::after { inset: 0; border: var(--edge) solid transparent; border-image: url("../../assets/ornaments/frame-iron.svg") 48 / var(--edge); }
+.slab.uncommon::after { border-image-source: url("../../assets/ornaments/frame-bronze.svg"); }
+.slab.rare::after, .slab.gilt::after { border-image-source: url("../../assets/ornaments/frame-gold.svg"); }
+.slab.selected::after, button.slab:hover:not([aria-disabled="true"], .selected)::after, button.slab:focus-visible::after { border-image-source: url("../../assets/ornaments/frame-ember.svg"); }
+
+/* A line that thins out from a stud. It stands in the middle, or leads away from the left edge. */
+.rule { display: block; width: 22rem; max-width: 100%; height: 1.1rem; background: url("../../assets/ornaments/rule.svg") center / 22rem 1.1rem no-repeat; }
+.rule.left { width: 12rem; background-position: -9.95rem 0; }
+
+/* Words cast in metal. Kept to one line of large lettering per screen. */
+.metal { width: fit-content; padding-bottom: .12em; margin-bottom: -.12em; color: #e9cd9f; background: linear-gradient(to bottom, #fff6e2 18%, #ecd0a0 46%, #b07d45 64%, #f3d9ac 88%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 1px 0 #000) drop-shadow(0 .15rem .3rem #000c) drop-shadow(0 0 1.6rem #f3914340); }
+.metal.cold { background-image: linear-gradient(to bottom, #f3d8cf 15%, #cf7364 48%, #a83c30 68%, #cc6350 90%); filter: drop-shadow(0 1px 0 #000) drop-shadow(0 .15rem .3rem #000c) drop-shadow(0 0 1.8rem #b23a2c66); }
+
+/* Medal: the icon of one thing, set in a ring of its metal. */
+.medal { position: relative; display: grid; place-items: center; flex: none; width: 3.6rem; height: 3.6rem; font-size: 2.1rem; color: #f6ecd8; border: .2rem solid transparent; border-radius: 50%; background: radial-gradient(circle at 50% 28%, #4a3c2e, #1b1612 62%, #0c0a09) padding-box, conic-gradient(from 200deg, var(--mid), var(--light) 22%, var(--mid) 40%, var(--dark) 62%, var(--mid) 84%, var(--light) 94%, var(--mid)) border-box; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000, inset 0 .2rem .7rem #000d, 0 .35rem 1rem #000c; }
+.medal > .icon { filter: drop-shadow(0 .12rem .1rem #000); }
+
+/* Tile: the same for things that come in numbers, cut square like the slots in play. */
+.tile { background: radial-gradient(circle at 50% 28%, #352c23, #100d0b 78%); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--mid), 0 0 0 3.5px #000, inset 0 0 .7rem #000c; }
+.tile > .icon { filter: drop-shadow(0 .08rem .06rem #000); }
+
+/* Things to press */
+.primary { --edge: 1.15rem; padding: 1.15rem 2.3rem; font-size: 1.35rem; text-align: center; color: #fff3df; background: none; box-shadow: none; text-shadow: 0 1px 2px #000c, 0 0 1rem #ffb36b80; transition: filter .15s; }
+.primary::before { background: radial-gradient(ellipse 70% 120% at 50% 115%, #ff9d4dcc, transparent 75%), linear-gradient(to bottom, #a34a1c, #6b2a0e 55%, #8a3812); box-shadow: inset 0 0 1.1rem #2a0d02b3, inset 0 1px 0 #ffcf9a66; }
+.primary:hover, .primary:focus-visible { background: none; }
+.primary:hover::before { filter: brightness(1.15); }
+.primary:focus-visible { filter: drop-shadow(0 0 .9rem #f39143b3); }
+.primary:focus-visible::before { filter: brightness(1.35) saturate(1.05); }
+.primary:active { transform: translateY(1px); }
+.option { min-height: 2.4rem; color: #cfc4af; background: linear-gradient(to bottom, #2b241de6, #14110fe6); box-shadow: 0 0 0 1px #000, 0 0 0 2px #574c3c, 0 0 0 3px #000, inset 0 1px 0 #ffffff14; }
+.option:hover:enabled, .option:focus-visible { color: #fff3df; background: linear-gradient(to bottom, #453523, #1f1812); }
+.option:hover:enabled { box-shadow: 0 0 0 1px #000, 0 0 0 2px #a3875a, 0 0 0 3px #000, inset 0 1px 0 #ffffff1f; }
+.option[aria-pressed="true"] { color: #fff3df; background: radial-gradient(ellipse 80% 90% at 50% 110%, #c25a1f99, transparent), linear-gradient(to bottom, #33261a, #1c130d); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, inset 0 1px 0 #ffffff1f; }
+/* Focus is a glow around the thing itself. The outline is what stays of it where the system sets the colours. */
+.option:focus-visible, .sealed:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 1px #000, 0 0 0 3px #ffb877, 0 0 0 4px #000, 0 0 1.1rem .15rem #f39143a6; }
+.primary:focus-visible, .slab:focus-visible { outline: 2px solid transparent; }
+.quiet:focus-visible { outline: 0; color: #fff3df; text-shadow: 0 0 .8rem #f39143; box-shadow: inset 0 -2px 0 var(--ember); }
+.prompt { background: linear-gradient(to bottom, #40372d, #211c18); box-shadow: inset 0 0 0 1px #ece4d459, inset 0 1px 0 1px #ffffff14, 0 .14rem 0 #0a0807, 0 .2rem .35rem #000a; border-radius: .18em; }
+.count { border-radius: .2em; box-shadow: 0 0 .8rem #f3914399; }
+/* The number in a sentence is what a choice is weighed by. */
+.figure { color: #ffd9a0; font-weight: 650; }
+.synergy.active .figure, .card.short .figure { color: inherit; }
+
+/* Where the scene behind a screen is only a mood, it blurs and falls back. */
+.veiled { -webkit-backdrop-filter: blur(7px) saturate(.7); backdrop-filter: blur(7px) saturate(.7); }
+.low-effects .veiled { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+@media (forced-colors: active) {
+  .metal { -webkit-text-fill-color: currentColor; background: none; filter: none; }
+  .option[aria-pressed="true"] { outline: 2px solid Highlight; }
+}

@@ -401,6 +401,50 @@ test("decoded buffers play as overlapping voices that can fade, stop, and loop",
   assert.equal(audio.playBuffer({ duration: 1 }), null);
 });
 
+test("voices that ask for it ring in the room that was set, and the room can change", async (t) => {
+  const { contexts } = setAudioEnvironment(t);
+  const audio = createAudioSystem(createEventBus());
+  audio.setEcho({ seconds: 0.5, level: 0.3 });
+  assert.equal(contexts.length, 0, "a room alone needs no audio context");
+  const convolvers = [];
+  FakeAudioContext.prototype.createConvolver = () => {
+    const convolver = Object.assign(new FakeNode(), { disconnect() { this.connections = []; } });
+    convolvers.push(convolver);
+    return convolver;
+  };
+  t.after(() => { delete FakeAudioContext.prototype.createConvolver; });
+  await audio.unlock();
+  const [context] = contexts, targets = (source) => source.connections[0].connections;
+  audio.playBuffer({ duration: 1 }, { echo: true });
+  audio.playBuffer({ duration: 1 });
+  assert.ok(targets(context.sources[0]).includes(convolvers[0]));
+  assert.equal(targets(context.sources[1]).length, 1);
+  assert.equal(convolvers[0].buffer.getChannelData(0).length, context.sampleRate * 0.5);
+  assert.equal(convolvers[0].connections[0].gain.value, 0.3);
+  audio.setEcho({ seconds: 2, level: 0.4 });
+  assert.equal(convolvers[0].connections.length, 0);
+  assert.equal(convolvers[1].buffer.getChannelData(0).length, context.sampleRate * 2);
+  audio.setEcho();
+  audio.playBuffer({ duration: 1 }, { echo: true });
+  assert.equal(targets(context.sources[2]).length, 1);
+  assert.throws(() => audio.setEcho({ seconds: -1 }), RangeError);
+  audio.dispose();
+});
+
+test("a released track is decoded again when it is next needed", async (t) => {
+  setAudioEnvironment(t);
+  let loads = 0;
+  const audio = createAudioSystem(createEventBus(), { assets: { loadAudio: async () => { loads += 1; return new ArrayBuffer(8); } } });
+  await audio.unlock();
+  await audio.loadMusic("/song.mp3");
+  await audio.loadMusic("/song.mp3");
+  assert.equal(loads, 1);
+  audio.releaseMusic("/song.mp3");
+  await audio.loadMusic("/song.mp3");
+  assert.equal(loads, 2);
+  audio.dispose();
+});
+
 test("the optional limiter sits between the mix and the output", async (t) => {
   const { contexts } = setAudioEnvironment(t);
   const audio = createAudioSystem(createEventBus(), { limiter: true });

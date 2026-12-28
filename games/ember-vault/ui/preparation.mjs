@@ -9,7 +9,7 @@ import { HEROES, measure } from "./words.mjs";
 const GAUGES = [["Health", "health", (value) => `${value}`], ["Pace", "speed", (value) => `${value} m/s`], ["Reach", "range", (value) => `${value} m`]];
 
 /** Who descends, with what, and the way in. The hero itself stands behind this screen, in the scene. */
-export function createPreparation({ session, presentation, showTitle, showTree, unspent }) {
+export function createPreparation({ session, presentation, through, showTitle, showTree, unspent }) {
   const { preferences, meta, saveMeta } = session;
   // Gauges start from the hero shown before, so changing hero shows who is quicker or tougher.
   let before = {};
@@ -28,7 +28,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
       const bar = el("i", { style: { "--share": before[key] ?? 0 } });
       requestAnimationFrame(() => requestAnimationFrame(() => bar.style.setProperty("--share", share)));
       before[key] = share;
-      return el("div", {}, el("dt", {}, label), el("dd", {}, el("b", {}, word), el("span", { class: "gauge", "aria-hidden": "true" }, bar), el("span", { class: "gauge-value" }, text(value))));
+      return el("div", {}, el("dt", {}, label), el("dd", {}, el("b", {}, word), el("span", { class: "gauge trough", "aria-hidden": "true" }, bar), el("span", { class: "gauge-value" }, text(value))));
     });
     return el("dl", { class: "gauges" }, rows);
   }
@@ -38,7 +38,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
     if (!skills.length) return null;
     return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, ...skill }) =>
       el("article", { class: `skill-line ${slot}` },
-        el("span", { class: "tile" }, icon({ ...skill, name, skill: slot })),
+        el("span", { class: `medal ${slot === "ultimate" ? "gilt" : ""}` }, icon({ ...skill, name, skill: slot })),
         el("div", {},
           el("h3", {}, name, prompt(slot)),
           description && el("p", {}, description),
@@ -81,7 +81,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
     const marks = CLASSES.map((hero) => {
       const chosen = hero.id === selected.id;
       return el("button", { type: "button", role: "radio", class: "hero-mark", "aria-checked": String(chosen), tabindex: chosen ? null : "-1", data: { key: hero.id, ...(chosen && { start: "" }) },
-        on: { click: () => choose(hero.id) } }, icon(hero.id), hero.name);
+        on: { click: () => choose(hero.id) } }, el("span", { class: `medal ${chosen ? "gilt" : ""}` }, icon(hero.id)), hero.name);
     });
     return el("div", { class: "picker", role: "radiogroup", "aria-label": "Hero" }, prompt("previous"), marks, prompt("next"));
   }
@@ -96,8 +96,9 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
         el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`)),
       el("div", { class: "prep-who" },
         el("p", { class: "aside" }, `${session.maxFloors} floors lie open`),
-        el("h2", {}, hero.name),
+        el("h2", { class: "metal" }, hero.name),
         words && el("p", { class: "creed" }, words.creed),
+        el("span", { class: "rule left" }),
         words && el("p", { class: "how" }, words.how),
         gauges(hero)),
       skillList(hero.id),
@@ -107,7 +108,7 @@ export function createPreparation({ session, presentation, showTitle, showTree, 
         el("div", { class: "prep-go" },
           button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${affordable ? `, ${affordable} within reach` : ""}` }, icon("tree"), "Permanent tree",
             affordable ? el("span", { class: "count" }, affordable) : null),
-          button("Begin the descent", () => { before = {}; session.start(); }, { class: "primary" }))));
+          button("Begin the descent", () => through(() => { before = {}; session.start(); }, { floor: 1 }), { class: "primary slab gilt" }))));
     root.addEventListener("browse", (event) => {
       // Left and right on the heroes change hero, as in any group of radio buttons.
       if (event.target.getAttribute("role") !== "radio" || !["left", "right"].includes(event.detail)) return;

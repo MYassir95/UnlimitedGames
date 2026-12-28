@@ -62,22 +62,22 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot.ultimate[data-state="ready"]::after { box-shadow: 0 0 1.3rem .1rem #f3914399; animation: breathe 2.2s ease-in-out infinite; }
 @keyframes flare { from { transform: scale(1); opacity: 1; } to { transform: scale(2.1); opacity: 0; } }
 @keyframes breathe { 50% { opacity: .45; } }
-.refusal { position: absolute; left: 50%; bottom: calc(100% + .45rem); transform: translateX(-50%); padding: .22rem .55rem; font-size: .88rem; font-weight: 650; white-space: nowrap; color: #ffd2b0; background: #12100ef0; box-shadow: inset 0 0 0 1px #f3914380; opacity: 0; }
+.refusal { position: absolute; left: 50%; bottom: calc(100% + .45rem); transform: translateX(-50%); padding: .22rem .55rem; font-size: .88rem; font-weight: 650; white-space: nowrap; color: #ffd2b0; background: #12100ef5; box-shadow: 0 0 0 1px #000, 0 0 0 2px #b0632f, 0 0 0 3px #000; opacity: 0; }
 .slot[data-refused] .refusal { opacity: 1; }
 .slot[data-refused] { animation: refuse .26s linear; }
 @keyframes refuse { 20%, 60% { transform: translateX(-.25rem); } 40%, 80% { transform: translateX(.25rem); } }
 
 /* What holds right now: against the hero in a warm tone, for it in bone. The line under each runs out with it. */
 .standing { position: absolute; left: 50%; bottom: 7.2rem; transform: translateX(-50%); display: grid; justify-items: center; gap: .6rem; }
-.statuses { display: flex; gap: .5rem; }
-.statuses li { position: relative; display: flex; align-items: center; gap: .4rem; padding: .25rem .65rem; font-size: .88rem; font-weight: 600; white-space: nowrap; color: #ffcdb4; background: #12100ee6; }
+.statuses { display: flex; gap: .7rem; }
+.statuses li { position: relative; display: flex; align-items: center; gap: .4rem; padding: .25rem .65rem; font-size: .88rem; font-weight: 600; white-space: nowrap; color: #ffcdb4; background: linear-gradient(to bottom, #2a201af2, #100d0bf2); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5c4e3b, 0 0 0 3px #000; }
 .statuses .good, .statuses .next { color: var(--bone); }
 .statuses .next .icon { color: var(--ember); }
 .statuses :is(.silent, .next)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; transform: scaleX(var(--left, 1)); transform-origin: left; }
 .statuses [data-state="waiting"] { color: var(--dust); }
 .statuses [data-state="waiting"] .icon { color: inherit; }
 .statuses [data-state="broken"] { color: #f0d9a8; }
-.lesson { max-width: 27rem; padding: .7rem 1rem; line-height: 1.45; text-align: center; text-wrap: balance; background: #12100ef2; box-shadow: inset 0 0 0 1px #ffcdb466; }
+.lesson { max-width: 27rem; padding: .7rem 1rem; line-height: 1.45; text-align: center; text-wrap: balance; background: linear-gradient(to bottom, #2b1d17f5, #120d0af5); box-shadow: 0 0 0 1px #000, 0 0 0 2px #b0785f, 0 0 0 3px #000, 0 .3rem 1rem #000a; }
 /* A ward cases the bar in steel, and its amount stands before the health it protects. */
 .ward { display: flex; align-items: center; gap: .3rem; margin-right: auto; color: #dbe6ec; }
 .bar-health .ward b { font-size: 1.2rem; }
@@ -97,20 +97,23 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .map { padding: .35rem; background: radial-gradient(closest-side, #0b0a09b8 45%, #0b0a0966 75%, transparent); }
 .minimap { display: block; width: 14.5rem; height: 11.8rem; }
 .hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; gap: .7rem; }
-.items { display: flex; flex-wrap: wrap-reverse; gap: .3rem; }
-.items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: #12100ed9; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #ece4d433; }
+.items { display: flex; flex-wrap: wrap-reverse; gap: .5rem; padding-left: 3px; }
+.items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: radial-gradient(circle at 50% 28%, #352c23f2, #100d0bf2 78%); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mid), 0 0 0 3px #000, 0 .15rem .5rem #000a; }
+.items .icon { filter: drop-shadow(0 .08rem .05rem #000); }
 .items .new { animation: arrive 1.6s ease-out; }
 @keyframes arrive { from { transform: scale(1.9); color: var(--ember); box-shadow: 0 0 0 2px var(--ember); } 40% { transform: none; color: var(--ember); } }
 .progress p { display: flex; align-items: center; gap: .3rem; margin-bottom: .35rem; }
 .progress .gold { display: flex; align-items: center; gap: .3rem; margin-left: auto; }
 .progress .gold .icon { font-size: 1.15rem; color: #d9b878; filter: drop-shadow(0 1px 1px #000); }
 .xp { height: .36rem; background: #0b0a09d9; box-shadow: 0 0 0 1px #000, 0 0 0 2px #6b5a42, 0 0 0 3px #000; }
+.xp.full { animation: filled 1.4s ease-out; }
+@keyframes filled { from { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px #ffe3ad, 0 0 1.4rem .3rem #f3a243; } }
 .xp i { display: block; height: 100%; background: linear-gradient(to bottom, #f6dca4, #b98f47); transform: scaleX(var(--fill)); transform-origin: left; transition: transform .3s; }
-.hud-right { position: absolute; right: var(--inset); bottom: 1.3rem; display: flex; gap: .5rem; }
-.hud-button { position: relative; display: flex; align-items: center; gap: .5rem; height: 2.5rem; padding: 0 .6rem; background: #12100ed9; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #ece4d433; color: var(--dust); }
+.hud-right { position: absolute; right: var(--inset); bottom: 1.3rem; display: flex; gap: .7rem; }
+.hud-button { position: relative; display: flex; align-items: center; gap: .5rem; height: 2.5rem; padding: 0 .65rem; background: linear-gradient(to bottom, #2b241df2, #100d0bf2); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5c4e3b, 0 0 0 3px #000, inset 0 1px 0 #ffffff14, 0 .2rem .7rem #000a; color: #cfc4af; }
 .hud-button > .icon { font-size: 1.4rem; }
 .hud-button:hover { color: var(--bone); }
-.hud-button[data-call] { color: var(--bone); box-shadow: 0 0 0 1px #000a, inset 0 0 0 1.5px var(--ember); }
+.hud-button[data-call] { color: #fff3df; background: radial-gradient(ellipse 80% 90% at 50% 110%, #c25a1f99, transparent), linear-gradient(to bottom, #33261a, #1c130d); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.1rem #f3914366; }
 
 /* Guardian: its name, its health with the turn at half, and how near it is to breaking. */
 .guardian { --thick: .8rem; position: absolute; left: 50%; top: 1.1rem; transform: translateX(-50%); width: min(36rem, 44vw); }
@@ -122,19 +125,23 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .guardian[data-second] .half::after { background: var(--ember); box-shadow: 0 0 0 1.5px #12100e; }
 .guardian .stagger { height: .25rem; margin-top: .3rem; background: #0b0a09b3; }
 .guardian .stagger i { display: block; height: 100%; background: var(--bone); transform: scaleX(var(--stagger, 0)); transform-origin: left; }
-.message { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%); max-width: min(38rem, 46vw); padding: .4rem 1.2rem; text-align: center; font-size: 1.05rem; line-height: 1.4; background: #0c0b0ac7; opacity: 1; transition: opacity .5s; }
+.message { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%); max-width: min(38rem, 46vw); padding: .7rem 3.5rem; text-align: center; font-size: 1.05rem; line-height: 1.4; background: radial-gradient(ellipse closest-side, #0a0908e0 40%, #0a090899 70%, transparent); opacity: 1; transition: opacity .5s; }
 .message[data-gone], .message:empty { opacity: 0; }
 /* A floor's name, once. High enough to leave the hero clear. */
 .arrival { position: absolute; left: 0; right: 0; top: 17vh; text-align: center; }
-.arrival div { display: grid; gap: .4rem; animation: arrival 4.2s ease-out both; }
-.arrival b { font: 400 3rem/1.1 var(--display); }
+.arrival div { display: grid; justify-items: center; gap: .1rem; animation: arrival 4.2s ease-out both; }
+.arrival b { font: 400 3.6rem/1.15 var(--display); }
+.arrival .rule { margin-bottom: .3rem; }
+.arrival .ascent { animation-duration: 3.2s; }
+.arrival .ascent b { font-size: 3rem; }
 .arrival small { font-size: 1rem; color: var(--bone); }
 @keyframes arrival { 0% { opacity: 0; transform: translateY(.5rem); } 14%, 68% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }
 
 .near { position: absolute; left: 50%; bottom: 9.6rem; transform: translateX(-50%); }
-.near-button { display: flex; align-items: center; gap: .7rem; padding: .55rem 1rem .55rem .7rem; background: #12100ef2; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px var(--ember); }
+.near-button { display: flex; align-items: center; gap: .7rem; padding: .65rem 1.2rem .65rem .8rem; background: radial-gradient(ellipse 80% 90% at 50% 115%, #94401ab3, transparent), linear-gradient(to bottom, #2b2019f5, #120d0af5); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.3rem #f3914359; }
+.near-button b { font: 400 1.2rem var(--display); }
 .near-button .prompt { font-size: .9rem; }
-#hint { position: absolute; left: 50%; bottom: 9.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1.2rem; padding: .55rem .6rem .55rem 1.1rem; background: #12100eeb; }
+#hint { position: absolute; left: 50%; bottom: 9.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1.2rem; padding: .6rem .7rem .6rem 1.2rem; background: linear-gradient(to bottom, #241e19f2, #100d0bf2); box-shadow: 0 0 0 1px #000, 0 0 0 2px #6b5a42, 0 0 0 3px #000, 0 .3rem 1rem #000a; }
 #hint p { display: flex; gap: 1.2rem; white-space: nowrap; }
 #hint span { display: inline-flex; align-items: center; gap: .45rem; }
 #hint button { padding: .4rem .8rem; background: #2b2621; }

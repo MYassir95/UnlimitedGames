@@ -39,7 +39,7 @@ export function createPresentation({ session, view }) {
     effects.reset();
     blast.reset();
     view.enterZone(floor, seed);
-    audio.enterZone(planAlcoves(floor, seed).filter(({ kind }) => kind === "brazier"));
+    audio.enterZone(planAlcoves(floor, seed).filter(({ kind }) => kind === "brazier"), floor.floor);
     camera.followImmediately({ x: point.x, y: 0, z: point.z });
     smoothing.snap();
   }
@@ -47,6 +47,7 @@ export function createPresentation({ session, view }) {
   bus.on("vault:zone:entered", ({ floor, seed }) => {
     stage.leave(camera);
     director.end();
+    director.arrive();
     threshold = roar = null;
     enterZone(floor, seed, session.world.hero);
     for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
@@ -174,7 +175,9 @@ export function createPresentation({ session, view }) {
       smoothing.snap();
     }
     const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
+    const world = !threshold && session.active ? session.world : null;
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
+      foes: world ? inTheFight(world) : [], health: world ? world.hero.hp / world.stats.health : 1,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
     const sway = preferences.highEffects && shake.trauma > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.15 : 0;
     const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };

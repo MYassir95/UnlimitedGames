@@ -19,6 +19,8 @@ export function createAudioSystem(bus, options = {}) {
   };
   let context = null;
   let masterGain = null;
+  let echoSettings = null;
+  let echo = null;
   const voices = new Set();
   let enabled = true;
   let musicEnabled = Boolean(music);
@@ -106,10 +108,12 @@ export function createAudioSystem(bus, options = {}) {
         applyChannelGain(channel);
         gain.connect(masterGain);
       }
+      buildEcho();
     } catch (error) {
       const failedContext = context;
       context = null;
       masterGain = null;
+      echo = null;
       for (const channel of CHANNELS) channelState[channel].gain = null;
       if (failedContext) {
         try {
@@ -137,6 +141,46 @@ export function createAudioSystem(bus, options = {}) {
     compressor.connect(makeUp);
     makeUp.connect(audioContext.destination);
     return compressor;
+  }
+
+  /** An echo is noise that dies away. Its high notes go first, as they do in a real room. */
+  function createImpulse(seconds, tone) {
+    const { sampleRate } = context;
+    const frameCount = Math.max(1, Math.ceil(sampleRate * seconds));
+    const impulse = context.createBuffer(2, frameCount, sampleRate);
+    const follow = 1 - Math.exp((-2 * Math.PI * tone) / sampleRate);
+    for (let channel = 0; channel < 2; channel += 1) {
+      const samples = impulse.getChannelData(channel);
+      let smooth = 0;
+      for (let frame = 0; frame < frameCount; frame += 1) {
+        const share = frame / frameCount;
+        smooth += follow * (1 - 0.8 * share) * (Math.random() * 2 - 1 - smooth);
+        samples[frame] = smooth * 10 ** (-3 * share) * Math.min(1, frame / (sampleRate * 0.012));
+      }
+    }
+    return impulse;
+  }
+
+  function buildEcho() {
+    echo?.convolver.disconnect();
+    echo?.wet.disconnect();
+    echo = null;
+    if (!echoSettings || typeof context.createConvolver !== "function") return;
+    const convolver = context.createConvolver();
+    const wet = context.createGain();
+    convolver.buffer = createImpulse(echoSettings.seconds, echoSettings.tone);
+    wet.gain.value = echoSettings.level;
+    convolver.connect(wet);
+    wet.connect(channelState.sfx.gain);
+    echo = { convolver, wet };
+  }
+
+  function setEcho({ seconds = 0, level = 0, tone = 3000 } = {}) {
+    if (![seconds, level, tone].every((value) => Number.isFinite(value) && value >= 0)) {
+      throw new RangeError("Echo seconds, level and tone must be numbers of at least 0");
+    }
+    echoSettings = seconds > 0 && level > 0 ? { seconds, level, tone } : null;
+    if (context && !disposed) buildEcho();
   }
 
   function createMusicBuffer() {
@@ -510,6 +554,7 @@ export function createAudioSystem(bus, options = {}) {
     offset = 0,
     delay = 0,
     fadeIn = 0,
+    echo: echoed = false,
     onEnded = null,
   } = {}) {
     if (!CHANNELS.has(channel)) throw new RangeError(`Unknown audio channel "${channel}"`);
@@ -559,6 +604,7 @@ export function createAudioSystem(bus, options = {}) {
       }
       source.connect(level);
       (panner ?? level).connect(channelState[channel].gain);
+      if (echoed && echo) (panner ?? level).connect(echo.convolver);
       source.onended = () => {
         release();
         onEnded?.();
@@ -703,6 +749,10 @@ export function createAudioSystem(bus, options = {}) {
     scheduleSound,
     createTestSong,
     loadMusic,
+    releaseMusic(url) {
+      decodedMusic.delete(url);
+    },
+    setEcho,
     playMusic,
     pauseMusic,
     resumeMusic,

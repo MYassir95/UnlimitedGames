@@ -7,6 +7,7 @@ const BLASTS = {
   wound: { strength: 5, life: 0.2, y: 1.3, color: "#ff5a3a" },
   arcane: { strength: 5, life: 0.24, y: 1.1, color: "#a88cff" },
   strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
+  ascend: { strength: 12, life: 1.1, y: 1.6, color: "#ffd48c" },
   guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
   steel: { strength: 7, life: 0.25, y: 1.1, color: "#c2e6ff" },
   bastion: { strength: 14, life: 0.48, y: 1.4, color: "#c2e6ff" },
@@ -41,6 +42,7 @@ export function createBlast({ bus, poseOf, actorOf }) {
       if (overTime && !killing) return;
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });
     }),
+    bus.on("rpg:level:up", ({ ownerId }) => { const hero = ownerId === "hero" && poseOf("hero"); if (hero) flash("ascend", hero); }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area }) => {
       if (!boss) return flash("strike", area);
       // A guardian's blow lands in front of it, not under its feet.
