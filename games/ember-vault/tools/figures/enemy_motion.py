@@ -35,15 +35,15 @@ seal=dict(base=('idle',0),sink=.085,lean=26,look=(0,14),
 action('ritual',[(0,prayer(0,0)),(9,raised),(15,{**raised,'lean':-12}),
                  (20,seal),(23,{**seal,'lean':29,'sink':.108}),(34,prayer(0,0))])
 
-# The pavise has a vertical handle. Lock its face to the advance through
-# the whole shove, even as the lead shoulder turns across the chest.
-def wall(f,z,forward=.43,**body):
+# The pavise tips onto one corner as the soldier crouches behind it.
+# Square up the face again at impact.
+def wall(f,z,forward=.43,brace=0,**body):
     return dict(base=('idle',f),sink=.085+body.pop('sink',0),look=(0,5),
-                left=((.135,-forward,z),(1,.35,-.65),F,U,True),
-                right=((-.415,.075,.94+z-1.04),(-1,.5,-.4),(-.2,-1,-.25),(-.38,-.55,.6)),**body)
+                left=((.135+.094*brace,-forward,z),(1,.35,-.65),(.24*brace,-1,0),(.38*brace,.09*brace,1),True),
+                right=((-.415-.142*brace,.075,.94+z-1.04+.095*brace),(-1,.5,-.4),(-.2,-1,-.25),(-.38,-.55,.6)),**body)
 action('advance',[(0,wall(0,1.04)),(19,wall(30,1.057)),(60,wall(0,1.04))])
-action('shove',[(0,wall(0,1.04)),(8,wall(0,1.00,.34,sink=.05,turn=11,lean=5)),
-                (13,wall(0,.98,.30,sink=.08,turn=16,lean=8)),
+action('shove',[(0,wall(0,1.04)),(8,wall(0,1.053,.445,brace=.74,sink=.07,turn=16,lean=9)),
+                (13,wall(0,1.052,.433,brace=1,sink=.141,turn=23,lean=15)),
                 (17,wall(0,1.065,.81,step=.12,turn=-18,lean=21)),
                 (20,wall(0,1.10,.77,step=.125,turn=-14,lean=17)),(30,wall(0,1.04))])
 

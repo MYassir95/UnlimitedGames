@@ -73,6 +73,7 @@ test("the acolyte raises the censer overhead and points it at the mark", () => {
 test("the bulwark shoves with the left shield while keeping the sword back", () => {
   const brace = pose("bulwark", {}, { swing: "shove", windup: 1 }).local;
   const impact = pose("bulwark", { attack: 0.5 }, { swing: "shove" }).local;
+  assert.ok(brace("head").y < pose("bulwark").local("head").y - 0.12);
   assert.ok(impact("handL").z > brace("handL").z + 0.35);
   assert.ok(impact("handL").z > impact("tip").z);
 });
