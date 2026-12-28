@@ -1,4 +1,5 @@
 import { advanceProjectile } from "../combat.mjs";
+import { insideArea } from "../attacks.mjs";
 
 export function shoot(world, spec) {
   if (!["hero", "enemy"].includes(spec.team)) throw new RangeError("Expected a projectile team");
@@ -8,6 +9,19 @@ export function shoot(world, spec) {
   world.bus.emit("vault:projectile:spawn", { ...shot });
   if (shot.team === "enemy") world.bus.emit("vault:projectile:hostile", { ...shot });
   return shot;
+}
+
+/** A warned arrow never turns. Pace it to cross the hero's depth on the promised beat, even when closing in.
+ * The hero can leave the line on either side or pass the arrow. A wall always consumes it first. */
+function flyArrow({ hero, floor }, shot, dt) {
+  const ahead = (hero.x - shot.x) * shot.dx + (hero.z - shot.z) * shot.dz;
+  const arrives = shot.flight <= dt + 1e-9;
+  shot.speed = Math.max(0, ahead) / Math.max(dt, shot.flight);
+  shot.flight -= dt;
+  const result = advanceProjectile(shot, dt, floor, [], false);
+  if (result?.type === "wall") return result;
+  if (arrives) return ahead >= -0.01 && insideArea(shot.lane, hero) ? { type: "hit", target: hero } : { type: "expired" };
+  return result;
 }
 
 export function updateProjectiles(world, dt) {
@@ -22,7 +36,8 @@ export function updateProjectiles(world, dt) {
     // piercing shot must trace the rest of the line for walls and other targets.
     let remaining = dt;
     do {
-      const result = advanceProjectile(shot, remaining, world.floor, targets, world.zone.arenaLocked);
+      const result = shot.lane ? flyArrow(world, shot, remaining)
+        : advanceProjectile(shot, remaining, world.floor, targets, world.zone.arenaLocked);
       world.bus.emit("vault:projectile:move", { ...shot });
       if (result?.type !== "hit") return !result;
       world.hit({ targetId: hostile ? "hero" : result.target.id, attackerId: shot.attackerId, attack: shot.attack ?? shot.kind,

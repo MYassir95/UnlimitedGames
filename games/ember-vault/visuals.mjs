@@ -19,10 +19,11 @@ export function windupState(state) {
   if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0, cueIn: 0, cued: false, flash: 0 };
   const { windup, attack } = state, locked = isCommitted(state), elapsed = attack.windup - windup;
   const cued = windup <= DODGE_CUE, fade = (since) => Math.min(1, Math.max(0, 1 - since / SNAP));
+  const release = PLAYER_IMPACT_DELAY + (attack.projectile?.flight ?? 0);
   return { active: true, fill: 1 - windup / attack.windup,
     locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? fade(elapsed - attack.track) : 0,
     cued, cueIn: Math.max(0, windup - DODGE_CUE), flash: cued ? fade(Math.min(DODGE_CUE - windup, elapsed - attack.track)) : 0,
-    progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
+    progress: Math.min(1, 1 - (windup - release) / (attack.windup - release)) };
 }
 
 /** Seconds a struck figure stays lit. */

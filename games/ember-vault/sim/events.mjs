@@ -2,17 +2,16 @@ import { clearLine, RISE } from "../combat.mjs";
 import { OATHS } from "../loot-data.mjs";
 import { suitsBuild } from "../rules.mjs";
 import { blocked, cellAt, worldAt } from "../zone.mjs";
-import { createEnemy } from "./enemies.mjs";
+import { AFFIXES, createEnemy, nameElite } from "./enemies.mjs";
+import { WAVES } from "./packs.mjs";
 
-/** Enemies in each wave of an ambush, by floor. From the second floor on, an elite leads the last one. */
-const WAVES = [[3, 4], [3, 4, 4], [4, 4, 5]];
 /** The next wave comes when this many of the last are left, so there is no lull to wait for. */
 const STRAGGLERS = 1;
 /** Cells from the chest at which a wave comes up, and metres it leaves around the hero and between its own. */
 const RING = { from: 1.5, to: 5.5, hero: 3, apart: 1.8 };
 
-/** A champion stands asleep until the hero is `wakes` metres away or strikes it. `health` counts common enemies. */
-const CHAMPION = { wakes: 7, health: 5, damage: 1.5, xp: 40, staggerLimit: 45 };
+/** A champion stands asleep until the hero is this many metres away or strikes it. */
+const WAKES = 7;
 const CHAMPIONS = ["The Unrelieved Watchman", "The King's Last Knight", "The Vault's Debtor"];
 
 /** Oaths a shrine holds. One can be sworn. */
@@ -25,10 +24,8 @@ export function prepareEvents({ data, floor, build, rng }) {
   for (const { id, kind, cell } of floor.events ?? []) {
     const point = worldAt(cell);
     if (kind === "champion") {
-      const { hp, damage, ...enemy } = createEnemy({ id: `${id}-champion`, elite: true, point, level, multiplier });
-      const common = createEnemy({ id, kind: "husk", point, level, multiplier }), health = common.hp * (CHAMPION.health + level);
-      zone.enemies.push({ ...enemy, hp: health, maxHp: health, damage: common.damage * CHAMPION.damage, xp: CHAMPION.xp,
-        staggerLimit: CHAMPION.staggerLimit, name: CHAMPIONS[level - 1], champion: true, asleep: true, event: id });
+      const enemy = createEnemy({ id: `${id}-champion`, elite: true, champion: true, point, level, multiplier });
+      zone.enemies.push({ ...enemy, name: CHAMPIONS[level - 1], asleep: true, event: id });
     }
     if (kind === "shrine") {
       const oaths = rng.shuffle(OATHS.filter((oath) => !player.oaths?.includes(oath.id) && suitsBuild(oath.boon, { classId: data.classId, entries: build.entries })));
@@ -79,9 +76,10 @@ export function createEvents(world) {
   }
 
   function raise(event, wave) {
-    const waves = WAVES[floor.floor - 1], last = wave === waves.length - 1;
-    for (const [i, point] of places(event, waves[wave]).entries()) {
-      const enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, elite: last && floor.floor > 1 && i === 0, point, level: floor.floor, multiplier: world.stats.enemyMultiplier });
+    const waves = WAVES[floor.floor], ranks = waves[wave];
+    for (const [i, point] of places(event, ranks.length).entries()) {
+      const kind = ranks[i], enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, kind, elite: kind === "elite", point, level: floor.floor, multiplier: world.stats.enemyMultiplier });
+      if (enemy.elite) nameElite(enemy, floor.floor, world.rng.pick(AFFIXES));
       world.join({ ...enemy, event: event.id, wave, rise: RISE + i * 0.12, timer: 0.3 + i * 0.25 });
     }
     tell("wave", event, { wave: wave + 1, of: waves.length });
@@ -90,7 +88,7 @@ export function createEvents(world) {
   const RULES = {
     ambush(event) {
       const all = foes(event), left = all.filter(({ hp }) => hp > 0).length;
-      const wave = Math.max(-1, ...all.map((enemy) => enemy.wave)), more = wave < WAVES[floor.floor - 1].length - 1;
+      const wave = Math.max(-1, ...all.map((enemy) => enemy.wave)), more = wave < WAVES[floor.floor].length - 1;
       if (more && left <= STRAGGLERS) raise(event, wave + 1);
       else if (!more && !left) finish(event);
     },
@@ -106,7 +104,7 @@ export function createEvents(world) {
         if (states[event.id] === "active") RULES[event.kind]?.(event);
         else if (event.kind === "champion" && !states[event.id]) {
           const [champion] = foes(event);
-          if (!champion || !(champion.hp < champion.maxHp || (away(champion) < CHAMPION.wakes && clearLine(floor, champion, hero)))) continue;
+          if (!champion || !(champion.hp < champion.maxHp || (away(champion) < WAKES && clearLine(floor, champion, hero)))) continue;
           delete champion.asleep;
           start(event);
         }

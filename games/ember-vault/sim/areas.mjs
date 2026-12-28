@@ -21,9 +21,10 @@ function affect(world, area) {
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
       amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,
-      overTime: Boolean(area.interval), basic, depth: area.depth });
-    if (!hit) continue;
-    basic = false; // One Focus reward per attack, even for a cleave.
+      overTime: Boolean(area.interval), basic, depth: area.depth, from: { x: area.x, z: area.z } });
+    if (!hit && hostile) continue;
+    if (hit) basic = false; // One Focus reward per attack, even for a cleave.
+    // A raised shield takes the wound out of a blow, but it was still struck.
     area.contacts?.push(actor.id);
     if (actor.boss && area.contacts) world.skills.dash.remaining = 0;
     if (area.shove && !actor.boss && actor.hp > 0) {

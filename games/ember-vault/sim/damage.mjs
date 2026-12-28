@@ -1,5 +1,6 @@
 import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
 import { FOCUS } from "./focus.mjs";
+import { guardBlow, leaveAttack } from "./enemies.mjs";
 
 /**
  * Every damage source, including shots and ground effects, goes through the same dodge and health rules.
@@ -19,6 +20,7 @@ export function hit(world, request) {
     return false;
   }
   if (request.amount > 0) {
+    if (attackerId === "hero" && guardBlow(world, target, request)) return false;
     const blow = { overTime: Boolean(request.overTime || request.depth), amount: request.amount * world.statuses.incoming(targetId) };
     if (targetId === "hero") blow.amount = world.bonuses.taken(blow);
     else if (attackerId === "hero") {
@@ -38,6 +40,12 @@ export function connectDamage(world) {
     bus.on("rpg:health:changed", ({ targetId, health }) => {
       const actor = actors.get(targetId);
       if (actor) actor.hp = health;
+      if (actor?.boss && actor.phase !== 2 && health > 0 && health <= actor.maxHp / 2) {
+        actor.phase = 2;
+        enemyAttacks.delete(targetId);
+        actor.timer = 0.25;
+        bus.emit("vault:guardian:phase", { id: targetId, phase: 2, floor: world.floor.floor });
+      }
     }),
     bus.on("rpg:health:depleted", ({ targetId }) => {
       world.statuses.clear(targetId);
@@ -46,7 +54,7 @@ export function connectDamage(world) {
         world.deathTimer = 0.75;
         return;
       }
-      enemyAttacks.delete(targetId);
+      leaveAttack(world, actors.get(targetId));
       if (actors.get(targetId)?.boss) {
         zone.bossDefeated = true;
         zone.arenaLocked = false;
@@ -63,7 +71,7 @@ export function connectDamage(world) {
       // What the hero has no part in, such as a trap catching an enemy, does not stop the action.
       if (!overTime && (targetId === "hero" || attackerId === "hero")) hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
       if (!overTime && !killing && amount > 0) world.statuses.struck(targetId);
-      const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
+      const braced = (target.boss || target.kind === "archer" || target.kind === "bearer") && isAttacking(enemyAttacks.get(targetId));
       if (direction && push !== false && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
         killing, attack, direction, projectileKind, overTime, depth });

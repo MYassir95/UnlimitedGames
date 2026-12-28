@@ -20,6 +20,7 @@ const LEAD = { move: 0.7, aim: 0.55, foes: 0.2, most: 1.5 };
  * `push` metres a second. A shot from `aside` swings round until neither of the two hides the other.
  */
 export const SCENES = {
+  phase: { pace: 0, arrive: 0.26, stay: 0.75, leave: 0.3, skips: 0.25, shot: { distance: 8.6, pitch: 0.43, height: 1.2 } },
   guardian: { pace: 0, cut: true, arrive: 0.25, stay: 2.6, leave: 0.25, skips: 0.8, shot: { distance: 7.6, pitch: 0.09, height: 1.75, turned: -0.45, push: 0.45 } },
   triumph: { pace: 0.22, arrive: 0.45, stay: 1.5, leave: 1, shot: { distance: 8.2, pitch: 0.42, height: 1.2, aside: true } },
   defeat: { pace: 0.4, arrive: 1.1, stay: Infinity, leave: 0, shot: { distance: 6.4, pitch: 0.5, height: 0.6, aside: true } },

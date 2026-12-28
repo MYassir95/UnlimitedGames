@@ -34,7 +34,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     data, floor, zone, hero, enemies, actors, bus, rng, runtime, kinds, behaviours, build,
     navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, aim: { x: 0, z: 1 },
     playerAttack: { cooldown: 0, pending: 0 }, enemyAttacks: new Map(), dodge: createDodge(),
-    projectiles: [], areas: [], hitStop: createHitStop(), deathTimer: 0, time: 0,
+    projectiles: [], areas: [], fuses: [], lastBlow: -Infinity, hitStop: createHitStop(), deathTimer: 0, time: 0,
     get stats() { return world.build.stats; },
     hit: (request) => hit(world, request),
     shoot: (spec) => shoot(world, spec),

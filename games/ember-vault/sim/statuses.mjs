@@ -1,5 +1,6 @@
 import { cancelPlayerAttack } from "../combat.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
+import { leaveAttack } from "./enemies.mjs";
 
 /** Guardians and champions grow harder to stagger each time they recover. */
 const HARDENS = 1.25;
@@ -13,7 +14,7 @@ function interrupt(world, status) {
     world.controls.bufferedSkill = null;
     world.skills.dash = null;
     world.dodge.wanted = 0;
-  } else world.enemyAttacks.delete(targetId);
+  } else leaveAttack(world, world.actors.get(targetId));
   world.bus.emit("vault:stagger", { ...status });
 }
 

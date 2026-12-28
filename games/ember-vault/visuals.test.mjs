@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
-import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
+import { AFTERBURN, ENEMY_ATTACKS, SECOND_PHASE, enemyKind, insideArea } from "./attacks.mjs";
 import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
@@ -16,6 +16,7 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
+const WARNINGS = [...Object.entries(ENEMY_ATTACKS), ...Object.entries(SECOND_PHASE), ["burning", { attacks: [AFTERBURN] }]];
 const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "stalker", "bearer", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
@@ -191,7 +192,7 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
 
 test("every attack shows the same cue the same time before its blow, after a countdown", () => {
   const enemy = { id: "enemy", hp: 100, maxHp: 100 }, camera = new PerspectiveCamera(), gaps = new Map();
-  for (const [kind, { attacks, rest }] of Object.entries(ENEMY_ATTACKS)) for (const attack of attacks) {
+  for (const [kind, { attacks, rest }] of WARNINGS) for (const attack of attacks) {
     const overlays = createOverlays(), state = createEnemyAttack(), at = { x: 0, z: 0 }, player = { x: 0, z: 3 };
     const name = `${kind} ${attack.id}`;
     let counted = 0, cues = 0, settled = null, before = Infinity;
@@ -316,7 +317,7 @@ test("ground warnings cover exactly the area that is hit", () => {
     }
     return false;
   };
-  for (const [kind, { attacks }] of Object.entries(ENEMY_ATTACKS)) for (const { id, shape } of attacks) {
+  for (const [kind, { attacks }] of WARNINGS) for (const { id, shape } of attacks) {
     const { area, edge } = warningGeometry(shape), facing = 0.7, dx = Math.sin(facing), dz = Math.cos(facing);
     let inside = 0;
     for (let i = 0; i < 1500; i++) {
