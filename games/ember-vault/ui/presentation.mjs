@@ -103,20 +103,33 @@ export function createPresentation({ session, view }) {
     if (attackerId === "hero") animations.get("hero").trigger("attack");
   });
   bus.on("vault:attack:swing", ({ attackerId }) => animations.get(attackerId)?.trigger("attack"));
-  bus.on("vault:impact", ({ targetId, attackerId, amount, killing, direction, overTime }) => {
-    const target = actorOf(targetId);
+  bus.on("vault:impact", ({ targetId, attackerId, amount, killing, direction, overTime, blocked, counter }) => {
+    // Behind the shield the hero stands firm, and only what leaks through is told.
+    const target = actorOf(targetId), held = blocked === "block" && !killing;
     if (targetId === "hero" && killing) director.stage("defeat", target, { from: actorOf(attackerId) });
     if (!overTime && preferences.highEffects) {
       const from = targetId === "hero" ? actorOf(attackerId) : null, far = from && Math.hypot(target.x - from.x, target.z - from.z);
-      director.push(far ? { x: (target.x - from.x) / far, z: (target.z - from.z) / far } : direction, targetId === "hero" ? 5 : killing || amount >= 25 ? 3.4 : 1.7);
+      director.push(far ? { x: (target.x - from.x) / far, z: (target.z - from.z) / far } : direction, targetId === "hero" ? held ? 2.2 : 5 : counter ? 4.6 : killing || amount >= 25 ? 3.4 : 1.7);
     }
-    animations.get(targetId)?.trigger("hit");
-    flashes.set(targetId, visualTime + HIT_FLASH);
-    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
+    if (!held) {
+      animations.get(targetId)?.trigger("hit");
+      flashes.set(targetId, visualTime + HIT_FLASH);
+    }
+    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? held ? 0.12 : 0.2 : counter ? 0.38
       : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
-    if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? held ? "leaked" : "taken" : counter ? "counter" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
   });
 
+  bus.on("vault:shield:timed", ({ dx, dz }) => {
+    if (preferences.highEffects) { director.push({ x: dx, z: dz }, 2.6); bus.emit("vfx:shake", { magnitude: 0.24, duration: 0.2 }); }
+  });
+  bus.on("vault:enemy:open", ({ id }) => {
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf(id), kind: "opened", text: "Open" });
+  });
+  bus.on("vault:shield:break", () => {
+    if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.45, duration: 0.4 });
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf("hero"), kind: "taken", text: "Broken" });
+  });
   bus.on("vault:enemy:block", ({ id, ward }) => {
     animations.get(id)?.trigger("hit");
     if (preferences.highEffects) director.push({ x: -session.world.aim.x, z: -session.world.aim.z }, 1.2);
@@ -191,7 +204,8 @@ export function createPresentation({ session, view }) {
     gestures = greet(dt);
     for (const enemy of enemies) {
       const state = !dying && enemyAttacks.get(enemy.id), area = state?.area;
-      const yaw = enemy.asleep ? Math.PI : area ? Math.atan2(area.dx, area.dz) : state?.yaw ?? Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
+      // Knocked open, it cannot follow the hero round.
+      const yaw = enemy.asleep ? Math.PI : state?.opened > 0 ? animations.get(enemy.id).sample(1).yaw : area ? Math.atan2(area.dx, area.dz) : state?.yaw ?? Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, step);
     }
     const met = director.scene === "guardian" && actorOf(roar.id);

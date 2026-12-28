@@ -277,6 +277,12 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       return named.weapon.localToWorld(out.set(0, distance, 0));
     },
     reach: figure.reach,
+    /** Where the hero's shield is drawn. */
+    get shield() {
+      if (!fitShield) return null;
+      named.bow.updateWorldMatrix(true, false);
+      return named.bow.getWorldPosition(new THREE.Vector3());
+    },
     get bow() {
       if (!figure.arrow) return null;
       named.bow.updateWorldMatrix(true, false);
@@ -296,7 +302,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       strike(pose, windup, swing, moving, dt, first);
       if (action && SKILL_CLIPS[action.skill] && !dodge && !pose.death) {
         const [clip, from, hit, end] = SKILL_CLIPS[action.skill], t = action.progress;
-        const weight = action.loop ? 1 : smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
+        const weight = action.loop ? smoothstep(action.weight ?? 1, 0, 1) : smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
         const keys = clip === "stagger" ? [[0, from], [0.15, 5], [0.42, hit], [0.78, 21], [1, end]]
           : [[0, from], [0.5, hit], [1, end]];
         puppet.lay(clip, action.loop ? end * t : frameAt(keys, t), [weight * (1 - moving), weight, weight], false);

@@ -39,6 +39,8 @@ export const SHIELD = Object.freeze({
   /** Seconds after a blow or after lowering the shield before guard comes back. */
   regenDelay: 0.8,
 });
+/** Below this share the guard is about to break, and is drawn so. */
+export const GUARD_LOW = 0.35;
 /** Share of the hero's damage in a shot that is sent back. */
 const RETURNED = 1.5;
 

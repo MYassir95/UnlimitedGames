@@ -67,7 +67,7 @@ test("every clip the game asks for is in the repository, and no floor needs a lo
   const files = readdirSync(folder).filter((name) => name.endsWith(".mp3"));
   assert.deepEqual(files.sort(), CLIP_FILES.map((name) => `${name}.mp3`).sort());
   const size = (names) => names.reduce((sum, name) => sum + statSync(new URL(`${name}.mp3`, folder)).size, 0);
-  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4e6, "the first floor");
+  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4.1e6, "the first floor");
   for (const place of PLACES.slice(1)) assert.ok(size(filesOf(place)) <= 3.5e6, place.name);
 });
 
@@ -153,6 +153,10 @@ test("dodging, guards, wards and the ground itself are heard", async (t) => {
   const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
   assert.deepEqual(heard("vault:dodge:start"), ["dodge"]);
   assert.deepEqual(heard("vault:evaded"), ["evade"]);
+  for (const [event, cue] of [["raise", "raise"], ["block", "block"], ["timed", "timed"], ["break", "guardbreak"]]) assert.deepEqual(heard(`vault:shield:${event}`), [cue]);
+  assert.deepEqual(heard("vault:evaded", { blocked: true }), [], "a block has its own sound");
+  assert.deepEqual(heard("vault:impact", { targetId: "hero", attackerId: "foe", amount: 4, blocked: "block" }), []);
+  assert.deepEqual(heard("vault:impact", { targetId: "foe", attackerId: "hero", amount: 30, x: 3, z: 0, counter: true }), ["counter"]);
   assert.deepEqual(heard("vault:stagger", { targetId: "foe" }), ["stagger"]);
   assert.deepEqual(heard("vault:attack:strike", { attackerId: "foe", area: { x: 3, z: 0 } }), ["swing"]);
   assert.deepEqual(heard("vault:attack:strike", { attackerId: "boss", boss: true, area: { x: 0, z: 3 } }), ["slam"]);

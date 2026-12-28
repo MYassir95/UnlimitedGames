@@ -7,7 +7,7 @@ import { withPad } from "./ui/gamepad.mjs";
 test("both layouts and four gamepads share the same combat actions", () => {
   for (const { bindings, list, hint } of Object.values(LAYOUTS)) {
     const pad = withPad(bindings);
-    for (const [action, key, button] of [["skill1", "q", 4], ["skill2", "e", 5], ["ultimate", "r", 3], ["attack", "f", 7]]) {
+    for (const [action, key, button] of [["skill1", "q", 4], ["skill2", "e", 5], ["ultimate", "r", 3], ["attack", "v", 7], ["block", "f", 6]]) {
       assert.deepEqual(bindings[action], [key]);
       assert.deepEqual(pad[action].filter((b) => b.button === button).map((b) => b.gamepadIndex), [0, 1, 2, 3]);
     }
@@ -52,6 +52,24 @@ test("when the picked enemy is gone a held button walks again, and a released on
     if (!held) pointer.sync({ buttons: 0 });
     pointer.dropEnemy();
     assert.deepEqual([pointer.walking, pointer.attacking, pointer.holdingEnemy], [held, false, false]);
+  }
+});
+
+test("the right button holds the shield in both layouts, beside whatever the left one does", () => {
+  for (const layout of ["wasd", "click"]) {
+    const pointer = setup(layout);
+    pointer.press({});
+    pointer.pressBlock();
+    const { attacking, walking } = pointer;
+    assert.deepEqual([pointer.blocking, pointer.takeBlock(), pointer.takeBlock()], [true, true, false]);
+    pointer.sync({ buttons: 2 });
+    assert.deepEqual([pointer.blocking, pointer.attacking, pointer.walking], [true, false, false]);
+    pointer.press({});
+    pointer.sync({ buttons: 1 });
+    assert.deepEqual([pointer.blocking, pointer.attacking, pointer.walking], [false, attacking, walking]);
+    pointer.pressBlock();
+    pointer.release();
+    assert.deepEqual([pointer.blocking, pointer.takeBlock()], [false, false]);
   }
 });
 

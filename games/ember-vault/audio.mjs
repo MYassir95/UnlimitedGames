@@ -231,7 +231,12 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       else play("swing", { at, rate: 0.85 });
     }),
     bus.on("vault:dodge:start", () => play("dodge")),
-    bus.on("vault:evaded", () => play("evade")),
+    // A block has its own sound, and the shield's edge rings louder than the hush of a near miss.
+    bus.on("vault:evaded", ({ blocked } = {}) => { if (!blocked) play("evade"); }),
+    bus.on("vault:shield:raise", () => play("raise")),
+    bus.on("vault:shield:block", () => play("block")),
+    bus.on("vault:shield:timed", () => play("timed")),
+    bus.on("vault:shield:break", () => play("guardbreak")),
     bus.on("vault:stagger", ({ targetId }) => play("stagger", { at: seenAt(targetId), rate: pitchOf(targetId) })),
     bus.on("vault:ward:raised", () => play("ward")),
     bus.on("vault:shell:raised", () => play("ward", { rate: 0.8 })),
@@ -256,15 +261,18 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       const cue = AREA_SOUNDS[kind]?.[moment];
       if (cue) play(cue, { at: { x, z } });
     })),
-    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind }) => {
+    bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
+        // The shield has already sounded.
+        if (blocked === "block" && !killing) return;
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });
         if (killing) play("fallen", { delay: 0.35 });
         return;
       }
       const at = seenAt(targetId, { x, z }), heavy = amount >= 25;
       const cue = projectileKind === "ranger" ? "arrowhit" : projectileKind === "arcanist" ? "bolthit" : "hit";
-      play(cue, { at, rate: pitchOf(targetId) * (heavy ? 0.94 : 1), gain: killing ? 0.75 : heavy ? 1.15 : 1 });
+      if (counter) play("counter", { at, rate: pitchOf(targetId) });
+      else play(cue, { at, rate: pitchOf(targetId) * (heavy ? 0.94 : 1), gain: killing ? 0.75 : heavy ? 1.15 : 1 });
       if (killing) play("kill", { at, rate: pitchOf(targetId) });
     }),
     bus.on("vault:enemy:death", ({ id, x, z }) => {

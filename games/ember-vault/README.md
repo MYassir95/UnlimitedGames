@@ -12,10 +12,11 @@ with your other preferences:
 | | WASD to move | Click to move |
 | --- | --- | --- |
 | Move | WASD or arrows | Left click, or hold to follow the cursor |
-| Attack | Left click or F, or hold either | Click an enemy to walk into range and attack it. Keep holding to walk on once it is dead |
-| Attack without moving | The same | Shift + left click or F, or hold either |
+| Attack | Left click or V, or hold either | Click an enemy to walk into range and attack it. Keep holding to walk on once it is dead |
+| Attack without moving | The same | Shift + left click or V, or hold either |
 | Skills and ultimate | Q, E and R | Q, E and R |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
+| Raise the shield (Warden) | Hold right click or F | Hold right click or F |
 
 In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
 opens and closes the passive tree, and **Esc** opens the menu and steps back.
@@ -27,9 +28,10 @@ soon as you use it, and keys again once you touch the keyboard or mouse:
 | --- | --- | --- | --- |
 | Left stick | Left stick | Move | Choose, or change a slider |
 | Right stick | Right stick | Aim; left alone, the hero faces where it walks | Pan a tree |
-| RT | R2 | Attack, or hold | Zoom in, with LT or L2 to zoom out |
-| A, or LT | Cross, or L2 | Dodge | Open, take or learn |
-| B | Circle | | Back |
+| RT | R2 | Attack, or hold | Zoom in |
+| LT | L2 | Raise the shield, or dodge without one | Zoom out |
+| A | Cross | Dodge | Open, take or learn |
+| B | Circle | Dodge | Back |
 | LB, RB | L1, R1 | First and second skill | Other hero |
 | Y | Triangle | Ultimate | |
 | X | Square | Open what is near | |
@@ -48,6 +50,12 @@ A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
 seconds, and the dodge mark beside your health is whole again 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
+The Warden can also hold up a shield. The arc at the hero's feet shows the side it covers and how much guard is
+left. A held blow costs guard and still hurts for two fifths; when the guard runs out the shield breaks and is
+gone for a moment. Raise it within 0.22 seconds of a blow and nothing gets through: the attacker stands open for
+1.5 seconds, and your first strike on it does three times the damage. An arrow met in time flies back. Only blows
+marked by a line or a wedge can be blocked. Round marks strike out of the ground, so dodge those.
+
 Every enemy attack first marks the ground it will hit. The cracks only smoulder at
 first, and a hot seam runs round the edge as a countdown. Then the edge snaps thick,
 the ground ignites and a glint appears over the enemy: dodge now. The signal always
@@ -57,7 +65,7 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses. The game waits while a
 guardian shows itself; dodge, attack or interact to cut that short.
 
-Build Focus by hitting with a basic attack (+6), killing (+4) or dodging through a blow (+20).
+Build Focus by hitting with a basic attack (+6), killing (+4), or dodging through a blow or blocking it in time (+20).
 Aim skills at the cursor or with the right stick. Roll during a cast to cancel it for free.
 The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
 scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
@@ -72,7 +80,7 @@ guardian when full. After you take a direct hit, guardians resist 60% of your da
 80% of your stagger for two seconds. Each interruption makes a guardian or
 champion 25% harder to stagger next time.
 
-Drag right or middle mouse to rotate the camera, scroll to zoom, and press C to
+Drag the middle mouse button to rotate the camera, or the right one as a hero without a shield, scroll to zoom, and press C to
 reset it. Explore the continuous zone to find a treasure, which offers items to choose
 from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
 offer where it falls. Gold you keep carries over to the next merchant. The cards say what each

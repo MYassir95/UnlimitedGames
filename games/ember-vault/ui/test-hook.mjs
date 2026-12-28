@@ -10,7 +10,7 @@ function snapshot(session, screen) {
     screen, status, floor, run: { status, floor, seed: state?.seed ?? null, maxFloors: state?.maxFloors ?? 0 },
     time: world?.time ?? 0, arenaLocked: world?.zone.arenaLocked ?? false, bossDefeated: world?.zone.bossDefeated ?? false,
     hero: world ? { ...world.hero, classId: world.data.classId, aim: world.aim, maxHp: world.stats.health,
-      attack: world.playerAttack, dodge: world.dodge, statuses: statuses("hero"),
+      attack: world.playerAttack, dodge: world.dodge, shield: world.shield, statuses: statuses("hero"),
       cooldowns: world.skills.cooldowns, casting: world.skills.casting, bonuses: world.bonuses } : null,
     enemies: world?.enemies.map((enemy) => ({ ...enemy, attack: world.enemyAttacks.get(enemy.id) ?? null,
       statuses: statuses(enemy.id), stagger: world.statuses.buildup.get(enemy.id) ?? 0 })) ?? [],

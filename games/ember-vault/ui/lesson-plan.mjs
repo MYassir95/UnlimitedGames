@@ -1,4 +1,5 @@
 import { inTheFight } from "./director.mjs";
+import { isOpen } from "../sim/shield.mjs";
 import { standingState } from "./hud-state.mjs";
 
 /** Below this share of health the player is told that it does not come back by itself. */
@@ -19,9 +20,14 @@ export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
  * another time. `yields` gives its place to any other.
  */
 export const LESSONS = [
+  { id: "counter", stay: 5, when: ({ open }) => open, until: ({ counters }) => counters > 0 },
   { id: "silence", stay: 8, when: ({ silent }) => silent },
   { id: "shaken", stay: 8, when: ({ shaken }) => shaken },
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
+  { id: "block", stay: 14, when: ({ fighting, warden }) => warden && fighting, until: ({ timed }) => timed > 0 },
+  { id: "broken", stay: 6, when: ({ broken }) => broken },
+  { id: "round", stay: 8, when: ({ bypassed }) => bypassed === "round" },
+  { id: "behind", stay: 8, when: ({ bypassed }) => bypassed === "behind" },
   { id: "hurt", stay: 8, when: ({ health }) => health < HURT },
   ...["ledge", "blades", "vent"].map((kind) => ({ id: kind, stay: 10, when: ({ trap }) => trap === kind })),
   { id: "shield", stay: 9, when: ({ blocked }) => blocked },
@@ -35,13 +41,18 @@ export const LESSONS = [
 
 /** Keeps the facts that lessons turn on: some hold right now, others are whether the player has ever done something. */
 export function createObserver(bus) {
-  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false };
+  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false, timed: 0, counters: 0 };
+  let bypassed = null, open = null;
   let at = null, points = 0;
   bus.on("vault:evaded", () => { done.evades++; });
   bus.on("vault:skill:land", ({ slot }) => { done.cast.add(slot); });
   bus.on("vault:enemy:block", ({ ward }) => { done.blocked ||= !ward; });
   bus.on("vault:attack:start", ({ attackerId }) => { if (attackerId === "hero") done.struck = true; });
-  bus.on("vault:zone:entered", () => { at = null; points = 0; });
+  bus.on("vault:shield:timed", () => { done.timed++; });
+  bus.on("vault:shield:counter", () => { done.counters++; });
+  bus.on("vault:shield:bypass", ({ reason }) => { bypassed = reason; });
+  bus.on("vault:enemy:open", ({ id }) => { open = id; });
+  bus.on("vault:zone:entered", () => { at = null; points = 0; bypassed = open = null; });
   return (world) => {
     const { hero, zone, stats, skills, statuses } = world, foes = inTheFight(world);
     if (at) done.walked += Math.hypot(hero.x - at.x, hero.z - at.z);
@@ -51,7 +62,7 @@ export function createObserver(bus) {
     const ready = (slot) => Boolean(skills.table[slot]?.land) && hero.focus >= skills.table[slot].cost && !skills.cooldowns[slot];
     const guardian = zone.arenaLocked && zone.boss.hp > 0;
     return {
-      ...done, points, guardian, trap: world.hazards.glowing(hero, TRAP),
+      ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(world.enemyAttacks.get(open)), trap: world.hazards.glowing(hero, TRAP),
       champion: zone.enemies.some((enemy) => enemy.asleep && Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < CHAMPION), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
       stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent, shaken: guardian && world.bonuses.shaken,
       skill: ["skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),

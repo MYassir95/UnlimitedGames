@@ -1,4 +1,5 @@
 import { SHAKEN } from "../sim/bonuses.mjs";
+import { GUARD_LOW, SHIELD, shieldState } from "../sim/shield.mjs";
 
 /** What the HUD shows, worked out apart from how it is drawn. */
 
@@ -29,6 +30,14 @@ export function skillState(skill, { focus, cooldown = 0, casting = false }) {
     // Steps of one hundredth: finer than the eye, and nothing is redrawn in between.
     cooling: cooldown > 0 && skill.cooldown ? Math.round(Math.min(1, cooldown / skill.cooldown) * 100) / 100 : 0,
     funded: skill.cost ? Math.round(Math.min(1, focus / skill.cost) * 100) / 100 : 1 };
+}
+
+/** The Warden's shield beside the dodge: how much guard is left, and while it is broken how long until it is back. */
+export function guardState(shield, stats) {
+  const { share, raised, broken } = shieldState(shield, stats), left = Math.round(share * 50) / 50;
+  return { state: broken ? "cooling" : raised ? "casting" : "ready", left, low: !broken && share < GUARD_LOW,
+    cooling: broken ? Math.round(shield.broken / SHIELD.broken * 50) / 50 : 0,
+    words: broken ? "Shield: broken" : `Shield: ${Math.round(share * 100)}% guard${raised ? ", raised" : ""}` };
 }
 
 /** Why a skill did not start, in as few words as a glance allows. */

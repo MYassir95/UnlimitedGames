@@ -10,8 +10,9 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 - Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
-  enemy it was held on is dead. Space dodges, F attacks on the spot, Q and E use skills
-  and R uses the ultimate. Drag right or middle mouse to orbit, scroll to zoom and press C to reset.
+  enemy it was held on is dead. Space dodges, V attacks on the spot, Q and E use skills
+  and R uses the ultimate. The Warden holds up a shield with right click or F. Drag the middle mouse button to orbit, or the right one
+  as a hero without a shield, scroll to zoom and press C to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
   answers, elites carry one of four traits, and a guardian changes its pattern at half its health.
@@ -74,14 +75,14 @@ timing, death and the optional `portal` request. `STEP` is 1/60 second. The worl
 returns `held` during hit stop, `dying` or `dead` during the death sequence, and
 `played` otherwise. Hit stop runs before input consumption and smoothing. In play,
 the world resolves aim and routing, dodge, movement, arena entry, pending blows,
-skills, buffered attacks, projectiles, areas, enemies and existing statuses in order.
+the shield, skills, buffered attacks, projectiles, areas, enemies and existing statuses in order.
 The browser captures the previous camera target and poses before movement and
 samples all the interpolated state at the same alpha when drawing.
 
 All intent fields are optional. `move` and `aim` are world-space directions
 `{ x, z }` of unit length or zero. `cursor` is an absolute point used for aim
 when `aim` is absent. `attack` is held, `attackPressed` buffers a tap, `dodge`
-requests a roll and `skill` names a slot. `walkTo` is a ground click, `targetId`
+requests a roll, `block` holds the Warden's shield up, `blockPressed` raises it and `skill` names a slot. `walkTo` is a ground click, `targetId`
 an enemy click, `follow` tracks the cursor, `holdingEnemy` retains a target through
 a dodge and `holdGround` clears click movement. See `descent.test.mjs` for a
 scripted player that uses the ordinary portal and reward path.
@@ -157,7 +158,7 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   on landing. A pending basic blocks casting unless `cancelBasic: true`.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
-  A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
+  A basic hit earns 6, a kill 4 and an evade 20, once per dodge or raised shield. Runs start empty.
   `vault:skill:cast`, `vault:skill:land` and `vault:skill:cancel` carry the slot, skill id,
   class id, aim, cursor, hero position, cost, cooldown, duration and remaining time.
   Cancellation adds a reason. `vault:skill:refused` carries `slot, skill, cost, focus, cooldown`
@@ -216,7 +217,7 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   who shoot. The first pack of a run is three husks, so the first fight teaches one thing.
 - `takeTurns` hands out blows by when they land, not by when they begin. At most two warnings run at once on the first
   floor and three below, and there is always time to roll between two of them. Whoever waited longest goes first.
-- A shield (`guardBlow`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
+- A shield (`enemyBlocks`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
   burns or bursts under or behind it gets past, and so does what an item adds to a blow. A Shield Bash opens it at once.
 - Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
   blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
@@ -372,6 +373,22 @@ in time with a given chance (`--care=0.5,0.7,0.9`). It shows who falls where and
 nothing bought, about 3% win at 0.7, two in five at 0.85 and nine in ten at 0.95. With every upgrade it is one in ten at 0.7
 and seven in ten at 0.85, so upgrades help but reading the blows decides.
 
+### The Warden's shield
+
+`sim/shield.mjs` holds the rules. `GUARD` is what a build may change: every key is also a stat, so an item or a passive
+with an effect of that name works at once. `SHIELD` is fixed. Only a class with `shield: true` in `data.mjs` has one.
+
+- The shape of the warning decides, so the player knows from its first moment: cones and lines can be blocked, circles and
+  rings must be dodged. The shield covers the half in front of the hero, who keeps facing the cursor and walks slowly.
+- A held blow wears down the guard and leaks `blockLeak` of its damage. Health that a build adds does not make this
+  cheaper. Holding the shield and striking in between loses to every guardian; answering each cue wins fastest.
+- Raised within `timedWindow` seconds of a blow, the shield stops it whole, ends the attack and leaves the enemy open
+  (`isOpen`) for `openTime` seconds. The first basic strike on it is a counter, multiplied by `counterDamage`. A new
+  press is needed for each one, and tapping quickly gains nothing (`rearm`). A strike or a skill lowers the shield, but never
+  while it still waits for its blow.
+- A timed block counts as a close dodge: it earns the Focus, sets off `evade` triggers and counts for the deeds. Its
+  `vault:dodge:evade` carries `blocked: true`, so that it does not look or sound like a roll.
+
 ### Combat and presentation events
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
@@ -423,6 +440,10 @@ enemy melee impacts. These transient events are not saved.
 | `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |
 | `vault:enemy:join` | `{ id, kind, x, z }` for an enemy that arrives while the zone is played |
 | `vault:enemy:block` | `{ id, ward, x, z, dx, dz }` when a shield, or with `ward` an elite's ward, stops a blow. No `vault:impact` is sent for it |
+| `vault:shield:raise` | `{ timed, x, z }` when the shield goes up; `timed` when a blow met now would count |
+| `vault:shield:block`, `vault:shield:timed`, `vault:shield:break` | `{ attackerId, attack, amount, x, z, dx, dz, left }` with the hero's facing and the share of guard left. A `vault:impact` with `blocked` follows for what leaks through |
+| `vault:shield:bypass` | The same with `reason`, `"round"` or `"behind"`, when a raised shield could not help |
+| `vault:enemy:open`, `vault:shield:counter` | `{ id, x, z, seconds }` when a timed block leaves an enemy open, `{ targetId, x, z }` when the first strike lands on it. Its `vault:impact` carries `counter` |
 | `vault:enemy:heal` | `{ id, amount, x, z }` when a leeching elite takes health back |
 | `vault:guardian:phase` | `{ id, phase, floor }` when a guardian falls to half its health |
 | `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |

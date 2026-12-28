@@ -154,6 +154,52 @@ test("a blow only throws up ground it hits, and more of it for a boss", () => {
   }
 });
 
+const guarded = (extra = {}) => {
+  const shield = { points: 50, raised: true, elapsed: 1, timed: false, parried: false, rearm: 0, broken: 0, ...extra };
+  return { shield, stats: { guardPoints: 50, timedWindow: 0.22, openTime: 1.5 }, aim: { x: 0, z: 1 }, hero: { x: 0, z: 0, hp: 9 }, data: { classId: "warden" }, enemies: [], areas: [],
+    statuses: { get: () => null }, skills: { casting: null, dash: null }, enemyAttacks: new Map(), playerAttack: {} };
+};
+
+test("the raised shield is drawn over the side it covers and as long as its guard, with low effects too", () => {
+  for (const enabled of [true, false]) {
+    const { effects, draw } = setup(), lit = (world) => { const { bands } = draw({ world }); return bands.filter(({ opacity }) => opacity > 0.5); };
+    effects.setEnabled(enabled);
+    const whole = guarded(), worn = guarded({ points: 10 });
+    for (let i = 0; i < 12; i++) effects.update(1 / 60, whole);
+    const full = lit(whole);
+    assert.ok(full.length > 10 && full.every(({ a }) => a.z > -0.05), "in front");
+    assert.ok(lit(worn).length < full.length / 3);
+    for (let i = 0; i < 20; i++) effects.update(1 / 60, guarded({ raised: false }));
+    assert.equal(lit(guarded({ raised: false })).length, 0);
+    assert.ok(lit(guarded({ raised: false, broken: 1 })).length > 0);
+  }
+});
+
+test("an enemy knocked open reels and wears a ring until its opening is spent", () => {
+  const { bus, effects, draw } = setup(), world = guarded({ raised: false }), state = { opened: 1.5, counter: true };
+  world.enemies = [{ id: "foe", x: 3, z: 0, hp: 5 }];
+  world.enemyAttacks.set("foe", state);
+  bus.emit("vault:enemy:open", { id: "foe", seconds: 1.5 });
+  state.opened = 0.75;
+  assert.deepEqual(effects.actionOf(world, "foe", still, 1), { skill: "stagger", progress: 0.5 });
+  const { bands } = draw({ world });
+  assert.ok(bands.length && bands.every(({ a }) => Math.abs(a.x - 3) < 1.5));
+  state.counter = false;
+  assert.equal(draw({ world }).bands.length, 0);
+});
+
+test("a held blow leaves sparks on the shield and none on the hero", () => {
+  const { bus, effects, hit } = setup();
+  hit({ attackerId: "foe", targetId: "hero", blocked: "block", direction: undefined });
+  bus.emit("vault:dodge:evade", { attackerId: "foe", blocked: true });
+  assert.equal(effects.size, 0);
+  for (const kind of ["block", "timed", "break"]) {
+    const before = effects.size;
+    bus.emit(`vault:shield:${kind}`, { attackerId: "foe", x: 0, z: 0, dx: 1, dz: 0 });
+    assert.ok(effects.size > before, kind);
+  }
+});
+
 test("low effects emit and draw nothing, and switching clears what is live", () => {
   const { bus, effects, draw, hit } = setup();
   const projectiles = [{ kind: "arcanist", x: 1, z: 0, dx: 1, dz: 0 }];

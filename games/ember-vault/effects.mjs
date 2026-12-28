@@ -2,6 +2,7 @@ import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../te
 import { RISE } from "./combat.mjs";
 import { actorSize, projectileHeight } from "./visuals.mjs";
 import { STEP } from "./sim/world.mjs";
+import { GUARD_LOW, inTimedWindow, isOpen, SHIELD, shieldState } from "./sim/shield.mjs";
 
 export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 900 });
 
@@ -167,6 +168,38 @@ const ANSWERS = styled({
   flare: { size: [0.9, 1.7], life: [0.16, 0.16], color: "#8fd4ff", opacity: 0.6 },
   drain: { ...motes, count: 14, speed: [5, 9], spread: 0.22, life: [0.22, 0.42], size: [0.06, 0.016], drag: 1.6, lift: 0.4, jitter: 0.2, color: "#ff6a80", cool: "#7d1024", opacity: 1 },
 });
+/** The hero's own shield. A held blow sprays off its edge, a timed one drives everything back at the attacker, and a broken guard gives way. */
+const GUARDS = {
+  block: styled({
+    dust: { ...dust, count: 3, speed: [0.8, 1.8], size: [0.16, 0.46], life: [0.35, 0.6], opacity: 0.55 },
+    flash: { size: [0.26, 0.42], life: [0.08, 0.08], color: "#ffd09a", opacity: 0.55 },
+    splinters: { ...chips, form: "splinter", count: 6, aspect: 4.5, size: [0.03, 0.026], speed: [2.5, 5.5], spread: 0.9, lift: 1.8, color: "#a5804f" },
+    sparks: { ...sparks, count: 14, speed: [3.5, 8.5], spread: 0.9, life: [0.22, 0.42], size: [0.026, 0.01], lead: 0.06 },
+  }),
+  timed: styled({
+    flash: { size: [0.34, 0.62], life: [0.09, 0.09], color: "#fff0d8", opacity: 0.6 },
+    chips: { ...chips, count: 6, speed: [4, 8], spread: 0.5, size: [0.05, 0.04], color: "#8b9095" },
+    sparks: { ...sparks, count: 26, speed: [8, 17], spread: 0.7, life: [0.25, 0.5], size: [0.03, 0.01], lead: 0.07, color: "#fff3d6", cool: "#c06a2c" },
+  }),
+  break: styled({
+    dust: { ...dust, count: 9, speed: [1.2, 3.4], spread: 1.1, size: [0.36, 1.15], life: [0.7, 1.15], jitter: 0.2, color: "#857c72", opacity: 0.62 },
+    boards: { ...chips, count: 9, speed: [2.5, 5.5], spread: 1, size: [0.2, 0.17], life: [0.7, 1.1], lift: 3.2, color: "#8c7a63" },
+    splinters: { ...chips, form: "splinter", count: 22, aspect: 5, speed: [3, 7.5], spread: 1.2, size: [0.056, 0.05], life: [0.6, 1], lift: 2.8, color: "#b09c7e" },
+    sparks: { ...sparks, count: 8, speed: [3, 6], spread: 0.9, color: "#e08a4a", cool: "#5a2212" },
+  }),
+  counter: styled({
+    ring: { ...dust, count: 9, speed: [2.8, 4.6], spread: 3.1, lift: 0.1, size: [0.24, 0.8], life: [0.4, 0.7], opacity: 0.5 },
+    lance: { size: [0.09, 0.016], aspect: 19, life: [0.18, 0.18], spread: 0, color: "#fff1d8", opacity: 0.95 },
+    chips: { ...chips, count: 12, speed: [4, 10], spread: 0.6, size: [0.1, 0.08], life: [0.45, 0.8], lift: 2.8 },
+    sparks: { ...sparks, count: 18, speed: [9, 20], spread: 0.8, life: [0.3, 0.6], size: [0.034, 0.012], jitter: 0.2, lead: 0.16 },
+  }),
+};
+/** Where the shield is held while its drawn place is not known: metres in front of the hero and above the ground. */
+const HELD = { ahead: 0.55, up: 1.15 };
+/** Seconds for the shield to come up and to go down again, and for the arm to drive a blow back. */
+const BRACE = { up: 0.07, down: 0.16 }, DRIVE = 0.34, JOLT = 0.2;
+/** The point of its clip at which the hero stands behind the shield. A held blow knocks the arm back from it. */
+const STANCE = 0.36;
 const WARD = [0.5, 0.82, 1];
 /** Metres an actor moves in a second before it leaves a streak behind. */
 const HASTY = 2.2;
@@ -186,6 +219,7 @@ const AMETHYST = [0.72, 0.53, 1];
 const SILVER = [0.58, 1, 0.83];
 const PEARL = [0.96, 0.9, 1];
 const VOID = [0.012, 0.004, 0.03];
+const WARM = [1, 0.62, 0.24], RED = [1, 0.24, 0.14], IVORY = [1, 0.95, 0.84];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
@@ -437,6 +471,29 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
   }
 }
 
+/**
+ * An arc on the ground shows which side the raised shield covers and how much guard is left. It is white for as long as
+ * a blow still counts as timed. Broken, it stays as a red line that closes again. Whoever stands open wears a ring that
+ * runs out.
+ */
+function drawShield(batch, world, pose, brace, poseOf, alpha) {
+  const { shield, stats, aim } = world;
+  if (!shield) return;
+  const { share, broken } = shieldState(shield, stats), yaw = Math.atan2(aim.x, aim.z);
+  if (broken) arc(batch, pose, 1.3, RED, { yaw, span: SHIELD.arc, left: 1 - shield.broken / SHIELD.broken, width: 0.1, opacity: 0.6 });
+  else if (brace > 0) {
+    const timed = inTimedWindow(shield, stats);
+    arc(batch, pose, 1.18 + 0.12 * brace, timed ? IVORY : share < GUARD_LOW ? WARM : STEEL,
+      { yaw, span: SHIELD.arc, left: share, width: timed ? 0.24 : 0.15, opacity: 0.85 * brace });
+  }
+  for (const foe of world.enemies) {
+    const state = foe.hp > 0 && world.enemyAttacks.get(foe.id);
+    if (!isOpen(state) || !state.counter) continue;
+    const at = poseOf(foe.id, alpha) ?? foe, left = Math.min(1, state.opened / stats.openTime);
+    arc(batch, at, 0.8 * actorSize(foe) + 0.5 * left, IVORY, { left, width: 0.16, opacity: 0.95 });
+  }
+}
+
 function drawWarden(batch, world, pose, cast, age, bursts) {
   const dash = world.skills.dash;
   const guard = world.statuses.get("hero", "guard");
@@ -547,6 +604,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
   const deaths = new Map(), risers = new Map(), patches = new Map(), auras = new Map();
+  /** How far the shield is up, the arm driving a blow back or knocked back by one, and how long each enemy lies open. */
+  let brace = 0, drive = 0, jolt = 0;
+  const opened = new Map();
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -578,6 +638,11 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   }
 
   const sizeOf = (id) => actorSize(actorOf(id));
+  /** The face of the drawn shield, or where it should be. */
+  function shieldAt({ x, z, dx, dz }) {
+    const hero = poseOf("hero") ?? { x, z };
+    return weaponOf()?.shield ?? { x: hero.x + dx * HELD.ahead, y: HELD.up, z: hero.z + dz * HELD.ahead };
+  }
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
@@ -628,7 +693,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.dodge.grit, heel);
       roll = { dx, dz, left: duration, next: duration - 0.07 };
     }),
-    on("vault:dodge:evade", ({ attackerId }) => {
+    on("vault:dodge:evade", ({ attackerId, blocked }) => {
+      if (blocked) return;
       const hero = poseOf("hero"), attacker = poseOf(attackerId);
       if (!hero || !attacker) return;
       const away = { x: hero.x - attacker.x, y: 0.05, z: hero.z - attacker.z }, far = Math.hypot(away.x, away.z) || 1;
@@ -636,6 +702,26 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.dodge.graze, at);
       particles.emit(STYLES.dodge.glint, at);
     }),
+    bus.on("vault:shield:block", (blow) => {
+      jolt = JOLT;
+      if (!enabled) return;
+      const { x, y, z } = shieldAt(blow), { dx, dz } = blow;
+      particles.emit(GUARDS.block.flash, { x, y, z });
+      particles.emit(GUARDS.block.sparks, { x, y, z, direction: { x: dx, y: 0.5, z: dz } });
+      particles.emit(GUARDS.block.splinters, { x, y, z, direction: { x: dx, y: 0.4, z: dz } });
+      particles.emit(GUARDS.block.dust, { x: x - dx * 0.8, y: 0.12, z: z - dz * 0.8, direction: { x: -dx, y: 0.2, z: -dz } });
+    }),
+    bus.on("vault:shield:timed", (blow) => {
+      drive = DRIVE;
+      if (!enabled) return;
+      const { x, y, z } = shieldAt(blow), at = { x, y, z, direction: { x: blow.dx, y: 0.25, z: blow.dz } };
+      for (const style of Object.values(GUARDS.timed)) particles.emit(style, at);
+    }),
+    on("vault:shield:break", (blow) => {
+      const { x, y, z } = shieldAt(blow), at = { x, y, z, direction: { x: -blow.dx * 0.4, y: 0.6, z: -blow.dz * 0.4 } };
+      for (const style of Object.values(GUARDS.break)) particles.emit(style, at);
+    }),
+    bus.on("vault:enemy:open", ({ id, seconds }) => opened.set(id, seconds)),
     on("vault:attack:strike", ({ attackerId, boss, area: { x, z, dx, dz, shape } }) => {
       const style = (boss && STYLES.strike[attackerId]) || STYLES.strike[boss ? "gatekeeper" : "ordinary"];
       const many = !boss ? 3 : shape.points || shape.turns ? MAX_STRIKE_SPOTS : 18;
@@ -646,8 +732,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         if (style.bits && i % 2) particles.emit(style.bits, { ...at, count: 2 });
       }
     }),
-    on("vault:projectile:spawn", ({ team, kind, x, z, dx, dz }) => {
-      const direction = { x: dx, y: 0, z: dz }, weapon = team === "enemy" ? null : weaponOf();
+    on("vault:projectile:spawn", ({ team, kind, attack, x, z, dx, dz }) => {
+      const direction = { x: dx, y: 0, z: dz }, weapon = team === "enemy" || attack === "returned" ? null : weaponOf();
       if (kind === "ranger") {
         particles.emit(STYLES.release.ranger, { ...(weapon?.bow ?? { x: x + dx * 0.45, y: 1.3, z: z + dz * 0.45 }), direction });
       } else {
@@ -664,10 +750,12 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.flight[kind === "ranger" ? "ranger" : "arcanist"], at);
       if (kind !== "ranger" && random() < 0.4) particles.emit(STYLES.flight.smoke, at);
     }),
-    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, attack, overTime }) => {
+    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, attack, overTime, blocked, counter }) => {
       // Knockback has already moved the actor; the pose is where the player sees it being hit.
       const seen = poseOf(targetId) ?? { x, z };
       if (targetId === "hero") {
+        // What the shield met has already been seen to land on it.
+        if (blocked === "block" && !killing) return;
         const attacker = poseOf(attackerId);
         const away = attacker ? { x: seen.x - attacker.x, y: 0, z: seen.z - attacker.z } : null;
         const reach = away ? 0.4 / (Math.hypot(away.x, away.z) || 1) : 0;
@@ -694,6 +782,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
           count: Math.round(thrown.count * (boss ? 1.4 : 1) * (killing ? 1.6 : 1)) });
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
+      if (!counter) return;
+      for (const style of Object.values(GUARDS.counter)) particles.emit(style, { ...at, direction: away });
     }),
     on("vault:enemy:block", ({ id, ward, x, z, dx, dz }) => {
       const size = sizeOf(id), at = { x, y: 1.15 * size, z, direction: { x: dx, y: 0.35, z: dz } };
@@ -729,6 +819,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         for (const style of Object.values(STYLES.trap[kind])) particles.emit(style, { x, y: 0.12, z, direction: { x: 0, y: 1, z: 0 } });
       }
     }),
+    bus.on("vault:enemy:death", ({ id }) => opened.delete(id)),
     on("vault:enemy:death", ({ id }) => deaths.set(id, { landed: false, next: 0.2 })),
   ];
 
@@ -826,23 +917,31 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     actionOf(world, id, pose, alpha) {
       const stagger = world.statuses.get(id, "stagger");
       if (stagger) return { skill: "stagger", progress: 1 - stagger.remaining / stagger.duration };
-      if (id !== "hero") return null;
+      if (id !== "hero") {
+        const left = world.enemyAttacks.get(id)?.opened;
+        return left > 0 && opened.has(id) ? { skill: "stagger", progress: Math.max(0, 1 - left / opened.get(id)) } : null;
+      }
       const cast = world.skills.casting;
       const lag = (1 - alpha) * STEP;
       const { draw, pending, elapsed } = world.playerAttack;
       if (draw && pending) return { skill: "draw-shot", progress: Math.max(0, (elapsed - lag) / draw) ** 0.55 * 0.5 };
       if (cast) return { skill: cast.skill, progress: Math.max(0, 1 - (cast.remaining + lag) / cast.duration) / 2 };
+      if (drive > 0) return { skill: "shield-drive", progress: 1 - 0.68 * (drive + lag) / DRIVE };
       const guard = world.statuses.get("hero", "guard");
       if (guard && !pose.attack && (!release || release.skill === "last-bastion")) {
         return { skill: "last-bastion", loop: true, progress: ((guard.duration - guard.remaining) * 24 + 12) % 40 / 40 };
       }
       if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
       if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
+      if (brace > 0) return { skill: "shield-up", loop: true, progress: STANCE - 0.18 * jolt / JOLT, weight: brace };
       return null;
     },
     update(dt, world = null) {
       if (release && (release.life -= dt) <= 0) release = null;
       if (bursts.length) bursts = bursts.filter((area) => (area.life -= dt) > 0);
+      drive = Math.max(0, drive - dt);
+      jolt = Math.max(0, jolt - dt);
+      brace = world?.shield?.raised ? Math.min(1, brace + dt / BRACE.up) : Math.max(0, brace - dt / BRACE.down);
       if (!enabled) return;
       particles.update(dt);
       // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
@@ -865,7 +964,10 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const hero = poseOf("hero", alpha) ?? world.hero;
         const cast = world.skills.casting, own = bursts.filter(({ kind }) => !FRONTS[kind]);
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
-        if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, own);
+        if (world.data.classId === "warden") {
+          drawWarden(batch, world, hero, cast, age, own);
+          drawShield(batch, world, hero, brace, poseOf, alpha);
+        }
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, own, alpha);
         if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, own, release);
         drawEffectsOfItems(batch, world.areas, bursts);
@@ -906,6 +1008,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       auras.clear();
       swinging = false;
       roll = ascent = null;
+      brace = drive = jolt = 0;
+      opened.clear();
     },
     setEnabled(value) {
       enabled = Boolean(value);

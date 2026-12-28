@@ -1,7 +1,8 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
 export const SKILL_KEYS = { skill1: "q", skill2: "e", ultimate: "r" };
-const SHARED = { interact: ["g"], tree: ["t"], attack: ["f"], dodge: [" "], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
-const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["C", "Reset the camera"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
+const SHARED = { interact: ["g"], tree: ["t"], attack: ["v"], dodge: [" "], block: ["f"], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
+const BLOCK = ["Right click or F", "Hold the Warden's shield up toward the cursor. Raised just before a blow, it opens the enemy to a counter."];
+const CAMERA = [["Middle drag", "Turn the camera. Without a shield, right drag does too."], ["Scroll", "Zoom"], ["C", "Reset the camera"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
 const SKILLS = [["Q / E", "Use a skill toward the cursor"], ["R", "Use your ultimate at full Focus"]];
 const HINT = [["Q / E", "skills"], ["R", "ultimate"], ["Space", "dodge"], ["C", "reset camera"]];
 
@@ -9,25 +10,25 @@ export const LAYOUTS = {
   wasd: {
     label: "WASD to move",
     bindings: { ...SHARED, moveUp: ["w", "ArrowUp"], moveDown: ["s", "ArrowDown"], moveLeft: ["a", "ArrowLeft"], moveRight: ["d", "ArrowRight"] },
-    list: [["W A S D or arrows", "Move"], ["Left click or F", "Attack toward the cursor. Hold to repeat or draw a piercing arrow."], ...SKILLS,
-      ["Space", "Dodge the way you are moving, or toward the cursor"], ...CAMERA],
-    hint: [["WASD", "move"], ["click / F", "attack"], ...HINT],
+    list: [["W A S D or arrows", "Move"], ["Left click or V", "Attack toward the cursor. Hold to repeat or draw a piercing arrow."], ...SKILLS,
+      ["Space", "Dodge the way you are moving, or toward the cursor"], BLOCK, ...CAMERA],
+    hint: [["WASD", "move"], ["click / V", "attack"], ...HINT],
   },
   click: {
     label: "Click to move",
     // Named but empty: without them the template falls back to reading WASD itself.
     bindings: { ...SHARED, moveUp: [], moveDown: [], moveLeft: [], moveRight: [] },
-    list: [["Left click", "Move there, or attack an enemy. Hold to keep moving."], ["Shift + left click or F", "Attack on the spot. Hold to draw a piercing arrow."], ...SKILLS,
-      ["Space", "Dodge toward the cursor"], ...CAMERA],
-    hint: [["Click", "move or attack"], ["F", "attack on the spot"], ...HINT],
+    list: [["Left click", "Move there, or attack an enemy. Hold to keep moving."], ["Shift + left click or V", "Attack on the spot. Hold to draw a piercing arrow."], ...SKILLS,
+      ["Space", "Dodge toward the cursor"], BLOCK, ...CAMERA],
+    hint: [["Click", "move or attack"], ["V", "attack on the spot"], ...HINT],
   },
 };
 
 export const layoutOf = (id) => (Object.hasOwn(LAYOUTS, id) ? id : "wasd");
 
-/** What the left button and Shift mean in the chosen layout. The game feeds it events; it holds no listeners. */
+/** What the mouse buttons and Shift mean in the chosen layout. The game feeds it events; it holds no listeners. */
 export function createPointerControls() {
-  let layout = "wasd", left = false, shift = false, onEnemy = false, pressed = false;
+  let layout = "wasd", left = false, shift = false, onEnemy = false, pressed = false, right = false, raised = false;
   const attacking = () => left && (layout === "wasd" || shift);
   return {
     get attacking() { return attacking(); },
@@ -44,6 +45,9 @@ export function createPointerControls() {
       pressed ||= attacking();
       return !attacking();
     },
+    /** The right button, for a hero with a shield. It means the same in both layouts. */
+    pressBlock() { right = raised = true; },
+    get blocking() { return right; },
     pickEnemy() { onEnemy = true; },
     /** The picked enemy is gone: a button that is still held walks again. */
     dropEnemy() { onEnemy = false; },
@@ -51,14 +55,21 @@ export function createPointerControls() {
     sync({ shiftKey, buttons }) {
       const was = attacking();
       if (buttons !== undefined && !(buttons & 1)) left = false;
+      if (buttons !== undefined && !(buttons & 2)) right = false;
       shift = Boolean(shiftKey);
       pressed ||= attacking() && !was;
     },
-    release() { left = shift = onEnemy = pressed = false; },
+    release() { left = shift = onEnemy = pressed = right = raised = false; },
     /** True once per press, so a quick click between two updates still attacks. */
     takePress() {
       const value = pressed;
       pressed = false;
+      return value;
+    },
+    /** The same for the shield: a tap between two updates still raises it. */
+    takeBlock() {
+      const value = raised;
+      raised = false;
       return value;
     },
   };

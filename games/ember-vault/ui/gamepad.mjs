@@ -1,7 +1,10 @@
 import { cameraGroundBasis } from "../../../template/src/graphics/camera.js";
 
-/** Standard-layout button numbers for each action. The right thumb can stay on the stick: triggers and bumpers fight. */
-export const PAD_BUTTONS = { attack: [7], dodge: [0, 6], skill1: [4], skill2: [5], ultimate: [3], interact: [2], tree: [8] };
+/**
+ * Standard-layout button numbers for each action. The right thumb can stay on the stick: triggers and bumpers fight.
+ * The left trigger holds up a shield, and dodges for a hero without one.
+ */
+export const PAD_BUTTONS = { attack: [7], dodge: [0, 1], block: [6], skill1: [4], skill2: [5], ultimate: [3], interact: [2], tree: [8] };
 const CONFIRM = 0, BACK = 1, PREVIOUS = 4, NEXT = 5, TREE = 8, OPTIONS = 9, RESET_CAMERA = 11;
 const DPAD = { 12: "up", 13: "down", 14: "left", 15: "right" };
 const PADS = 4, DEADZONE = 0.28, FIRST_REPEAT = 0.36, REPEAT = 0.13;

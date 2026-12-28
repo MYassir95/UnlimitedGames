@@ -36,8 +36,8 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot .face { position: absolute; inset: 0 0 .3rem; display: grid; place-items: center; font-size: 2.15rem; color: #8d8577; }
 .slot.ultimate { width: 4.1rem; height: 4.1rem; }
 .slot.ultimate .face { font-size: 2.6rem; }
-.slot#dodge { width: 3.1rem; height: 3.1rem; }
-.slot#dodge .face { font-size: 1.75rem; }
+.slot:is(#dodge, .block) { width: 3.1rem; height: 3.1rem; }
+.slot:is(#dodge, .block) .face { font-size: 1.75rem; }
 .slot[data-state="ready"] .face, .slot[data-state="casting"] .face { color: var(--bone); }
 .slot[data-state="ready"] { --rim: #d9bd8b; }
 .slot[data-state="ready"] .face { filter: drop-shadow(0 0 .35rem #ffdca766); }
@@ -47,13 +47,19 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot > .prompt { position: absolute; left: 50%; bottom: -.75rem; transform: translateX(-50%); text-shadow: none; font-size: .74rem; }
 .slot .sweep { position: absolute; inset: 0; background: conic-gradient(#060505d9 calc(var(--cooling) * 360deg), transparent 0); }
 .slot .seconds { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5rem; }
-.slot#dodge .seconds, .slot#dodge .cost, .slot#dodge .funded { display: none; }
+.slot:is(#dodge, .block) :is(.seconds, .cost), .slot#dodge .funded { display: none; }
 .slot .cost { position: absolute; top: .16rem; right: .3rem; font-size: .74rem; font-weight: 650; line-height: 1.2; color: #d6ccba; }
 .slot[data-state="short"] { --rim: #705336; }
 .slot[data-state="short"] .cost { color: #ffcaa5; }
 /* How much of the cost is there. */
 .slot .funded { position: absolute; left: 0; bottom: 0; width: 100%; height: .22rem; background: #b9bfc2; transform: scaleX(var(--funded, 0)); transform-origin: left; }
 .slot[data-state="ready"] .funded { display: none; }
+/* The shield's line is its guard, and it stays in sight. */
+.slot.block .funded { display: block; top: 0; bottom: auto; height: .3rem; background: #9fd0e8; box-shadow: 0 0 .5rem #6fb4d880; transition: transform .1s; }
+.slot.block[data-low] .funded { background: #ff9a4a; box-shadow: 0 0 .5rem #ff7a2c; }
+.slot.block[data-state="casting"] { --rim: #bfe2f2; }
+.slot.block[data-state="cooling"] { --rim: #a03a24; }
+.slot.block[data-state="cooling"] .face { color: #c06a52; }
 .slot.ultimate[data-state="ready"] { --rim: var(--ember); background: radial-gradient(circle at 50% 70%, #7a3410, #2a1408f2 70%); }
 .slot.ultimate[data-state="ready"] .face { color: #ffc58c; }
 /* The moment it is earned: one flare, then a steady breath at the edge. */

@@ -41,6 +41,9 @@ export const SKILL_CLIPS = {
   "arrow-rain": ["rain", 0, 10, 23],
   cleave: ["cleave", 3, 15, 30],
   stagger: ["stagger", 0, 16, 30],
+  // The raised shield, and the arm that drives a blow back with it.
+  "shield-up": ["bash", 0, 11, 25],
+  "shield-drive": ["bash", 0, 11, 25],
 };
 
 export const FIGURES = {

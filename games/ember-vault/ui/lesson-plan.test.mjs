@@ -68,6 +68,14 @@ test("a guardian's first blow explains why it then shrugs off the hero's", () =>
   assert.equal(setUp(all("shaken")).run(1, { shaken: true, guardian: true }), "shaken");
 });
 
+test("a shield is explained to whoever has one, and an open enemy before anything else", () => {
+  assert.equal(setUp(all("block")).run(1, { fighting: true }), null);
+  assert.equal(setUp(all("block")).run(1, { fighting: true, warden: true }), "block");
+  assert.equal(setUp().run(1, { fighting: true, warden: true, open: true }), "counter");
+  assert.equal(setUp(all("round")).run(1, { bypassed: "round" }), "round");
+  assert.equal(setUp(all("behind")).run(1, { bypassed: "behind" }), "behind");
+});
+
 test("points wait for quiet", () => {
   const { run } = setUp(all("points"));
   assert.equal(run(5, { points: 1, fighting: true }), null);
@@ -104,13 +112,16 @@ test("the facts come from the run itself", () => {
   hero.hp = world.stats.health * 0.2;
   assert.ok(observe(world).health < 0.21);
   const [enemy] = world.enemies.filter(({ boss }) => !boss);
+  const facts0 = observe(world);
   Object.assign(hero, { x: enemy.x + 1, z: enemy.z });
   assert.equal(observe(world).fighting, true);
+  assert.equal(facts0.warden, true);
   bus.emit("vault:evaded", {});
+  bus.emit("vault:shield:bypass", { reason: "round" });
   bus.emit("vault:skill:land", { slot: "skill2" });
   bus.emit("vault:attack:start", { attackerId: enemy.id });
   assert.equal(observe(world).struck, false);
   bus.emit("vault:attack:start", { attackerId: "hero" });
   const facts = observe(world);
-  assert.deepEqual([facts.evades, facts.struck, facts.cast.has("skill2")], [1, true, true]);
+  assert.deepEqual([facts.evades, facts.struck, facts.cast.has("skill2"), facts.bypassed], [1, true, true, "round"]);
 });

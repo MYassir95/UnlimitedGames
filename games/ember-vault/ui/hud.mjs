@@ -4,7 +4,7 @@ import * as zones from "../zone.mjs";
 import { drawMinimap } from "../minimap.mjs";
 import { SLOTS } from "./contracts.mjs";
 import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
-import { createReadiness, guardianState, refusalWords, skillState } from "./hud-state.mjs";
+import { createReadiness, guardianState, guardState, refusalWords, skillState } from "./hud-state.mjs";
 import { icon } from "./icons.mjs";
 import { offerPrompt, SEALED } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
@@ -47,6 +47,9 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   dodge.root.hidden = false;
   dodge.name("Dodge");
   dodge.root.id = "dodge";
+  const block = createSlot("block");
+  block.face.append(icon("shield"));
+  block.low = attributeOf(block.root, "data-low");
 
   const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session, lesson: lessons.root });
   health.root.querySelector("p").prepend(ward);
@@ -68,7 +71,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
     el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
     offer,
-    el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
+    el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
     el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
 
   const set = {
@@ -114,6 +117,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   function setSkills() {
     const { table } = session.world.skills;
     const known = SLOTS.filter((slot) => table[slot]?.land);
+    block.root.hidden = !session.world.shield;
     for (const slot of SLOTS) {
       slots[slot].root.hidden = !known.includes(slot);
       if (known.includes(slot)) slots[slot].face.replaceChildren(icon({ ...table[slot], skill: slot }));
@@ -160,6 +164,14 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     dodge.cooling(String(Math.round(roll.cooldown / DODGE.cooldown * 50) / 50));
     dodge.state(roll.cooldown > 0 ? "cooling" : "ready");
     dodge.root.classList.toggle("waiting", roll.cooldown > 0);
+    if (world.shield) {
+      const { state, left: guard, low, cooling, words } = guardState(world.shield, stats);
+      block.state(state);
+      block.funded(String(guard));
+      block.low(low);
+      block.cooling(String(cooling));
+      block.name(words);
+    }
     const next = runtime.progression.nextLevelXp;
     set.level(String(hero.level));
     set.xp(share(hero.xp / next));

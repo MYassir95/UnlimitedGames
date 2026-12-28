@@ -28,6 +28,9 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     session.world?.resetControls();
   }
 
+  /** The buttons that turn the camera. The right one holds the shield for a hero who has one. */
+  const turning = () => (session.world?.shield ? 4 : 6);
+
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   function pressPointer(event) {
     if (!pointer.press(event)) return;
@@ -50,7 +53,9 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     const rect = canvas.getBoundingClientRect();
     cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     if (event.button === 1 || event.button === 2) {
-      dragging = true;
+      if (event.button === 2 && session.world.shield) pointer.pressBlock();
+      else dragging = true;
+      // Also so that letting go outside the window is noticed.
       canvas.setPointerCapture(event.pointerId);
       event.preventDefault();
     } else if (event.button === 0) pressPointer(event);
@@ -59,9 +64,10 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     const rect = canvas.getBoundingClientRect();
     cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     // Pressing a second mouse button arrives as a move, not as a pointerdown.
-    if (event.button === 0 && event.buttons & 1 && dragging && playing()) pressPointer(event);
-    if (event.button > 0 && event.buttons & 6 && event.buttons & 1) dragging = true;
-    if (!(event.buttons & 6)) dragging = false;
+    if (event.button === 0 && event.buttons & 1 && (dragging || pointer.blocking) && playing()) pressPointer(event);
+    if (event.button === 2 && event.buttons & 2 && session.world?.shield && playing()) pointer.pressBlock();
+    if (event.button > 0 && event.buttons & turning() && event.buttons & 3) dragging = true;
+    if (!(event.buttons & turning())) dragging = false;
     pointer.sync(event);
     if (!dragging) return;
     camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
@@ -106,9 +112,12 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     if (holdGround || !(target?.hp > 0)) pointer.dropEnemy();
     const intent = { ...click, move: getPlayerMovement(input, camera.yaw), cursor: cursorGround,
       attackPressed, attack, holdGround, dodge: input.wasActionPressed("dodge"),
+      blockPressed: pointer.takeBlock() || input.wasActionPressed("block"), block: pointer.blocking || input.isActionDown("block"),
       skill: Object.keys(SKILL_KEYS).find((slot) => input.wasActionPressed(slot)),
       follow: pointer.walking, holdingEnemy: pointer.holdingEnemy };
     click = null;
+    // A trigger that would do nothing dodges: it is every hero's way to meet a blow.
+    if (usingPad() && !world.shield) intent.dodge ||= intent.blockPressed;
     return usingPad() ? pad.steer(intent, { yaw: camera.yaw, hero: world.hero, facing: world.aim }) : intent;
   }
 

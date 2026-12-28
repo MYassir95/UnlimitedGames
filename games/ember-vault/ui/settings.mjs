@@ -3,7 +3,7 @@ import { button, el, openScreen } from "./elements.mjs";
 import { onDevice, prompt, usingPad } from "./prompts.mjs";
 
 const PAD_LIST = [["move", "Move"], ["aim", "Aim. Left alone, the hero faces where it walks"], ["attack", "Attack; hold to keep attacking"], ["skill1", "First skill"], ["skill2", "Second skill"],
-  ["ultimate", "Ultimate, at full Focus"], ["dodge", "Dodge"], ["interact", "Open what is near, or enter the portal"], ["tree", "Passive tree"], ["menu", "Menu"]];
+  ["ultimate", "Ultimate, at full Focus"], ["dodge", "Dodge"], ["block", "Hold the Warden's shield up. Dodge without one"], ["interact", "Open what is near, or enter the portal"], ["tree", "Passive tree"], ["menu", "Menu"]];
 
 /** Applies saved preferences at the start and holds the one settings screen, which the title and the pause menu share. */
 export function createSettings({ session, controls, presentation, lessons, version }) {

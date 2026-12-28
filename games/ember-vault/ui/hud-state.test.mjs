@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSession } from "../session.mjs";
-import { createReadiness, guardianState, refusalWords, skillState, standingState } from "./hud-state.mjs";
+import { createReadiness, guardianState, guardState, refusalWords, skillState, standingState } from "./hud-state.mjs";
 
 const skill = { cost: 40, cooldown: 8 };
 
@@ -16,6 +16,15 @@ test("the sweep, the seconds and the paid part follow the numbers", () => {
   assert.deepEqual(skillState(skill, { focus: 10, cooldown: 2 }), { state: "cooling", short: 30, seconds: 2, cooling: 0.25, funded: 0.25 });
   assert.equal(skillState(skill, { focus: 40, cooldown: 0.05 }).seconds, 1);
   assert.equal(skillState({ cost: 0 }, { focus: 0 }).state, "ready");
+});
+
+test("the shield tells its guard, that it runs low and that it is broken", () => {
+  const { world } = (() => { const session = createSession(); session.start({ classId: "warden", seed: "guard" }); return session; })(), { shield, stats } = world;
+  assert.deepEqual(guardState(shield, stats), { state: "ready", left: 1, low: false, cooling: 0, words: "Shield: 100% guard" });
+  Object.assign(shield, { raised: true, points: stats.guardPoints * 0.2 });
+  assert.deepEqual([guardState(shield, stats).state, guardState(shield, stats).low], ["casting", true]);
+  Object.assign(shield, { raised: false, points: 0, broken: 0.8 });
+  assert.deepEqual([guardState(shield, stats).state, guardState(shield, stats).low, guardState(shield, stats).cooling], ["cooling", false, 0.5]);
 });
 
 test("a refusal says why", () => {
