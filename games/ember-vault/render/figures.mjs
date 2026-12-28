@@ -7,6 +7,8 @@
  * `reach` is the distance from the grip to the weapon's far end, or to the crystal for a staff.
  */
 export const SWINGS = {
+  // Fold over the coals at 16. The basket erupts as the arms fly apart on 20.
+  burst: { clip: "burst", keys: [[0, 0], [1, 16], [1.5, 20], [1.7, 23], [2, 34]], fade: [0.24, 1.77] },
   // Coil at 11, spring up at 15, close both hooks on the target at 19.
   leap: { clip: "leap", keys: [[0, 0], [1, 11], [1.24, 15], [1.5, 19], [1.7, 22], [2, 32]], fade: [0.26, 1.77] },
   // Brace at 13, drive the shield boss into the target at 17. The sword stays back.
@@ -34,6 +36,7 @@ export const FIGURES = {
   acolyte: { idle: "prayer", walkOnly: true, carry: [0.78, 0.9], reach: 0.55, glow: "#de4b18" },
   bulwark: { idle: "advance", walkOnly: true, carry: [1, 0.9], reach: 0.59, flinch: 0.55 },
   stalker: { idle: "crouch", walk: "run", walkOnly: true, cycle: 3.2, carry: [0.82, 0.74], reach: 0.495 },
+  bearer: { idle: "laden", walkOnly: true, cycle: 1.2, carry: [0.86, 0.8], reach: 0.2, glow: "#ff5612" },
   elite: { idle: "guard", ease: [0.8, 0.6, 0.2], carry: [0, 0.4], reach: 0.8 },
   gatekeeper: { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.1, flinch: 0.4, glow: "#ff7a2c" },
   "hollow-king": { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.5, flinch: 0.4, glow: "#ff3f62" },

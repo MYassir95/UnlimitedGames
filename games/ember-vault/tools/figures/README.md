@@ -60,3 +60,4 @@ the upper body during travel. Frames count from zero at 24 fps.
 | acolyte | `prayer` keeps the censer low. `ritual` raises both hands. | Mark at 20 with the coal over the target line. |
 | bulwark | `advance` holds the shield across the front. `shove` drives it forward. | Left-hand shield hits at 17, sword stays back. |
 | stalker | `crouch` holds both hooks low. `prowl` is the crouched run on the 22-frame running stride. | `leap` coils at 11, clears the ground at 15 and lands at 19. |
+| bearer | `laden` stoops under the fire cage. `trudge` uses the 32-frame walking stride. | `burst` folds up at 16 and opens at 20. Centre the blast on the carrier. |

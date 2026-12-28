@@ -16,7 +16,7 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
-const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "stalker", "gatekeeper", "hollow-king", "vault-heart"];
+const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "stalker", "bearer", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 const file = readFileSync(new URL("./assets/models/motion.glb", import.meta.url));
@@ -84,6 +84,14 @@ test("the stalker coils, clears the ground and lands with both knives forward", 
   assert.ok(coil("head").y < pose("stalker").local("head").y - 0.15);
   assert.ok(Math.min(apex("footL").y, apex("footR").y) > 0.23);
   for (const hand of ["handL", "handR"]) assert.ok(land(hand).z > land("head").z + 0.2);
+});
+
+test("the bearer folds low and throws both arms out at the burst", () => {
+  const braced = pose("bearer", {}, { swing: "burst", windup: 1 }).local;
+  const burst = pose("bearer", { attack: 0.5 }, { swing: "burst" }).local;
+  assert.ok(braced("head").y < pose("bearer").local("head").y - 0.2);
+  assert.ok(burst("handL").x - burst("handR").x > 1.1);
+  assert.ok(burst("head").y > braced("head").y + 0.5);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {

@@ -69,3 +69,20 @@ lunge=dict(step=.19,sink=.10,lean=45,look=(0,13),
            **knives((-.22,-.92,.82),(.16,-.95,.79),-.27,-.23))
 action('leap',[(0,crouch(0,0)),(8,coil),(11,coil),(15,spring),(19,lunge),
                (22,{**lunge,'sink':.155,'lean':49}),(32,crouch(0,0))])
+
+# The arms swing beneath the weight of the basket. Contract before the blast.
+def laden(f,breath=0,sway=0):
+    return dict(base=('idle',f),sink=.085,lean=38-breath,tilt=3+sway,look=(0,22-breath),
+                right=((-.302,-.39+sway*.031,.754+.01*breath),(-1,.58,-.2),(0,-.52,-1),(.4,-1,.3)),
+                left=((.323,-.33-sway*.031,.71),(1,.57,-.2),(0,-.51,-1),(-.42,-1,.3)))
+action('laden',[(0,laden(0)),(23,laden(23,5)),(36,laden(36,2)),(60,laden(0))])
+def trudge(f):
+    wave=math.sin(math.tau*f/32)
+    return {**laden(0,2*abs(wave),wave*5),'base':('walk',f%32),'lean':35,'sink':.073}
+action('trudge',[(f,trudge(f)) for f in range(0,33,2)])
+gather=dict(base=('idle',0),sink=.235,lean=63,look=(0,55),
+            **fists((-.136,-.622,.678),(.132,-.663,.715)))
+release=dict(base=('idle',0),lean=-13,look=(0,-38),
+             right=up((-.658,-.21,1.72),-1),left=up((.67,-.18,1.79),1))
+action('burst',[(0,laden(0)),(11,gather),(16,{**gather,'lean':69}),
+                (20,release),(23,{**release,'lean':-18}),(34,laden(0))])
