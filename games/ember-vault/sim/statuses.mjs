@@ -1,7 +1,7 @@
 import { cancelPlayerAttack } from "../combat.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
 
-/** Whoever takes more than one blow to stagger takes this much more the next time, so that no build holds a guardian down. */
+/** Guardians and champions grow harder to stagger each time they recover. */
 const HARDENS = 1.25;
 
 function interrupt(world, status) {

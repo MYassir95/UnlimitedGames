@@ -46,7 +46,7 @@ function advanceField(world, area, dt) {
   const sealed = world.zone.arenaLocked;
   if (sealed && !insideArena(world.floor, area)) return;
   for (const foe of world.enemies) {
-    if (foe.boss || foe.hp <= 0 || (sealed && !insideArena(world.floor, foe)) || !areaHits(world.floor, area, foe)) continue;
+    if (foe.boss || foe.asleep || foe.rise > 0 || foe.hp <= 0 || (sealed && !insideArena(world.floor, foe)) || !areaHits(world.floor, area, foe)) continue;
     const distance = Math.hypot(area.x - foe.x, area.z - foe.z);
     if (distance > 0.45) moveFar(foe, aimDirection(foe, area), Math.min(distance - 0.45, pull * (foe.elite ? 0.6 : 1) * dt), world.move, sealed);
   }

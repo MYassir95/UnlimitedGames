@@ -670,6 +670,10 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const { draw, pending, elapsed } = world.playerAttack;
       if (draw && pending) return { skill: "draw-shot", progress: Math.max(0, (elapsed - lag) / draw) ** 0.55 * 0.5 };
       if (cast) return { skill: cast.skill, progress: Math.max(0, 1 - (cast.remaining + lag) / cast.duration) / 2 };
+      const guard = world.statuses.get("hero", "guard");
+      if (guard && !pose.attack && (!release || release.skill === "last-bastion")) {
+        return { skill: "last-bastion", loop: true, progress: ((guard.duration - guard.remaining) * 24 + 12) % 40 / 40 };
+      }
       if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
       if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
       return null;

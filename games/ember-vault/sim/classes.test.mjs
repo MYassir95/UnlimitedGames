@@ -391,6 +391,49 @@ test("Arrow Rain holds its ground for four seconds while the Ranger moves and sh
   assert.equal(outside.hp, 100);
 });
 
+test("a blink and a charge stop at the edge of chests, shrines and stalls", () => {
+  const cell = { x: 4, y: 6 };
+  for (const kind of ["shop", "treasure", "shrine", "ambush"]) {
+    const floorExtras = ["shop", "treasure"].includes(kind) ? { [kind]: cell } : { events: [{ kind, cell, id: "site" }] };
+    for (const classId of ["arcanist", "warden"]) {
+      const world = room({ classId, floorExtras });
+      world.addFocus(100);
+      cast(world, "skill1", { x: 8, z: 16 });
+      play(world, 28);
+      assert.ok(world.hero.z > 10 && world.hero.z < 11, kind);
+      assert.ok(canStandInZone(world.floor, world.hero.x, world.hero.z), kind);
+    }
+  }
+});
+
+test("a sleeping champion stays put until Hollow Star strikes, and hardens after a stagger", () => {
+  const event = { kind: "champion", cell: { x: 4, y: 8 }, id: "sleeper" };
+  const world = room({ classId: "arcanist", floorExtras: { events: [event] } });
+  const foe = world.enemies[0];
+  Object.assign(foe, { z: 16, timer: 20, asleep: true, champion: true, event: event.id, staggerLimit: 45 });
+  world.addFocus(100);
+  cast(world, "skill2", foe);
+  play(world, 100);
+  assert.ok(foe.asleep);
+  assert.equal(foe.z, 16);
+  play(world, 10);
+  assert.equal(world.events.champion, foe);
+  assert.equal(world.statuses.buildup.get(foe.id), 38);
+  world.statuses.apply(foe.id, { kind: "stagger", power: 7, duration: 1 });
+  assert.equal(foe.staggerLimit, 56.25);
+});
+
+test("a rising enemy can be struck by Snare before it can act", () => {
+  const world = practice("ranger");
+  const foe = world.enemies[0];
+  Object.assign(foe, { rise: 1.2, timer: 0 });
+  cast(world, "skill2");
+  play(world, 34);
+  assert.ok(foe.hp < 100 && foe.rise > 0);
+  assert.ok(world.statuses.get(foe.id, "mark"));
+  assert.equal(world.enemyAttacks.size, 0);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;
