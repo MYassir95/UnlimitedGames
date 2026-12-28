@@ -1,5 +1,6 @@
 import { DODGE } from "../combat.mjs";
 import { drawMinimap } from "../minimap.mjs";
+import { hazardPhase } from "../zone.mjs";
 import { button } from "./elements.mjs";
 
 export function createHud(session, camera, showRunTree) {
@@ -34,9 +35,11 @@ export function createHud(session, camera, showRunTree) {
   }
 
   function updateMinimap() {
-    const { data, floor, aim } = session.world;
+    const { data, floor, aim, time } = session.world;
     const p = data.player;
-    const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
+    const phases = floor.hazards?.map((hazard) => hazardPhase(hazard, time).phase);
+    const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, camera.yaw, data.zone.explored.length,
+      data.zone.bossDefeated, phases, data.zone.eventStates]);
     if (mapKey === lastMapKey) return;
     lastMapKey = mapKey;
     let image = map.firstElementChild;
@@ -46,7 +49,7 @@ export function createHud(session, camera, showRunTree) {
       map.append(image);
     }
     drawMinimap(image, { floor, yaw: camera.yaw, explored: data.zone.explored, bossDefeated: data.zone.bossDefeated,
-      player: p, aim });
+      player: p, aim, hazardTime: time, eventStates: data.zone.eventStates });
   }
 
   function updateStatus() {
