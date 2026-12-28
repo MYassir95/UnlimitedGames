@@ -112,6 +112,18 @@ test("stagger reels back, buckles at the knees and recovers on planted feet", ()
   assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
 });
 
+test("the Warden keeps the shield socket on the left forearm through attack, roll and fall", () => {
+  const actor = figure("warden"), at = name => actor.bones[name].getWorldPosition(new Vector3());
+  for (let i = 0; i < 120; i++) {
+    const t = (i % 30) / 30;
+    actor.update({ ...still, speed: i < 30 ? 4 : 0, forward: 1, stride: i * 0.4,
+      attack: i >= 30 && i < 60 ? 1 - t : 0, death: i >= 90 ? t : 0 },
+    { time: i / 30, dodge: i >= 60 && i < 90 ? { progress: 1.5 * t, yaw: 0 } : null });
+    const mount = at("bow"), wrist = at("hand_l"), elbow = at("lowerarm_l");
+    assert.ok(mount.distanceTo(elbow.lerp(wrist, 0.5)) < 0.19, `shield detached at ${i}`);
+  }
+});
+
 test("the Warden charges behind the left arm and strikes the ground with both hands on the hilt", () => {
   const guard = clipPose("bastion", 12), charge = clipPose("bash", 11);
   assert.ok(charge("hand_l").z > guard("hand_l").z + 0.25);

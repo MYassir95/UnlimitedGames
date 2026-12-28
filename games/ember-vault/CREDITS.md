@@ -23,7 +23,7 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 The figures (`arcanist`, `archer`, `acolyte`, `bearer`, `bulwark`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
 `husk`, `ranger`, `stalker`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
 were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
-Armour, cloth, weapons and materials are our own; the parts below come from
+Armour, shields, cloth, weapons and materials are our own; the parts below come from
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) packs, as stated on
 each source page, and were recoloured, reshaped and reduced.
 
