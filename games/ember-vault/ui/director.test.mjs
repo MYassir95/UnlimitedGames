@@ -30,6 +30,19 @@ test("the camera steps back for a fight and comes in again after it", () => {
   assert.ok(Math.abs(camera.distance - PLAY_VIEW.distance) < 0.1);
 });
 
+test("a new place is seen from further off first, unless motion is unwelcome", () => {
+  const { camera, director, run } = setUp();
+  director.arrive();
+  run(STEP);
+  assert.ok(camera.distance > PLAY_VIEW.distance + 5);
+  run(5);
+  assert.ok(Math.abs(camera.distance - PLAY_VIEW.distance) < 0.1);
+  const calm = setUp({ still: true });
+  calm.director.arrive();
+  calm.run(STEP);
+  assert.equal(calm.camera.distance, PLAY_VIEW.distance);
+});
+
 test("whoever is near or shares a sealed arena is part of the fight", () => {
   const world = (arenaLocked) => ({ hero, zone: { arenaLocked }, enemies: [{ x: 3, z: 0, hp: 5 }, { x: 2, z: 0, hp: 0 }, { x: 30, z: 0, hp: 5 }, { x: 12, z: 0, hp: 9, boss: true }] });
   assert.equal(inTheFight(world(false)).length, 1);

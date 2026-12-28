@@ -47,6 +47,7 @@ export function createPresentation({ session, view }) {
   bus.on("vault:zone:entered", ({ floor, seed }) => {
     stage.leave(camera);
     director.end();
+    director.arrive();
     threshold = roar = null;
     enterZone(floor, seed, session.world.hero);
     for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));

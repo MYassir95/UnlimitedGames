@@ -107,6 +107,20 @@ test("a death leaves embers and dust once, then stops", () => {
   assert.equal(effects.size, 0);
 });
 
+test("a level stands on the hero as light and rising embers, then is gone", () => {
+  const { bus, poses, effects, draw } = setup();
+  const before = draw().sprites.length;
+  bus.emit("rpg:level:up", { ownerId: "hero", level: 2 });
+  assert.ok(effects.size > 20);
+  poses.get("hero").x = 2;
+  effects.update(0.1);
+  const shaft = draw().sprites.filter((sprite) => sprite.x === 2 && sprite.y > 2);
+  assert.equal(shaft.length, 2, "it follows the hero");
+  for (let i = 0; i < 120; i += 1) effects.update(1 / 60);
+  assert.equal(effects.size, 0);
+  assert.equal(draw().sprites.length, before);
+});
+
 test("a dodge kicks dust back, scuffs along the way and then stops", () => {
   const { bus, poses, effects, draw } = setup();
   bus.emit("vault:dodge:start", { x: 0, z: 0, dx: 1, dz: 0, duration: 0.32 });

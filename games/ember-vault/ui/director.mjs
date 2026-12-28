@@ -9,6 +9,8 @@ const ENGAGED = 10, ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
 const GUARDIAN = { room: 1, farthest: 7, foes: 0.42, aim: 0, most: 4.5 };
 /** The hero stands a little above the middle, because the health and skills cover the bottom of the screen. */
 const LIFT = 0.55;
+/** How many metres further back the camera starts in a new place. */
+const ARRIVAL = 7;
 const LEAD = { move: 0.7, aim: 0.55, foes: 0.2, most: 1.5 };
 
 /**
@@ -82,6 +84,8 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
       return cut || clock < arrive + stay ? pace : 1;
     },
     get offset() { return kick; },
+    /** A new place is seen from further off for a moment, and the camera comes down to the hero. */
+    arrive() { back = still() ? 0 : ARRIVAL; },
     zoom(metres) { zoom = clamp(zoom + metres / PLAY_VIEW.distance, ZOOM.from, ZOOM.to); },
     reset() {
       zoom = 1;
