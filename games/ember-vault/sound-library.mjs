@@ -1,0 +1,91 @@
+/**
+ * One-shot sounds. `clips` is the number of recorded variants, `voices` how many may overlap, and `vary` the
+ * random pitch range. Every clip is mastered to a similar loudness, so `gain` alone sets the mix. `dry` sounds
+ * belong to the menus or bring their own room, so the place adds no echo to them. The music steps back for `duck`
+ * seconds to let a heavy blow be heard, and stops for `quiet` seconds.
+ */
+export const CUES = Object.freeze({
+  ui: { clips: 2, gain: 0.22, voices: 2, vary: 0.03, dry: true },
+  lift: { clips: 2, gain: 0.4, voices: 1, vary: 0.04, dry: true },
+  chest: { gain: 0.55, voices: 1, dry: true },
+  trade: { gain: 0.5, voices: 1, dry: true },
+  item: { gain: 0.6, voices: 1, dry: true },
+  learn: { gain: 0.6, voices: 1, vary: 0.02, dry: true },
+  ready: { gain: 0.45, voices: 1, dry: true },
+  refuse: { gain: 0.35, voices: 1, dry: true },
+  levelup: { gain: 0.55, voices: 1, dry: true },
+  arrive: { gain: 0.7, voices: 1, dry: true },
+  victory: { gain: 0.8, voices: 1, quiet: 6, dry: true },
+  fallen: { gain: 0.8, voices: 1, quiet: 5, dry: true },
+  swing: { clips: 4, gain: 0.42, voices: 3, vary: 0.07 },
+  draw: { clips: 3, gain: 0.2, voices: 2, vary: 0.06 },
+  bow: { clips: 3, gain: 0.5, voices: 2, vary: 0.06 },
+  cast: { clips: 3, gain: 0.5, voices: 2, vary: 0.06 },
+  dodge: { clips: 3, gain: 0.5, voices: 2, vary: 0.05 },
+  evade: { gain: 0.6, voices: 1, vary: 0.02, duck: 0.6 },
+  hit: { clips: 5, gain: 0.72, voices: 4, vary: 0.08 },
+  arrowhit: { clips: 3, gain: 0.7, voices: 4, vary: 0.08 },
+  bolthit: { clips: 3, gain: 0.66, voices: 4, vary: 0.08 },
+  kill: { clips: 3, gain: 0.85, voices: 3, vary: 0.05, duck: 0.25 },
+  stagger: { clips: 2, gain: 0.7, voices: 2, vary: 0.05, duck: 0.4 },
+  slam: { clips: 2, gain: 0.85, voices: 2, vary: 0.05, duck: 0.4 },
+  hurt: { clips: 4, gain: 0.8, voices: 2, vary: 0.05, duck: 0.4 },
+  ward: { gain: 0.4, voices: 1, vary: 0.03 },
+  wardhit: { clips: 2, gain: 0.55, voices: 2, vary: 0.05 },
+  shatter: { gain: 0.6, voices: 1, vary: 0.04 },
+  laststand: { gain: 0.9, voices: 1, duck: 2 },
+  windup: { clips: 4, gain: 0.42, voices: 3, vary: 0.1 },
+  bosswindup: { clips: 2, gain: 0.8, voices: 1, vary: 0.04 },
+  death: { clips: 4, gain: 0.5, voices: 3, vary: 0.09 },
+  fall: { clips: 2, gain: 0.45, voices: 3, vary: 0.08 },
+  step: { clips: 6, gain: 0.22, voices: 3, vary: 0.07 },
+  gold: { clips: 3, gain: 0.2, voices: 2, vary: 0.05 },
+  bossdeath: { gain: 1, voices: 1 },
+  seal: { gain: 0.9, voices: 1 },
+  portal: { gain: 0.7, voices: 1 },
+  "far-gate": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
+  "far-court": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
+  "far-vault": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
+});
+
+const ambience = { gain: 1.1 };
+const music = { gain: 1.35, channel: "music", fadeIn: 4, fadeOut: 1.5 };
+const fight = { gain: 0.75, channel: "music", fadeIn: 0.9, fadeOut: 6 };
+const guardian = { gain: 0.52, channel: "music", fadeIn: 0.8, fadeOut: 4 };
+
+/** Loops hold extra sound on both sides of the loop points, so MP3 padding never reaches the seam. */
+export const LOOP_START = 0.1;
+export const LOOPS = Object.freeze({
+  torch: { length: 12, gain: 0.9 },
+  heartbeat: { length: 6.4, gain: 1, fadeIn: 0.5, fadeOut: 0.8 },
+  "ambience-gate": { length: 44, ...ambience },
+  "ambience-court": { length: 44, ...ambience },
+  "ambience-vault": { length: 44, ...ambience },
+  "music-gate": { length: 92, ...music },
+  "music-court": { length: 53.4, ...music },
+  "music-vault": { length: 6010565 / 44100, ...music },
+  "fight-gate": { length: 24, ...fight },
+  "fight-court": { length: 1125957 / 44100, ...fight },
+  "fight-vault": { length: 1202727 / 44100, ...fight },
+  "guardian-gate": { length: 72, ...guardian },
+  "guardian-court": { length: 96, ...guardian },
+  "guardian-vault": { length: 5443201 / 44100, ...guardian },
+});
+
+/** The floors in order. Each has its own beds, distant sounds and echo: a ravine, a stone hall and a pit. */
+export const PLACES = Object.freeze([
+  { name: "gate", echo: { seconds: 0.9, level: 0.16, tone: 2600 } },
+  { name: "court", echo: { seconds: 2.3, level: 0.34, tone: 3600 } },
+  { name: "vault", echo: { seconds: 1.7, level: 0.26, tone: 1900 } },
+]);
+
+/** The files of one cue. */
+export const clipsOf = (cue) => CUES[cue].clips ? Array.from({ length: CUES[cue].clips }, (_, index) => `${cue}-${index + 1}`) : [cue];
+/** What is only heard in one place, in the order it is needed there. */
+export const filesOf = ({ name }) => [`ambience-${name}`, `music-${name}`, `fight-${name}`, `guardian-${name}`, ...clipsOf(`far-${name}`)];
+
+const everything = [...Object.keys(CUES).flatMap(clipsOf), ...Object.keys(LOOPS)];
+const local = new Set(PLACES.flatMap(filesOf));
+/** What every place shares, shortest first. */
+export const SHARED_FILES = Object.freeze(everything.filter((name) => !local.has(name)));
+export const CLIP_FILES = Object.freeze(everything);

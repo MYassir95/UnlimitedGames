@@ -68,19 +68,25 @@ Everything in `assets/audio/` is
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), as stated on each
 source page (checked before downloading). Effects were trimmed, pitched, layered,
 filtered and given a short room echo; music and ambience were filtered, levelled
-and cut to seamless loops. All were encoded as MP3. `levelup`, `victory` and
-`fallen` are synthesized and use no recordings.
+and cut to seamless loops. All were encoded as MP3. `levelup`, `victory`,
+`fallen`, `heartbeat`, `ambience-gate` and `ambience-vault` are synthesized and use no
+recordings. The scripts for the newer sounds are in [`tools/sounds`](tools/sounds/README.md).
 
 | Source | Author | Used in |
 |---|---|---|
-| [Dungeon Ambience](https://opengameart.org/content/dungeon-ambience) | yd | `music-explore` |
-| [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | Juhani Junkala (SubspaceAudio) | `music-boss` |
-| [Loopable Dungeon Ambience](https://opengameart.org/content/loopable-dungeon-ambience) | JaggedStone | `ambience` |
+| [Dungeon Ambience](https://opengameart.org/content/dungeon-ambience) | yd | `music-gate` |
+| [Dark Shrine Loop](https://opengameart.org/content/dark-shrine-loop) | qubodup, after yd | `music-court` |
+| [Ancient caverns (horror ambient loop)](https://opengameart.org/content/ancient-caverns-horror-ambient-loop) | congusbongus | `music-vault` |
+| [Determined Pursuit (epic orchestra loop)](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) | Emma_MA | `guardian-gate` |
+| [Laments of the War](https://opengameart.org/content/laments-of-the-war) | Cethiel | `guardian-court` |
+| [Cinematic percussion loop](https://opengameart.org/content/cinematic-percussion-loop) | Marwan Antonios | `fight-*` |
+| [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | Juhani Junkala (SubspaceAudio) | `guardian-vault` |
+| [Loopable Dungeon Ambience](https://opengameart.org/content/loopable-dungeon-ambience) | JaggedStone | `ambience-court` |
 | [Fireplace Sound Loop](https://opengameart.org/content/fireplace-sound-loop) | PagDev | `torch` |
-| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui` |
-| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui` |
-| [80 CC0 Creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | `windup`, `bosswindup`, `death` |
-| [80 CC0 Creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | `hurt`, `kill`, `windup`, `death`, `bolthit`, `seal` |
+| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui`, `stagger`, `wardhit`, `chest`, `learn`, `refuse`, `far-court`, `fight-*` |
+| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui`, `dodge`, `trade`, `lift`, `far-court`, `fight-court` |
+| [80 CC0 Creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | `windup`, `bosswindup`, `death`, `far-gate` |
+| [80 CC0 Creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | `hurt`, `kill`, `windup`, `death`, `bolthit`, `seal`, `far-vault` |
 | [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | `swing`, `bow` |
 | [Fantasy Weapons and Apparel SFX Library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) | Vehicle | `swing`, `draw`, `bow`, `arrowhit`, `step`, `gold`, `item` |
 | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi, uploaded by qubodup | `step` |
@@ -88,3 +94,12 @@ and cut to seamless loops. All were encoded as MP3. `levelup`, `victory` and
 | [3 Dark Magic Spells](https://opengameart.org/content/3-dark-magic-spells) | qubodup | `portal` |
 | [CC0 Deep Monster Roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 | `bossdeath` |
 | [Stone Door](https://opengameart.org/content/stone-door) | bonebrah | `seal`, `bossdeath` |
+| [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | `shatter`, `far-court` |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `slam`, `far-gate` |
+| [Breaking Rock](https://opengameart.org/content/breaking-rock) | themightyglider | `slam`, `stagger` |
+| [Moving Boulder](https://opengameart.org/content/moving-boulder) | themightyglider | `slam`, `far-gate`, `fight-vault` |
+| [Catching fire](https://opengameart.org/content/catching-fire) | themightyglider | `learn`, `ready`, `laststand` |
+| [Cave In](https://opengameart.org/content/cave-in) | StarNinjas | `far-vault` |
+| [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) | NenadSimic | `far-vault` |
+| [Fire Staff Sound Effects](https://opengameart.org/content/fire-staff-sound-effects) | LEGIT Audio | `far-vault` |
+| [Tree Creaking](https://opengameart.org/content/tree-creaking) | Department64, uploaded by AntumDeluge | `far-gate` |

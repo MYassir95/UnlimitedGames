@@ -34,7 +34,7 @@ export function createTreeScreens({ session, play = () => {} }) {
       read().buy(node);
       refresh();
       view.celebrate(node);
-      play(permanent ? "levelup" : "item", { gain: 0.8, rate: 1.12 });
+      play("learn", { rate: permanent ? 0.85 : 1 });
     } });
 
     function drawCard(node, state) {

@@ -21,8 +21,8 @@ export function createScreens({ session, controls, presentation, title, version 
   const { unspent } = trees;
   const showMenu = () => { if (session.active && !currentScreen().root) showPause(); };
   const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle });
-  const display = createHud({ session, camera: presentation.camera, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("levelup", { gain: 0.5, rate: 1.35 }) });
-  const offers = createOffers({ session, taken: display.refresh });
+  const display = createHud({ session, camera: presentation.camera, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
+  const offers = createOffers({ session, taken: display.refresh, play: audio.play });
   const preparation = createPreparation({ session, presentation, through, showTitle, showTree: () => trees.showMetaTree(preparation.show), unspent });
   const showHome = () => { hud.hidden = true; preparation.show(); };
   const outcome = createOutcome({ session, showHome, unspent, showTree: () => trees.showMetaTree(showHome) });

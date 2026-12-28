@@ -19,8 +19,9 @@ Paths are relative to `games/ember-vault/`. For heroes, enemies and bosses, use 
 
 ## 2. Prepare the file
 
-The repository has no conversion scripts for sounds, textures or scenery. Use what
-is already installed; ask the user before installing anything. Match the existing files:
+`games/ember-vault/tools/sounds/` has scripts that cut, layer and master sounds; there are
+none for textures or scenery. Use what is already installed; ask the user before
+installing anything. Match the existing files:
 
 | Kind | Location | Format |
 |---|---|---|
@@ -30,19 +31,20 @@ is already installed; ask the user before installing anything. Match the existin
 | Scenery model | `assets/models/<name>.glb` | GLB, reduced for the web |
 
 - Match the loudness of the existing effects; a cue's `gain` then sets its place in the mix.
-- The whole audio folder must stay under 4 MB, and it is close to that. A test checks it.
+- What the first floor needs must stay under 4 MB, and what another floor adds under 3.5 MB.
+  A test checks it.
 - A loop needs extra matching sound on both sides: playback repeats from 0.1 s to
   0.1 s plus the loop's `length`, so the file must be longer than that.
 - Do not commit the original download.
 
 ## 3. Wire it in
 
-**Effect:** add a cue to `CUES` in `audio.mjs`. `clips` must equal the number of
+**Effect:** add a cue to `CUES` in `sound-library.mjs`. `clips` must equal the number of
 variants; leave it out for a single file. Then play it from an existing game event in
-the same file, as the other cues do, or with `audio.play("<cue>")` from `game.mjs`.
+`audio.mjs`, as the other cues do, or with `audio.play("<cue>")` from `ui/presentation.mjs`.
 An unknown cue name throws an error.
 
-**Loop:** add it to `LOOPS` in `audio.mjs`, with `channel: "music"` for music, so the
+**Loop:** add it to `LOOPS` in `sound-library.mjs`, with `channel: "music"` for music, so the
 player's music volume applies to it.
 
 **Surface texture:** surfaces are listed in `SURFACES` in `render/assets.mjs`. Each one

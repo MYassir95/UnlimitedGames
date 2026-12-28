@@ -25,13 +25,13 @@ export function choiceState({ price, affordable, taken }, gold, selected) {
  * The cards of one offer. The first press lifts a card and the second takes it, the same for mouse, keyboard and
  * controller, so choosing is two quick presses and one stray press costs nothing.
  */
-export function createOffers({ session, taken, now = () => performance.now() }) {
+export function createOffers({ session, taken, play = () => {}, now = () => performance.now() }) {
   let selected = null, armed = 0, lifted = 0;
 
   function press(offerId, choice) {
     if (now() < armed) return;
     if (choice.taken || !choice.affordable) return;
-    if (selected !== choice.id) { selected = choice.id; lifted = now(); draw(offerId); return; }
+    if (selected !== choice.id) { selected = choice.id; lifted = now(); play("lift"); draw(offerId); return; }
     // The second half of a double click counts, but not a press that bounced.
     if (now() - lifted < 90) return;
     selected = null;
@@ -88,6 +88,7 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     open(offer) {
       selected = null;
       armed = now() + ARMED_AFTER;
+      play({ treasure: "chest", shop: "trade" }[offer.kind] ?? "lift");
       draw(offer.id);
     },
   };

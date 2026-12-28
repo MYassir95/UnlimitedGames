@@ -420,15 +420,24 @@ numbers match the picture.
 
 `audio.mjs` plays everything through the template's audio module. It listens to
 the combat events above, so sound does not depend on the quality setting;
-`game.mjs` only tells it about new zones, each drawn frame, saved volumes and the
-moments without an event (portal, item, victory).
+`ui/presentation.mjs` only tells it about new zones, each drawn frame, saved volumes
+and the moments without an event (portal, item, victory). `sound-library.mjs` lists
+every sound and its place in the mix.
 
 - `CUES` sets each effect's level, number of variants, pitch range and how many
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
   silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
-- `LOOPS` holds the music, cavern and torch beds. Each file has spare audio around
+- `PLACES` gives each floor its own music, ambience, guardian theme, distant sounds
+  and echo: a ravine rings briefly, the hall for more than two seconds. Only the floor
+  being played is downloaded and kept in memory.
+- Drums (`fight-*`) join the music while enemies are near, louder for a pack or an
+  elite, and play on for four seconds so two rooms feel like one fight.
+- The music steps back for a moment when a heavy blow lands (`duck`). Below 30% health
+  a heartbeat is heard, stronger as health runs out.
+- `LOOPS` holds the music, ambience and torch beds. Each file has spare audio around
   its loop points, so browsers that pad MP3s differently still loop cleanly.
+- `tools/sounds/README.md` explains how the newer sounds were made and how to change them.
 - Files are requested after the title menu appears and decoded after the first
   click or key. A file that fails leaves only that sound silent.
 
