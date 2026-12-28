@@ -113,6 +113,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       itemPool: itemPool(),
       loot: LOOT_VERSION,
       deeds: { evades: 0 },
+      elapsed: 0,
       floorNumber: 0,
       player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], oaths: [], gold: 0 },
       zone: null,
@@ -328,6 +329,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   function update(dt, intent = {}) {
     if (!active()) return;
+    // Runs saved before their time was kept have none, rather than a wrong one.
+    if (world.data.elapsed !== undefined) world.data.elapsed += dt;
     const result = world.update(dt, intent);
     if (result === "dead") finish(false);
     if (result === "played") {

@@ -87,7 +87,7 @@ export function createPresentation({ session, view }) {
     flashes.set(targetId, visualTime + HIT_FLASH);
     if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
       : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
-    showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
   });
 
   /**
@@ -177,8 +177,9 @@ export function createPresentation({ session, view }) {
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
       foes: world ? inTheFight(world) : [], health: world ? world.hero.hp / world.stats.health : 1,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
-    const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
-    const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
+    // Every tremble and push of the picture passes here, so this is where the player's choice counts.
+    const moved = director.still ? 0 : preferences.shake ?? 1, sway = preferences.highEffects && shake.trauma > 0 ? 0.15 * moved : 0;
+    const push = threshold ? 0 : moved, kick = { x: director.offset.x * push, z: director.offset.z * push }, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     camera.setTarget({ x: drawn.target.x + shake.offset.x * sway + kick.x, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway + kick.z });
     if (framed && !threshold) for (const key of ["distance", "pitch", "yaw"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;
     const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
