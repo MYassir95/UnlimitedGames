@@ -14,8 +14,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   and R uses the ultimate. Drag right or middle mouse to orbit, scroll to zoom and press C to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
-- Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
-  guardian arena. The minimap reveals explored terrain. The arena locks during
+- Three seeded floors, each with its own layout, light, sound and trap, contain enemy packs,
+  treasure, a shop, and a guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
   third is unlocked for future runs by winning.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
@@ -38,9 +38,9 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 
 Classes, trees, items, bosses, and unlock rules are tables in game-owned
 modules. Tree prerequisites and stat modifiers share pure functions so content
-can grow without UI-specific rules. A seeded, widened cave tilemap and its
-smoothed contour build each continuous zone, with connected points of
-interest and grid navigation. Static surfaces and rocks are batched and remain
+can grow without UI-specific rules. A seeded tilemap, laid out by each floor's own
+generator, and its smoothed contour build each continuous zone, with connected
+points of interest and grid navigation. Static surfaces and rocks are batched and remain
 drawn across camera rotations. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the
@@ -126,7 +126,8 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   damage by `factor` (1.25), and `burn` deals `damage` every `interval` (1 s).
   `stagger` adds `power` (30) until `actor.staggerLimit` (100 for guardians, 60 for elites,
   30 for ordinary enemies, 1 for the hero). After 2.5 seconds it fades by 12 per second.
-  A full meter interrupts and disables actions for the duration. Extend `STATUSES` in
+  A full meter interrupts and disables actions for the duration. Guardians and champions harden,
+  increasing the limit by a quarter each time. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
 - Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
@@ -160,6 +161,43 @@ number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
 `run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
 
+### Floors and traps
+
+`generateZone` in `zone.mjs` calls one generator per floor: `zone-gate.mjs` (a ravine that doubles back
+at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
+a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
+saves, tile for tile. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
+
+`zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and
+its beat. `hazardPhase(hazard, time)` tells idle, warning and active apart, on the simulation clock. The renderer,
+the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
+
+- A trap hits everyone on it once per beat, for the damage in `HAZARDS`. Enemies take twice as much, so luring or
+  pushing them there pays. Those out of the player's sight are left alone.
+- A dodge passes through unhurt but earns no Focus and sets off no item, because a trap can be rolled through for ever.
+- Enemies never step onto plates that glow: a behaviour that moves an enemy asks `world.hazards.deters(enemy, x, z)`
+  first. `under(point)` and `glowing(point, range)` tell what is there.
+- `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
+- There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
+
+### Events
+
+Each floor has one or two events, never the same pair twice in a run. `zone.events` places them, `sim/events.mjs`
+holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` saves `"active"` or `"used"`.
+
+- **Shrine of oaths.** Three `OATHS` from `loot-data.mjs`, of which one can be sworn. It lasts for the run. An oath has a
+  `boon` and a `price`, two entries with the same fields as items, so every rule and word for items covers them.
+  Every price makes trading blows worse, so a boon only pays for someone who dodges. `player.oaths` saves them.
+- **Sealed chest.** Nothing happens until the player breaks the seal, because it cannot be undone. Two waves on the first
+  floor and three below then climb out of open ground around it, the next as soon as one enemy is left.
+- **Champion.** Asleep until the hero is 7 m away or strikes it, so it can be passed by. Its first reward is always rare.
+
+Enemies of an event carry its id in `enemy.event`, so a saved fight goes on where it was. They leave no spoils of their
+own. `world.join(enemy)` adds an enemy to a zone being played, and `rise` holds it still while it climbs out.
+`createEnemy` in `sim/enemies.mjs` is the one place where an enemy's strength is worked out.
+
+A shrine and a chest cannot be walked through: `standsInTheWay` in `zone.mjs` blocks movement, and enemies path round them.
+
 ### Interface
 
 The interface is cast metal on dark slate. `styles/forged.css` holds the materials and every
@@ -187,6 +225,7 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `entries.mjs` | Items, passives and unlocks in the words of `describe`, the terms they leave unexplained, and the build as one more choice would make it |
 | `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
 | `hud.mjs`, `standing.mjs`, `hud-state.mjs` | What is drawn over the fight, what holds for or against the hero right now, and how both are worked out |
+| `lesson-plan.mjs`, `lessons.mjs` | What a new player is told and when, and how it is worded and shown |
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
 | `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
 | `stage.mjs` | The camera shots behind the title and the preparation |
@@ -205,8 +244,11 @@ lie over the canvas, and the title and the preparation stand in the scene itself
   `PAD_BUTTONS`, and follows whatever the player used last.
 - Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
   screen gains room rather than size, and the corners of the HUD move in with it.
-- A blow that silences the hero's bonuses is explained in full the first time it matters
-  (`preferences.silenceSeen`), and later only marked. A build without extra damage never sees it.
+- A new player is told each thing once, at the moment it first matters: a lesson is an entry of `LESSONS` with
+  the facts that call for it (`when`), those that show it was followed (`until`) and its words in `WORDS`. The most
+  urgent comes first, one at a time and never two in a row. What has been told is kept in `preferences.lessons`.
+  Explain a new rule of combat this way and not with a message. Hints can be switched off in the settings, and
+  switching them on again starts them over.
 - A tall tree spreads sideways, and its names keep their size on the screen however small the nodes get.
 - The HUD runs every step. Write through `textOf`, `variableOf` or `attributeOf`, move bars with
   transforms and never read layout there: when nothing changes, a frame must cost none.
@@ -323,6 +365,10 @@ enemy melee impacts. These transient events are not saved.
 | `vault:prepared`, `vault:prepared:used` | `{ damage, duration, source }` when the next hit is strengthened, `{ damage, targetId, x, z }` when it lands |
 | `vault:gold` | `{ amount, gold, x, z, source }` for gold from an effect |
 | `vault:last-stand` | `{ source, health, gold, x, z }` when a killing blow is turned aside |
+| `vault:event:start`, `vault:event:end` | `{ id, kind, x, z }` when a seal breaks or a champion wakes, and when the event is over |
+| `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |
+| `vault:enemy:join` | `{ id, kind, x, z }` for an enemy that arrives while the zone is played |
+| `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
 `effects.mjs` turns those events into swing trails, projectile streaks, impacts,
@@ -366,6 +412,10 @@ numbers match the picture.
   `scenery.mjs` places props from the zone and seed alone, never the player's
   position, so nothing appears or disappears while walking. Solid props stand
   clear of walkable ground; loose stone on it stays flat.
+- What can be taken is a thing in the world, never a floating sign. `sites.mjs` builds the chest, the merchant's
+  stall, the event places and the pack an elite drops. `ROOM` in `zone.mjs` says how much space each takes: nobody
+  walks through them, and the layouts keep the ground all round them free. They stand at the back of their room,
+  behind whoever guards them.
 - `ruins.mjs` plans the great ruins, trees and the drop, and `masonry.mjs` lays their
   stones. Each guardian's hall is recognisable: pointed arches and colossi on the first
   floor, a colonnade before a giant throne on the second, the ribs of a shattered dome
@@ -433,7 +483,7 @@ every sound and its place in the mix.
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
   silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
-- `PLACES` gives each floor its own music, ambience, guardian theme, distant sounds
+- `PLACES` gives each floor its own music, ambience, guardian theme, trap, distant sounds
   and echo: a ravine rings briefly, the hall for more than two seconds. Only the floor
   being played is downloaded and kept in memory.
 - Drums (`fight-*`) join the music while enemies are near, louder for a pack or an

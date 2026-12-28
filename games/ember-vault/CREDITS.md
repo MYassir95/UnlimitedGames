@@ -20,8 +20,8 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 
 ## Characters and monsters
 
-The nine figures (`arcanist`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
-`husk`, `ranger`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
+The figures (`arcanist`, `archer`, `acolyte`, `bearer`, `bulwark`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
+`husk`, `ranger`, `stalker`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
 were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
 Armour, cloth, weapons and materials are our own; the parts below come from
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) packs, as stated on
@@ -30,11 +30,11 @@ each source page, and were recoloured, reshaped and reduced.
 | Source | Author | Used in |
 |---|---|---|
 | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | Quaternius | skeleton, heads, hands and hair |
-| [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit; hoods of other figures |
+| [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit and the hoods of `archer`, `arcanist` and `cultist` |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Quaternius | idle, walk, run, roll, sword, hit and death clips |
 | [Universal Animation Library 2](https://opengameart.org/content/universal-animation-library-2) | Quaternius | shambling, lurking and clawing clips |
-| [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of the undead |
-| [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of the undead |
+| [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of `husk`, `elite`, `hollow-king`, `bulwark`, `archer`, `stalker` and `bearer` |
+| [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of `husk`, `elite`, `hollow-king`, `archer`, `stalker` and `bearer` |
 
 ## Fonts
 
@@ -83,9 +83,9 @@ recordings. The scripts for the newer sounds are in [`tools/sounds`](tools/sound
 | [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | Juhani Junkala (SubspaceAudio) | `guardian-vault` |
 | [Loopable Dungeon Ambience](https://opengameart.org/content/loopable-dungeon-ambience) | JaggedStone | `ambience-court` |
 | [Fireplace Sound Loop](https://opengameart.org/content/fireplace-sound-loop) | PagDev | `torch` |
-| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui`, `stagger`, `wardhit`, `chest`, `learn`, `refuse`, `far-court`, `fight-*` |
-| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui`, `dodge`, `trade`, `lift`, `far-court`, `fight-court` |
-| [80 CC0 Creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | `windup`, `bosswindup`, `death`, `far-gate` |
+| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui`, `stagger`, `wardhit`, `chest`, `learn`, `refuse`, `far-court`, `fight-*`, `ledge-warn`, `blades`, `blades-warn`, `unseal`, `wake` |
+| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui`, `dodge`, `trade`, `lift`, `far-court`, `fight-court`, `ledge-warn`, `blades`, `vent-warn`, `unseal`, `rise`, `wake` |
+| [80 CC0 Creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | `windup`, `bosswindup`, `death`, `far-gate`, `rise`, `wake` |
 | [80 CC0 Creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | `hurt`, `kill`, `windup`, `death`, `bolthit`, `seal`, `far-vault` |
 | [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | `swing`, `bow` |
 | [Fantasy Weapons and Apparel SFX Library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) | Vehicle | `swing`, `draw`, `bow`, `arrowhit`, `step`, `gold`, `item` |
@@ -93,12 +93,12 @@ recordings. The scripts for the newer sounds are in [`tools/sounds`](tools/sound
 | [Magic Spell SFX](https://opengameart.org/content/magic-spell-sfx) | JaggedStone | `cast`, `portal` |
 | [3 Dark Magic Spells](https://opengameart.org/content/3-dark-magic-spells) | qubodup | `portal` |
 | [CC0 Deep Monster Roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 | `bossdeath` |
-| [Stone Door](https://opengameart.org/content/stone-door) | bonebrah | `seal`, `bossdeath` |
+| [Stone Door](https://opengameart.org/content/stone-door) | bonebrah | `seal`, `bossdeath`, `unseal` |
 | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | `shatter`, `far-court` |
-| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `slam`, `far-gate` |
-| [Breaking Rock](https://opengameart.org/content/breaking-rock) | themightyglider | `slam`, `stagger` |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `slam`, `far-gate`, `ledge`, `rise` |
+| [Breaking Rock](https://opengameart.org/content/breaking-rock) | themightyglider | `slam`, `stagger`, `ledge`, `rise` |
 | [Moving Boulder](https://opengameart.org/content/moving-boulder) | themightyglider | `slam`, `far-gate`, `fight-vault` |
-| [Catching fire](https://opengameart.org/content/catching-fire) | themightyglider | `learn`, `ready`, `laststand` |
+| [Catching fire](https://opengameart.org/content/catching-fire) | themightyglider | `learn`, `ready`, `laststand`, `vent`, `oath` |
 | [Cave In](https://opengameart.org/content/cave-in) | StarNinjas | `far-vault` |
 | [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) | NenadSimic | `far-vault` |
 | [Fire Staff Sound Effects](https://opengameart.org/content/fire-staff-sound-effects) | LEGIT Audio | `far-vault` |

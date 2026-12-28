@@ -1,5 +1,5 @@
 export { META_TREE, RUN_TREE } from "./progression-data.mjs";
-export { ITEMS, RELICS } from "./loot-data.mjs";
+export { ITEMS, OATHS, RELICS } from "./loot-data.mjs";
 
 export const CLASSES = [
   { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 10 } },
@@ -8,7 +8,7 @@ export const CLASSES = [
 ];
 
 export const BOSSES = [
-  { id: "gatekeeper", name: "The Gatekeeper", health: 1100, damage: 10, speed: 1.15, xp: 30, color: "#d67f53" },
+  { id: "gatekeeper", name: "The Gatekeeper", health: 1180, damage: 10, speed: 1.15, xp: 30, color: "#d67f53" },
   { id: "hollow-king", name: "The Hollow King", health: 1400, damage: 13, speed: 1.3, xp: 40, color: "#d25d78" },
   { id: "vault-heart", name: "The Vault Heart", health: 1700, damage: 16, speed: 1.45, xp: 50, color: "#d99bdb" },
 ];

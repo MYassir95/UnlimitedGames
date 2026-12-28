@@ -32,6 +32,8 @@ export function findOnset(buffer) {
   return 0;
 }
 
+/** A trap is heard from this many metres away. */
+const TRAP_RANGE = 15;
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const level = (value, fallback) => Number.isFinite(value) ? clamp(value) : fallback;
 
@@ -56,6 +58,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
   const beds = new Map();
   const torchVoices = new Map();
   const falling = new Map();
+  const traps = new Map();
   let torches = [];
   let listener = { x: 0, z: 0, right: { x: 1, z: 0 } };
   let sealed = null;
@@ -188,6 +191,18 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return actor?.boss ? 0.8 : actor?.elite ? 0.9 : 1;
   };
 
+  /** Several traps may move in one step. Only the nearest is heard, and none from another room. */
+  function hearTrap(cue, points) {
+    for (const at of points) {
+      const far = Math.hypot(at.x - listener.x, at.z - listener.z);
+      if (far < Math.min(TRAP_RANGE, traps.get(cue)?.far ?? Infinity)) traps.set(cue, { at, far });
+    }
+  }
+  function updateTraps() {
+    for (const [cue, { at, far }] of traps) play(cue, { at, gain: 1 - (far / TRAP_RANGE) ** 2 });
+    traps.clear();
+  }
+
   const unsubscribe = [
     bus.on("audio:error", ({ error }) => {
       if (!warned) console.warn("Some sound is unavailable; the game continues without it.", error);
@@ -236,6 +251,12 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play("gold", { delay: 0.3, gain: boss ? 1.6 : 1 });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") play("levelup", { delay: 0.2 }); }),
+    bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" ? "wake" : "unseal", { at: { x, z } })),
+    bus.on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
+    bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
+    bus.on("vault:oath", () => play("oath")),
+    bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),
+    bus.on("vault:hazard:strike", ({ kind, points }) => hearTrap(kind, points)),
   ];
 
   function startLoop(name, options) {
@@ -367,6 +388,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       for (const { voice } of torchVoices.values()) voice.stop(0.4);
       torchVoices.clear();
       falling.clear();
+      traps.clear();
       sealed = null;
       foot = null;
     },
@@ -388,6 +410,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
         heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 });
       updateTorches(scale);
       if (!paused) {
+        updateTraps();
         updateSteps();
         updateFalls();
         updateFar(time, boss || heat > 0 || time < quietUntil);

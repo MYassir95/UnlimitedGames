@@ -1,6 +1,6 @@
 import { BOSSES } from "../data.mjs";
 import { button, el, openScreen } from "./elements.mjs";
-import { subclassOf, unlocked as unlockedThing } from "./entries.mjs";
+import { oathsOf, subclassOf, unlocked as unlockedThing } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { duration, placeName } from "./words.mjs";
 
@@ -18,7 +18,7 @@ export const isReward = ({ currency, delta, source }) => currency === "embers" &
 export function buildOf({ world }) {
   const { hero, items, sources } = world.build, { data } = world;
   return { hero, level: data.player.level, gold: data.player.gold, items, passives: sources.passives, build: world.build,
-    subclass: data.subclass ? subclassOf(hero.id) : null, relic: sources.relic?.[0] ?? null };
+    subclass: data.subclass ? subclassOf(hero.id) : null, relic: sources.relic?.[0] ?? null, oaths: oathsOf(data.player) };
 }
 
 /** Listens for what the end of a run brings, which the session announces but does not keep. */
@@ -47,7 +47,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
     const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} ${abandoned ? "turned back" : "fell"} on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
-    const carried = run.items.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
+    const things = [...run.items, ...run.oaths], carried = things.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
     openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen veiled ${victory ? "won" : "lost"}` },
       el("div", { class: "outcome-head" }, el("h2", { class: `metal ${victory || abandoned ? "" : "cold"}` }, name), el("span", { class: "rule" }), el("p", { class: "story" }, story)),
       descent(victory, floor, abandoned),
@@ -56,7 +56,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
           el("h3", {}, "The build"),
           el("p", { class: "build-line" }, el("span", { class: "medal", "aria-hidden": "true" }, icon(run.hero.id)), el("span", {}, el("b", {}, `${run.hero.name}, level ${run.level}`),
             el("small", {}, calling || "No subclass or relic"))),
-          run.items.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried."),
+          things.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried."),
           el("p", { class: "aside" }, [`${run.passives.length} passive${run.passives.length === 1 ? "" : "s"} learned`, `${run.gold} gold unspent`, time !== null && duration(time)].filter(Boolean).join(" · "))),
         el("section", { class: `slab ${earned || gains.length ? "gilt" : ""}`, "aria-label": "What it earned" },
           el("h3", {}, "What it earned"),

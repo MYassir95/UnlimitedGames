@@ -2,26 +2,27 @@ import { CLASSES } from "../data.mjs";
 import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
 import { createCinema } from "./cinema.mjs";
 import { createHud } from "./hud.mjs";
+import { createLessons } from "./lessons.mjs";
 import { createOffers } from "./offers.mjs";
 import { createOutcome } from "./outcome.mjs";
 import { createPause } from "./pause.mjs";
 import { createPreparation } from "./preparation.mjs";
-import { onDevice, prompt } from "./prompts.mjs";
+import { prompt } from "./prompts.mjs";
 import { createSettings } from "./settings.mjs";
 import { createTreeScreens } from "./trees.mjs";
 import { placeName } from "./words.mjs";
 
 /** Connects the screens to each other and to the session. Each one lives in its own file and knows only where "back" leads. */
 export function createScreens({ session, controls, presentation, title, version }) {
-  const { bus, preferences, saveMeta } = session;
-  const hint = hud.querySelector("#hint");
+  const { bus, preferences } = session;
   const { through } = createCinema({ bus }), { audio } = presentation;
-  const settings = createSettings({ session, controls, presentation, version });
+  const lessons = createLessons({ session });
+  const settings = createSettings({ session, controls, presentation, lessons, version });
   const trees = createTreeScreens({ session, play: audio.play });
   const { unspent } = trees;
   const showMenu = () => { if (session.active && !currentScreen().root) showPause(); };
   const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle });
-  const display = createHud({ session, camera: presentation.camera, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
+  const display = createHud({ session, camera: presentation.camera, lessons, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
   const offers = createOffers({ session, taken: display.refresh, play: audio.play });
   const preparation = createPreparation({ session, presentation, through, showTitle, showTree: () => trees.showMetaTree(preparation.show), unspent });
   const showHome = () => { hud.hidden = true; preparation.show(); };
@@ -63,27 +64,15 @@ export function createScreens({ session, controls, presentation, title, version 
 
   function interact(near) {
     if (near?.portal) through(session.nextFloor, { swift: true, floor: session.state.floor < session.state.maxFloors ? session.state.floor + 1 : null });
+    else if (near?.sealed) { session.breakSeal(near.id); display.refresh(); }
     else if (near) offers.open(near);
   }
   display.onInteract(interact);
 
-  function dismissHint() {
-    if (hint.hidden) return;
-    preferences.dodgeHintSeen = true;
-    hint.hidden = true;
-    saveMeta();
-  }
-  const fillHint = () => hint.querySelector("p").replaceChildren(...settings.hintLine());
-  hint.querySelector("button").addEventListener("click", dismissHint);
-  onDevice(fillHint);
-
   bus.on("vault:zone:entered", () => {
     resume();
-    fillHint();
-    hint.hidden = Boolean(preferences.dodgeHintSeen);
     display.enterZone();
   });
-  bus.on("vault:dodge:start", dismissHint);
   bus.on("vault:outcome", ({ victory, floor, abandoned }) => {
     hud.hidden = true;
     // A finished run found on loading has no scene to stand in. The title follows it anyway.

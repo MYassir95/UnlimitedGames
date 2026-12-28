@@ -1,0 +1,77 @@
+import { SHAKEN } from "../sim/bonuses.mjs";
+import { el } from "./elements.mjs";
+import { createLessonPlan, createObserver } from "./lesson-plan.mjs";
+import { onDevice, prompt, usingPad } from "./prompts.mjs";
+
+const key = (text) => el("kbd", { class: "prompt", data: { shape: "key" } }, text);
+
+/** The words of each lesson: what is going on first, then what to press. */
+const WORDS = {
+  basics(world, { controls }) {
+    const [move, attack] = usingPad() ? [[prompt("move"), " move"], [prompt("attack"), " attack"]]
+      : controls === "click" ? [[key("Click"), " move or attack"], [key("Shift + click"), " attack on the spot"]]
+        : [[key("W A S D"), " move"], [key("Click"), " attack"]];
+    return [move, attack, [prompt("dodge"), " dodge"]].map((words) => el("span", { class: "step" }, words));
+  },
+  dodge: () => [el("b", {}, "The ground shows where a blow will land."), "Press ", prompt("dodge"), " as it falls to roll through unhurt and gain Focus."],
+  silence: () => [el("b", {}, "That blow silenced your extra damage."), `Go ${SHAKEN} seconds without being hit and it returns.`],
+  hurt: () => [el("b", {}, "Health does not come back by itself."), "Some items restore it, and a fallen guardian gives a quarter."],
+  ledge: () => [el("b", {}, "This ledge is giving way."), "It cracks before it drops. Stand clear, or leave an enemy on it."],
+  blades: () => [el("b", {}, "Blades wait under these plates."), "They glow before they rise, for you and your enemies alike."],
+  vent: () => [el("b", {}, "Fire rises through these grates."), "They glow before they burn, for you and your enemies alike."],
+  champion: () => [el("b", {}, "A champion sleeps here, over something rare."), "It wakes when you come close or strike it. You can also leave it be."],
+  stagger: () => [el("b", {}, "The thin bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
+  skill: ({ skills }, preferences, { skill }) => [el("b", {}, `${skills.table[skill].name} is ready. `), prompt(skill), " spends Focus on it. Blows and close dodges earn Focus back."],
+  ultimate: ({ skills }) => [el("b", {}, "Your Focus is full. "), prompt("ultimate"), ` spends all of it on ${skills.table.ultimate.name}.`],
+  points: () => [el("b", {}, "You have a point to spend. "), prompt("tree"), " opens the passive tree, which lasts for this descent."],
+};
+
+/**
+ * Tells a new player each thing once, when it first matters. `root` belongs above the health bar. The keys at the very
+ * start wait for "Got it" or for the player to walk and strike; everything after that comes and goes by itself.
+ */
+export function createLessons({ session }) {
+  const { bus, preferences, saveMeta } = session;
+  // From before there was more than one lesson.
+  if (preferences.dodgeHintSeen) preferences.lessons = { basics: true, ...preferences.lessons };
+  delete preferences.dodgeHintSeen;
+
+  const words = el("p", { "aria-live": "polite" });
+  const dismiss = el("button", { type: "button", on: { click: () => { plan.dismiss(); draw(); } } }, "Got it");
+  const root = el("div", { class: "lesson", hidden: true }, words, dismiss);
+  const plan = createLessonPlan({ seen: () => preferences.lessons ??= {}, learnt: saveMeta }), observe = createObserver(bus);
+  let facts = null, drawn = null;
+
+  function fill() {
+    if (drawn) words.replaceChildren(...WORDS[drawn](session.world, preferences, facts));
+  }
+  function draw() {
+    root.toggleAttribute("data-followed", plan.followed);
+    if (plan.current === drawn) return;
+    drawn = plan.current;
+    root.hidden = !drawn;
+    dismiss.hidden = drawn !== "basics";
+    fill();
+  }
+  // Only the keys at the start are worded differently for a controller; prompts inside sentences redraw themselves.
+  onDevice(() => { if (drawn === "basics") fill(); });
+  const clear = () => { plan.clear(); draw(); };
+  bus.on("vault:zone:entered", clear);
+  bus.on("vault:outcome", clear);
+
+  return {
+    root,
+    update(world, dt) {
+      if (preferences.hints === false || world.hero.hp <= 0) { if (drawn) clear(); return; }
+      facts = observe(world);
+      plan.update(dt, facts);
+      draw();
+    },
+    /** Off tells nothing more. On again starts over, for whoever wants to hear it all once more. */
+    set(on) {
+      preferences.hints = on;
+      if (on) preferences.lessons = {};
+      clear();
+    },
+  };
+}

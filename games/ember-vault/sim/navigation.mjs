@@ -1,6 +1,6 @@
 import { findPath, createFlowField } from "../../../template/src/ai/index.js";
 import { canStandInZone } from "../combat.mjs";
-import { blocked, cellAt, worldAt } from "../zone.mjs";
+import { blocked, cellAt, standsAt, worldAt } from "../zone.mjs";
 
 export function revealMap({ floor, hero, zone }) {
   const found = new Set(zone.explored);
@@ -15,7 +15,14 @@ export function revealMap({ floor, hero, zone }) {
 
 export function createNavigation(floor, hero, zone) {
   let flow = null, flowKey = "";
-  const isBlocked = (x, y) => blocked(floor, x, y);
+  const isBlocked = (x, y) => blocked(floor, x, y) || standsAt(floor, x, y);
+  /** The cell an actor counts as being in. Someone leaning against a shrine is on whichever side of it they stand. */
+  function cellOf({ x, z }) {
+    const cell = cellAt(x, z);
+    if (!standsAt(floor, cell.x, cell.y)) return cell;
+    const middle = worldAt(cell), dx = x - middle.x, dz = z - middle.z;
+    return Math.abs(dx) > Math.abs(dz) ? { x: cell.x + (dx < 0 ? -1 : 1), y: cell.y } : { x: cell.x, y: cell.y + (dz < 0 ? -1 : 1) };
+  }
   const canStand = (point) => canStandInZone(floor, point.x, point.z, zone.arenaLocked);
 
   function move(actor, dx, dz, arenaBound = false) {
@@ -24,7 +31,7 @@ export function createNavigation(floor, hero, zone) {
   }
 
   function routeTo(point) {
-    const result = findPath(floor, cellAt(hero.x, hero.z), cellAt(point.x, point.z), { isBlocked, smooth: false });
+    const result = findPath(floor, cellOf(hero), cellOf(point), { isBlocked, smooth: false });
     const path = result ? result.slice(1).map(worldAt) : [];
     if (result && canStand(point)) path.push({ x: point.x, z: point.z });
     return path;
@@ -46,7 +53,7 @@ export function createNavigation(floor, hero, zone) {
   }
 
   function field() {
-    const cell = cellAt(hero.x, hero.z);
+    const cell = cellOf(hero);
     const key = `${cell.x},${cell.y}`;
     if (key !== flowKey) {
       flowKey = key;
@@ -54,5 +61,5 @@ export function createNavigation(floor, hero, zone) {
     }
     return flow;
   }
-  return { move, routeTo, walkToward, field };
+  return { move, routeTo, walkToward, field, cellOf };
 }

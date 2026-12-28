@@ -17,15 +17,25 @@ def light(mood=False):
     for loc,e,c,s in [((0,-2.5,2.4),26,(1,.72,.45),1.0)] if mood else [((2.5,-3.5,4),260,(1,.82,.62),1.5),((-3,2.5,3.5),300,(.55,.7,1),1.2),((-3,-3,1.5),60,(.8,.85,1),2)]:
         l=bpy.data.lights.new('a','AREA'); l.energy=e; l.color=c; l.size=s; o=bpy.data.objects.new('a',l); o.location=loc
         o.rotation_euler=(Vector((0,0,1))-Vector(loc)).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
+def cycles_device(scene):
+    """Keep Metal on Macs. Elsewhere CPU works without a configured GPU."""
+    device=os.environ.get('FIGURE_DEVICE','METAL' if sys.platform=='darwin' else 'CPU')
+    if device=='CPU':
+        scene.cycles.device='CPU'
+        return
+    p=bpy.context.preferences.addons['cycles'].preferences
+    p.compute_device_type=device
+    p.refresh_devices()
+    for d in p.devices: d.use=d.type==device
+    if not any(d.use for d in p.devices): raise RuntimeError(f'No Cycles device for {device}')
+    scene.cycles.device='GPU'
 def shot(path,loc=(0,-5,1.2),at=(0,0,.95),res=(700,900),lens=70,samples=32):
     s=bpy.context.scene; c=s.camera
     if not c:
         c=bpy.data.objects.new('cam',bpy.data.cameras.new('cam')); bpy.context.collection.objects.link(c); s.camera=c
     c.data.lens=lens; c.location=loc; c.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler()
     s.render.engine='CYCLES'; s.cycles.samples=samples; s.cycles.use_denoising=True
-    try:
-        p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices(); [setattr(d,'use',True) for d in p.devices]; s.cycles.device='GPU'
-    except Exception as e: print(e)
+    cycles_device(s)
     s.render.resolution_x,s.render.resolution_y=res; s.render.filepath=path; s.view_settings.view_transform='AgX'; bpy.ops.render.render(write_still=True)
 
 PARTS=[]

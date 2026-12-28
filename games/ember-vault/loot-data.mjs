@@ -1,5 +1,5 @@
 /**
- * Items and relics, as data. `describe.mjs` writes their text from these numbers, so none is repeated here.
+ * Items, relics and oaths, as data. `describe.mjs` writes their text from these numbers, so none is repeated here.
  *
  * - `effects` change stats. `healthShare` and `damageShare` are fractions of the class's own.
  * - `triggers` answer an event with an action from sim/trigger-actions.mjs. `share` is a fraction of the hero's damage.
@@ -157,6 +157,26 @@ export const RELICS = [
   { id: "relic:shroud", name: "Penitent's Shroud", family: "blood", start: { item: "rare" }, effects: { healthShare: -0.2 } },
   { id: "relic:primer", name: "Scholar's Primer", family: "focus", start: { points: 2 }, effects: { prices: 0.4 } },
   { id: "relic:jaw", name: "Wolf's Jaw", family: "hunt", bonuses: [{ when: "crowd", radius: 4, damage: 0.1, most: 0.4 }] },
+];
+
+/**
+ * An oath is sworn at a shrine and holds until the run ends. `boon` and `price` are two entries of their own, so a card
+ * can tell them apart. `grant` happens once, at the shrine: points.
+ *
+ * Every price makes trading blows worse than it was, which leaves the boon to those who dodge.
+ */
+export const OATHS = [
+  { id: "oath:glass", name: "Oath of Glass", family: "blood", boon: { effects: { damageShare: 0.3 } }, price: { taken: 0.5 } },
+  { id: "oath:duel", name: "Oath of the Duel", family: "riposte",
+    boon: { triggers: [{ on: "evade", do: "empower", damage: 0.8, duration: 3 }] }, price: { taken: 0.3 } },
+  { id: "oath:road", name: "Oath of the Road", family: "hunt", boon: { effects: { speed: 0.6 } }, price: { effects: { healthShare: -0.2 } } },
+  { id: "oath:hunger", name: "Oath of Hunger", family: "blood",
+    boon: { triggers: [{ on: "kill", do: "heal", amount: 4, cooldown: 1 }] }, price: { effects: { healthShare: -0.25 } } },
+  { id: "oath:vigil", name: "Oath of the Vigil", family: "focus",
+    boon: { triggers: [{ on: "evade", do: "focus", amount: 15 }] }, price: { effects: { healthShare: -0.15 } } },
+  { id: "oath:hoard", name: "Oath of the Hoard", family: "gold", boon: { effects: { choices: 1 } }, price: { effects: { prices: 0.6 } } },
+  { id: "oath:ember", name: "Oath of Embers", family: "fire", boon: { effects: { rewardMultiplier: 0.5 } }, price: { taken: 0.25 } },
+  { id: "oath:flesh", name: "Tithe of Flesh", family: "breaker", boon: { grant: { points: 2 } }, price: { effects: { healthShare: -0.2 } } },
 ];
 
 for (const item of ITEMS) for (const synergy of item.synergies ?? []) synergy.id = `${item.id}+${synergy.with}`;

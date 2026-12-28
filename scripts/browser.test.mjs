@@ -50,9 +50,11 @@ test('stages interface states on a copy of the run, at the points of its own flo
   const saved = { floor: 1, maxFloors: 2, data: { player, zone } }, untouched = structuredClone(saved);
   const spots = { treasure: { x: 5, z: 6 }, shop: { x: 7, z: 8 }, arena: { x: 20, z: 30 } };
   const at = (moment) => stageInterface(saved, moment, spots).data.player;
-  assert.deepEqual([at('offer').x, at('offer').z], [5, 6]);
+  // Beside what stands there, since nobody can stand in it, and near enough to use it.
+  const beside = ({ x, z }, spot) => { const away = Math.hypot(x - spot.x, z - spot.z); return away > 1.6 && away < 3; };
+  assert.ok(beside(at('offer'), spots.treasure));
   assert.equal(stageInterface(saved, 'offer', spots).data.zone.offers[0].choices.length, 3);
-  assert.deepEqual([at('trader').x, at('trader').z, at('trader').gold], [7, 8, 60]);
+  assert.ok(beside(at('trader'), spots.shop) && at('trader').gold === 60);
   assert.deepEqual([at('silenced').x, at('silenced').items.includes('gallows')], [2, true]);
   assert.equal(at('ready').focus, 100);
   assert.equal(at('low-health').hp, 20);

@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
+import { actorSize, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
@@ -93,7 +93,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     materials = createMaterials(shared, assets.textures, { high });
     for (const texture of Object.values(assets.textures)) texture.anisotropy = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
     overlays.setPaving(assets.textures.floor_arh, high);
-    environment = buildEnvironment({ ...current, assets, materials, shared, high });
+    environment = buildEnvironment({ ...current, assets, materials, shared, high, moon });
     scene.add(environment.group);
   }
 
@@ -226,7 +226,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, staged = false, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null, actionOf = () => null }) {
+    render({ source, data = null, time, hazardTime, eventStates, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, staged = false, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null, actionOf = () => null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -251,7 +251,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id), gesture = gestures?.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
@@ -262,9 +262,9 @@ export function createVaultView(canvas, { onProgress } = {}) {
       drawProjectiles(projectiles);
       overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
-      const lit = environment.update({ zone, staged, time, yaw: source.yaw, focus: target, pixels });
+      const lit = environment.update({ zone, staged, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
-      if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
+      if (lit) { feature.position.set(lit.position.x, lit.position.y || 1.3, lit.position.z); feature.color.set(lit.color); }
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;
       batch.clear();
       drawEffects?.(batch);

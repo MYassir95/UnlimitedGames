@@ -2,7 +2,13 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+
+/** A floor holds one or two of the three events. These need theirs. */
+const EVENT_OF = { shrine: 'shrine', sealed: 'ambush', ambush: 'ambush', asleep: 'champion', champion: 'champion', altar: 'shrine', opened: 'ambush' };
+
+/** Beside what stands there, on the side the camera looks from. */
+const before = ({ x, z }) => ({ x: x - 1.2, z: z - 2.1 });
 
 const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
   .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
@@ -14,15 +20,47 @@ const besideEnemy = (data, rest) => {
 
 /** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
 const STAGES = {
-  pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
+  /** Near enough for the first enemy to matter, and too far for its blow. */
+  lesson(data) {
+    const { x, z } = nearest(data);
+    Object.assign(data.player, { x, z: z - 5 });
+  },
+  'trap-warning': ({ player }, { trap }) => Object.assign(player, trap),
+  trap: ({ player }, { trap }) => Object.assign(player, trap),
+  /** Three oaths, the wordiest among them. */
+  shrine({ player, zone }, { events }) {
+    Object.assign(player, before(events.shrine), { hp: player.hp * 0.7 });
+    zone.offers.find(({ event }) => event).choices = ['oath:duel', 'oath:flesh', 'oath:glass'].map((id) => ({ id, price: 0, taken: false }));
+  },
+  sealed: ({ player }, { events }) => Object.assign(player, before(events.ambush)),
+  ambush: ({ player }, { events }) => Object.assign(player, before(events.ambush)),
+  /** Its guards dead, the chest stands open. */
+  opened({ player, zone }, { events }) {
+    Object.assign(player, before(events.ambush));
+    Object.assign(zone.eventStates, Object.fromEntries(zone.offers.length ? [[events.ids.ambush, 'used']] : []));
+    zone.offers.push({ id: `reward:${events.ids.ambush}`, kind: 'event', title: 'The sealed chest', ...events.ambush, closed: false, choices: [{ id: 'bell', price: 0, taken: false }] });
+  },
+  altar: ({ player }, { events }) => Object.assign(player, before(events.shrine)),
+  asleep: ({ player }, { events: { champion } }) => Object.assign(player, { x: champion.x, z: champion.z - 7.6 }),
+  champion: ({ player }, { events: { champion } }) => Object.assign(player, { x: champion.x, z: champion.z - 2.4 }),
+  pause: ({ player }) => Object.assign(player, { gold: 26, points: 2, oaths: ['oath:duel'] }),
   /** A tree with something learnt, something within reach and something out of it. */
   learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
   /** The wordiest cards there are, one of them with a pairing at work: if these fit, all do. */
   offer({ player, zone }, { treasure }) {
-    Object.assign(player, treasure, { items: ['coal'] });
+    Object.assign(player, before(treasure), { items: ['coal'] });
     zone.offers.find(({ kind }) => kind === 'treasure').choices = ['heart', 'bloodstone', 'bell'].map((id) => ({ id, price: 0, taken: false }));
   },
-  trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 60 }),
+  chest: ({ player }, { treasure }) => Object.assign(player, before(treasure)),
+  merchant: ({ player }, { shop }) => Object.assign(player, before(shop), { gold: 60 }),
+  trader: ({ player }, { shop }) => Object.assign(player, before(shop), { gold: 60 }),
+  /** What an elite left, with nobody around it any more. */
+  spoils({ player, zone }) {
+    const elite = zone.enemies.find((enemy) => enemy.elite && !enemy.event), { x, z } = elite;
+    zone.enemies = zone.enemies.filter((enemy) => Math.hypot(enemy.x - x, enemy.z - z) > 14);
+    zone.offers.push({ id: `spoils:${elite.id}`, kind: 'elite', x, z, closed: false, choices: [{ id: 'bell', price: 0, taken: false }] });
+    Object.assign(player, before({ x, z }));
+  },
   cooldown: ({ player }) => Object.assign(player, { focus: 100 }),
   refused: ({ player }) => Object.assign(player, { focus: 100 }),
   ready: ({ player }) => Object.assign(player, { focus: 100 }),
@@ -51,9 +89,14 @@ export function stageInterface(saved, moment, spots) {
 /** Runs in the page, which builds the saved floor with the game's own generator. */
 async function floorSpots({ seed, floor, data }) {
   const load = (file) => import(new URL(file, document.baseURI));
-  const [{ floorForRun }, { worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
+  const [{ floorForRun }, { blocked, worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
   const built = floorForRun({ seed: `${seed}:floor:${floor}`, floor }, data);
-  return { treasure: worldAt(built.treasure), shop: worldAt(built.shop), arena: worldAt(built.arena.center) };
+  // Beside the first trap, close enough to see it well.
+  const [cell] = built.hazards ?? [], beside = cell && [[0, 2], [0, -2], [2, 0], [-2, 0]].map(([x, y]) => ({ x: cell.cells[0].x + x, y: cell.cells[0].y + y }))
+    .find(({ x, y }) => !blocked(built, x, y));
+  const events = Object.fromEntries((built.events ?? []).map(({ kind, cell: at }) => [kind, worldAt(at)]));
+  events.ids = Object.fromEntries((built.events ?? []).map(({ kind, id }) => [kind, id]));
+  return { events, trap: beside && worldAt(beside), treasure: worldAt(built.treasure), shop: worldAt(built.shop), arena: worldAt(built.arena.center) };
 }
 
 const screen = (page, name) => page.wait(`the ${name} screen`, () => page.evaluate((want) => document.querySelector('#overlay').dataset.screen === want, name));
@@ -74,10 +117,33 @@ function fightUntil(state) {
   }
   return false;
 }
+/** Runs in the page, until the first trap is in this phase and well under way. */
+function awaitTrap(phase) {
+  const hook = window.vaultTest;
+  for (let n = 0; n < 1200; n++) {
+    const [trap] = hook.snapshot().hazards;
+    if (trap?.phase === phase && trap.progress > (phase === 'warn' ? 0.7 : 0.12)) return true;
+    hook.advance(1 / 60);
+  }
+  return false;
+}
+const trap = async (page, phase) => { if (!await page.evaluate(awaitTrap, phase)) throw new Error(`No trap was ever in its "${phase}" phase`); };
 const fight = async (page, state) => { if (!await page.evaluate(fightUntil, state)) throw new Error(`The fight never brought about "${state}"`); };
 
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
+  'trap-warning': (page) => trap(page, 'warn'),
+  trap: (page) => trap(page, 'active'),
+  async shrine(page) { await page.button(/shrine/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  sealed: (page) => page.button(/break the seal/i),
+  async ambush(page) {
+    await page.button(/break the seal/i);
+    await page.press('KeyG');
+    await page.wait('the ambush', () => page.evaluate(() => window.vaultTest.snapshot().events.some(({ state }) => state === 'active')));
+    await page.evaluate(() => window.vaultTest.advance(0.42));
+  },
+  champion: (page) => page.evaluate(() => window.vaultTest.advance(0.6)),
+  lesson: (page) => page.wait('the lesson', () => page.evaluate(() => Boolean(document.querySelector('.lesson:not([hidden])')))),
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },
   async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
@@ -113,7 +179,11 @@ export async function shootRun(page, saved, config, { restore, capture }) {
   if (!wanted.length) return;
   const spots = await page.evaluate(floorSpots, saved);
   for (const moment of wanted) {
-    await restore(stageInterface(saved, moment, spots));
+    if (EVENT_OF[moment] && !spots.events[EVENT_OF[moment]]) {
+      console.log(`  ${moment}: this floor has none, so there is no picture`);
+      continue;
+    }
+    await restore(stageInterface(saved, moment, spots), { hints: moment === 'lesson' });
     await ACTIONS[moment]?.(page);
     await capture(page, config, moment);
   }

@@ -1,6 +1,9 @@
 import { cancelPlayerAttack } from "../combat.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
 
+/** Whoever takes more than one blow to stagger takes this much more the next time, so that no build holds a guardian down. */
+const HARDENS = 1.25;
+
 function interrupt(world, status) {
   const { targetId } = status;
   if (targetId === "hero") {
@@ -58,6 +61,7 @@ export function createStatuses(world, definitions = STATUSES) {
       if (total < limit) { buildup.set(targetId, total); return false; }
       buildup.delete(targetId);
       lastHeavy.delete(targetId);
+      if (actor.boss || actor.champion) actor.staggerLimit = limit * HARDENS;
     }
     if (!active.has(targetId)) active.set(targetId, new Map());
     active.get(targetId).set(kind, status);

@@ -65,7 +65,7 @@ def curled(pos,deg):
         c=sum(pos['HAND.L' if i==0 else th[i-1]],Vector())/len(pos['HAND.L' if i==0 else th[i-1]]); near=sorted(pos[n],key=lambda p:(p-c).length)[:6]; piv=sum(near,Vector())/6
         for m in th[i:]: pos[m]=[piv+R@(p-piv) for p in pos[m]]
     return pos
-def skeleton(mat,thick=1.4,flesh=None,hands=True,feet=True,legs=True,arms=True,chest_=True):
+def skeleton(mat,thick=1.4,flesh=None,hands=True,feet=True,legs=True,arms=True,chest_=True,pelvis=True):
     J_=lambda n:J[n]
     spine=[n for n in SRC if n.startswith('VERT')]; ribs=[n for n in SRC if n.startswith('RIB') or n=='STERNUM']
     def body_(name,names,ratio,k=1.0):
@@ -75,7 +75,7 @@ def skeleton(mat,thick=1.4,flesh=None,hands=True,feet=True,legs=True,arms=True,c
         V,F=merge(names,pos); return mesh_part(name,V,F,None,mat,lambda co:core_skin(co) if co.z<1.53 else {'neck_01':1-sm(1.56,1.63,co.z),'Head':sm(1.56,1.63,co.z)},ratio,True); rounded(PARTS[-1])
     body_('spine',spine if chest_ else [n for n in spine if n[10] in 'CL'],.26,1.12)
     if chest_: body_('ribs',ribs,.75)
-    body_('pelvis',['PELVIS'],.55)
+    if pelvis: body_('pelvis',['PELVIS'],.55)
     sh=Vector((.212,.055,1.462)); el=Vector((.463,.072,1.452)); wr=Vector((.706,.072,1.452))
     pos={}
     def girdle(n,f): pos[n]=[f(gl(p)) for p in SRC[n][0]]

@@ -1,4 +1,5 @@
 import { STEP } from "../sim/world.mjs";
+import { hazardPhase } from "../zone.mjs";
 
 function snapshot(session, screen) {
   const { world, state } = session;
@@ -14,6 +15,8 @@ function snapshot(session, screen) {
     enemies: world?.enemies.map((enemy) => ({ ...enemy, attack: world.enemyAttacks.get(enemy.id) ?? null,
       statuses: statuses(enemy.id), stagger: world.statuses.buildup.get(enemy.id) ?? 0 })) ?? [],
     projectiles: world?.projectiles ?? [], areas: world?.areas ?? [],
+    events: (world?.floor.events ?? []).map((event) => ({ ...event, state: world.zone.eventStates[event.id] ?? "untouched" })),
+    hazards: (world?.floor.hazards ?? []).map((hazard) => ({ ...hazard, ...hazardPhase(hazard, world.time) })),
   }));
 }
 

@@ -156,6 +156,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .entry .prompt { font-size: .7rem; }
 .entry p { line-height: 1.4; color: #d8cfbe; margin-top: .1rem; }
 .rarity { text-transform: capitalize; }
+.entry .price { color: #ff9e84; }
 .entry .rarity { color: var(--light); }
 .synergy { display: flex; align-items: baseline; gap: .45rem; font-size: .9rem; line-height: 1.4; color: var(--dust); }
 .synergy .icon { font-size: .85rem; transform: translateY(.1em); }

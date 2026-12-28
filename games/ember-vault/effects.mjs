@@ -1,5 +1,6 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
-import { projectileHeight } from "./visuals.mjs";
+import { RISE } from "./combat.mjs";
+import { actorSize, projectileHeight } from "./visuals.mjs";
 import { STEP } from "./sim/world.mjs";
 
 export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 900 });
@@ -67,6 +68,15 @@ const STYLES = {
     "vault-heart": styled({ dust: { ...dust, speed: [1, 2.6], count: 2, size: [0.5, 1.3], life: [0.55, 1], jitter: 0.25, lift: 0.6, color: "#988a7e", opacity: 0.9 },
       bits: { ...sparks, speed: [1.5, 4.5], spread: 0.8, life: [0.5, 1], size: [0.055, 0.02], gravity: 6, lift: 3, color: "#ffc27a", cool: "#7a2a12" } }),
   },
+  // What a trap throws up from each of its plates.
+  trap: {
+    ledge: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.4], size: [0.4, 1.1], life: [0.5, 1], jitter: 0.6, color: "#a89a80", opacity: 0.8 },
+      bits: { ...chips, count: 5, speed: [1.5, 4], spread: 1.1, size: [0.09, 0.075], life: [0.45, 0.8], lift: 3.2, jitter: 0.6 } }),
+    blades: styled({ dust: { ...dust, count: 1, speed: [0.5, 1.4], size: [0.2, 0.55], jitter: 0.5, opacity: 0.4 },
+      bits: { ...sparks, count: 7, speed: [3, 8], spread: 1, size: [0.032, 0.01], lift: 3.5, jitter: 0.7 } }),
+    vent: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.2], spread: 0.6, size: [0.35, 1.1], life: [0.6, 1.2], lift: 2.2, jitter: 0.4, color: "#4a3f3a", opacity: 0.6 },
+      bits: { ...sparks, count: 16, speed: [2, 7], spread: 0.7, life: [0.5, 1.1], size: [0.05, 0.016], gravity: 4, lift: 6, jitter: 0.6, color: "#ffc27a", cool: "#c2370e" } }),
+  },
   ...styled({
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
     fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
@@ -81,7 +91,26 @@ const ASCEND = { life: 1.1, warm: [1, 0.74, 0.36], pale: [1, 0.93, 0.76], up: { 
     ring: { ...dust, count: 14, speed: [2.5, 4.5], spread: 3.2, size: [0.3, 0.9], life: [0.5, 0.9], jitter: 0.3, color: "#c7a878", opacity: 0.6 },
     flash: { size: [0.7, 2.4], life: [0.4, 0.4], color: "#ffd790", opacity: 0.75 },
   }) };
+/** An oath sworn: the same light, cold, and nothing in it falls back down. */
+const SWEAR = { ...ASCEND, life: 1.4, warm: [0.42, 0.86, 0.94], pale: [0.86, 0.97, 1],
+  ...styled({
+    motes: { speed: [0.3, 1.1], spread: 1.5, count: 44, life: [0.8, 1.7], size: [0.045, 0.012], lift: 3, drag: 1.1, jitter: 0.8, color: "#cdf6ff", cool: "#2b7d92", opacity: 1 },
+    ring: { ...dust, count: 12, speed: [2, 4], spread: 3.2, size: [0.3, 0.9], life: [0.6, 1.1], jitter: 0.3, color: "#86a6ac", opacity: 0.5 },
+    flash: { size: [0.7, 2.4], life: [0.45, 0.45], color: "#8fe6f5", opacity: 0.7 },
+  }) };
+/** The ground breaking open over whoever climbs out of it, a seal giving way and a champion taking up its blade. */
+const EVENT = styled({
+  burst: { ...dust, count: 7, speed: [0.9, 2.6], spread: 1.6, size: [0.35, 1], life: [0.5, 1], jitter: 0.3, color: "#8d8272", opacity: 0.85 },
+  clods: { ...chips, count: 9, speed: [2, 4.6], spread: 1, size: [0.095, 0.075], life: [0.45, 0.8], lift: 3.6, jitter: 0.3, color: "#5f564b" },
+  crumbs: { ...chips, count: 3, speed: [1, 2.6], spread: 1.2, size: [0.06, 0.045], life: [0.35, 0.6], lift: 2.4, jitter: 0.45, color: "#5f564b" },
+  haze: { ...dust, count: 2, speed: [0.4, 1.2], spread: 1.6, size: [0.3, 0.8], life: [0.5, 0.9], jitter: 0.4, color: "#8d8272", opacity: 0.6 },
+  seal: { ...motes, count: 60, speed: [2, 6], spread: 3.2, life: [0.5, 1.2], size: [0.05, 0.012], lift: 2.6, drag: 2.4, jitter: 0.6, color: "#ead9ff", cool: "#6b3fb0", opacity: 1 },
+  wake: { ...sparks, count: 40, speed: [2, 6], spread: 3.2, life: [0.5, 1.1], size: [0.045, 0.014], gravity: 3, lift: 4, jitter: 0.5, color: "#ffe2a0", cool: "#a8641c" },
+  ring: { ...dust, count: 18, speed: [3, 5.5], spread: 3.2, size: [0.35, 1.1], life: [0.5, 1], jitter: 0.4, color: "#a59a88", opacity: 0.7 },
+});
 const MAX_STRIKE_SPOTS = 22;
+/** Traps farther from the hero than this are off the screen. */
+const TRAP_SEEN = 16;
 
 const STEEL = [0.55, 0.85, 1];
 const AMETHYST = [0.72, 0.53, 1];
@@ -399,7 +428,7 @@ export function strikeSpots(shape, count, random = Math.random) {
 export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = Math.random }) {
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
-  const deaths = new Map();
+  const deaths = new Map(), risers = new Map();
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -430,10 +459,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     blade = next;
   }
 
-  const sizeOf = (id) => {
-    const actor = actorOf(id);
-    return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
-  };
+  const sizeOf = (id) => actorSize(actorOf(id));
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
@@ -549,16 +575,48 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
     }),
-    on("rpg:level:up", ({ ownerId }) => {
-      const hero = ownerId === "hero" && poseOf("hero");
-      if (!hero) return;
-      ascent = 0;
-      particles.emit(ASCEND.flash, { x: hero.x, y: 1.1, z: hero.z });
-      particles.emit(ASCEND.ring, { x: hero.x, y: 0.12, z: hero.z });
-      particles.emit(ASCEND.motes, { x: hero.x, y: 0.4, z: hero.z });
+    on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") ascend(ASCEND); }),
+    on("vault:oath", () => ascend(SWEAR)),
+    on("vault:enemy:join", ({ id, x, z }) => {
+      risers.set(id, { x, z, next: 0 });
+      particles.emit(EVENT.burst, { x, y: 0.1, z, direction: { x: 0, y: 1, z: 0 } });
+      particles.emit(EVENT.clods, { x, y: 0.1, z, direction: { x: 0, y: 1, z: 0 } });
+    }),
+    on("vault:event:start", ({ kind, x, z }) => {
+      particles.emit(EVENT.ring, { x, y: 0.12, z });
+      particles.emit(kind === "champion" ? EVENT.wake : EVENT.seal, { x, y: 0.9, z });
+    }),
+    on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") particles.emit(kind === "champion" ? EVENT.wake : EVENT.seal, { x, y: 0.6, z }); }),
+    on("vault:hazard:strike", ({ kind, points }) => {
+      const hero = poseOf("hero");
+      for (const { x, z } of points) {
+        if (!hero || Math.hypot(x - hero.x, z - hero.z) > TRAP_SEEN) continue;
+        for (const style of Object.values(STYLES.trap[kind])) particles.emit(style, { x, y: 0.12, z, direction: { x: 0, y: 1, z: 0 } });
+      }
     }),
     on("vault:enemy:death", ({ id }) => deaths.set(id, { landed: false, next: 0.2 })),
   ];
+
+  function ascend(look) {
+    const hero = poseOf("hero");
+    if (!hero) return;
+    ascent = { look, age: 0 };
+    particles.emit(look.flash, { x: hero.x, y: 1.1, z: hero.z });
+    particles.emit(look.ring, { x: hero.x, y: 0.12, z: hero.z });
+    particles.emit(look.motes, { x: hero.x, y: 0.4, z: hero.z });
+  }
+
+  /** Earth keeps falling off whoever is still climbing out of it. */
+  function updateRiser(id, state, dt) {
+    const { rise = 0, hp } = actorOf(id) ?? {};
+    if (!(rise > 0 && hp > 0)) { risers.delete(id); return; }
+    state.next -= dt;
+    if (state.next > 0 || rise > RISE) return;
+    state.next = 0.09;
+    const at = { x: state.x, y: 0.1, z: state.z, direction: { x: 0, y: 1, z: 0 } };
+    particles.emit(EVENT.crumbs, at);
+    particles.emit(EVENT.haze, at);
+  }
 
   function updateDeath(id, state) {
     const pose = poseOf(id);
@@ -628,7 +686,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         if (!pose || pose.attack < CUT.to) swinging = false;
       }
       if (roll) updateRoll(dt);
-      if (ascent !== null && (ascent += dt) >= ASCEND.life) ascent = null;
+      if (ascent && (ascent.age += dt) >= ascent.look.life) ascent = null;
+      for (const [id, state] of risers) updateRiser(id, state, dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {
@@ -648,11 +707,11 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const next = pose && pose.attack >= CUT.to && pose.attack <= CUT.from ? bladeNow() : null;
       if (next) pushBlade(next);
       swing.write(batch, SWING);
-      const risen = ascent === null ? null : poseOf("hero", alpha);
+      const risen = ascent && poseOf("hero", alpha);
       if (risen) {
-        const part = ascent / ASCEND.life, light = Math.min(1, part * 14) * (1 - part) ** 2;
-        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, ASCEND.warm, 0.5 * light, 0, ASCEND.up);
-        batch.sprite(risen.x, 2.8, risen.z, 0.2 - part * 0.12, 4.6, ASCEND.pale, 0.9 * light, 0, ASCEND.up);
+        const { warm, pale, up, life } = ascent.look, part = ascent.age / life, light = Math.min(1, part * 14) * (1 - part) ** 2;
+        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, warm, 0.5 * light, 0, up);
+        batch.sprite(risen.x, 2.8, risen.z, 0.2 - part * 0.12, 4.6, pale, 0.9 * light, 0, up);
       }
       for (const projectile of projectiles) {
         const { kind, x, z, dx, dz } = projectile, y = projectileHeight(projectile);
@@ -671,6 +730,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.clear();
       swing.clear();
       deaths.clear();
+      risers.clear();
       swinging = false;
       roll = ascent = null;
     },

@@ -1,18 +1,14 @@
 import { BOSSES } from "../data.mjs";
-import { enemyKind, packKind } from "../attacks.mjs";
+import { enemyKind } from "../attacks.mjs";
 import { canStandInZone, refitBossHealth } from "../combat.mjs";
 import { generateLegacyFloor } from "../rules.mjs";
 import { blocked, migrateLegacyZone, worldAt } from "../zone.mjs";
+import { createEnemy } from "./enemies.mjs";
+import { prepareEvents } from "./events.mjs";
 import { adoptOffers, openingOffers } from "./offers.mjs";
 
 export function spawnPack(pack, level, multiplier) {
-  return pack.cells.map((cell, index) => {
-    const id = `${pack.id}-${index}`, elite = pack.elite && index === 0;
-    const hp = (25 + level * 8) * multiplier * (elite ? 1.6 : 1);
-    return { id, kind: packKind(id, elite), ...worldAt(cell), hp, maxHp: hp,
-      damage: (5 + level * 2) * multiplier * (elite ? 1.3 : 1), speed: 1.15 + level * 0.1,
-      xp: elite ? 20 : 12, timer: 0.8, elite };
-  });
+  return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: pack.elite && index === 0, point: worldAt(cell), level, multiplier }));
 }
 
 /** The cells around the treasure and the shop, for a hero who already knows where they are. */
@@ -65,6 +61,7 @@ export function prepareZone(data, floor, build, rng, seed) {
   const zone = data.zone;
   zone.layoutVersion ??= 1;
   adoptOffers(zone, floor, data.player.items);
+  if (!zone.eventStates) prepareEvents({ data, floor, build, rng });
   refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * build.stats.enemyMultiplier);
   for (const enemy of [...zone.enemies, zone.boss]) {
     enemy.kind ??= enemyKind(enemy);

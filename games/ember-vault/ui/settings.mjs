@@ -1,12 +1,12 @@
 import { LAYOUTS, layoutOf } from "../controls.mjs";
 import { button, el, openScreen } from "./elements.mjs";
-import { onDevice, prompt, promptText, usingPad } from "./prompts.mjs";
+import { onDevice, prompt, usingPad } from "./prompts.mjs";
 
 const PAD_LIST = [["move", "Move"], ["aim", "Aim. Left alone, the hero faces where it walks"], ["attack", "Attack; hold to keep attacking"], ["skill1", "First skill"], ["skill2", "Second skill"],
   ["ultimate", "Ultimate, at full Focus"], ["dodge", "Dodge"], ["interact", "Open what is near, or enter the portal"], ["tree", "Passive tree"], ["menu", "Menu"]];
 
 /** Applies saved preferences at the start and holds the one settings screen, which the title and the pause menu share. */
-export function createSettings({ session, controls, presentation, version }) {
+export function createSettings({ session, controls, presentation, lessons, version }) {
   const { preferences, saveMeta } = session;
   const { audio } = presentation;
 
@@ -72,18 +72,11 @@ export function createSettings({ session, controls, presentation, version }) {
         el("div", { class: "settings-group slab" },
           el("h3", {}, "Controls"),
           choice("Movement", Object.entries(LAYOUTS).map(([id, { label }]) => [id, label]), () => preferences.controls, (id) => { setControls(id); redraw(); }),
+          choice("Hints", [[true, "Show each once"], [false, "Off"]], () => preferences.hints !== false, lessons.set),
           list)));
   }
   let refreshList = () => {};
   onDevice(() => refreshList());
 
-  /** The first lesson, shown until it is dismissed or the player has dodged once. */
-  function hintLine() {
-    if (usingPad()) return [["move", "move"], ["attack", "attack"], ["dodge", "dodge"]].flatMap(([action, text]) => [el("span", {}, prompt(action), ` ${text}`)]);
-    const attack = preferences.controls === "click" ? ["Click", "move or attack"] : ["Click", "attack"];
-    const move = preferences.controls === "click" ? ["Shift + click", "attack on the spot"] : ["W A S D", "move"];
-    return [move, attack, [promptText("dodge"), "dodge"]].map(([keys, text]) => el("span", {}, el("kbd", { class: "prompt", data: { shape: "key" } }, keys), ` ${text}`));
-  }
-
-  return { show, hintLine };
+  return { show };
 }

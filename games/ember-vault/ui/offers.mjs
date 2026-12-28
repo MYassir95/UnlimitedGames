@@ -7,17 +7,21 @@ import { RARITIES } from "./words.mjs";
 /** Presses this soon after the cards appear were meant for the fight. */
 const ARMED_AFTER = 350;
 
+/** What the prompt says at a chest that nobody has opened. It warns, because opening it cannot be undone. */
+export const SEALED = { title: "Break the seal", note: "Something guards what is inside" };
+
 export const offerPrompt = ({ mode, title, choices }) => {
+  if (mode === "swear") return { title, note: "Power, for a price" };
   const left = choices.filter(({ taken }) => !taken).length;
   const note = mode === "buy" ? `${left} for sale` : left > 1 ? `Choose one of ${left}` : "Take what is inside";
   return { title, note };
 };
 
 /** What a card's foot says and whether it can be taken. */
-export function choiceState({ price, affordable, taken }, gold, selected) {
+export function choiceState({ price, affordable, taken }, gold, selected, swear = false) {
   if (taken) return { state: "taken", text: "Bought" };
   if (!affordable) return { state: "short", text: price > gold ? `${price - gold} more gold needed` : "Out of reach" };
-  if (selected) return { state: "selected", text: price ? `Buy for ${price} gold` : "Take it" };
+  if (selected) return { state: "selected", text: price ? `Buy for ${price} gold` : swear ? "Swear it" : "Take it" };
   return { state: "open", text: price ? `${price} gold` : "Choose" };
 }
 
@@ -38,7 +42,7 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
     if (!session.takeOffer(offerId, choice.id)) { draw(offerId); return; }
     taken?.(choice);
     const offer = session.offers().find(({ id }) => id === offerId);
-    if (!offer || offer.mode === "pick" || offer.choices.every((entry) => entry.taken)) resume();
+    if (!offer || offer.mode !== "buy" || offer.choices.every((entry) => entry.taken)) resume();
     else draw(offerId);
   }
 
@@ -46,19 +50,20 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
   const terms = el("dl", { class: "terms", id: "terms" });
   const explain = (lines) => terms.replaceChildren(...termsIn(lines).map(({ word, text }) => el("div", {}, el("dt", {}, word), el("dd", {}, text))));
 
-  function card(offerId, choice, index, gold) {
-    const { name, kind, rarity = "common", lines, synergies } = wordsFor(choice.entry, buildWith(session, { item: choice.id }));
-    const { state, text } = choiceState(choice, gold, selected === choice.id), steps = RARITIES[rarity] ?? 1;
-    const label = [`${name}, ${rarity}`, ...lines, ...synergies.map((synergy) => `${synergy.active ? "Works with what you have" : "Would work later"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
+  function card(offerId, choice, index, gold, swear) {
+    const { name, kind, rarity = swear ? "oath" : "common", lines, price, synergies } = wordsFor(choice.entry, buildWith(session, { item: choice.id }));
+    const { state, text } = choiceState(choice, gold, selected === choice.id, swear), steps = RARITIES[rarity] ?? 1;
+    const label = [`${name}, ${rarity}`, ...lines, ...price.map((line) => `Its price: ${line}`), ...synergies.map((synergy) => `${synergy.active ? "Works with what you have" : "Would work later"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
     return el("li", { style: { "--index": index } }, button(name, () => press(offerId, choice),
       { "aria-label": label, "aria-describedby": "terms", class: `card slab ${state} ${rarity}`, on: { focus: () => explain(lines), pointerenter: () => explain(lines) }, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
         data: { index: index + 1, ...(index === 0 && { start: "" }) } },
       el("span", { class: "halo" }), el("span", { class: "medal", "aria-hidden": "true" }, icon(choice.entry)),
       el("strong", { class: "card-name" }, name),
-      el("span", { class: "rarity" }, el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · ")),
+      el("span", { class: "rarity" }, swear ? null : el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · ")),
       el("span", { class: "rule" }),
       el("span", { class: "card-change" }, worded(lines[0])),
       lines.slice(1).map((line) => el("span", { class: "card-more" }, worded(line))),
+      price.length ? el("span", { class: "card-price" }, el("b", {}, "Its price"), price.map((line) => el("span", {}, worded(line)))) : null,
       el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(words))))),
       el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text), el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1))));
   }
@@ -66,15 +71,15 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
   function draw(offerId) {
     const offer = session.offers().find(({ id }) => id === offerId);
     if (!offer) { resume(); return; }
-    const { hero } = session.world, pick = offer.mode === "pick" && offer.choices.length > 1;
-    const lead = offer.mode === "buy" ? (offer.choices.length > 1 ? "Each is bought on its own." : "For sale.") : pick ? "Take one. The others are lost." : "Yours, if you want it.";
+    const { hero } = session.world, swear = offer.mode === "swear", pick = offer.mode === "pick" && offer.choices.length > 1;
+    const lead = swear ? "Swear one, and it binds you until this descent ends." : offer.mode === "buy" ? (offer.choices.length > 1 ? "Each is bought on its own." : "For sale.") : pick ? "Take one. The others are lost." : "Yours, if you want it.";
     const root = openScreen("offer", { label: offer.title, back: resume, class: "offer-screen" },
       el("header", { class: "offer-head" }, el("h2", { class: "metal" }, offer.title), el("span", { class: "rule" }), el("p", {}, lead),
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),
-      el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, hero.gold))),
+      el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, hero.gold, swear))),
       terms,
-      el("p", { class: "visually-hidden", "aria-live": "polite" }, selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to take it.` : ""),
-      el("footer", { class: "actions" }, button("Leave it here", resume, { class: "option" }, prompt("back"), "Leave it here")));
+      el("p", { class: "visually-hidden", "aria-live": "polite" }, selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to ${swear ? "swear" : "take"} it.` : ""),
+      el("footer", { class: "actions" }, button(swear ? "Swear nothing" : "Leave it here", resume, { class: "option" }, prompt("back"), swear ? "Swear nothing" : "Leave it here")));
     // The number row picks a card, as the skills it sits above would.
     root.addEventListener("keydown", ({ key, repeat }) => {
       const wanted = !repeat && root.querySelector(`[data-index="${key}"]`);
@@ -88,7 +93,7 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
     open(offer) {
       selected = null;
       armed = now() + ARMED_AFTER;
-      play({ treasure: "chest", shop: "trade" }[offer.kind] ?? "lift");
+      play(offer.mode === "swear" ? "shrine" : { treasure: "chest", shop: "trade", event: "chest" }[offer.kind] ?? "lift");
       draw(offer.id);
     },
   };
