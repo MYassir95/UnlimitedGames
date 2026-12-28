@@ -152,9 +152,10 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
+  let opened = null, begun = false;
   return {
     group, center,
-    update({ zone, time, yaw, focus, pixels }) {
+    update({ zone, staged, time, yaw, focus, pixels }) {
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
       if (drift) drift.userData.pixels.value = pixels * 0.5;
@@ -171,8 +172,14 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
         const distance = away(offer);
         if (distance < (lit?.distance ?? 26)) lit = { distance, position: relic.position, color: kind === "shop" ? "#4fd6a0" : "#ffb347" };
       }
-      portal.visible = Boolean(zone?.bossDefeated);
+      // The portal waits until the guardian has fallen on screen, then opens from the ground up.
+      const open = Boolean(zone?.bossDefeated) && !staged;
+      opened = !open ? null : opened ?? (begun ? time : -Infinity);
+      begun = true;
+      portal.visible = open;
       if (portal.visible) {
+        const grown = 1 - (1 - Math.min(1, (time - opened) / 0.9)) ** 3;
+        portal.scale.set(0.3 + 0.7 * grown, Math.max(0.01, grown), 0.3 + 0.7 * grown);
         portal.userData.update(time, yaw);
         if (Math.hypot(center.x - focus.x, center.z - focus.z) < 26) lit = { position: portal.position, color: "#8db4bd" };
       }

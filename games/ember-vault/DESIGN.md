@@ -332,7 +332,8 @@ scales all of this, and Reset goes back to it. Each blow also pushes the picture
 - Meeting a guardian holds the game. A veil shuts, the picture cuts to a low shot of the
   guardian from the hero's side, it strikes the ground under its name, and the veil shuts again.
   Dodge, attack or interact cuts it short. Nothing in the rules moves meanwhile.
-- A guardian's death runs in slow motion while the camera glides in.
+- A guardian's death runs in slow motion. The camera swings to the side, so neither fighter hides the
+  other, and the portal opens only once the body has fallen.
 - The hero's death does the same until the outcome opens.
 
 `game.mjs` multiplies the time it gives the session by `pace`, and the camera keeps real time.

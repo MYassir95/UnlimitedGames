@@ -216,7 +216,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, staged = false, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -235,7 +235,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
         drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
         const own = actors.get("hero");
-        if (own) own.silhouette.visible = pose.death === 0;
+        if (own) own.silhouette.visible = pose.death === 0 && !staged;
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
@@ -252,7 +252,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       drawProjectiles(projectiles);
       overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
-      const lit = environment.update({ zone, time, yaw: source.yaw, focus: target, pixels });
+      const lit = environment.update({ zone, staged, time, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
       if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;

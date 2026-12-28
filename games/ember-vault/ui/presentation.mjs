@@ -56,7 +56,7 @@ export function createPresentation({ session, view }) {
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
     roar = director.scene ? { id: boss.id, swing: ROARS[boss.kind] ?? "smash", landed: false } : null;
   });
-  bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }); });
+  bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
@@ -66,7 +66,7 @@ export function createPresentation({ session, view }) {
   bus.on("vault:attack:swing", ({ attackerId }) => animations.get(attackerId)?.trigger("attack"));
   bus.on("vault:impact", ({ targetId, attackerId, amount, killing, direction, overTime }) => {
     const target = actorOf(targetId);
-    if (targetId === "hero" && killing) director.stage("defeat", target);
+    if (targetId === "hero" && killing) director.stage("defeat", target, { from: actorOf(attackerId) });
     if (!overTime && preferences.highEffects) {
       const from = targetId === "hero" ? actorOf(attackerId) : null, far = from && Math.hypot(target.x - from.x, target.z - from.z);
       director.push(far ? { x: (target.x - from.x) / far, z: (target.z - from.z) / far } : direction, targetId === "hero" ? 5 : killing || amount >= 25 ? 3.4 : 1.7);
@@ -121,7 +121,7 @@ export function createPresentation({ session, view }) {
   /** `dt` is real time and `paced` how much of it the game itself takes. */
   function begin(dt, playing, paced = dt) {
     smoothing.begin(camera.target, visualTime);
-    framed = { distance: camera.distance, pitch: camera.pitch };
+    framed = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     visualTime += paced || dt;
     effects.update(paced || dt);
     blast.update(paced || dt);
@@ -163,12 +163,12 @@ export function createPresentation({ session, view }) {
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
     const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
-    const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch };
+    const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     camera.setTarget({ x: drawn.target.x + shake.offset.x * sway + kick.x, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway + kick.z });
-    if (framed && !threshold) for (const key of ["distance", "pitch"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;
+    if (framed && !threshold) for (const key of ["distance", "pitch", "yaw"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;
     const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
     const rolled = smoothing.dodge(dodge, drawn.alpha);
-    view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, gestures, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, gestures, staged: !threshold && director.scene !== null, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
       blast: threshold ? null : blast,
       drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });

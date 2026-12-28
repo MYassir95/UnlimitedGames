@@ -12,5 +12,9 @@
 [data-scene="guardian"] .cinema-name { animation: named 2s 1.05s both; }
 @keyframes named { from { opacity: 0; letter-spacing: .12em; } 22% { opacity: 1; } 74% { opacity: 1; } to { opacity: 0; letter-spacing: 0; } }
 #hud { transition: opacity .3s; }
-[data-scene="guardian"] #hud, [data-scene="defeat"] #hud { opacity: 0; }
+[data-scene="guardian"] #hud, [data-scene="triumph"] #hud, [data-scene="defeat"] #hud { opacity: 0; }
+[data-scene="triumph"] .cinema i { transform: scaleY(.62); transform-origin: top; }
+[data-scene="triumph"] .cinema i:last-child { transform-origin: bottom; }
+[data-scene="triumph"] .cinema-name { animation: named 2.6s .4s both; }
+[data-scene="triumph"] .cinema-name b { color: #ffd9a0; }
 [data-scene="guardian"] #numbers { visibility: hidden; }

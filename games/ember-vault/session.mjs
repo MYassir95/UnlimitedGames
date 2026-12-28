@@ -155,7 +155,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       if ((world.zone.blows ?? 0) === world.zone.blowsAtSeal) deed("untouched", 1);
       world.runtime.health.heal("hero", world.stats.health * 0.25, "guardian-defeated");
       unlock("boss", { boss: enemy.id });
-      message = "The guardian has fallen. Enter the portal.";
+      message = "The portal is open.";
     } else message = `Enemy defeated. +${enemy.xp} XP, +${gold} gold.`;
     if (enemy.elite) dropSpoils(enemy);
   }

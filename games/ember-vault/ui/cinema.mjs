@@ -12,7 +12,8 @@ export function createCinema({ bus }) {
     if (scene) document.body.dataset.scene = scene;
     else delete document.body.dataset.scene;
     if (!guardian) return;
-    name.textContent = BOSSES.find(({ id }) => id === guardian)?.name ?? "";
-    title.textContent = `Guardian of ${placeName(floor)}`;
+    const called = BOSSES.find(({ id }) => id === guardian)?.name ?? "";
+    name.textContent = scene === "triumph" ? `${called} has fallen` : called;
+    title.textContent = scene === "triumph" ? "" : `Guardian of ${placeName(floor)}`;
   });
 }

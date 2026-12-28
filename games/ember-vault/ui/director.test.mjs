@@ -87,6 +87,17 @@ test("a victory is slow for a moment and the camera glides, never cuts", () => {
   assert.equal(camera.pitch, PLAY_VIEW.pitch);
 });
 
+test("a fall is seen from the side, by the shorter way round", () => {
+  const { camera, director, run } = setUp();
+  director.stage("defeat", hero, { from: { x: 0.5, z: -3 } });
+  run(SCENES.defeat.arrive + 0.1);
+  const seen = { x: Math.sin(camera.yaw), z: Math.cos(camera.yaw) };
+  assert.ok(Math.abs(seen.x * 0.5 - seen.z * 3) / Math.hypot(0.5, 3) < 0.02, "neither stands in front of the other");
+  assert.ok(Math.abs(camera.yaw) < Math.PI / 2 + 0.01);
+  director.end();
+  assert.equal(camera.yaw, PLAY_VIEW.yaw);
+});
+
 test("a new zone ends any scene and lifts the veil", () => {
   const { camera, director, heard, run } = setUp();
   director.stage("guardian", { x: 6, z: 0 }, { from: hero });
