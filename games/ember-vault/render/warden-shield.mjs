@@ -17,11 +17,13 @@ export function createShieldFit({ named, place, facing, aim, turn }) {
     // drops beside a bent knee during the recovery.
     const gap = centre.x - chest.x + Math.max(0, centre.z - chest.z - 0.14);
     const free = Math.max(0, Math.min(1, (wrist.distanceTo(place(named.weapon, outward)) - 0.16) * 7));
-    if (gap < 0.38 && free > 0) {
+    const ready = Math.max(0, Math.min(1, (chest.y - centre.y) * 6, (chest.y - 1) * 6));
+    if ((gap < 0.38 || ready > 0) && free > 0) {
       place(named.upperarm_l, outward);
       arm.subVectors(centre, outward).normalize();
       outward.copy(arm);
-      outward.x += free * Math.min(1.25, (0.38 - gap) * 4);
+      outward.x += free * Math.max(0, Math.min(1.25, (0.38 - gap) * 4));
+      outward.z += ready * free * 0.68;
       turn(named.upperarm_l, q.setFromUnitVectors(arm, outward.normalize()));
       place(named.lowerarm_l, centre).lerp(place(named.hand_l, wrist), 0.62);
     }
@@ -32,7 +34,7 @@ export function createShieldFit({ named, place, facing, aim, turn }) {
     normal.y *= 0.08;
     normal.addScaledVector(left, 0.36);
     normal.x += 0.36 - 0.34 * driving + 1.1 * (1 - free);
-    normal.z += 0.24;
+    normal.z += 0.24 + 0.54 * ready;
     normal.normalize();
     // Tip the top edge back slightly. Keep the point above the ground
     // through the roll and let the shield settle flat on the fallen arm.
