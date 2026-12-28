@@ -371,6 +371,26 @@ test("Snare marks a guardian without stopping it or interrupting its wind-up", (
   assert.equal(world.statuses.get(boss.id, "stagger"), undefined);
 });
 
+test("Arrow Rain holds its ground for four seconds while the Ranger moves and shoots", () => {
+  const world = practice("ranger", 16);
+  const hits = record(world, "impact"), shots = record(world, "projectile:spawn");
+  world.runtime.health.register({ id: "one", health: 500, maxHealth: 500 });
+  const outside = another(world, 12, 16);
+  cast(world, "ultimate", { x: 8, z: 25 });
+  play(world, 230, { move: { x: 1, z: 0 }, attack: true, aim: { x: 0, z: -1 } });
+  assert.equal(world.areas[0].z, 16);
+  assert.ok(world.hero.x > 20);
+  assert.ok(shots.length >= 3);
+  assert.equal(hits.length, 7);
+  assert.ok(hits.every((hit) => hit.overTime && hit.amount === world.stats.damage * 1.05));
+  play(world, 12);
+  assert.equal(hits.length, 8);
+  assert.equal(hits.at(-1).overTime, false);
+  assert.equal(hits.at(-1).amount, world.stats.damage * 2.2);
+  assert.equal(world.areas.length, 0);
+  assert.equal(outside.hp, 100);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;

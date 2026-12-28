@@ -38,4 +38,14 @@ export const RANGER = {
           statuses: [{ kind: "root", duration: 2 }, mark], bossStatuses: [mark] });
     },
   },
+  ultimate: {
+    id: "arrow-rain", name: "Arrow Rain", cost: 100, cooldown: 15, cast: 0.36,
+    description: "Rain eight volleys on a patch of ground over 4 s. Move and shoot while they fall.",
+    range: 8, radius: 3.8, damage: 1.05, finish: 2.2,
+    land(world, cast, skill) {
+      heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
+        { ...ground(world, cast, skill.range), duration: 4, interval: 0.5,
+          finale: { damage: world.stats.damage * skill.finish, statuses: [stagger(32, 1)] } });
+    },
+  },
 };

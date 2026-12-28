@@ -73,11 +73,12 @@ export function createPresentation({ session, view }) {
     if (skill !== "fan-of-arrows") audio.play(cue, { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
   });
   bus.on("vault:area:burst", ({ kind, x, z }) => {
-    const cue = { reprisal: "hit", "hollow-star": "shatter", "rift-step": "bolthit", starfall: "shatter", snare: "arrowhit" }[kind];
+    const cue = { reprisal: "hit", "hollow-star": "shatter", "rift-step": "bolthit", starfall: "shatter", snare: "arrowhit", "arrow-rain": "arrowhit" }[kind];
     if (cue) audio.play(cue, { at: { x, z }, rate: 0.76 });
   });
   bus.on("vault:area:tick", ({ kind, x, z }) => {
     if (kind === "starfall") audio.play("cast", { at: { x, z }, rate: 1.25, gain: 0.55 });
+    if (kind === "arrow-rain") audio.play("bow", { at: { x, z }, rate: 1.16, gain: 0.55 });
   });
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });

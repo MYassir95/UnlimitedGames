@@ -36,10 +36,13 @@ export function createBlast({ bus, poseOf, actorOf }) {
       flash(lights[cast.classId][Number(cast.slot === "ultimate")], cast);
     }),
     bus.on("vault:area:burst", (area) => {
-      const light = { reprisal: "bastion", "rift-step": "arcane", "hollow-star": "star", starfall: "star", snare: "silver" }[area.kind];
+      const light = { reprisal: "bastion", "rift-step": "arcane", "hollow-star": "star", starfall: "star", snare: "silver", "arrow-rain": "rain" }[area.kind];
       if (light) flash(light, area);
     }),
-    bus.on("vault:area:tick", (area) => { if (area.kind === "starfall") flash("arcane", area); }),
+    bus.on("vault:area:tick", (area) => {
+      if (area.kind === "starfall") flash("arcane", area);
+      if (area.kind === "arrow-rain") flash("silver", area);
+    }),
     bus.on("vault:impact", ({ targetId, x, z, killing, projectileKind, overTime }) => {
       if (overTime && !killing) return;
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });

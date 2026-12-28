@@ -104,7 +104,7 @@ async function encounter(page, url, saved, moment, config) {
 const phases = {
   warden: [[0.08, 0.18], [0.03, 0.24], [1.32, 5.85]],
   arcanist: [[0.2, 0.62], [0.85, 1.86], [1.4, 3.08]],
-  ranger: [[0.11, 0.3], [0.25, 0.6], [1.9, 3.9]],
+  ranger: [[0.11, 0.3], [0.25, 0.6], [1.9, 4.08]],
 };
 
 async function skillShots(page, url, saved, config) {

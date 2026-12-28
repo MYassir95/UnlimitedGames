@@ -91,7 +91,7 @@ const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
   "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
-  snare: "ranger",
+  snare: "ranger", "arrow-rain": "ranger",
 };
 const TAU = Math.PI * 2;
 
@@ -221,12 +221,49 @@ function trap(batch, at, radius, height, twist, opacity) {
   }
 }
 
-function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts) {
+const SHAFT = [0.47, 0.32, 0.2];
+const RAIN_AXIS = { x: -0.5, y: 1, z: 0.22 };
+
+// Keep each arrow embedded for a fraction of a beat before it fades. The same
+// points on the shaft place its fletching and trail throughout the fall.
+function arrowRain(batch, area, time, fade = 1) {
+  const radius = area.shape.radius;
+  for (let i = 0; i < 32; i++) {
+    const beat = time / area.interval - i / 32, wave = Math.floor(beat);
+    if (wave < 0) continue;
+    const part = beat - wave, y = Math.max(0, 7 - 12 * part);
+    const angle = 2.4 * i + wave * 1.24, distance = radius * Math.sqrt((i + 0.5) / 32);
+    const x = area.x + Math.cos(angle) * distance, z = area.z + Math.sin(angle) * distance;
+    const alpha = Math.min(1, (1 - part) * 5) * fade;
+    const along = (height, width, length, color, solid, opacity) => {
+      const h = y + height;
+      batch.sprite(x + h * RAIN_AXIS.x, h, z + h * RAIN_AXIS.z, width, length, color, opacity * alpha, solid, RAIN_AXIS);
+    };
+    along(0.54, 0.047, 0.85, SHAFT, 1, 1);
+    along(0.96, 0.076, 0.25, SILVER, 1, 1);
+    if (y > 0) along(1.3, 0.058, 1.6, SILVER, 0, 0.82);
+    else batch.sprite(x, 0.1, z, 0.3, 0.17, PEARL, alpha * (1 - part));
+  }
+}
+
+function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, release) {
+  const rain = cast ?? release;
+  if (rain?.skill === "arrow-rain") {
+    const loft = cast ? age * 0.7 : 0.7 + 4 * (1 - release.life / 0.22);
+    for (let i = -3; i <= 3; i++) {
+      const x = rain.aim.x + i * 0.18 * rain.aim.z, z = rain.aim.z - i * 0.18 * rain.aim.x;
+      batch.sprite(pose.x + x * 1.2, 1.1 + loft, pose.z + z * 1.2, 0.08, 0.72 + loft * 0.28, SILVER, 0.97, 0, UP);
+    }
+  }
   if (cast?.skill === "snare") {
     const at = { x: pose.x + cast.aim.x * 0.8, z: pose.z + cast.aim.z * 0.8 };
     trap(batch, at, 0.4, 0.65 + age * 0.5, age, 1);
   }
   for (const area of world.areas) {
+    if (area.kind === "arrow-rain") {
+      arc(batch, area, area.shape.radius, SILVER, { left: area.remaining / area.duration, width: 0.18 });
+      arrowRain(batch, area, area.duration - area.remaining);
+    }
     if (area.kind !== "snare") continue;
     const left = area.remaining / area.duration, { origin } = area;
     arc(batch, area, area.shape.radius, SILVER, { left });
@@ -236,6 +273,10 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts) {
   for (const area of bursts) {
     const left = area.life / 0.32;
     if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
+    if (area.kind === "arrow-rain") {
+      arrowRain(batch, { ...area, interval: 0.5 }, area.duration + 0.32 - area.life, left);
+      arc(batch, area, area.shape.radius * (1 - left ** 3), SILVER, { opacity: left, width: 0.22 });
+    }
   }
   for (const foe of world.enemies) {
     const mark = world.statuses.get(foe.id, "mark");
@@ -599,7 +640,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
-        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, bursts);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, bursts, release);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
