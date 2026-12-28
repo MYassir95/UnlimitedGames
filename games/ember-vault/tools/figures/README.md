@@ -63,3 +63,14 @@ The reel peaks at 5. Hold the slump at 16–21 and recover by 30.
 | bulwark | `advance` holds the shield across the front. `shove` drives it forward. | Left-hand shield hits at 17, sword stays back. |
 | stalker | `crouch` holds both hooks low. `prowl` is the crouched run on the 22-frame running stride. | `leap` coils at 11, clears the ground at 15 and lands at 19. |
 | bearer | `laden` stoops under the fire cage. `trudge` uses the 32-frame walking stride. | `burst` folds up at 16 and opens at 20. Centre the blast on the carrier. |
+
+## Skill clips
+
+`skill_motion.py` adds short actions on the same rig. The caller supplies
+displacement, projectiles, skill effects and transitions back to locomotion.
+
+| Figure | Frames |
+|---|---|
+| Warden | `bash` leads with the armoured left forearm at 11. The model has no shield prop. `earthsplitter` raises the sword with both hands at 10 and strikes the ground at 16. `bastion` holds guard on a 40-frame loop. |
+| Arcanist | Start `blink` at the exit, catch at 4 and recover by 15. `channel` raises both arms by 12, sustains on 12–24 and lowers by 32. |
+| Ranger | Release the spread in `fan` and the high shot in `rain` at 10 from the left-hand bow. `snare` throws low from the right hand at 11. Hide the shaft after release and during the trap throw. |

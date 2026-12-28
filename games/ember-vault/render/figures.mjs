@@ -26,6 +26,13 @@ export const SWINGS = {
 /** The dodge roll: 0 to 1 covers the ground, and the rest is getting back up while already free to act. */
 export const ROLL = { clip: "roll", keys: [[0, 3], [0.55, 14], [1, 21], [1.5, 25]], fade: [0.12, 1, 1.5] };
 
+// Skill clips from skill_motion.py use the same zero-based frames.
+// Warden: bash leads with the left arm on 11, earthsplitter grounds the blade
+// on 16, bastion loops 0–40 while guarded.
+// Arcanist: blink catches the landing on 4, channel opens at 12 and loops
+// 12–24 for a sustained cast.
+// Ranger: fan and rain release on 10 (spread and upward respectively).
+// Hide the held arrow after release, and throughout snare, a low throw at 11.
 // Shared stagger interrupts a swing. Reel back on 5, hold the exposed slump
 // between 16 and 21 for a long opening, then blend back to the stance by 30.
 export const FIGURES = {

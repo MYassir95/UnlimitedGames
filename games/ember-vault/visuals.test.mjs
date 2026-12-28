@@ -112,6 +112,26 @@ test("stagger reels back, buckles at the knees and recovers on planted feet", ()
   assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
 });
 
+test("the Warden charges behind the left arm and strikes the ground with both hands on the hilt", () => {
+  const guard = clipPose("bastion", 12), charge = clipPose("bash", 11);
+  assert.ok(charge("hand_l").z > guard("hand_l").z + 0.25);
+  const puppet = createPuppet(motion);
+  puppet.lay("earthsplitter", 16, [1, 1, 1], false);
+  const tip = puppet.named.weapon.localToWorld(new Vector3(0, FIGURES.warden.reach, 0));
+  assert.ok(Math.abs(tip.y) < 0.08 && tip.z > 1.1);
+  assert.ok(puppet.named.weapon.getWorldPosition(new Vector3()).distanceTo(puppet.named.bow.getWorldPosition(new Vector3())) < 0.15);
+});
+
+test("blink catches low, channel raises both arms, and the Ranger has three distinct releases", () => {
+  assert.ok(clipPose("blink", 4)("Head").y < clipPose("blink", 15)("Head").y - 0.18);
+  const raised = clipPose("channel", 12);
+  for (const hand of ["hand_l", "hand_r"]) assert.ok(raised(hand).y > raised("Head").y);
+  const fan = clipPose("fan", 10), rain = clipPose("rain", 10);
+  assert.ok(fan("bow").z > fan("nock").z + 0.55);
+  assert.ok(rain("bow").y > rain("nock").y + 0.3);
+  assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
+});
+
 test("each counted step is a foot reaching the ground, in either direction", () => {
   for (const [kind, speed, forward] of [["warden", 1.5, 1], ["warden", 4, 1], ["ranger", 4, -1]]) {
     const actor = figure(kind), lowest = { footL: Infinity, footR: Infinity }, landings = [];
