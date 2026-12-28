@@ -557,7 +557,10 @@ const use = ({ kind }) => (kind === "portal" ? nextFloor() : takeItem(kind));
 /** Names the one thing the interact key would use, standing on it. Called for every picture, so it follows the camera. */
 function drawPrompt() {
   const [thing] = data?.zone && run.state?.status === "active" && !overlay.children.length ? inReach() : [];
-  const at = thing && onScreen(thing.x, thing.kind === "portal" ? 2.6 : 1.7, thing.z);
+  // Under the object when the hero stands beside or behind it, so the prompt never covers him.
+  const hero = thing && onScreen(data.player.x, 0, data.player.z), foot = thing && onScreen(thing.x, 0, thing.z);
+  const below = hero && foot && hero.y < foot.y + 4;
+  const at = below ? foot : thing && onScreen(thing.x, thing.kind === "portal" ? 2.6 : 1.7, thing.z);
   prompt.hidden = !at;
   if (!at) return;
   prompt.style.left = `${at.x}%`;
@@ -567,6 +570,7 @@ function drawPrompt() {
   if (name.textContent !== text) name.textContent = text;
   if (small.textContent !== detail) small.textContent = detail;
   prompt.classList.toggle("refused", !thing.allowed);
+  prompt.classList.toggle("below", below);
 }
 
 /** Ends the descent for good. `early` when the player chose to: it pays less and counts for no unlock. */
