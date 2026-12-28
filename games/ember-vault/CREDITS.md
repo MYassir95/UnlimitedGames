@@ -21,7 +21,7 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 ## Characters and monsters
 
 The figures (`arcanist`, `archer`, `acolyte`, `bulwark`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
-`husk`, `ranger`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
+`husk`, `ranger`, `stalker`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
 were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
 Armour, cloth, weapons and materials are our own; the parts below come from
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) packs, as stated on
@@ -33,8 +33,8 @@ each source page, and were recoloured, reshaped and reduced.
 | [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit and the hoods of `archer`, `arcanist` and `cultist` |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Quaternius | idle, walk, run, roll, sword, hit and death clips |
 | [Universal Animation Library 2](https://opengameart.org/content/universal-animation-library-2) | Quaternius | shambling, lurking and clawing clips |
-| [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of `husk`, `elite`, `hollow-king`, `bulwark` and `archer` |
-| [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of `husk`, `elite`, `hollow-king` and `archer` |
+| [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of `husk`, `elite`, `hollow-king`, `bulwark`, `archer` and `stalker` |
+| [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of `husk`, `elite`, `hollow-king`, `archer` and `stalker` |
 
 ## Fonts
 

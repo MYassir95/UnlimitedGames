@@ -59,3 +59,4 @@ the upper body during travel. Frames count from zero at 24 fps.
 | archer | `hunter` carries a low bow. `shoot` draws it to the jaw. | Release at 17 from the left-hand bow. The hand and weapon share the shaft weight, so turning the weapon through half a turn collapses it at 18. |
 | acolyte | `prayer` keeps the censer low. `ritual` raises both hands. | Mark at 20 with the coal over the target line. |
 | bulwark | `advance` holds the shield across the front. `shove` drives it forward. | Left-hand shield hits at 17, sword stays back. |
+| stalker | `crouch` holds both hooks low. `prowl` is the crouched run on the 22-frame running stride. | `leap` coils at 11, clears the ground at 15 and lands at 19. |

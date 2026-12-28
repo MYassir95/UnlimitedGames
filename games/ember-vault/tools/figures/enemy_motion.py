@@ -46,3 +46,26 @@ action('shove',[(0,wall(0,1.04)),(8,wall(0,1.00,.34,sink=.05,turn=11,lean=5)),
                 (13,wall(0,.98,.30,sink=.08,turn=16,lean=8)),
                 (17,wall(0,1.065,.81,step=.12,turn=-18,lean=21)),
                 (20,wall(0,1.10,.77,step=.125,turn=-14,lean=17)),(30,wall(0,1.04))])
+
+# The knives point to either side in the low run, then converge on landing.
+def knives(r,l,out=.64,pitch=-.32):
+    def grip(p,x):
+        return (p,(x,.48,-.08),(x*.12,-.3,-1),(x*out,-1,pitch),True)
+    return dict(right=grip(r,-1),left=grip(l,1))
+def crouch(f,y):
+    return dict(base=('guard',f),sink=.042,lean=31,look=(0,8),
+                **knives((-.43,-.245,.69+y),(.48,-.535,.74+y)))
+action('crouch',[(0,crouch(0,0)),(18,crouch(18,.035)),(40,crouch(0,0))])
+
+def prowl(f):
+    wave=math.cos(f*math.tau/22)
+    return dict(base=('run',f%22),lean=23,sink=.095,look=(0,8),
+                **knives((-.41,-.39-.23*wave,.83+.10*wave),(.41,-.39+.23*wave,.83-.10*wave)))
+action('prowl',[(f,prowl(f)) for f in range(0,23,2)])
+coil=dict(sink=.175,lean=52,look=(0,4),**knives((-.53,.06,.65),(.58,-.06,.68),.98,.15))
+spring=dict(base=('run',8),air=True,sink=-.18,lean=26,look=(0,13),
+            **knives((-.58,-.48,1.53),(.58,-.39,1.49),.25,-.2))
+lunge=dict(step=.19,sink=.10,lean=45,look=(0,13),
+           **knives((-.22,-.92,.82),(.16,-.95,.79),-.27,-.23))
+action('leap',[(0,crouch(0,0)),(8,coil),(11,coil),(15,spring),(19,lunge),
+               (22,{**lunge,'sink':.155,'lean':49}),(32,crouch(0,0))])
