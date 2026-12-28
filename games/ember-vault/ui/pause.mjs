@@ -10,9 +10,10 @@ const number = (value) => String(Number(value.toFixed(1)));
 
 /** One carried thing with what it does, and which of its pairings are at work. */
 export function entryLine(entry, build) {
-  const { name, rarity, lines, synergies } = wordsFor(entry, build);
+  const { name, rarity, lines, price, synergies } = wordsFor(entry, build);
   return el("li", { class: "entry" }, el("span", { class: `tile ${rarity ?? ""}`, "aria-hidden": "true" }, icon(entry)),
     el("div", {}, el("b", {}, name), rarity ? el("small", { class: "rarity" }, rarity) : null, el("p", {}, worded(lines[0])),
+      price.map((line) => el("p", { class: "price" }, worded(line))),
       synergies.filter(({ active }) => active).map(({ text }) => el("p", { class: "synergy active" }, icon("check"), el("span", {}, worded(text))))));
 }
 
@@ -22,7 +23,7 @@ const skillLine = ({ slot, name, description, cost, ...skill }) => el("li", { cl
 export function createPause({ session, showTree, showSettings, showTitle }) {
   return function show() {
     const run = buildOf(session), { floor, maxFloors } = session.state, { hero, build } = session.world, { stats } = build;
-    const entries = [run.relic, ...run.items].filter(Boolean), skills = skillsOf(run.hero.id);
+    const entries = [run.relic, ...run.items, ...run.oaths].filter(Boolean), skills = skillsOf(run.hero.id);
     const measures = [["Health", `${Math.max(0, Math.ceil(hero.hp))} / ${Math.round(stats.health)}`], ["Damage", number(stats.damage)], ["Range", `${number(stats.range)} m`], ["Speed", `${number(stats.speed)} m/s`]];
     openScreen("menu", { label: "Paused", back: resume, class: "pause-screen veiled" },
       el("nav", { class: "menu", "aria-label": "Paused" },

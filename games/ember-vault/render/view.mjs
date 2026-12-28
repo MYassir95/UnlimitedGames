@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, hitFlash, projectileHeight, windupState } from "../visuals.mjs";
+import { actorSize, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
@@ -251,7 +251,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id), gesture = gestures?.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
@@ -264,7 +264,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, staged, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
-      if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
+      if (lit) { feature.position.set(lit.position.x, lit.position.y || 1.3, lit.position.z); feature.color.set(lit.color); }
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;
       batch.clear();
       drawEffects?.(batch);

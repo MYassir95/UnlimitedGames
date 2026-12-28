@@ -6,6 +6,7 @@ import { BEHAVIOURS } from "./behaviours.mjs";
 import { createBonuses } from "./bonuses.mjs";
 import { connectDamage, hit } from "./damage.mjs";
 import { updateEnemies } from "./enemies.mjs";
+import { createEvents } from "./events.mjs";
 import { addFocus } from "./focus.mjs";
 import { createHazards } from "./hazards.mjs";
 import { createControlState, updateHero } from "./hero.mjs";
@@ -39,6 +40,14 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     shoot: (spec) => shoot(world, spec),
     area: (spec) => createArea(world, spec),
     addFocus: (amount) => addFocus(hero, amount),
+    /** An enemy that arrives while the zone is played. It is saved with the others. */
+    join(enemy) {
+      zone.enemies.push(enemy);
+      enemies.push(enemy);
+      actors.set(enemy.id, enemy);
+      runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
+      bus.emit("vault:enemy:join", { id: enemy.id, kind: enemy.kind, x: enemy.x, z: enemy.z });
+    },
     resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; },
     setBuild(next) {
       const previousHealth = world.stats.health;
@@ -61,6 +70,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
       if (hero.hp > 0) updateAreas(world, dt);
       if (hero.hp > 0) updateEnemies(world, dt);
       if (hero.hp > 0) world.hazards.update();
+      if (hero.hp > 0) world.events.update();
       if (hero.hp > 0) world.statuses.update(dt, previous);
       if (hero.x !== x || hero.z !== z) revealMap(world);
       return "played";
@@ -71,6 +81,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
   world.skills = createSkills(world, skills);
   world.bonuses = createBonuses(world);
   world.hazards = createHazards(world);
+  world.events = createEvents(world);
   const disconnect = connectDamage(world);
   const disconnectTriggers = connectTriggers(world, actions);
   world.setBuild(build);

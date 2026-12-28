@@ -14,8 +14,10 @@ function begin(options, store = createSaveStore({ storage: null })) {
 }
 const goTo = ({ world }, { x, z }) => Object.assign(world.hero, { x, z });
 const saved = (session, id) => session.world.zone.offers.find((offer) => offer.id === id);
+/** Shrines hold oaths, which events.test.mjs covers. */
+const itemOffers = ({ world }) => world.zone.offers.filter(({ event }) => !event);
 const killElite = (session) => {
-  const { world } = session, elite = world.enemies.find((enemy) => enemy.elite);
+  const { world } = session, elite = world.enemies.find((enemy) => enemy.elite && !enemy.event);
   world.hit({ attackerId: "hero", targetId: elite.id, amount: 9999 });
   return elite;
 };
@@ -97,8 +99,8 @@ test("offers are seeded, never repeat within a zone and never hold what is owned
     const { session } = begin({ classId, seed: `many-${n}` });
     for (let floor = 1; floor <= 2; floor++) {
       killElite(session);
-      const { hero, zone, build } = session.world;
-      const offered = zone.offers.flatMap(({ choices }) => choices.map(({ id }) => id));
+      const { hero, build } = session.world;
+      const offered = itemOffers(session).flatMap(({ choices }) => choices.map(({ id }) => id));
       assert.equal(offered.length, 9);
       assert.equal(new Set(offered).size, 9);
       for (const id of offered) {
@@ -107,7 +109,7 @@ test("offers are seeded, never repeat within a zone and never hold what is owned
         assert.ok(!item.unlock, `${id} is still locked`);
         assert.ok(suitsBuild(item, { classId, entries: build.entries }), `${id} for ${classId}`);
       }
-      for (const kind of ["treasure", `spoils:${session.world.enemies.find((enemy) => enemy.elite).id}`]) {
+      for (const kind of ["treasure", `spoils:${session.world.enemies.find((enemy) => enemy.elite && !enemy.event).id}`]) {
         const offer = saved(session, kind);
         goTo(session, offer);
         assert.equal(session.takeOffer(offer.id, offer.choices[n % 3].id), true);
@@ -127,7 +129,7 @@ test("rare items come up more often further down, but never become the rule", ()
     let rare = 0, total = 0;
     for (let n = 0; n < 60; n++) {
       const { session } = begin({ classId: "warden", seed: `rarity-${n}`, floor });
-      for (const { choices } of session.world.zone.offers) for (const { id } of choices) {
+      for (const { choices } of itemOffers(session)) for (const { id } of choices) {
         total++;
         if (ITEMS.find((item) => item.id === id).rarity === "rare") rare++;
       }

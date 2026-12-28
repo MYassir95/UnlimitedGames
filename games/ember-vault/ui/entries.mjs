@@ -1,4 +1,4 @@
-import { CLASSES, ITEMS, RELICS } from "../data.mjs";
+import { CLASSES, ITEMS, OATHS, RELICS } from "../data.mjs";
 import { describe, TERMS } from "../describe.mjs";
 import { buildFor } from "../sim/build.mjs";
 import { tidy } from "./words.mjs";
@@ -7,10 +7,13 @@ const heroOf = (classId) => CLASSES.find((entry) => entry.id === classId);
 
 /** An entry in the words of `describe.mjs`, ready to be set: `lines[0]` says what changes in play. */
 export function wordsFor(entry, build) {
-  const { lines, synergies, ...words } = describe(entry, { build });
+  const { lines, synergies, price = [], ...words } = describe(entry, { build });
   // Pairings at work first: they are the ones that decide a choice.
-  return { ...words, lines: lines.map(tidy), synergies: synergies.map(({ text, active }) => ({ text: tidy(text), active })).sort((a, b) => b.active - a.active) };
+  return { ...words, lines: lines.map(tidy), price: price.map(tidy), synergies: synergies.map(({ text, active }) => ({ text: tidy(text), active })).sort((a, b) => b.active - a.active) };
 }
+
+/** What the hero has sworn in this run, in the order it was sworn. */
+export const oathsOf = ({ oaths = [] }) => oaths.map((id) => OATHS.find((oath) => oath.id === id)).filter(Boolean);
 
 /** The build as it would be with one more item or passive, so that a choice can show the pairings it would bring to life. */
 export function buildWith({ world, meta }, { item, node }) {

@@ -116,7 +116,13 @@ function checkGround(zone, label) {
   }
   const points = [treasure, shop, ...events.map((event) => event.cell), ...encounters.flatMap((p) => p.cells)];
   assert.equal(new Set(points.map(key)).size, points.length);
-  for (const cell of points) {
+  // A chest or a shrine stands on its cell, with room to walk all the way round it. A champion only stands guard.
+  const standing = events.filter(({ kind }) => kind !== "champion").map(({ cell }) => cell), around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x, y]));
+  for (const cell of standing) for (const [dx, dy] of around) {
+    const { x, z } = worldAt({ x: cell.x + dx, y: cell.y + dy });
+    assert.equal(canStandInZone(zone, x, z), Boolean(dx || dy), label);
+  }
+  for (const cell of points.filter((point) => !standing.includes(point))) {
     assert.ok(steps[key(cell)] > 0 && distance(cell, entrance) > 8, label);
     assert.ok(distance(cell, arena.center) > arena.radius + 1, label);
     const { x, z } = worldAt(cell);
@@ -128,6 +134,7 @@ function checkGround(zone, label) {
     }));
     assert.ok((rolls[0] || rolls[2]) && (rolls[1] || rolls[3]), label);
   }
+  for (const cell of standing) assert.ok(steps[key(cell)] > 0 && distance(cell, entrance) > 8 && distance(cell, arena.center) > arena.radius + 1, label);
   assert.ok(encounters.length >= 5 && encounters.length <= 7);
   assert.equal(encounters.filter((p) => p.elite).length, 1);
   assert.equal(new Set(encounters.map((p) => p.id)).size, encounters.length);

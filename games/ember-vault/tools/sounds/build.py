@@ -274,7 +274,74 @@ def vent() -> np.ndarray:
     )
 
 
+def unseal() -> np.ndarray:
+    """Chains fall, the lid grinds, and a horn that no one has blown for years answers from below."""
+    length = 2.8
+    horn = sum(tone(pitch * (1 + 0.004 * np.sin(2 * np.pi * 4.3 * clock(length))), length) / (1 + i) for i, pitch in enumerate([65.4, 98, 130.8, 196]))
+    return room(layers(
+        length,
+        (0, metal("metal_slam_01", 0.9), -13),
+        (0.02, rpg("chain_01", 0.8), -17),
+        (0.05, take("stone-door", "stone_door", 0, 1.8, 0.8), -15),
+        (0, boom(46, 0.16, 1.2, 1.3), -8),
+        (0.3, horn[: seconds(2.4)] * swell(2.4, 0.5, 1.4), -14),
+    ), 1.9, 0.3, 2400)
+
+
+def rise(index: int) -> np.ndarray:
+    """Earth breaks open, and something pulls itself out."""
+    return layers(
+        1.3,
+        (0, take("breaking-rock", "rock_break", rate=0.55 + 0.07 * index), -15),
+        (0.05, band(noise(1.1, 160 + index), 80, 480) * swell(1.1, 0.4), -17),
+        (0.1, fallen(f"rock_falling_0{3 if index == 1 else 5}", 0.7), -17),
+        (0.5, rpg(f"stones_0{1 + index}", 0.75), -20),
+        (0.45, take("80-cc0-creature-sfx", f"troll_0{1 + index}", rate=0.7), -21),
+    )
+
+
+def wake() -> np.ndarray:
+    """A blade drawn off the stone it stood on, and the breath of whoever holds it."""
+    return room(layers(
+        2.6,
+        (0, metal("metal_open_01", 0.6), -20),
+        (0.1, rpg("blade_03", 0.5), -16),
+        (0.42, take("80-cc0-creature-sfx", "roar_02", rate=0.62), -10),
+        (0.42, boom(48, 0.16, 1.2, 1.2), -9),
+        (0.46, metal("metal_slam_01", 0.7), -17),
+    ), 1.8, 0.28, 2600)
+
+
+def shrine() -> np.ndarray:
+    """Three low bells and a breath, as if someone had been waiting for the question."""
+    return room(layers(
+        2.4,
+        (0, bell(196, 0.6, 2.3), -17),
+        (0.12, bell(233, 0.6, 2.2), -20),
+        (0.3, bell(294, 0.55, 2), -22),
+        (0, air(1.8, 170, 0.7, 500, 2400), -28),
+    ), 2.2, 0.5)
+
+
+def oath() -> np.ndarray:
+    """The word given: a great bell, and the light that closes over it."""
+    return room(layers(
+        3.2,
+        (0, boom(52, 0.2, 1.4), -10),
+        (0, bell(98, 0.9, 3), -12),
+        (0.03, bell(147, 0.9, 2.9), -15),
+        (0.1, bell(233, 0.7, 2.4), -19),
+        (0, take("catching-fire", "flame", rate=0.55), -18),
+        (0.1, air(1.8, 171, 0.4, 1200, 5200), -26),
+    ), 2.6, 0.42)
+
+
 EFFECTS = {
+    "unseal": (-9, 64, unseal),
+    **{f"rise-{i}": (-14, 56, lambda i=i: rise(i)) for i in (1, 2)},
+    "wake": (-8, 64, wake),
+    "shrine": (-14, 64, shrine),
+    "oath": (-10, 64, oath),
     "ledge-warn": (-18, 56, ledge_warn),
     "ledge": (-10, 64, ledge),
     "blades-warn": (-19, 56, blades_warn),

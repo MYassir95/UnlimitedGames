@@ -1,5 +1,8 @@
 import { insideArea } from "./attacks.mjs";
-import { floorField, insideArena } from "./zone.mjs";
+import { floorField, insideArena, standsInTheWay } from "./zone.mjs";
+
+/** Seconds an enemy takes to climb out of the ground. It cannot act yet, but it can be struck. */
+export const RISE = 0.9;
 
 /** Seconds from starting a swing to its blow, for the hero's attacks and for the last part of an enemy's. */
 export const PLAYER_IMPACT_DELAY = 1 / 6;
@@ -185,7 +188,7 @@ export function canStandInZone(zone, x, z, arenaBound = false) {
   for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
     if (floorField(zone, x + dx, z + dz) < 0.5) return false;
   }
-  return !arenaBound || insideArena(zone, { x, z });
+  return !standsInTheWay(zone, x, z) && (!arenaBound || insideArena(zone, { x, z }));
 }
 
 export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {

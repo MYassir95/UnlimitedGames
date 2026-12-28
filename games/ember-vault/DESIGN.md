@@ -125,7 +125,8 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   `slow` multiplies speed by `factor` (default 0.5), `mark` multiplies incoming
   damage by `factor` (1.25), and `burn` deals `damage` every `interval` (1 s).
   `stagger` adds `power` (1) until `actor.staggerLimit` (100 for guardians, 1 otherwise),
-  then interrupts and disables actions for the duration. Extend `STATUSES` in
+  then interrupts and disables actions for the duration. A guardian or champion hardens:
+  its limit grows by a quarter with every stagger, so no build can hold it down. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
 - Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
@@ -174,6 +175,24 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   first. `under(point)` and `glowing(point, range)` tell what is there.
 - `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
 - There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
+
+### Events
+
+Each floor has one or two events, never the same pair twice in a run. `zone.events` places them, `sim/events.mjs`
+holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` saves `"active"` or `"used"`.
+
+- **Shrine of oaths.** Three `OATHS` from `loot-data.mjs`, of which one can be sworn. It lasts for the run. An oath has a
+  `boon` and a `price`, two entries with the same fields as items, so every rule and word for items covers them.
+  Every price makes trading blows worse, so a boon only pays for someone who dodges. `player.oaths` saves them.
+- **Sealed chest.** Nothing happens until the player breaks the seal, because it cannot be undone. Two waves on the first
+  floor and three below then climb out of open ground around it, the next as soon as one enemy is left.
+- **Champion.** Asleep until the hero is 7 m away or strikes it, so it can be passed by. Its first reward is always rare.
+
+Enemies of an event carry its id in `enemy.event`, so a saved fight goes on where it was. They leave no spoils of their
+own. `world.join(enemy)` adds an enemy to a zone being played, and `rise` holds it still while it climbs out.
+`createEnemy` in `sim/enemies.mjs` is the one place where an enemy's strength is worked out.
+
+A shrine and a chest cannot be walked through: `standsInTheWay` in `zone.mjs` blocks movement, and enemies path round them.
 
 ### Interface
 
@@ -341,6 +360,10 @@ enemy melee impacts. These transient events are not saved.
 | `vault:prepared`, `vault:prepared:used` | `{ damage, duration, source }` when the next hit is strengthened, `{ damage, targetId, x, z }` when it lands |
 | `vault:gold` | `{ amount, gold, x, z, source }` for gold from an effect |
 | `vault:last-stand` | `{ source, health, gold, x, z }` when a killing blow is turned aside |
+| `vault:event:start`, `vault:event:end` | `{ id, kind, x, z }` when a seal breaks or a champion wakes, and when the event is over |
+| `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |
+| `vault:enemy:join` | `{ id, kind, x, z }` for an enemy that arrives while the zone is played |
+| `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
 `effects.mjs` turns those events into swing trails, projectile streaks, impacts,

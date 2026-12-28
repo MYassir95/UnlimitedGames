@@ -9,6 +9,9 @@ const BLASTS = {
   strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
   vent: { strength: 3.6, life: 0.7, y: 1.2, color: "#ff7a2e" },
   ascend: { strength: 12, life: 1.1, y: 1.6, color: "#ffd48c" },
+  swear: { strength: 11, life: 1.4, y: 1.6, color: "#7fe2f2" },
+  seal: { strength: 11, life: 0.9, y: 1, color: "#b98aff" },
+  wake: { strength: 11, life: 0.9, y: 1.4, color: "#ffc766" },
   guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
 };
 const COLORS = Object.fromEntries(Object.entries(BLASTS).map(([name, { color }]) => [name, new THREE.Color(color)]));
@@ -31,6 +34,8 @@ export function createBlast({ bus, poseOf, actorOf }) {
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { const hero = ownerId === "hero" && poseOf("hero"); if (hero) flash("ascend", hero); }),
+    bus.on("vault:oath", () => { const hero = poseOf("hero"); if (hero) flash("swear", hero); }),
+    ...["vault:event:start", "vault:event:end"].map((type) => bus.on(type, ({ kind, x, z }) => { if (kind !== "shrine") flash(kind === "champion" ? "wake" : "seal", { x, z }); })),
     bus.on("vault:hazard:strike", ({ kind, points }) => {
       const hero = kind === "vent" && poseOf("hero"), near = (point) => Math.hypot(point.x - hero.x, point.z - hero.z);
       const [nearest] = hero ? [...points].sort((a, b) => near(a) - near(b)) : [];

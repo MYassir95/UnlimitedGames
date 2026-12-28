@@ -280,10 +280,10 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0, swing = null, dodge = null } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null, sunk = 0 } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
-      object.position.set(pose.x, 0, pose.z);
+      object.position.set(pose.x, -sunk, pose.z);
       object.rotation.y = pose.yaw;
       const first = last === null || time - last > 0.5, dt = first ? 0 : clamp(time - last, 0, 0.1);
       last = time;

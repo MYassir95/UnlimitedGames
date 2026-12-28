@@ -15,6 +15,11 @@ export function worldAt(cell) {
   return { x: cell.x * TILE_SIZE, z: cell.y * TILE_SIZE };
 }
 
+/** What stands in the middle of an event cannot be walked through. A champion stands there itself. */
+const STANDING = { shrine: 1.6, ambush: 1.3 };
+export const standsAt = (zone, x, y) => (zone.events ?? []).some(({ kind, cell }) => STANDING[kind] && cell.x === x && cell.y === y);
+export const standsInTheWay = (zone, x, z) => (zone.events ?? []).some(({ kind, cell }) => STANDING[kind] && Math.hypot(cell.x * TILE_SIZE - x, cell.y * TILE_SIZE - z) < STANDING[kind]);
+
 export function blocked(zone, x, y) {
   return x < 0 || y < 0 || x >= zone.width || y >= zone.height
     || zone.layers[0].data[y * zone.width + x] !== TILE_IDS.floor;

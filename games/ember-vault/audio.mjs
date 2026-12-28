@@ -251,6 +251,10 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play("gold", { delay: 0.3, gain: boss ? 1.6 : 1 });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") play("levelup", { delay: 0.2 }); }),
+    bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" ? "wake" : "unseal", { at: { x, z } })),
+    bus.on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
+    bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
+    bus.on("vault:oath", () => play("oath")),
     bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),
     bus.on("vault:hazard:strike", ({ kind, points }) => hearTrap(kind, points)),
   ];

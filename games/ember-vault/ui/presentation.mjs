@@ -51,8 +51,14 @@ export function createPresentation({ session, view }) {
     director.arrive();
     threshold = roar = null;
     enterZone(floor, seed, session.world.hero);
-    for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
+    // A sleeper stands with its face to the camera until it wakes.
+    for (const [id, { x, z, asleep }] of session.world.actors) animations.set(id, createCharacterMotion({ x, z, yaw: asleep ? Math.PI : 0 }));
   });
+  bus.on("vault:enemy:join", ({ id, x, z }) => {
+    const { hero } = session.world;
+    animations.set(id, createCharacterMotion({ x, z, yaw: Math.atan2(hero.x - x, hero.z - z) }));
+  });
+  bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
@@ -147,7 +153,7 @@ export function createPresentation({ session, view }) {
     gestures = greet(dt);
     for (const enemy of enemies) {
       const area = !dying && enemyAttacks.get(enemy.id)?.area;
-      const yaw = area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
+      const yaw = enemy.asleep ? Math.PI : area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, step);
     }
     const met = director.scene === "guardian" && actorOf(roar.id);

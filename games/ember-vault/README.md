@@ -66,6 +66,8 @@ passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. Each floor has a trap of its own, ledges, blades or fire: its plates
 glow amber before they strike and red while they do, and they catch enemies as well as you.
+Floors also hold events: a shrine that trades power for a price, a sealed chest whose guards come
+when you open it, and a sleeping champion that guards a rare item. All three can be left alone.
 The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.

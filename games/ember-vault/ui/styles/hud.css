@@ -109,6 +109,7 @@ body[data-device="pad"] .lesson button { display: none; }
 .hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; gap: .7rem; }
 .items { display: flex; flex-wrap: wrap-reverse; gap: .5rem; padding-left: 3px; }
 .items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: radial-gradient(circle at 50% 28%, #352c23f2, #100d0bf2 78%); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mid), 0 0 0 3px #000, 0 .15rem .5rem #000a; }
+.items .oath { color: #a9e6ef; }
 .items .icon { filter: drop-shadow(0 .08rem .05rem #000); }
 .items .new { animation: arrive 1.6s ease-out; }
 @keyframes arrive { from { transform: scale(1.9); color: var(--ember); box-shadow: 0 0 0 2px var(--ember); } 40% { transform: none; color: var(--ember); } }
@@ -133,6 +134,10 @@ body[data-device="pad"] .lesson button { display: none; }
 .guardian .trough { overflow: visible; }
 .guardian .half::after { content: ""; position: absolute; left: 50%; bottom: -.62rem; width: .62rem; height: .62rem; transform: translateX(-50%) rotate(45deg); background: #12100e; box-shadow: 0 0 0 1.5px var(--bone); }
 .guardian[data-second] .half::after { background: var(--ember); box-shadow: 0 0 0 1.5px #12100e; }
+/* A champion is no guardian: a shorter bar without the mark where a second phase would begin. */
+.guardian[data-lesser] { --thick: .6rem; width: min(23rem, 34vw); }
+.guardian[data-lesser] b { font-size: 1.3rem; }
+.guardian[data-lesser] .half { display: none; }
 .guardian .stagger { height: .25rem; margin-top: .3rem; background: #0b0a09b3; }
 .guardian .stagger i { display: block; height: 100%; background: var(--bone); transform: scaleX(var(--stagger, 0)); transform-origin: left; }
 .message { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%); max-width: min(38rem, 46vw); padding: .7rem 3.5rem; text-align: center; font-size: 1.05rem; line-height: 1.4; background: radial-gradient(ellipse closest-side, #0a0908e0 40%, #0a090899 70%, transparent); opacity: 1; transition: opacity .5s; }

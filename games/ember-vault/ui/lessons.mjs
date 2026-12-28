@@ -19,6 +19,7 @@ const WORDS = {
   ledge: () => [el("b", {}, "This ledge is giving way."), "It cracks before it drops. Stand clear, or leave an enemy on it."],
   blades: () => [el("b", {}, "Blades wait under these plates."), "They glow before they rise, for you and your enemies alike."],
   vent: () => [el("b", {}, "Fire rises through these grates."), "They glow before they burn, for you and your enemies alike."],
+  champion: () => [el("b", {}, "A champion sleeps here, over something rare."), "It wakes when you come close or strike it. You can also leave it be."],
   stagger: () => [el("b", {}, "The thin bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
   skill: ({ skills }, preferences, { skill }) => [el("b", {}, `${skills.table[skill].name} is ready. `), prompt(skill), " spends Focus on it. Blows and close dodges earn Focus back."],
   ultimate: ({ skills }) => [el("b", {}, "Your Focus is full. "), prompt("ultimate"), ` spends all of it on ${skills.table.ultimate.name}.`],

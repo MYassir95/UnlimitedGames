@@ -6,8 +6,9 @@ import { SLOTS } from "./contracts.mjs";
 import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
 import { createReadiness, guardianState, refusalWords, skillState } from "./hud-state.mjs";
 import { icon } from "./icons.mjs";
-import { offerPrompt } from "./offers.mjs";
+import { offerPrompt, SEALED } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
+import { oathsOf } from "./entries.mjs";
 import { createStanding } from "./standing.mjs";
 import { placeName } from "./words.mjs";
 
@@ -72,7 +73,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),
     points: textOf(points), pointsHidden: attributeOf(points, "hidden"), treeName: attributeOf(treeButton, "aria-label"), treeCall: attributeOf(treeButton, "data-call"),
     message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeLabel: attributeOf(foe.root, "aria-label"),
-    foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"),
+    foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"), foeLesser: attributeOf(foe.root, "data-lesser"),
     ward: textOf(wardAmount), wardHidden: attributeOf(ward, "hidden"), warded: attributeOf(health.root, "data-warded"), silent: attributeOf(items, "data-silent"),
     focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
   };
@@ -168,17 +169,19 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     set.treeName(hero.points ? `Passives, ${hero.points} to spend` : "Passives");
   }
 
-  function drawGuardian({ zone, statuses: effects }) {
-    const { boss } = zone, fighting = zone.arenaLocked && !zone.bossDefeated && boss.hp > 0;
-    set.foeHidden(!fighting);
-    if (!fighting) return;
+  /** The guardian of the floor, or a champion that is awake. Never both: the arena is sealed. */
+  function drawGuardian({ zone, events, statuses: effects }) {
+    const boss = zone.arenaLocked && !zone.bossDefeated && zone.boss.hp > 0 ? zone.boss : events.champion;
+    set.foeHidden(!boss);
+    if (!boss) return;
+    set.foeLesser(!boss.boss);
     if (title.firstChild) title.replaceChildren();
     const { name, share: left, second, stagger } = guardianState({ name: BOSSES.find(({ id }) => id === boss.id)?.name ?? boss.name, ...boss }, effects.buildup.get(boss.id), boss.staggerLimit);
     set.foeName(name);
     set.foeFill(share(left));
     set.foeStagger(String(stagger));
-    set.foeSecond(second);
-    set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second ? ", second phase" : ""}`);
+    set.foeSecond(second && Boolean(boss.boss));
+    set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second && boss.boss ? ", second phase" : ""}`);
   }
 
   function say(text) {
@@ -200,20 +203,20 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   function drawLists(world) {
     const { hero, build, data } = world;
     standing.drawStatuses(world);
-    const carried = [data.relic, ...hero.items].join();
+    const carried = [data.relic, ...hero.items, ...hero.oaths ?? []].join();
     if (carried !== itemsSeen) {
       const grown = itemsSeen !== "" && carried.length > itemsSeen.length;
       itemsSeen = carried;
-      const entries = [...build.sources.relic, ...build.items];
-      items.replaceChildren(...entries.map((entry, index) => el("li", { class: [grown && index === entries.length - 1 && "new", entry.bonuses && "bonus"].filter(Boolean).join(" ") }, icon(entry), el("span", { class: "visually-hidden" }, entry.name))));
+      const entries = [...build.sources.relic, ...build.items, ...oathsOf(hero)];
+      items.replaceChildren(...entries.map((entry, index) => el("li", { class: [grown && index === entries.length - 1 && "new", entry.bonuses && "bonus", entry.boon && "oath"].filter(Boolean).join(" ") }, icon(entry), el("span", { class: "visually-hidden" }, entry.name))));
     }
   }
 
   function drawOffer() {
     const [offerNear] = session.offers();
-    near = offerNear ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
+    near = offerNear ?? (session.sealed ? { ...session.sealed, sealed: true } : null) ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
     const last = session.state.floor === session.state.maxFloors;
-    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : offerPrompt(near);
+    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : near.sealed ? SEALED : offerPrompt(near);
     const seen = near ? `${name}|${note}` : "";
     if (seen === offerSeen) return;
     offerSeen = seen;

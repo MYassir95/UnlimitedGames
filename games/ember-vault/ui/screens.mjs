@@ -64,6 +64,7 @@ export function createScreens({ session, controls, presentation, title, version 
 
   function interact(near) {
     if (near?.portal) through(session.nextFloor, { swift: true, floor: session.state.floor < session.state.maxFloors ? session.state.floor + 1 : null });
+    else if (near?.sealed) { session.breakSeal(near.id); display.refresh(); }
     else if (near) offers.open(near);
   }
   display.onInteract(interact);

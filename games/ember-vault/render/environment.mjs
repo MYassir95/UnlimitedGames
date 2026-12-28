@@ -3,9 +3,10 @@ import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtil
 import { createRng } from "../../../template/src/procgen/index.js";
 import { worldAt } from "../zone.mjs";
 import { createDrift } from "./drift.mjs";
-import { brazierGeometry, columnGeometry, createAbyss, createEventSite, createFlames, createHazard, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
+import { brazierGeometry, columnGeometry, createAbyss, createFlames, createHazard, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
 import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
+import { createEventSite } from "./sites.mjs";
 import { DROP, buildTerrain } from "./terrain.mjs";
 
 const CHUNK = 16;
@@ -164,11 +165,16 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
   group.add(abyss);
   if (shafts) group.add(shafts);
-  const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared), elite: createRelic("#f0a93c", shared) };
+  const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared), elite: createRelic("#f0a93c", shared), event: createRelic("#ffd27a", shared) };
   group.add(...Object.values(relics));
   const center = worldAt(floor.arena.center), portal = createPortal(shared);
   const hazards = (floor.hazards ?? []).map((h) => createHazard(h, textures, shared, materials));
-  const sites = (floor.events ?? []).map((event) => createEventSite(event, shared, materials));
+  const crafted = floor.events?.length ? {
+    wood: own(materials.prop({ vertexColors: true, roughness: 0.82, metalness: 0 }, "wood",
+      "float grain = noise2(vec2(vWorld.x * 2.6 + vWorld.z * 1.7, vWorld.y * 34.0 + vWorld.z * 21.0)); diffuseColor.rgb *= 0.55 + 0.75 * grain;")),
+    wax: own(materials.prop({ vertexColors: true, roughness: 0.55, metalness: 0 }, "wax")),
+  } : null;
+  const sites = (floor.events ?? []).map((event) => createEventSite(event, seed, { shared, assets, high, stone: stoneMaterial, statue: statueMaterial, iron: ironMaterial, ...crafted }));
   for (const site of sites) group.add(site);
   for (const hazard of hazards) group.add(hazard);
   portal.position.set(center.x, 0, center.z);
@@ -177,7 +183,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
   shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
   for (const item of [flames, ...Object.values(relics), portal, abyss, ...hazards, ...sites, ...(mist ? [mist, drift] : []), ...(shafts ? [shafts] : [])]) {
-    item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
+    item.traverse((node) => { if (node.geometry && !node.userData.shared) own(node.geometry); if (node.material) own(node.material); });
   }
 
   let opened = null, begun = false;
@@ -192,17 +198,21 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
       let lit = null;
       sites.forEach((site, i) => {
         const state = eventStates?.[floor.events[i].id];
-        site.userData.update(time, state);
+        site.userData.update(time, state, zone?.offers?.some(({ id, closed }) => id === `reward:${floor.events[i].id}` && !closed));
+        for (const { userData } of site.userData.flames) if (userData.scale) userData.scale.value = pixels;
         const distance = Math.hypot(site.position.x - focus.x, site.position.z - focus.z);
-        if (state !== "used" && distance < (lit?.distance ?? 26)) lit = { distance, position: site.position, color: site.userData.color };
+        if (state !== "used" && distance < (lit?.distance ?? 26)) lit = { distance, position: site.userData.lamp, color: site.userData.color };
       });
       const away = ({ x, z }) => Math.hypot(x - focus.x, z - focus.z);
       for (const [kind, relic] of Object.entries(relics)) {
-        // An elite's offer lies where it fell. Of several, the nearest is marked.
-        const [offer] = (zone?.offers ?? []).filter((entry) => entry.kind === kind && !entry.closed).sort((a, b) => away(a) - away(b));
+        // An elite's offer lies where it fell. Of several, the nearest is marked. A shrine is drawn as itself.
+        const [offer] = (zone?.offers ?? []).filter((entry) => entry.kind === kind && !entry.closed && !entry.event).sort((a, b) => away(a) - away(b));
         relic.visible = Boolean(offer);
         if (!offer) continue;
-        relic.position.set(offer.x, 0, offer.z);
+        // What a chest held hangs over it, and its own ring in the paving is enough.
+        const held = (floor.events ?? []).some((event) => event.kind === "ambush" && offer.id === `reward:${event.id}`);
+        relic.position.set(offer.x, held ? 0.75 : 0, offer.z);
+        relic.userData.seal.visible = !held;
         relic.userData.update(time);
         const distance = away(offer);
         if (distance < (lit?.distance ?? 26)) lit = { distance, position: relic.position, color: kind === "shop" ? "#4fd6a0" : "#ffb347" };

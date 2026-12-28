@@ -4,7 +4,7 @@ import { TILE_SIZE, hazardPhase, worldAt } from "../zone.mjs";
 import { MIST, NOISE } from "./materials.mjs";
 import { createNoise } from "./terrain.mjs";
 
-function painted(geometry, color) {
+export function painted(geometry, color) {
   const paint = new THREE.Color(color), flat = geometry.index ? geometry.toNonIndexed() : geometry;
   const colors = new Float32Array(flat.attributes.position.count * 3);
   for (let i = 0; i < colors.length; i += 3) paint.toArray(colors, i);
@@ -12,7 +12,7 @@ function painted(geometry, color) {
   return flat;
 }
 
-const place = (geometry, x, y, z, rx = 0, ry = 0, rz = 0) => geometry
+export const place = (geometry, x, y, z, rx = 0, ry = 0, rz = 0) => geometry
   .applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
 
 /** A wrought-iron tripod brazier. The flame sits at about 1.3 units. */
@@ -76,11 +76,15 @@ export function pebbleGeometries() {
   });
 }
 
-const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide };
-const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
+export const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide };
+export const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
+
+/** The colours of fire turned over: the same light, but blue where it was red. */
+const COLD = "vec3 cold(vec3 c) { return vec3(c.b * 0.55 + c.r * 0.06, c.g * 0.62 + c.r * 0.34, c.r); }";
 
 /** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. */
-export function createFlames(points, shared, { high, size = 1, power = 1 }) {
+export function createFlames(points, shared, { high, size = 1, power = 1, cold = false }) {
+  const tint = cold ? "gl_FragColor.rgb = cold(gl_FragColor.rgb);" : "";
   const quad = new THREE.PlaneGeometry(size, size).translate(0, size / 2, 0);
   const flame = new THREE.InstancedBufferGeometry();
   flame.index = quad.index;
@@ -92,13 +96,15 @@ export function createFlames(points, shared, { high, size = 1, power = 1 }) {
     ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power } },
     vertexShader: /* glsl */`attribute vec4 place; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
-        vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(place.xz - uFocus.xz));
+        vec3 stands = (modelMatrix * vec4(place.xyz, 1.0)).xyz;
+        vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(stands.xz - uFocus.xz));
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         up = normalize(mix(up, vec3(0.0, 1.0, 0.0), 0.55));
-        vec3 at = place.xyz + right * position.x * 0.95 + up * position.y * 1.15;
+        vec3 at = stands + right * position.x * 0.95 + up * position.y * 1.15;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
     fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime, uPower; ${NOISE}
+      ${COLD}
       void main() {
         vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y); float t = uTime * 1.7 + vSeed * 5.0;
         float sway = (noise2(vec2(p.y * 2.2 - t * 1.4, vSeed)) - 0.5) * 0.62 * p.y;
@@ -112,6 +118,7 @@ export function createFlames(points, shared, { high, size = 1, power = 1 }) {
         float halo = pow(max(0.0, 1.0 - length(vec2(p.x * 0.95, (p.y - 0.28) * 1.35))), 2.4) * 0.16;
         gl_FragColor = vec4(color * shape * (1.3 + heat * 2.6) + vec3(1.0, 0.36, 0.09) * halo, shape * 0.55) * (1.0 - vFar * 0.75);
         gl_FragColor.rgb *= uPower;
+        ${tint}
         ${OUTPUT}
       }`,
   }));
@@ -129,14 +136,16 @@ export function createFlames(points, shared, { high, size = 1, power = 1 }) {
       vertexShader: /* glsl */`attribute float seed; uniform float uTime, uScale; varying float vLife;
         void main() {
           float life = fract(uTime * (0.22 + fract(seed * 0.37) * 0.16) + seed * 0.61); vLife = life;
-          vec3 at = position + vec3(sin(seed * 9.0 + life * 5.0) * (0.12 + life * 0.5), life * 2.3, cos(seed * 5.0 + life * 4.0) * (0.12 + life * 0.5));
+          vec3 at = (modelMatrix * vec4(position, 1.0)).xyz + vec3(sin(seed * 9.0 + life * 5.0) * (0.12 + life * 0.5), life * 2.3, cos(seed * 5.0 + life * 4.0) * (0.12 + life * 0.5));
           gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
           gl_PointSize = uScale * (0.045 - life * 0.022) / gl_Position.w;
         }`,
       fragmentShader: /* glsl */`varying float vLife;
+        ${COLD}
         void main() {
           float fall = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
           gl_FragColor = vec4(vec3(1.0, 0.42, 0.1) * fall * 5.0 * (1.0 - vLife) * smoothstep(0.0, 0.1, vLife), 0.0);
+          ${tint}
           ${OUTPUT}
         }`,
     }));
@@ -358,109 +367,13 @@ export function createRelic(color, shared) {
   seal.renderOrder = 4;
   gem.castShadow = cage.castShadow = cage2.castShadow = true;
   group.add(gem, cage, cage2, seal);
+  group.userData.seal = seal;
   group.userData.update = (time) => {
     const y = 1 + Math.sin(time * 1.8) * 0.07;
     gem.position.y = cage.position.y = cage2.position.y = y;
     gem.rotation.y = time * 0.8;
     cage.rotation.set(time * 0.5, time * 0.9, 0);
     cage2.rotation.set(Math.PI / 2 - time * 0.4, 0, time * 0.7);
-  };
-  return group;
-}
-
-const EVENT_LIGHT = { shrine: "#63dfeb", ambush: "#c198ff", champion: "#ffd27a" };
-
-// These are suspended apparitions, so actors can walk through them. The only
-// permanent part of each site is the flush, weathered seal in the paving.
-function emblem(kind, color) {
-  const gold = "#b98c48", dark = "#302428", silver = "#dfd9bd", parts = [];
-  const add = (geometry, tint, ...pose) => parts.push(painted(place(geometry, ...pose), tint));
-  const bar = (w, h, d, tint, ...pose) => add(new THREE.BoxGeometry(w, h, d), tint, ...pose);
-  if (kind === "shrine") {
-    // A tall reliquary, framed by the halves of a pointed arch.
-    add(new THREE.OctahedronGeometry(0.39).scale(0.72, 1.65, 0.72), color, 0, 0, 0);
-    for (const side of [-1, 1]) {
-      const arc = new THREE.CatmullRomCurve3([[-0.1, -0.83], [0.41, -0.31], [0.42, 0.3], [0, 0.94]]
-        .map(([x, y]) => new THREE.Vector3(x * side, y, 0)));
-      add(new THREE.TubeGeometry(arc, 16, 0.055, 6), gold, 0, 0, 0);
-      add(new THREE.OctahedronGeometry(0.12), silver, side * 0.51, 0.08, 0);
-    }
-    add(new THREE.TorusGeometry(0.62, 0.025, 6, 32), gold, 0, 0, 0, 0.95);
-  } else if (kind === "ambush") {
-    // Iron straps over a barrel lid and a heavy seal on the front.
-    bar(1.38, 0.62, 0.84, dark, 0, -0.16, 0);
-    add(new THREE.CylinderGeometry(0.42, 0.42, 1.36, 16), "#71432d", 0, 0.12, 0, 0, 0, Math.PI / 2);
-    for (const side of [-1, 1]) {
-      const x = side * 0.52;
-      bar(0.105, 0.65, 0.91, gold, x, -0.16, 0);
-      add(new THREE.CylinderGeometry(0.454, 0.454, 0.105, 16), gold, x, 0.12, 0, 0, 0, Math.PI / 2);
-    }
-    for (const y of [-0.44, 0.1]) bar(1.43, 0.08, 0.9, gold, 0, y, 0);
-    bar(0.32, 0.32, 0.08, gold, 0, 0.06, -0.48, 0, 0, Math.PI / 4);
-    add(new THREE.OctahedronGeometry(0.16), color, 0, 0.06, -0.57);
-  } else {
-    // A downturned sword, with a swept guard and a faceted pommel.
-    add(new THREE.CylinderGeometry(0.19, 0.12, 1.2, 4), silver, 0, -0.17, 0);
-    add(new THREE.ConeGeometry(0.12, 0.33, 4), silver, 0, -0.93, 0, Math.PI);
-    bar(0.15, 0.6, 0.14, dark, 0, 0.68, 0);
-    for (const side of [-1, 1]) {
-      bar(0.63, 0.11, 0.17, gold, side * 0.29, 0.44, 0, 0, 0, side * 0.32);
-      add(new THREE.OctahedronGeometry(0.12), color, side * 0.59, 0.55, 0);
-    }
-    for (const y of [0.37, 1.01]) add(new THREE.OctahedronGeometry(0.2), gold, 0, y, 0);
-    add(new THREE.TorusGeometry(0.64, 0.032, 6, 36), gold, 0, 0, 0.12);
-  }
-  return mergeGeometries(parts);
-}
-
-export function createEventSite(event, shared, materials) {
-  const group = new THREE.Group(), color = EVENT_LIGHT[event.kind], point = worldAt(event.cell);
-  group.position.set(point.x, 0, point.z);
-  const metal = materials.prop({ vertexColors: true, roughness: 0.34, metalness: 0.6,
-    emissive: color, transparent: true, depthWrite: false }, "site");
-  const sign = new THREE.Mesh(emblem(event.kind, color), metal);
-  const strength = { value: 1 };
-  const seal = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    ...GLOW, side: THREE.FrontSide, uniforms: { ...shared, uStrength: strength, uColor: { value: new THREE.Color(color) } },
-    vertexShader: `varying vec2 vUv; varying vec3 vWorld;
-      void main() {
-        vUv = uv * 2.0 - 1.0;
-        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-      }`,
-    fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vWorld;
-      uniform vec3 uColor, uBlastColor; uniform vec4 uBlast; uniform float uStrength, uTime; ${NOISE}
-      float line(float d, float w) { return 1.0 - smoothstep(w * 0.4, w, abs(d)); }
-      void main() {
-        float r = length(vUv), angle = atan(vUv.y, vUv.x);
-        float wear = 0.32 + noise2(vUv * 17.0) * 0.55 + noise2(vUv * 48.0) * 0.33;
-        float fold = abs(fract(angle * 8.0 / 6.28318 + 0.5) - 0.5);
-        float star = line(abs(r - 0.6) + fold * 0.55 - 0.3, 0.024);
-        float carving = max(star, max(line(r - 0.72, 0.022), line(r - 0.47, 0.016)));
-        float lights = line(r - 0.59, 0.035) * line(fold, 0.065);
-        float spark = 0.7 + 0.3 * sin(uTime * 2.5 - angle * 4.0);
-        float glow = (lights * 1.1 + star * spark * 0.52 + max(0.0, 1.0 - r) * 0.26) * uStrength;
-        float stone = 1.0 - smoothstep(0.73, 0.83, r + 0.045 * wear);
-        vec3 delta = uBlast.xyz - vWorld;
-        vec3 bronze = vec3(0.19, 0.12, 0.051) * (1.0 + uBlastColor * uBlast.w / (1.0 + dot(delta, delta)));
-        gl_FragColor = vec4((uColor * glow + bronze * carving) * wear, stone * 0.52 + carving * 0.4);
-        ${OUTPUT}
-      }`,
-  }));
-  seal.position.y = 0.035;
-  seal.renderOrder = 4;
-  sign.renderOrder = 7;
-  group.add(seal, sign);
-  group.userData.color = color;
-  group.userData.update = (time, state = "untouched") => {
-    const active = state === "active";
-    sign.visible = state !== "used";
-    strength.value = !sign.visible ? 0 : active ? 2 + 0.4 * Math.sin(time * 5) : 0.8;
-    metal.emissiveIntensity = active ? 0.58 : 0.15;
-    const near = Math.hypot(shared.uFocus.value.x - point.x, shared.uFocus.value.z - point.z);
-    metal.opacity = 0.18 + 0.8 * THREE.MathUtils.smoothstep(near, 0.65, 2.1);
-    sign.position.y = (active ? 1.78 : 1.31) + Math.sin(time * 1.7) * 0.1;
-    sign.rotation.set(0.52, active ? time * 1.4 : 0.24 * Math.sin(time), event.kind === "champion" ? 0.38 : 0, "YXZ");
   };
   return group;
 }
