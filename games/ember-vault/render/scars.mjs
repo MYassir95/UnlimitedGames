@@ -25,6 +25,12 @@ export const SCARS = {
   "burning-ground": { look: "scorch", life: 7, scale: 0.95, dark: 0.75, glow: EMBER },
   "ash-burst": { look: "ash", life: 9, scale: 1, dark: 0.7, glow: [0, 0, 0] },
   shade: { look: "ash", life: 6, scale: 0.7, dark: 0.6, glow: [0, 0, 0] },
+  // The enemies' own: the priest's seal, the bearer's fire and what a burning elite leaves at your feet.
+  seal: { look: "scorch", life: 7, scale: 0.85, dark: 0.65, glow: EMBER },
+  burst: { look: "scorch", life: 12, scale: 0.95, dark: 0.95, glow: EMBER },
+  afterburn: { look: "scorch", life: 7, scale: 0.85, dark: 0.7, glow: EMBER },
+  shove: { look: "crack", life: 6, scale: 0.6, dark: 0.45, glow: [0, 0, 0] },
+  pounce: { look: "crack", life: 6, scale: 0.7, dark: 0.55, glow: [0, 0, 0] },
   fallen: { look: "ash", life: 14, scale: 1, dark: 0.62, glow: [0, 0, 0] },
   gatekeeper: { look: "crack", life: 9, scale: 0.92, dark: 0.85, glow: [0, 0, 0] },
   "hollow-king": { look: "crack", life: 7, scale: 0.85, dark: 0.5, glow: [0, 0, 0] },

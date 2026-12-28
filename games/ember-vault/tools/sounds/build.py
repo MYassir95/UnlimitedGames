@@ -603,7 +603,53 @@ def shade() -> np.ndarray:
     ), 1.3, 0.38)
 
 
+# The enemies: what a shield stops, what a leech takes, and a guardian at half its strength.
+
+
+def clang(index: int) -> np.ndarray:
+    """A blow stopped dead: iron on iron with a plank behind it, and nothing soft in it."""
+    return room(layers(
+        0.8,
+        (0, fallen(f"metal_hit_0{1 + index}", 0.85 + 0.09 * index), -10),
+        (0, metal("metal_hit_05", 0.9 + 0.1 * index), -14),
+        (0, metal(f"wood_hit_0{1 + index}", 0.7), -14),
+        (0.004, bell(311 + 37 * index, 0.11, 0.7, 1.4), -17),
+        (0, boom(104, 0.04, 0.2), -15),
+    ), 0.7, 0.24)
+
+
+def leech() -> np.ndarray:
+    """One heartbeat that belongs to someone else, and a breath drawn in after it."""
+    return room(layers(
+        1.0,
+        (0, boom(66, 0.07, 0.4), -10),
+        (0.05, backwards(air(0.55, 271, 0.04, 260, 1700), 0.5), -14),
+        (0.1, backwards(take("80-cc0-creature-sfx", "breath", rate=0.7), 0.5), -17),
+        (0.52, boom(84, 0.05, 0.3), -14),
+    ), 0.9, 0.26, 2200)
+
+
+def turn() -> np.ndarray:
+    """Half its strength is gone. The guardian stops holding back."""
+    length = 2.6
+    growl = tone(41 + 5 * np.sin(2 * np.pi * 7 * clock(length)), length) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * clock(length)))
+    return room(layers(
+        length,
+        (0, boom(41, 0.2, 1.6, 1.5), -8),
+        (0, metal("metal_slam_01", 0.55), -14),
+        (0.08, take("80-cc0-creature-sfx", "roar_02", rate=0.5), -9),
+        (0.1, take("80-cc0-creature-sfx", "roar_03", rate=0.42), -10),
+        (0.16, take("80-cc0-creature-sfx", "monster_04", rate=0.6), -14),
+        (0.05, growl * swell(length, 0.5, 1.3), -15),
+        (0.1, band(noise(1.9, 273), 140, 1100) * swell(1.9, 0.4), -17),
+        (0.35, fallen("rock_falling_04", 0.7), -22),
+    ), 2.0, 0.28, 2600)
+
+
 EFFECTS = {
+    **{f"clang-{i}": (-11, 64, lambda i=i: clang(i)) for i in (1, 2)},
+    "leech": (-14, 56, leech),
+    "turn": (-6, 56, turn),
     "bash": (-9, 64, bash),
     "split": (-6, 56, split),
     "bastion": (-9, 56, bastion),

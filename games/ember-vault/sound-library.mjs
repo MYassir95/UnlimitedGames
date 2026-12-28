@@ -70,6 +70,9 @@ export const CUES = Object.freeze({
   flare: { clips: 2, gain: 0.75, voices: 3, vary: 0.07 },
   quake: { clips: 2, gain: 0.7, voices: 3, vary: 0.07 },
   shade: { gain: 0.55, voices: 2, vary: 0.05 },
+  clang: { clips: 2, gain: 0.72, voices: 2, vary: 0.05 },
+  leech: { gain: 0.6, voices: 1, vary: 0.04 },
+  turn: { gain: 0.95, voices: 1, duck: 1.6 },
   "ledge-warn": { gain: 0.7, voices: 1, vary: 0.04 },
   ledge: { gain: 0.6, voices: 1, vary: 0.05 },
   "blades-warn": { gain: 0.7, voices: 1, vary: 0.02 },
@@ -106,6 +109,20 @@ export const AREA_SOUNDS = Object.freeze({
   "ash-burst": { burst: "flare" },
   shockwave: { burst: "quake" },
   shade: { burst: "shade" },
+});
+
+/**
+ * What the attacks of the ordinary enemies sound like, by their names in `attacks.mjs`: as the warning begins and as
+ * the blow lands, each as [sound, how loud, how fast]. An attack without an entry growls and swings, or slams if an
+ * elite makes it. The arrow is heard as it leaves the bow, so it is silent where it lands.
+ */
+export const FOE_SOUNDS = Object.freeze({
+  arrow: { start: ["draw", 2.2, 0.8], strike: null },
+  seal: { start: ["ward", 1.1, 0.62], strike: ["flare", 0.75, 1.15] },
+  shove: { start: ["windup", 1.1, 0.78], strike: ["bash", 0.65, 0.9] },
+  pounce: { start: ["windup", 1.1, 1.35], strike: ["quake", 0.55, 1.2] },
+  burst: { start: ["ignite", 1.7, 0.8], strike: ["flare", 1.2, 0.8] },
+  afterburn: { start: ["ignite", 1.2, 1.15], strike: ["flare", 0.85, 1.05] },
 });
 
 const ambience = { gain: 1.1 };

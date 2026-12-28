@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { VOICE_LIMIT, createGameAudio, findOnset, readAudioSettings } from "./audio.mjs";
-import { AREA_SOUNDS, CLIP_FILES, CUES, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { AREA_SOUNDS, CLIP_FILES, CUES, FOE_SOUNDS, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { AFTERBURN, ENEMY_ATTACKS } from "./attacks.mjs";
 import { SKILLS } from "./sim/skills.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, stride: 0, death: 0 };
@@ -158,6 +159,26 @@ test("dodging, guards, wards and the ground itself are heard", async (t) => {
   assert.deepEqual(heard("vault:ward:struck", { broken: false }), ["wardhit"]);
   assert.deepEqual(heard("vault:ward:struck", { broken: true }), ["shatter"]);
   assert.deepEqual(heard("vault:skill:refused"), ["refuse"]);
+});
+
+test("each kind of enemy warns in its own way, and an arrow is heard where it is shot", async (t) => {
+  const { bus, start, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const attacks = [...Object.values(ENEMY_ATTACKS).flatMap(({ attacks }) => attacks), AFTERBURN].map(({ id }) => id);
+  for (const [attack, { start: [warning], strike }] of Object.entries(FOE_SOUNDS)) {
+    assert.ok(attacks.includes(attack), attack);
+    assert.deepEqual(heard("vault:attack:start", { attackerId: "foe", attack }), [warning]);
+    assert.deepEqual(heard("vault:attack:strike", { attackerId: "foe", attack, area: { x: 3, z: 0 } }), strike ? [strike[0]] : []);
+  }
+  // The heart's own "burst" is a guardian's blow like any other.
+  assert.deepEqual(heard("vault:attack:strike", { attackerId: "boss", boss: true, attack: "burst", area: { x: 3, z: 0 } }), ["slam"]);
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", team: "enemy", attack: "arrow", x: 6, z: 0 }), ["bow"]);
+  assert.notEqual(played[0].to.pan?.value ?? played[0].to.to.pan.value, 0);
+  assert.deepEqual(heard("vault:enemy:block", { id: "foe", ward: false, x: 3, z: 0 }), ["clang"]);
+  assert.deepEqual(heard("vault:enemy:block", { id: "foe", ward: true, x: 3, z: 0 }), ["shatter"]);
+  assert.deepEqual(heard("vault:enemy:heal", { id: "foe", amount: 4, x: 3, z: 0 }), ["leech"]);
+  assert.deepEqual(heard("vault:guardian:phase", { id: "boss", phase: 2, floor: 1 }), ["turn"]);
 });
 
 test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {

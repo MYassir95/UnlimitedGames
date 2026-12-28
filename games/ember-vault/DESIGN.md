@@ -13,7 +13,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   enemy it was held on is dead. Space dodges, F attacks on the spot, Q and E use skills
   and R uses the ultimate. Drag right or middle mouse to orbit, scroll to zoom and press C to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
-  leaves an opening, so nearly all damage can be avoided.
+  leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
+  answers, elites carry one of four traits, and a guardian changes its pattern at half its health.
 - Three seeded floors, each with its own layout, light, sound and trap, contain enemy packs,
   treasure, a shop, and a guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -197,6 +198,32 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 - `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
 - There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
 
+### Enemies
+
+`attacks.mjs` says how a kind attacks, `STRENGTH` in `sim/enemies.mjs` what it can take, `BEHAVIOURS` in
+`sim/behaviours.mjs` how it moves and `FIGURES` in `render/figures.mjs` how it looks.
+
+| Kind | From floor | What it asks of the player |
+| --- | --- | --- |
+| `husk`, `cultist` | 1 | Step out of a swipe, or aside from a lunge |
+| `archer` | 1 | Leave a line. It backs away, but only once per shot |
+| `bulwark` | 2 | Get behind it. Its shield stops every direct blow from the front, and it turns slowly |
+| `acolyte` | 2 | Leave the circle under your feet. It stays behind the others |
+| `stalker` | 3 | Turn round: it circles and pounces from behind, or after 2.4 seconds from anywhere |
+| `bearer` | 3 | Keep away, or kill it among its friends. Its fire hurts them twice as much |
+
+- `sim/packs.mjs` lists the packs and waves of each floor by the place they guard. The front of a rank stands before those
+  who shoot. The first pack of a run is three husks, so the first fight teaches one thing.
+- `takeTurns` hands out blows by when they land, not by when they begin. At most two warnings run at once on the first
+  floor and three below, and there is always time to roll between two of them. Whoever waited longest goes first.
+- A shield (`guardBlow`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
+  burns or bursts under or behind it gets past, and so does what an item adds to a blow. A Shield Bash opens it at once.
+- Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
+  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
+  The affix is part of the name, dyes the cloth (`AFFIX_COLORS`), gives an aura and stands on the bar of the nearest elite.
+- At half its health a guardian stops, roars and goes on with the attacks in `SECOND_PHASE`. `enemy.phase` is saved.
+- Once the arena is sealed, an enemy that did not get in with the hero stands still.
+
 ### Events
 
 Each floor has one or two events, never the same pair twice in a run. `zone.events` places them, `sim/events.mjs`
@@ -341,7 +368,7 @@ counts, in the run for deeds of one run and in the permanent progress for falls.
 The rule that hits the player and the warning on the ground both read that shape,
 and a test compares them. Every attack shows one cue, "dodge now", `DODGE_CUE` (0.4) seconds before it lands. That
 is a separate moment from the lock, when the area stops following the player, which comes
-0.25 to 0.95 seconds before the blow depending on the attack. The cue cannot follow the
+0.25 to 1.4 seconds before the blow depending on the attack. The cue cannot follow the
 lock: a dodge protects for only 0.22 seconds, so the same signal would mean "now" for one
 attack and "wait" for another. `windupState()` in `visuals.mjs` gives both: `cueIn`,
 `cued` and `flash` for the cue, `lock`, `locked` and `snap` for the lock. Anything that
@@ -385,6 +412,9 @@ enemy melee impacts. These transient events are not saved.
 | `vault:event:start`, `vault:event:end` | `{ id, kind, x, z }` when a seal breaks or a champion wakes, and when the event is over |
 | `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |
 | `vault:enemy:join` | `{ id, kind, x, z }` for an enemy that arrives while the zone is played |
+| `vault:enemy:block` | `{ id, ward, x, z, dx, dz }` when a shield, or with `ward` an elite's ward, stops a blow. No `vault:impact` is sent for it |
+| `vault:enemy:heal` | `{ id, amount, x, z }` when a leeching elite takes health back |
+| `vault:guardian:phase` | `{ id, phase, floor }` when a guardian falls to half its health |
 | `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
@@ -455,7 +485,7 @@ numbers match the picture.
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
 - `scars.mjs` holds what a fight leaves on the floor: broken stone, soot, ash, spent arrows and burning ground.
-  `SCARS` says how each blow marks it, by area kind or guardian id. A mark only darkens the stone and its glow is gone
+  `SCARS` says how each blow marks it, by area kind, guardian id or enemy attack. A mark only darkens the stone and its glow is gone
   within a second, so it never passes for a warning. The oldest go first, so the cost stays the same however long a fight lasts.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
@@ -500,7 +530,8 @@ the combat events above, so sound does not depend on the quality setting;
 and the moments without an event (portal, item, victory). `sound-library.mjs` lists
 every sound and its place in the mix.
 
-- `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments.
+- `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments, `FOE_SOUNDS` how an
+  enemy's attack warns and lands, so a pack can be read with the eyes elsewhere.
 - `CUES` sets each effect's level, number of variants, pitch range and how many
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
@@ -520,6 +551,6 @@ every sound and its place in the mix.
 
 ## Deferred
 
-Open-world streaming, additional biomes and enemy archetypes, complex skills,
+Open-world streaming, additional biomes, complex skills,
 large production trees, advanced loot affixes, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

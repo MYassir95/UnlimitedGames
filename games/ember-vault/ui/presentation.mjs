@@ -59,10 +59,7 @@ export function createPresentation({ session, view }) {
     animations.set(id, createCharacterMotion({ x, z, yaw: Math.atan2(hero.x - x, hero.z - z) }));
   });
   bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
-  bus.on("vault:guardian:phase", ({ id, floor }) => {
-    director.stage("phase", actorOf(id), { guardian: id, floor });
-    audio.play("bosswindup", { rate: 0.72 });
-  });
+  bus.on("vault:guardian:phase", ({ id, floor }) => director.stage("phase", actorOf(id), { guardian: id, floor }));
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
@@ -93,7 +90,7 @@ export function createPresentation({ session, view }) {
     const turn = Math.random() * Math.PI * 2, far = Math.random() * radius * 0.7;
     view.scars.mark(kind, { x: x + Math.sin(turn) * far, z: z + Math.cos(turn) * far, shape: { type: "circle", radius: 1.1 } }, visualTime);
   });
-  bus.on("vault:attack:strike", ({ attackerId, boss, area }) => { if (boss) view.scars.mark(attackerId, area, visualTime); });
+  bus.on("vault:attack:strike", ({ attackerId, boss, attack, area }) => view.scars.mark(boss ? attackerId : attack, area, visualTime));
   bus.on("vault:enemy:death", ({ id, x, z }) => view.scars.mark("fallen", { x, z, shape: { type: "circle", radius: 0.85 * actorSize(actorOf(id)) } }, visualTime + 0.7));
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
