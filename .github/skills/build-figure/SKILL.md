@@ -1,6 +1,6 @@
 ---
 name: build-figure
-description: Build or change an Ember Vault character model (hero, enemy or boss) with the Blender scripts in games/ember-vault/tools/figures, and load it in the game. Use when changing a figure's shape, armour, weapon or materials, or adding a new figure.
+description: Build or change an Ember Vault character model (hero, enemy, boss or merchant) with the Blender scripts in games/ember-vault/tools/figures, and load it in the game. Use when changing a figure's shape, armour, weapon or materials, or adding a new figure.
 ---
 
 # Build a figure for Ember Vault
@@ -38,7 +38,7 @@ as in the README. The example uses `husk`.
    views are listed in `shoot()` in `build.py`. Check the high views `g,r`
    and use `p=shoot:17` or another clip and frame for key poses.
 
-3. Bake, then pack. Use map size 1024 for heroes and 768 for enemies and bosses:
+3. Bake, then pack. Use map size 1024 for heroes and 768 for enemies, bosses and the merchant:
 
    ```sh
    blender -b -Y --python-exit-code 1 --python build.py -- husk bake 1024
@@ -62,7 +62,7 @@ as in the README. The example uses `husk`.
    pack against the last library without that clip, or omit `--append` for a
    full rebuild and check that all earlier timings and poses still agree.
 
-## Add a new figure
+## Add a hero or enemy
 
 In addition to its script and model:
 
@@ -79,6 +79,16 @@ In addition to its script and model:
 - Add the name and its sources to `CREDITS.md`.
 
 What an enemy does, including its attacks and their timing, belongs to the Combat role.
+
+## Check the merchant and the Warden
+
+The merchant is part of the cart. Keep the model out of `FIGURES` so that title
+and class selection skip its download. Check `npm run shot -- merchant trader`
+and verify that the shop still opens if the model fails to load.
+
+The Warden's shield uses the `bow` socket. The game fits it to the forearm
+after blending, so check the shield in the renderer. Inspect the sword path
+during the third swing, Bash, Bastion, Earthsplitter, the roll and the fall.
 
 ## Check
 
