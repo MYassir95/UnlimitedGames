@@ -1,8 +1,19 @@
 import { prepare } from './ember.mjs';
 
+const fights = {
+  'arrow-line': [['archer', -3, 7], ['husk', 2, 4], ['husk', -1, 4]],
+  'shield-wall': [['acolyte', -2, 6], ['bulwark', 1, 3.2], ['husk', -3, 3]],
+  block: [['bulwark', 0.6, 1.6]],
+  pounce: [['stalker', 4.5, -2.5], ['acolyte', -2, 5]],
+  basket: [['bearer', 1, 2.4], ['bulwark', -1, 3], ['stalker', -4, 4]],
+  elite: [['elite', 0.9, 1.5]],
+};
+
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
 export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+
+runMoments.push(...Object.keys(fights), 'second-phase');
 
 /** A floor holds one or two of the three events. These need theirs. */
 const EVENT_OF = { shrine: 'shrine', sealed: 'ambush', ambush: 'ambush', asleep: 'champion', champion: 'champion', altar: 'shrine', opened: 'ambush' };
@@ -20,6 +31,11 @@ const besideEnemy = (data, rest) => {
 
 /** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
 const STAGES = {
+  'second-phase'({ player, zone }, { arena }) {
+    Object.assign(player, { x: arena.x, z: arena.z - 1.5 });
+    Object.assign(zone.boss, { hp: zone.boss.maxHp / 2 + 1, timer: 1 });
+    zone.arenaLocked = true;
+  },
   /** Near enough for the first enemy to matter, and too far for its blow. */
   lesson(data) {
     const { x, z } = nearest(data);
@@ -80,7 +96,19 @@ const STAGES = {
 
 export function stageInterface(saved, moment, spots) {
   const run = structuredClone(saved);
-  STAGES[moment](run.data, spots);
+  if (fights[moment]) {
+    // Isolate a formation on level ground. Keep its saved stats, poses and real attacks.
+    const { zone, player } = run.data;
+    Object.assign(player, { x: spots.arena.x + 4, z: spots.arena.z - 3 });
+    zone.bossDefeated = true;
+    zone.boss.hp = 0;
+    const pool = zone.enemies.filter((enemy) => !enemy.event);
+    zone.enemies = fights[moment].map(([kind, dx, dz], i) => {
+      const at = pool.findIndex((e) => e.kind === kind);
+      if (at < 0) throw new Error(`No ${kind} on this floor. Try --floor ${{ archer: 1, husk: 1, acolyte: 2, bulwark: 2, stalker: 3, bearer: 3 }[kind]}.`);
+      return { ...pool.splice(at, 1)[0], x: player.x + dx, z: player.z + dz, timer: i ? 4 : 0.7 };
+    });
+  } else STAGES[moment](run.data, spots);
   // One floor is enough to see how a finished run is told.
   if (moment === 'victory') run.maxFloors = run.floor;
   return run;
@@ -132,6 +160,8 @@ const fight = async (page, state) => { if (!await page.evaluate(fightUntil, stat
 
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
+  'second-phase': (page) => page.evaluate(() => window.vaultTest.advance(0.7, { aim: { x: 0, z: 1 }, attack: true })),
+  block: (page) => page.evaluate(() => window.vaultTest.advance(0.25, { aim: { x: 0.35, z: 0.94 }, attack: true })),
   'trap-warning': (page) => trap(page, 'warn'),
   trap: (page) => trap(page, 'active'),
   async shrine(page) { await page.button(/shrine/i); await page.press('KeyG'); await screen(page, 'offer'); },
@@ -184,6 +214,15 @@ export async function shootRun(page, saved, config, { restore, capture }) {
       continue;
     }
     await restore(stageInterface(saved, moment, spots), { hints: moment === 'lesson' });
+    if (fights[moment] && moment !== 'block') await page.evaluate(() => {
+      const hook = window.vaultTest;
+      for (let i = 0; i < 360; i++) {
+        const foe = hook.snapshot().enemies[0];
+        if (foe.attack?.windup > 0 && foe.attack.windup <= 0.4) return;
+        hook.advance(1 / 60, { aim: { x: 0, z: 1 } });
+      }
+      throw new Error('No warning from the first fighter');
+    });
     await ACTIONS[moment]?.(page);
     await capture(page, config, moment);
   }

@@ -4,7 +4,7 @@ import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createVaultView } from "./render/view.mjs";
 import { createSession } from "./session.mjs";
 import { STEP } from "./sim/world.mjs";
-import { hud, overlay, showFailure, showLoading } from "./ui/elements.mjs";
+import { hud, overlay, showFailure, showLoading, waitForFiles } from "./ui/elements.mjs";
 import { createGameInput } from "./ui/input.mjs";
 import { createPresentation } from "./ui/presentation.mjs";
 import { createScreens } from "./ui/screens.mjs";
@@ -24,10 +24,10 @@ const session = readSaves(() => createSession({ store }));
 const view = openView();
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 const presentation = createPresentation({ session, view });
-const playing = () => session.active && !overlay.children.length;
+const playing = () => session.active && !overlay.children.length && !screens.passing;
 const controls = createGameInput({ canvas, view, camera: presentation.camera, director: presentation.director, session, playing, toggleMenu: () => screens.toggleMenu() });
-const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION });
-const markReady = installTestHook(window, { session, screens, update });
+const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION, prepareFloor: view.prepareFloor });
+const markReady = installTestHook(window, { session, screens, update, prepareFloor: view.prepareFloor });
 
 /** Progress that cannot be read is left alone, and the player is told instead of facing an empty page. */
 function readSaves(read) {
@@ -60,6 +60,12 @@ function warnStorage() {
   if (!store.persistent) error.textContent = `Saving is unavailable; progress lasts only until this page closes. ${store.lastError?.message ?? ""}`;
 }
 session.bus.on("vault:saved", warnStorage);
+function fetchNextFloor() {
+  if (!session.active || session.state.floor >= session.state.maxFloors) return;
+  const level = session.state.floor + 1;
+  // The next floor is optional. If the connection drops, retry behind the veil when the hero descends.
+  requestAnimationFrame(() => view.prepareFloor(level)?.catch(() => {}));
+}
 
 function update(dt, intent) {
   const { world } = session;
@@ -88,28 +94,31 @@ function update(dt, intent) {
   controls.endFrame();
 }
 
-showLoading(GAME_TITLE);
-try {
-  await view.ready;
-} catch (cause) {
-  showFailure("Some of the game's files did not load. Check your connection and reload the page.");
-  throw cause;
-}
-readSaves(session.restore);
-screens.showTitle();
-if (session.setAside) {
-  error.textContent = "Your unfinished run could not be opened. Your embers and unlocks are safe.";
-  const stop = session.bus.on("vault:zone:entered", () => { error.textContent = ""; stop(); });
-}
-warnStorage();
-markReady?.();
 const loop = createGameLoop({ fixedStep: STEP, update,
   render(alpha) {
     presentation.render(alpha, !hud.hidden && overlay.children.length > 0);
     if (screens.ease()) notice("The game ran slowly, so it now uses low quality. You can change this in Settings.");
   } });
-loop.start();
-presentation.audio.load();
+async function openGame() {
+  showLoading(GAME_TITLE);
+  if (!await waitForFiles(view.ready)) return;
+  readSaves(session.restore);
+  // Restoring an active run has already dismissed the loading screen.
+  if (session.active) showLoading(GAME_TITLE);
+  if (!await waitForFiles(view.prepareFloor(session.world?.floor.floor ?? 1, session.world?.enemies))) return;
+  screens.showTitle();
+  if (session.setAside) {
+    error.textContent = "Your unfinished run could not be opened. Your embers and unlocks are safe.";
+    const stop = session.bus.on("vault:zone:entered", () => { error.textContent = ""; stop(); });
+  }
+  warnStorage();
+  markReady?.();
+  loop.start();
+  presentation.audio.load();
+  session.bus.on("vault:zone:entered", fetchNextFloor);
+  fetchNextFloor();
+}
+await openGame();
 window.addEventListener("pagehide", () => {
   session.checkpoint();
   loop.stop();

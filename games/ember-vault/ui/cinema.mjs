@@ -1,5 +1,5 @@
 import { BOSSES } from "../data.mjs";
-import { el, hud } from "./elements.mjs";
+import { el, hud, waitForFiles } from "./elements.mjs";
 import { placeName } from "./words.mjs";
 
 /** Milliseconds the veil takes to close where nothing is at stake, as in a menu. */
@@ -7,7 +7,7 @@ const CLOSES = 240;
 const afterFrames = (count, then) => requestAnimationFrame(() => (count > 1 ? afterFrames(count - 1, then) : then()));
 
 /** The bars and the guardian's name of a staged moment. The page's `data-scene` lets the interface step back for it. */
-export function createCinema({ bus }) {
+export function createCinema({ bus, prepareFloor }) {
   let passing = false;
   const name = el("b", {}), title = el("small", {}), card = el("p", { class: "cinema-name" }, title, name);
   const root = el("div", { class: "cinema", "aria-live": "polite" }, el("i", {}), card, el("i", {})), ahead = el("b", { class: "metal" });
@@ -24,6 +24,7 @@ export function createCinema({ bus }) {
   });
 
   return {
+    get passing() { return passing; },
     /**
      * Goes to another place behind the closed veil, so nobody sees it being built, and opens on it slowly. `swift` closes
      * at once, for a step out of the running game. `floor` is named on it, just where the new floor's own title appears.
@@ -32,9 +33,12 @@ export function createCinema({ bus }) {
     through(action, { swift = false, floor = null } = {}) {
       if (passing) return;
       passing = true;
-      const go = () => {
-        try { action(); }
-        finally { afterFrames(3, () => { passing = false; veil.classList.add("passing"); veil.classList.remove("shut", "swift"); }); }
+      const go = async () => {
+        try {
+          if (!floor || await waitForFiles(prepareFloor(floor))) action();
+        } finally {
+          afterFrames(3, () => { passing = false; veil.classList.add("passing"); veil.classList.remove("shut", "swift"); });
+        }
       };
       ahead.textContent = floor ? placeName(floor) : "";
       veil.classList.toggle("nameless", !floor);
