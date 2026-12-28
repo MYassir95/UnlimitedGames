@@ -1,0 +1,199 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSession } from "../session.mjs";
+import { STEP } from "./world.mjs";
+import { play, record, room } from "./fixtures.mjs";
+import { SKILLS } from "./skills.mjs";
+
+const ahead = { x: 8, z: 12 };
+
+function practice(classId = "warden", z = 12) {
+  const world = room({ classId, behaviours: { chase() {} } });
+  Object.assign(world.enemies[0], { z, timer: 99 });
+  world.addFocus(100);
+  return world;
+}
+
+function another(world, x, z) {
+  const enemy = { ...world.enemies[0], id: String(world.enemies.length), x, z };
+  world.enemies.push(enemy);
+  world.actors.set(enemy.id, enemy);
+  world.runtime.health.register({ id: enemy.id, maxHealth: 100, health: 100 });
+  return enemy;
+}
+
+function wall(world) {
+  for (let x = 0; x < world.floor.width; x++) world.floor.layers[0].data[5 * world.floor.width + x] = 2;
+}
+
+function cast(world, skill, cursor = ahead) {
+  world.update(STEP, { skill, cursor });
+  assert.equal(world.skills.casting?.slot, skill);
+  play(world, Math.ceil(world.skills.casting.duration / STEP));
+}
+
+for (const [classId, table] of Object.entries(SKILLS)) {
+  for (const [slot, skill] of Object.entries(table)) {
+    if (slot === "basic") continue;
+    test(`${skill.name} pays once on release, refuses empty or cooling slots and rolls out for free`, () => {
+      const world = practice(classId);
+      const refused = record(world, "skill:refused");
+      world.addFocus(-100);
+      world.update(STEP, { skill: slot });
+      assert.deepEqual(refused[0], { event: "skill:refused", slot, skill: skill.id,
+        reason: "focus", cost: skill.cost, focus: 0, cooldown: 0 });
+      world.addFocus(skill.cost);
+      world.update(STEP, { skill: slot });
+      world.update(STEP, { dodge: true });
+      assert.equal(world.hero.focus, skill.cost);
+      assert.equal(world.skills.casting, null);
+      assert.deepEqual(world.skills.cooldowns, {});
+      assert.deepEqual([world.areas.length, world.projectiles.length], [0, 0]);
+      play(world, 55);
+      cast(world, slot);
+      assert.equal(world.hero.focus, 0);
+      assert.equal(world.skills.cooldowns[slot], skill.cooldown);
+      world.addFocus(100);
+      assert.equal(world.skills.cast(slot), false);
+      assert.equal(refused.at(-1).reason, "cooldown");
+      play(world, 60 * skill.cooldown + 60);
+      assert.equal(world.skills.canCast(slot), true);
+    });
+
+    test(`${skill.name} respects a wall and cannot harm a dormant guardian`, () => {
+      for (const blocked of [true, false]) {
+        const world = practice(classId);
+        const target = blocked ? world.enemies[0] : world.zone.boss;
+        if (blocked) wall(world);
+        else Object.assign(target, { x: 8, z: 10 });
+        cast(world, slot, target);
+        if (slot === "ultimate" && classId === "warden") world.hit({ targetId: "hero", attackerId: "one", amount: 10 });
+        play(world, 300);
+        assert.equal(target.hp, 100);
+        assert.equal(world.statuses.buildup.get(target.id), undefined);
+        if (blocked) assert.ok(world.hero.z < 10);
+      }
+    });
+
+    test(`${skill.name} checkpoints keep just the price and results already earned`, () => {
+      const session = createSession();
+      session.start({ classId, seed: "restore-cast" });
+      session.world.addFocus(skill.cost);
+      session.update(STEP, { skill: slot });
+      session.checkpoint();
+      session.restore();
+      assert.equal(session.world.hero.focus, skill.cost);
+      assert.equal(session.world.skills.casting, null);
+      cast(session.world, slot);
+      session.checkpoint();
+      session.restore();
+      const { hero, skills, statuses, projectiles, areas } = session.world;
+      assert.equal(hero.focus, 0);
+      assert.equal(skills.canCast(slot), false);
+      assert.equal(skills.dash, null);
+      assert.deepEqual([statuses.active.size, projectiles.length, areas.length], [0, 0, 0]);
+      session.dispose();
+    });
+  }
+}
+
+test("a buffered skill uses the cursor from the tap, even while chasing a different enemy", () => {
+  const world = practice();
+  world.update(STEP, { attackPressed: true });
+  world.update(STEP, { skill: "skill2", targetId: "one", cursor: { x: 12, z: 8 } });
+  play(world, 11, { cursor: ahead });
+  assert.ok(world.skills.casting.aim.x > 0.99);
+  assert.equal(world.controls.bufferedSkill, null);
+});
+
+test("a variant can replace a skill and its price without changing a cast or another run", () => {
+  const world = practice(), original = world.build;
+  const variant = { cost: 5, cooldown: 3, land(w) { w.addFocus(1); } };
+  world.setBuild({ ...original, entries: [{ skill: "skill1", variant }] });
+  assert.equal(world.skills.table.skill1.cost, 5);
+  world.update(STEP, { skill: "skill1" });
+  world.setBuild(original);
+  play(world, 12);
+  assert.equal(world.hero.focus, 96);
+  assert.equal(world.skills.table.skill1.cost, 20);
+  assert.ok(world.skills.cooldowns.skill1 <= 3);
+  assert.equal(practice().skills.table.skill1.cost, 20);
+});
+
+test("only the third Warden swing cleaves the whole front, and the chain expires", () => {
+  const world = practice("warden", 9);
+  const flank = another(world, 10, 8.5), back = another(world, 8, 7);
+  world.addFocus(-100);
+  play(world, 60, { attack: true });
+  assert.equal(flank.hp, 100);
+  play(world, 12);
+  assert.ok(flank.hp < 100);
+  assert.equal(back.hp, 100);
+  assert.equal(world.hero.focus, 18);
+  play(world, 64);
+  world.update(STEP, { attackPressed: true });
+  assert.equal(world.playerAttack.chain, 1);
+});
+
+test("the shield catches a wind-up and each contact once, stopping on the guardian", () => {
+  const world = practice("warden", 9);
+  world.enemies[0].timer = 0;
+  const near = another(world, 8, 12), far = another(world, 8, 12.6);
+  cast(world, "skill1");
+  assert.ok(world.statuses.get("one", "stagger"));
+  assert.equal(world.enemyAttacks.has("one"), false);
+  play(world, 22);
+  assert.equal(near.hp, 73);
+  assert.equal(far.hp, 100);
+  assert.equal(world.enemies[0].hp, 73);
+  assert.ok(Math.abs(world.hero.z - 11.3) < 1e-8);
+  const guarded = practice();
+  Object.assign(guarded.hero, { x: 26, z: 23 });
+  cast(guarded, "skill1", guarded.zone.boss);
+  play(guarded, 25);
+  assert.ok(guarded.hero.z < 26);
+  assert.ok(guarded.enemyAttacks.get("gatekeeper").windup > 0);
+  assert.equal(guarded.statuses.buildup.get("gatekeeper"), 30);
+});
+
+test("Earthsplitter throws both sides apart and leaves enemies outside its line alone", () => {
+  const world = practice();
+  const left = another(world, 7, 16), right = another(world, 9.3, 11);
+  const wide = another(world, 9.5, 11), far = another(world, 8, 16.1);
+  cast(world, "skill2");
+  assert.ok(left.x < 6 && right.x > 10);
+  assert.equal(left.hp, 55.9);
+  assert.equal(wide.hp + far.hp, 200);
+});
+
+test("Last Bastion reduces damage for six seconds and answers each direct blow, never a tick", () => {
+  const world = practice();
+  const far = another(world, 8, 12.6);
+  cast(world, "ultimate");
+  const hit = (overTime) => world.hit({ attackerId: "one", targetId: "hero", amount: 10, overTime });
+  hit(true);
+  hit(false);
+  hit(false);
+  assert.equal(world.hero.hp, 66.5);
+  assert.equal(world.areas.length, 2);
+  play(world, 380);
+  assert.ok(Math.abs(world.enemies[0].hp - 42.4) < 1e-8);
+  assert.equal(far.hp, 100);
+  hit(false);
+  assert.equal(world.hero.hp, 56.5);
+  assert.equal(world.areas.length, 0);
+});
+
+test("partial stagger fades after a lull and an elite needs two bashes", () => {
+  const world = practice();
+  world.enemies[0].elite = true;
+  const heavy = () => world.statuses.apply("one", { kind: "stagger", power: 30, duration: 1 });
+  assert.equal(heavy(), false);
+  play(world, 120);
+  assert.equal(world.statuses.buildup.get("one"), 30);
+  play(world, 190);
+  assert.equal(world.statuses.buildup.has("one"), false);
+  assert.equal(heavy(), false);
+  assert.equal(heavy(), true);
+  assert.equal(heavy(), false);
+});

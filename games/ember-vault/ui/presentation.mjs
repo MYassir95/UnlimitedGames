@@ -61,8 +61,16 @@ export function createPresentation({ session, view }) {
   bus.on("vault:skill:cast", ({ classId }) => {
     if (classId !== "arcanist") audio.play(classId === "ranger" ? "draw" : "swing", { rate: 0.85 });
   });
-  bus.on("vault:skill:land", ({ classId, skill }) => {
-    if (skill !== "fan-of-arrows") audio.play({ warden: "hit", ranger: "bow", arcanist: "cast" }[classId], { rate: 0.85 });
+  bus.on("vault:skill:land", ({ classId, skill, slot, aim }) => {
+    const power = { skill1: 1, skill2: 1.35, ultimate: 1.8 }[slot];
+    if (preferences.highEffects) director.push(aim, 2.3 * power);
+    if (skill !== "fan-of-arrows") audio.play({ warden: "hit", ranger: "bow", arcanist: "cast" }[classId],
+      { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
+    if (slot === "ultimate") audio.play("seal", { rate: 1.2, gain: 0.6 });
+  });
+  bus.on("vault:area:burst", ({ kind, x, z }) => {
+    const cue = { reprisal: "hit", "hollow-star": "bolthit", "rift-step": "cast", snare: "arrowhit" }[kind];
+    if (cue) audio.play(cue, { at: { x, z }, rate: 0.76 });
   });
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
@@ -79,7 +87,7 @@ export function createPresentation({ session, view }) {
     }
     animations.get(targetId)?.trigger("hit");
     flashes.set(targetId, visualTime + HIT_FLASH);
-    if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
+    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
       : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
     showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
   });
@@ -168,7 +176,7 @@ export function createPresentation({ session, view }) {
     const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
-    const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
+    const sway = preferences.highEffects && shake.trauma > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.15 : 0;
     const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     camera.setTarget({ x: drawn.target.x + shake.offset.x * sway + kick.x, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway + kick.z });
     if (framed && !threshold) for (const key of ["distance", "pitch", "yaw"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;

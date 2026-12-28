@@ -1,3 +1,4 @@
+import { insideArena } from "../zone.mjs";
 import { aimDirection, selectAimedTarget } from "../aim.mjs";
 import { advanceDodge, advancePlayerAttack, cancelPlayerAttack, DODGE, isDodging, moveFar,
   requestDodge, startDodge, startPlayerAttack } from "../combat.mjs";
@@ -8,7 +9,8 @@ export function createControlState() {
 }
 
 function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies) {
-  return selectAimedTarget(floor, hero, aim, candidates, stats.range, zone.arenaLocked);
+  const targets = zone.arenaLocked ? candidates.filter((enemy) => insideArena(floor, enemy)) : candidates;
+  return selectAimedTarget(floor, hero, aim, targets, stats.range, zone.arenaLocked);
 }
 
 function aimAndRoute(world, dt, intent) {
@@ -98,7 +100,8 @@ export function updateHero(world, dt, intent) {
   moveHero(world, dt, intent, toCursor);
   if (advancePlayerAttack(playerAttack, dt)) world.skills.table.basic.land(world, { target: targetInReach(world) });
   world.skills.advance(dt);
-  if (intent.skill) controls.bufferedSkill = { slot: intent.skill, aim: toCursor, cursor: intent.cursor };
+  if (intent.skill) controls.bufferedSkill = { slot: intent.skill, aim: toCursor,
+    cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z } };
   if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
   if (world.skills.casting || world.skills.dash || isDodging(world.dodge)) return;

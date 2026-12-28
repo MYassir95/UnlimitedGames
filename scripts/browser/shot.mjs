@@ -121,6 +121,7 @@ async function skillShots(page, url, saved, config) {
     const staged = stageEncounter(saved, 'guardian');
     const { player, zone } = staged.data;
     player.focus = 100;
+    zone.arenaLocked = true;
     zone.boss.timer = 0.45;
     player.z = zone.boss.z - (config.classId === 'warden' ? 3 : 4.5);
     for (const [i, enemy] of zone.enemies.slice(0, 2).entries()) {

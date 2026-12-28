@@ -21,7 +21,11 @@ export function hit(world, request) {
   if (request.amount > 0) {
     const blow = { overTime: Boolean(request.overTime || request.depth), amount: request.amount * world.statuses.incoming(targetId) };
     if (targetId === "hero") blow.amount = world.bonuses.taken(blow);
-    else if (attackerId === "hero") blow.amount = world.bonuses.dealt(blow, target);
+    else if (attackerId === "hero") {
+      blow.amount = world.bonuses.dealt(blow, target);
+      // Trading blows with a guardian gives up the opening, without slowing the controls.
+      if (target.boss && world.bonuses.shaken) blow.amount *= 0.4;
+    }
     if (blow.amount > 0) world.bus.emit("rpg:damage:request", { ...request, ...blow });
   }
   for (const status of request.statuses ?? []) world.statuses.apply(targetId, { attackerId, ...status });

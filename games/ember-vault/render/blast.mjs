@@ -8,6 +8,11 @@ const BLASTS = {
   arcane: { strength: 5, life: 0.24, y: 1.1, color: "#a88cff" },
   strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
   guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
+  steel: { strength: 7, life: 0.25, y: 1.1, color: "#c2e6ff" },
+  bastion: { strength: 14, life: 0.48, y: 1.4, color: "#c2e6ff" },
+  star: { strength: 14, life: 0.42, y: 1.7, color: "#bc9aff" },
+  silver: { strength: 7, life: 0.23, y: 1, color: "#a6f4d0" },
+  rain: { strength: 11, life: 0.38, y: 1.4, color: "#a6f4d0" },
 };
 const COLORS = Object.fromEntries(Object.entries(BLASTS).map(([name, { color }]) => [name, new THREE.Color(color)]));
 
@@ -24,6 +29,14 @@ export function createBlast({ bus, poseOf, actorOf }) {
     lit = { name, x, z, age: 0 };
   }
   const unsubscribe = [
+    bus.on("vault:skill:land", (cast) => {
+      const lights = { warden: ["steel", "bastion"], arcanist: ["arcane", "star"], ranger: ["silver", "rain"] };
+      flash(lights[cast.classId][Number(cast.slot === "ultimate")], cast);
+    }),
+    bus.on("vault:area:burst", (area) => {
+      const light = { reprisal: "bastion", "rift-step": "arcane", "hollow-star": "star", snare: "silver" }[area.kind];
+      if (light) flash(light, area);
+    }),
     bus.on("vault:impact", ({ targetId, x, z, killing, projectileKind, overTime }) => {
       if (overTime && !killing) return;
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });

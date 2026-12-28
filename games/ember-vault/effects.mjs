@@ -100,7 +100,16 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
   if (guard) {
     const left = guard.remaining / guard.duration;
     arc(batch, pose, 1.05, STEEL, { left, width: 0.16 });
-    for (let i = 0; i < 6; i++) arc(batch, pose, 1, STEEL, { yaw: i * TAU / 6, span: 0.58, y: 0.72, opacity: 0.45 });
+    // Six steel plates rise into place and fold down as the guard breaks.
+    const raised = Math.min(1, (guard.duration - guard.remaining) * 5, guard.remaining * 3);
+    for (let i = 0; i < 6; i++) {
+      const yaw = i * TAU / 6, x = Math.sin(yaw), z = Math.cos(yaw);
+      const at = (u, y) => ({ x: pose.x + x + z * u, z: pose.z + z - x * u, y: 0.12 + y * raised });
+      for (const sign of [-1, 1]) {
+        batch.band(at(0, 0), at(0, 1.25), 0.44, at(sign * 0.38, 0.38), at(sign * 0.38, 1.12), 0.19, STEEL, 0.7);
+        batch.band(at(0, 1.21), at(0, 1.32), 0.86, at(sign * 0.38, 1.08), at(sign * 0.38, 1.19), 0.7, STEEL);
+      }
+    }
   }
   if (cast || dash) {
     const { x, z } = dash?.aim ?? cast.aim;
@@ -126,7 +135,7 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
       }
     } else {
       const { shape, dx, dz } = area;
-      arc(batch, area, shape.radius * (0.65 + 0.35 * t), STEEL, { yaw: Math.atan2(dx, dz),
+      arc(batch, area, shape.radius * (0.25 + 0.75 * (1 - (1 - t) ** 3)), STEEL, { yaw: Math.atan2(dx, dz),
         y: shape.angle ? 1 : 0.27, span: shape.angle, width: 0.22, opacity: 1 - t });
     }
   }
@@ -207,7 +216,22 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
-    bus.on("vault:skill:land", (cast) => { release = { ...cast, life: 0.22 }; }),
+    bus.on("vault:skill:land", (cast) => {
+      release = { ...cast, life: 0.22 };
+      if (!enabled) return;
+      const { x, z, aim, classId, slot } = cast;
+      const count = { skill1: 8, skill2: 14, ultimate: 28 }[slot];
+      const at = { x, y: 0.28, z, direction: { x: aim.x, y: 0.85, z: aim.z }, count };
+      particles.emit(STYLES[classId].sparks, { ...at, y: 1.2 });
+      particles.emit(STYLES[classId].dust, { ...at, count: count / 2 });
+      if (slot === "ultimate") {
+        for (let i = 0; i < 16; i++) {
+          const dx = Math.sin(i * TAU / 16), dz = Math.cos(i * TAU / 16);
+          particles.emit(STYLES[classId].chips ?? STYLES.arcanist.sparks,
+            { x: x + dx, y: 0.16, z: z + dz, direction: { x: dx, y: 1.6, z: dz }, count: 3 });
+        }
+      }
+    }),
     bus.on("vault:dodge:start", () => { release = null; }),
     bus.on("vault:area:burst", (area) => {
       if (area.team !== "hero" || !["earthsplitter", "reprisal", "cleave"].includes(area.kind)) return;

@@ -43,8 +43,13 @@ export function createStanding({ session }) {
     update(world, dt = 0) {
       clock += dt;
       const now = standingState(world, span);
-      silent.hidden(!now.silent);
-      if (now.silent) { silent.words("Extra damage silenced"); silent.left(String(now.silentLeft)); teach(); }
+      const shaken = world.zone.arenaLocked && world.bonuses.shaken;
+      silent.hidden(!now.silent && !shaken);
+      if (shaken || now.silent) {
+        silent.words(shaken ? "Shaken · −60% against guardian" : "Extra damage silenced");
+        silent.left(String(now.silentLeft));
+        if (!shaken) teach();
+      }
       next.hidden(!now.next);
       if (now.next) { next.words(`Next hit +${now.next}%`); next.left(String(now.nextLeft)); next.state(now.silent ? "waiting" : null); }
       const broken = clock < brokenUntil;

@@ -16,13 +16,14 @@ function affect(world, area) {
   if (sealed && !insideArena(world.floor, area)) return;
   let basic = area.basic;
   for (const actor of hostile ? [world.hero] : world.enemies) {
-    if (sealed && !insideArena(world.floor, actor) || area.contacts?.includes(actor.id)) continue;
+    if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
       amount: area.damage ?? 0, statuses: area.statuses, overTime: Boolean(area.interval), basic, depth: area.depth });
     if (!hit) continue;
     basic = false; // One Focus reward per attack, even for a cleave.
     area.contacts?.push(actor.id);
+    if (actor.boss && area.contacts) world.skills.dash.remaining = 0;
     if (area.shove && !actor.boss && actor.hp > 0) {
       const side = (actor.x - area.x) * area.dz - (actor.z - area.z) * area.dx < 0 ? -1 : 1;
       moveFar(actor, { x: side * area.dz, z: -side * area.dx }, area.shove * (actor.elite ? 0.6 : 1), world.move, sealed);
@@ -46,7 +47,7 @@ export function updateAreas(world, dt) {
       area.z = world.hero.z;
       if (world.skills.dash) {
         affect(world, area);
-        if (!world.skills.dash.remaining) world.skills.dash = null;
+        if (!world.skills.dash.remaining) { world.skills.dash = null; area.remaining = 0; }
       }
     }
     if (advanceTimer(area, dt, () => burst(world, area))) {

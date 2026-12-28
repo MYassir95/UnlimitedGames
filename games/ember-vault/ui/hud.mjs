@@ -77,7 +77,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
   };
   const readiness = createReadiness();
-  let classId = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
+  let knownSkills = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
 
   bus.on("vault:skill:refused", (event) => {
     const slot = slots[event.slot];
@@ -221,7 +221,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   function refresh() {
     if (!session.active) return;
     const { world } = session;
-    if (world.data.classId !== classId) { classId = world.data.classId; setSkills(); }
+    if (world.skills.table !== knownSkills) { knownSkills = world.skills.table; setSkills(); }
     drawVitals(world);
     drawSkills(world.hero, world.skills);
     drawGuardian(world);
@@ -256,7 +256,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     /** A new floor: name it once, large, with what to do there, and leave the name in the corner. */
     enterZone() {
       const { floor, maxFloors } = session.state;
-      classId = null;
+      knownSkills = null;
       mapSeen = itemsSeen = offerSeen = "";
       place.replaceChildren(el("b", {}, placeName(floor)), el("small", {}, `Floor ${floor} of ${maxFloors}`));
       lastMessage = session.message;

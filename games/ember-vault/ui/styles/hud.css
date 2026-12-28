@@ -42,13 +42,14 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot[data-state="ready"] { --rim: #d9bd8b; }
 .slot[data-state="ready"] .face { filter: drop-shadow(0 0 .35rem #ffdca766); }
 .slot[data-state="casting"] { --rim: var(--ember); }
-.slot[data-state="cooling"] { background: #2e2923; }
+.slot[data-state="cooling"] { --rim: #64707a; background: #2e2923; }
 .slot[data-state="cooling"] .face { color: #a89f8e; }
 .slot > .prompt { position: absolute; left: 50%; bottom: -.75rem; transform: translateX(-50%); text-shadow: none; font-size: .74rem; }
 .slot .sweep { position: absolute; inset: 0; background: conic-gradient(#060505d9 calc(var(--cooling) * 360deg), transparent 0); }
 .slot .seconds { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5rem; }
 .slot#dodge .seconds, .slot#dodge .cost, .slot#dodge .funded { display: none; }
 .slot .cost { position: absolute; top: .16rem; right: .3rem; font-size: .74rem; font-weight: 650; line-height: 1.2; color: #d6ccba; }
+.slot[data-state="short"] { --rim: #705336; }
 .slot[data-state="short"] .cost { color: #ffcaa5; }
 /* How much of the cost is there. */
 .slot .funded { position: absolute; left: 0; bottom: 0; width: 100%; height: .22rem; background: #b9bfc2; transform: scaleX(var(--funded, 0)); transform-origin: left; }

@@ -51,7 +51,8 @@ export function createStatuses(world, definitions = STATUSES) {
     Object.assign(status, startTimer(status));
     if (kind === "stagger") {
       if (get(targetId, kind)) return false;
-      const total = (buildup.get(targetId) ?? 0) + (spec.power ?? 30);
+      const power = spec.power ?? 30;
+      const total = (buildup.get(targetId) ?? 0) + (actor.boss && world.bonuses.shaken ? power * 0.2 : power);
       const limit = targetId === "hero" ? actor.staggerLimit ?? 1 : staggerLimit(actor);
       lastHeavy.set(targetId, world.time);
       if (total < limit) { buildup.set(targetId, total); return false; }
