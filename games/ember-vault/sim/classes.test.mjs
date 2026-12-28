@@ -222,6 +222,41 @@ test("Rift Step cannot cut across the edge of an unsealed arena or leave a seale
   assert.equal(refused[0].reason, "root");
 });
 
+test("Hollow Star gathers a pack along its path, stops at seven metres and strikes once", () => {
+  const world = practice("arcanist", 11);
+  const near = another(world, 9.5, 14), far = another(world, 12, 14);
+  const log = record(world, "area:burst", "impact");
+  cast(world, "skill2", { x: 8, z: 22 });
+  play(world, 45);
+  const star = world.areas[0];
+  assert.ok(star.z > 11 && star.z < 12 && star.previous.z < star.z);
+  assert.equal(near.hp, 100);
+  play(world, 55);
+  assert.equal(star.z, 15);
+  assert.ok(near.x < 9 && world.enemies[0].z > 14);
+  assert.equal(log.length, 0);
+  play(world, 12);
+  assert.equal(log.length, 3);
+  assert.equal(log[0].kind, "hollow-star");
+  assert.equal(near.hp, 100 - world.stats.damage * 2.8);
+  assert.ok(world.statuses.get(near.id, "stagger"));
+  assert.equal(far.hp, 100);
+});
+
+test("Hollow Star follows the cursor to the seal without dragging the guardian", () => {
+  const world = practice("arcanist");
+  const { boss } = world.zone;
+  Object.assign(world.hero, { x: 26, z: 24 });
+  Object.assign(boss, { timer: 20, z: 28, speed: 0 });
+  cast(world, "skill2", { x: 26, z: 31 });
+  const { destination } = world.areas[0];
+  assert.ok(insideArena(world.floor, destination) && destination.z > 29);
+  play(world, 112);
+  assert.equal(boss.z, 28);
+  assert.ok(boss.hp < 100);
+  assert.equal(world.statuses.buildup.get(boss.id), 38);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;

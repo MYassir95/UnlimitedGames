@@ -88,7 +88,7 @@ const AMETHYST = [0.72, 0.53, 1];
 const PEARL = [0.96, 0.9, 1];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
-  earthsplitter: "warden", reprisal: "warden", cleave: "warden", "rift-step": "arcanist",
+  earthsplitter: "warden", reprisal: "warden", cleave: "warden", "rift-step": "arcanist", "hollow-star": "arcanist",
 };
 const TAU = Math.PI * 2;
 
@@ -115,7 +115,29 @@ function rift(batch, at, scale) {
   }
 }
 
-function drawArcanist(batch, world, pose, cast, age, release, bursts) {
+// Three ribbons of ash fall inwards. Their tips meet the star just before the collapse.
+function hollow(batch, at, radius, time, size) {
+  const y = 1.15 + 0.1 * Math.sin(time * 7);
+  for (let arm = 0; arm < 3; arm++) {
+    let a, b;
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20, angle = arm * TAU / 3 + time * 4 + t * 3.8;
+      const r = (1 - t) * radius + 0.24 * t;
+      const x = at.x + Math.sin(angle) * r, z = at.z + Math.cos(angle) * r;
+      const c = { x, y: 0.18 + (y - 0.18) * t * t, z }, d = { x, y: c.y + 0.06 + t * 0.18, z };
+      if (i) batch.band(a, b, t * 0.7, c, d, t * 0.7, AMETHYST, 1, true);
+      if (i % 3 === 0) batch.sprite(x, c.y, z, 0.06, 0.12, PEARL, 0.9, 1, null, 2, t, t);
+      a = c;
+      b = d;
+    }
+  }
+  batch.sprite(at.x, y, at.z, size * 2.4, size * 2.4, AMETHYST, 0.84);
+  batch.sprite(at.x, y, at.z, size, size, [0.07, 0.03, 0.18], 1, 1, null, 2);
+  arc(batch, at, size * 0.9, PEARL, { width: 0.12, y, opacity: 1 });
+}
+
+function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
+  if (cast?.skill === "hollow-star") hollow(batch, pose, 1.5 - age * 0.5, age, 0.15 + age * 0.35);
   if (cast?.skill === "rift-step") rift(batch, pose, 0.4 + age);
   if (release?.skill === "rift-step") {
     const left = release.life / 0.22;
@@ -128,6 +150,12 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts) {
     }
   }
   for (const area of world.areas) {
+    if (area.kind === "hollow-star") {
+      const { previous, remaining, duration, shape } = area;
+      const at = { x: area.x + (previous.x - area.x) * (1 - alpha), z: area.z + (previous.z - area.z) * (1 - alpha) };
+      arc(batch, at, shape.radius, AMETHYST, { left: remaining / duration });
+      hollow(batch, at, shape.radius * Math.min(1, remaining * 4), duration - remaining, 0.54 + 0.26 * Math.exp(-8 * remaining));
+    }
     if (area.kind !== "rift-step") continue;
     const left = area.remaining / area.duration;
     arc(batch, area, area.shape.radius, AMETHYST, { left });
@@ -469,7 +497,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const cast = world.skills.casting;
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
-        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts);
+        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
