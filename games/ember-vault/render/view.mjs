@@ -1,7 +1,8 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
 import { actorSize, AFFIX_COLORS, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
-import { createAssetLoader, floorModels, loadVaultAssets } from "./assets.mjs";
+import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
+import { floorModels } from "./library.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
 import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./materials.mjs";

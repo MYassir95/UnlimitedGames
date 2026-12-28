@@ -1,8 +1,8 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.module.js";
-import { BOSSES, CLASSES } from "../data.mjs";
-import { packModels } from "../sim/packs.mjs";
+import { CLASSES } from "../data.mjs";
+import { figureLibrary } from "./library.mjs";
 import { parseMotion } from "./motion.mjs";
 
 const ROOT = new URL("../assets/", import.meta.url).href;
@@ -66,27 +66,6 @@ function figureFrom(gltf) {
   bones[0].updateWorldMatrix(true, false);
   const toMetres = bones[0].matrixWorld.clone().multiply(boneInverses[0]);
   return { toMetres, parts, joints: bones.map((bone) => bone.name), inverses: boneInverses, source: parts.find(({ glow }) => !glow).source };
-}
-
-/** Include reinforcements, and any extra kinds in the actual checkpoint (notably the two classic layouts). */
-export function floorModels(level, enemies = []) {
-  const kinds = packModels(level);
-  kinds.add(BOSSES[level - 1].id);
-  for (const { kind } of enemies) kinds.add(kind);
-  return [...kinds];
-}
-
-export function figureLibrary(load) {
-  const figures = {}, pending = new Map();
-  function prepare(kinds) {
-    const needed = kinds.filter((kind) => !figures[kind]);
-    if (!needed.length) return;
-    return Promise.all(needed.map((kind) => {
-      if (!pending.has(kind)) pending.set(kind, load(kind).then((model) => { figures[kind] = model; }).finally(() => pending.delete(kind)));
-      return pending.get(kind);
-    }));
-  }
-  return { figures, prepare };
 }
 
 export async function loadVaultAssets(loader) {

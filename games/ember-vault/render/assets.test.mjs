@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { figureLibrary, floorModels } from "./assets.mjs";
+import { figureLibrary, floorModels } from "./library.mjs";
 
 test("each floor loads only its ranks, reinforcements, guardian and extra saved figures", () => {
   const floors = [
