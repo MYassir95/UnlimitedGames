@@ -6,6 +6,7 @@ import { createDrift } from "./drift.mjs";
 import { brazierGeometry, columnGeometry, createAbyss, createFlames, createHazard, createMist, createPortal, createRing, createShafts, pebbleGeometries } from "./props.mjs";
 import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
+import { createMerchant } from "./merchant.mjs";
 import { createSite, createSpoils } from "./sites.mjs";
 import { DROP, buildTerrain } from "./terrain.mjs";
 
@@ -189,10 +190,12 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
     item.traverse((node) => { if (node.geometry && !node.userData.shared) own(node.geometry); if (node.material) own(node.material); });
   }
 
+  const merchant = createMerchant(sites[places.findIndex(place => place.kind === "shop")], assets, materials);
   let opened = null, begun = false;
   return {
     group, center,
-    update({ zone, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
+    update({ zone, hero, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
+      if (zone?.offers) merchant.update(time, hero);
       for (const hazard of hazards) hazard.userData.update(hazardTime);
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
@@ -229,6 +232,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
       return lit;
     },
     dispose() {
+      merchant.dispose();
       group.removeFromParent();
       for (const resource of owned) resource.dispose();
     },

@@ -7,6 +7,7 @@ import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } 
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
+import { createGreeting } from "./render/merchant.mjs";
 import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
@@ -142,6 +143,20 @@ test("blink catches low, channel raises both arms, and the Ranger has three dist
   assert.ok(fan("bow").z > fan("nock").z + 0.55);
   assert.ok(rain("bow").y > rain("nock").y + 0.3);
   assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
+});
+
+test("the trader offers the bottle once per approach, even if the hero hovers at the boundary", () => {
+  const greet = createGreeting();
+  assert.ok(greet(0, 7) > motion.clips.greet.frames);
+  assert.equal(greet(1, 4), 0);
+  assert.equal(greet(1.5, 4.1), 12);
+  assert.equal(greet(1.75, 3.9), 18);
+  assert.ok(greet(3, 2) > motion.clips.greet.frames);
+  greet(4, 6);
+  assert.equal(greet(5, 3), 0);
+  const rest = clipPose("appraise", 0)("weapon"), offered = clipPose("greet", 18)("weapon");
+  assert.ok(offered.z > rest.z + 0.21 && offered.y > rest.y + 0.12);
+  assert.ok(clipPose("appraise", 110)("weapon").distanceTo(rest) < 0.01);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {

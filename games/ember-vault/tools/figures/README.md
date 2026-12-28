@@ -1,6 +1,6 @@
 # Figure sources
 
-These Blender scripts build every hero and enemy in `assets/models/`. The game
+These Blender scripts build every hero, enemy and the merchant in `assets/models/`. The game
 does not load this folder; it is only needed to change a figure.
 
 You need Blender 5.3 or newer, Node.js, and a folder with the npm packages listed
@@ -63,6 +63,14 @@ The reel peaks at 5. Hold the slump at 16–21 and recover by 30.
 | bulwark | `advance` holds the shield across the front. `shove` drives it forward. | Left-hand shield hits at 17, sword stays back. |
 | stalker | `crouch` holds both hooks low. `prowl` is the crouched run on the 22-frame running stride. | `leap` coils at 11, clears the ground at 15 and lands at 19. |
 | bearer | `laden` stoops under the fire cage. `trudge` uses the 32-frame walking stride. | `burst` folds up at 16 and opens at 20. Centre the blast on the carrier. |
+
+## Merchant
+
+Build `merchant.py` like an enemy with 768 px maps. `trade_motion.py` gives
+the trader a 110-frame `appraise` loop and a 40-frame `greet` gesture. The
+bottle reaches the customer at 18. The stall loads the mesh only for a
+playable floor. Keep it out of `FIGURES` and the combat actor list.
+Check the hands, the hanging cloth and the cart with `npm run shot -- merchant`.
 
 ## Skill clips
 
