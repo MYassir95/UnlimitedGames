@@ -5,6 +5,7 @@ const enter = /\b(enter|new (game|run)|play)\b/i;
 const resume = /\b(continue|resume)\b/i;
 const start = /\b(start|begin|descend)\b/i;
 const passives = /\b(passives?|skill tree)\b/i;
+const settings = /\bsettings\b/i;
 const close = /\b(close|back|return)\b/i;
 const selected = (button) => button?.properties.some(({ name, value }) =>
   ['pressed', 'checked', 'selected', 'disabled'].includes(name) && String(value.value) === 'true');
@@ -15,10 +16,14 @@ export async function title(page, continuing = false) {
   return page.evaluate(() => Boolean(window.vaultTest));
 }
 
+/** Quality lives in the settings, which the title and the pause menu both open and which lead back to either. */
 export async function quality(page, value) {
-  const name = new RegExp(`\\b${value}\\b`, 'i');
+  const name = new RegExp(`\\b${value} quality\\b`, 'i');
+  await page.click(settings);
   if (!selected(await page.button(name))) await page.click(name);
   await page.wait(`${value} quality to be selected`, async () => selected(await page.control(name)));
+  await page.click(close);
+  await page.button(settings);
 }
 
 export async function prepare(page, classId) {
@@ -55,6 +60,18 @@ async function menus(page, high) {
   await tree(page);
   await page.click(close);
   await page.wait('passive tree to close', async () => !await page.control(close));
+}
+
+/** Gives the run up from the title, which asks twice, and goes on to the next one. */
+async function abandon(page) {
+  await page.open();
+  await title(page, true);
+  await page.click(/^abandon descent/i);
+  if ((await page.evaluate(checkpoint)).status !== 'active') throw new Error('One press must not abandon a run');
+  await page.click(/abandon it for good/i);
+  await page.click(/next descent/i);
+  await page.button(start);
+  if ((await page.evaluate(checkpoint)).status === 'active') throw new Error('The abandoned run is still active');
 }
 
 export function checkpoint() {
@@ -135,5 +152,9 @@ export async function smokeVault(page, url) {
       throw new Error(`Wrong ${classId} position after reload`);
     }
     await page.canvas();
+    if (index === classes.length - 1) {
+      report('abandoning the run');
+      await abandon(page);
+    }
   }
 }

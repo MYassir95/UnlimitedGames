@@ -1,0 +1,52 @@
+import * as THREE from "../vendor/three/three.module.js";
+
+/** What lights up, how strongly, for how many seconds and how high above the ground. */
+const BLASTS = {
+  blow: { strength: 4, life: 0.16, y: 1.3, color: "#ffc07a" },
+  kill: { strength: 8, life: 0.3, y: 1.2, color: "#ffab5c" },
+  wound: { strength: 5, life: 0.2, y: 1.3, color: "#ff5a3a" },
+  arcane: { strength: 5, life: 0.24, y: 1.1, color: "#a88cff" },
+  strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
+  guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
+};
+const COLORS = Object.fromEntries(Object.entries(BLASTS).map(([name, { color }]) => [name, new THREE.Color(color)]));
+
+/**
+ * One short light on everything around a blow, so it lands in the world and not only on the enemy. A stronger one
+ * replaces a weaker one; there is never more than one, so it costs the same whatever happens.
+ */
+export function createBlast({ bus, poseOf, actorOf }) {
+  let lit = null;
+  const left = () => (lit ? Math.max(0, 1 - lit.age / BLASTS[lit.name].life) : 0);
+  function flash(name, { x, z }) {
+    const { strength } = BLASTS[name];
+    if (lit && BLASTS[lit.name].strength * left() ** 2 > strength) return;
+    lit = { name, x, z, age: 0 };
+  }
+  const unsubscribe = [
+    bus.on("vault:impact", ({ targetId, x, z, killing, projectileKind, overTime }) => {
+      if (overTime && !killing) return;
+      flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });
+    }),
+    bus.on("vault:attack:strike", ({ attackerId, boss, area }) => {
+      if (!boss) return flash("strike", area);
+      // A guardian's blow lands in front of it, not under its feet.
+      const reach = area.shape.type === "circle" ? 0 : 2;
+      return flash(actorOf(attackerId) ? "guardian" : "strike", { x: area.x + area.dx * reach, z: area.z + area.dz * reach });
+    }),
+  ];
+  return {
+    update(dt) {
+      if (lit && (lit.age += dt) >= BLASTS[lit.name].life) lit = null;
+    },
+    /** Writes the light as it stands into the uniforms every surface shares. */
+    write({ uBlast, uBlastColor }) {
+      if (!lit) { uBlast.value.w = 0; return; }
+      const { strength, y } = BLASTS[lit.name];
+      uBlast.value.set(lit.x, y, lit.z, strength * left() ** 2);
+      uBlastColor.value.copy(COLORS[lit.name]);
+    },
+    reset() { lit = null; },
+    dispose() { for (const stop of unsubscribe) stop(); },
+  };
+}

@@ -1,0 +1,99 @@
+/* A tree has the whole window. Its card lies along the right edge and the way out never moves. */
+.tree-screen { background: #0c0b0a; }
+.tree { position: absolute; inset: 4.2rem 20.5rem 4rem 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.tree.dragging { cursor: grabbing; }
+.tree.dragging .node { pointer-events: none; }
+.tree-screen > .bar { border-bottom: 1px solid var(--hair); }
+.tree-screen > .bar .purse { margin-right: auto; }
+.tree-surface { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.tree-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tree-links path { fill: none; stroke: #59534a; stroke-width: .1; transition: stroke .15s; }
+.tree-links .open { stroke: #a99f8d; }
+.tree-links .owned { stroke: var(--bone); stroke-width: .2; }
+.tree-links .on-path { stroke: var(--ember); stroke-width: .16; stroke-dasharray: .45 .3; }
+
+.node { position: absolute; display: grid; justify-items: center; width: calc(var(--column) - .4rem); margin: -1.7rem 0 0 calc(var(--column) / -2 + .2rem); outline: 0; }
+.node-face { position: relative; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; transition: transform .12s; }
+.node .outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.outline path { fill: #181512; stroke: #6b6459; stroke-width: 2; }
+.node .icon { position: relative; font-size: 1.75rem; }
+.node.notable .node-face { width: 3.9rem; height: 3.9rem; margin-top: -.25rem; }
+.node.keystone .node-face { width: 4.4rem; height: 4.4rem; margin-top: -.5rem; }
+.node.skill .node-face { width: 4.1rem; height: 4.1rem; margin-top: -.35rem; }
+.node.hardship .node-face { width: 4rem; height: 4rem; margin-top: -.3rem; }
+.node.hardship .node-face > .icon { transform: translateY(-.35rem); font-size: 1.5rem; }
+.node.notable .icon, .node.keystone .icon { font-size: 1.95rem; }
+/* Names grow as the tree shrinks, and so stay as large on the screen. */
+.node-name { margin-top: .4rem; padding: 0 .3rem; background: #0c0b0a; font-size: max(.88rem, calc(.8rem / var(--zoom, 1))); line-height: 1.15; text-align: center; color: var(--dust); }
+.badge { position: absolute; right: -.35rem; bottom: -.25rem; display: grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .25rem; font-size: .82rem; font-weight: 700; line-height: 1; color: var(--dust); background: #0c0b0a; box-shadow: inset 0 0 0 1.5px #6b6459; }
+.badge .icon, .node .badge .icon { font-size: .78rem; transform: none; }
+
+/* Learned is solid bone. Available is an ember ring. The rest stay iron, told apart by their badge and outline. */
+.node.owned .outline path, .node-mark.owned path { fill: var(--bone); stroke: var(--bone); }
+.node.owned .node-face > .icon { color: #14110e; }
+.node.owned .badge { color: #14110e; background: var(--bone); box-shadow: 0 0 0 2px #0c0b0a; }
+.node.owned .node-name { color: var(--bone); }
+.node.available .outline path, .node-mark.available path { stroke: var(--ember); stroke-width: 3; fill: #2a1a0f; }
+.node.available .badge { color: #1a0d04; background: var(--ember); box-shadow: 0 0 0 2px #0c0b0a; }
+.node.available .node-name { color: var(--bone); }
+.node.expensive .outline path, .node-mark.expensive path { stroke: var(--dust); stroke-dasharray: 5 3; }
+.node.expensive .node-face > .icon { color: var(--dust); }
+.node.locked .node-face > .icon, .node.excluded .node-face > .icon { color: #8a8274; }
+.node.excluded .outline path, .node-mark.excluded path { stroke-dasharray: 1.5 4; }
+.node.excluded .node-name { text-decoration: line-through; }
+.node.on-path .outline path { stroke: var(--ember); stroke-width: 3; stroke-dasharray: 5 3; }
+.node.on-path .node-name { color: var(--bone); }
+.node.rival .outline path { stroke: #ffcdb4; stroke-dasharray: 1.5 4; }
+.node.rival .node-name { color: #ffcdb4; }
+.node:hover .node-face { transform: scale(1.08); }
+.node:focus-visible { box-shadow: none; }
+.node:focus-visible .node-face { outline: 2px solid var(--ember); outline-offset: .2rem; }
+.node:focus .node-name { color: var(--bone); }
+/* From afar only names in question are readable, so only they are shown. */
+.far .node-name { visibility: hidden; }
+.far :is(.node:hover, .node:focus, .node.on-path) .node-name { visibility: visible; white-space: nowrap; z-index: 1; }
+.node:hover, .node:focus { z-index: 2; }
+
+.tree-side { position: absolute; right: 0; top: 4.2rem; bottom: 4rem; width: 20.5rem; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-left: 1px solid var(--hair); background: #100e0c; }
+.tree-card { padding: 1.2rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
+.tree-card header { display: flex; align-items: center; gap: 1rem; margin-bottom: .9rem; }
+.tree-card h3 { font-family: var(--display); font-size: 1.4rem; line-height: 1.15; }
+.tree-card .change { font-size: 1.1rem; line-height: 1.45; }
+.tree-card .synergy, .tree-card .aside { margin-top: .5rem; }
+.verdict { display: flex; align-items: center; gap: .6rem; margin-top: .9rem; line-height: 1.35; color: var(--dust); }
+.verdict .icon { font-size: 1.05rem; }
+.verdict.available, .verdict.sure { color: var(--bone); font-weight: 600; }
+.verdict.owned { color: var(--bone); }
+.verdict.sure { padding: .7rem .8rem; background: var(--ember-deep); color: #fff7ec; }
+.tree-card .terms:empty { display: none; }
+.tree-card .terms { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
+/* The way there reads as one line and wraps between steps, never inside one. */
+.path { display: flex; flex-wrap: wrap; margin-top: .5rem; padding-left: .9rem; border-left: 2px dashed var(--ember); line-height: 1.5; }
+.path li { white-space: nowrap; }
+.path li:not(:last-child)::after { content: "\203A" / ""; padding: 0 .45rem; color: var(--dust); }
+.path li:last-child { font-weight: 600; }
+.tree-sums { padding: 1rem 1.5rem 1.1rem; border-top: 1px solid var(--hair); }
+.tree-sums h3 { color: var(--dust); margin-bottom: .5rem; }
+.sums { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4rem; }
+.sums .wide { grid-column: 1 / -1; }
+.sums div { display: flex; justify-content: space-between; align-items: baseline; padding: .2rem 0; color: var(--dust); }
+.sums dd { display: flex; align-items: baseline; gap: .4rem; }
+.sums .changed, .sums .changed b { color: var(--bone); }
+.sums b { font-size: 1.05rem; font-weight: 500; }
+.sums .changed b { font-weight: 700; }
+.tree-sums .aside { margin-top: .6rem; font-size: .85rem; }
+.tree-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 4rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 0 1.6rem; border-top: 1px solid var(--hair); }
+.zoom { display: flex; gap: .4rem; }
+.zoom .option:last-child { margin-left: .9rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; font-size: .88rem; color: var(--dust); }
+.legend li { display: flex; align-items: center; gap: .5rem; }
+.node-mark { position: relative; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; font-size: .75rem; }
+.node-mark .outline { position: absolute; inset: 0; }
+.node-mark .outline path { stroke-width: 3.6; }
+.node-mark .icon { position: relative; }
+.node-mark.owned .icon { color: #14110e; }
+@media (max-width: 1150px) {
+  .tree { right: 18rem; }
+  .tree-side { width: 18rem; }
+  .tree-card, .tree-sums { padding-left: 1.2rem; padding-right: 1.2rem; }
+}

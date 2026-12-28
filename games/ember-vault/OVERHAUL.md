@@ -23,8 +23,22 @@ answering it. "Ember Vault" stays a placeholder title with no lore built on it.
    button does. Plain stat bonuses are filler and stay a minority.
 4. **Each floor asks a new question.** Layout, enemies and hazards all change between floors.
 5. **Always readable.** Enemy warnings outrank every other effect on screen. Player effects never
-   look like a warning on the ground. Figures are small from this camera, and today the hero and
-   nearby enemies melt into the stone: anything new must stand out by value and outline.
+   look like a warning on the ground. Anything new must stand out from
+   the stone by value and outline.
+
+## The bar for look and feel
+
+The target is AAA. Judge your work in motion and at full size, next to the best action RPGs,
+not by whether it works. What is already in place, and what it asks of you:
+
+- The camera is closer and lower than it was (`PLAY_VIEW` in `ui/director.mjs`), and guardians are shown from the
+  ground in close-up. Figures, weapons and effects are now seen well: rough shapes and weak silhouettes show.
+- Light leads the eye. The fight is bright and the rest falls away. Do not raise the ground's brightness or contrast.
+- A blow has weight through several things at once: hit stop, a push of the picture (`director.push`), sparks, a moment
+  of light on the surroundings (`render/blast.mjs`), sound and a number. A skill needs all of them, scaled to its cost.
+- Moments worth remembering are staged through `director.stage`. Use it rarely, keep it short, and let it be skipped
+  whenever it holds the game.
+- Reduced motion and Low quality must stay playable without any of this.
 
 ## Design
 
@@ -153,6 +167,54 @@ The main path from entrance to arena can always be walked without taking hazard 
 
 New kinds are `archer`, `acolyte`, `bulwark`, `stalker` and `bearer`: `tools/figures/<kind>.py` and
 `assets/models/<kind>.glb`, on the shared skeleton. New clips go into `motion.glb`.
+
+## Contracts between agents
+
+Classes, loot and interface are built at the same time. Each side codes against these shapes, and copes
+when the other side has not landed yet. Changing one means changing it here and saying so.
+
+**Skills** (classes own them, the interface shows them):
+
+```js
+world.skills.table[slot]              // slot: "skill1" | "skill2" | "ultimate"
+  // { id, name, description, cost, cooldown, cast? }, cost and cooldown as this build has them
+world.skills.cooldowns[slot]          // seconds left, absent when ready
+world.skills.canCast(slot)
+world.hero.focus                      // 0 to 100
+bus "vault:skill:refused"             // { slot, skill, reason: "cooldown" | "focus" | "root" | "busy", cost, focus, cooldown }
+```
+
+**Offers** (loot owns them, the interface shows them). An offer is anything the hero can take or buy
+while standing near it. Walking away leaves it there.
+
+```js
+session.offers()                      // those within reach, nearest first
+  // [{ id, kind: "treasure" | "shop" | "elite" | "event", title, mode: "pick" | "buy",
+  //    choices: [{ id, entry, price, affordable, taken }] }]
+  // "pick": taking one closes the offer. "buy": each choice is bought on its own.
+session.takeOffer(offerId, choiceId)  // true when it was taken; emits "vault:item" { kind, id }
+world.zone.offers                     // all of them, for drawing: [{ id, kind, x, z, closed, ... }]
+```
+
+**Descriptions** (loot owns the words, for items, passives and relics alike), from `describe.mjs`:
+
+```js
+describe(entry, { build })
+  // { name, kind, rarity?, icon?, lines: ["..."], synergies: [{ text, active }] }
+  // lines[0] says what changes in play. No other file writes effect text.
+TERMS                                 // { stagger, ward, marked, ... }: what each word in the lines means
+unlockHint(id)                        // how something locked is earned, in one sentence
+```
+
+**Trees** keep `session.runTree()` and `session.metaTree()`. Nodes keep `id`, `name`, `requires`, `x`, `y`,
+`cost?` and `kind`, and may add `exclusive: "<group>"` (one per group) and `skill: "<slot>"`.
+
+**Relics** come from `session.relics()`: `[{ id, entry, unlocked, equipped, hint }]`, with `session.equipRelic(id | "")`.
+
+**Enemies** may carry `affix` (elites) and `phase` (guardians, 1 or 2, changing at half health).
+
+**Actions** have one name in `controls.mjs`: `attack`, `dodge`, `skill1`, `skill2`, `ultimate`, and
+`interact` (`G`), which opens the nearest offer or enters the portal.
 
 ## Working rules
 

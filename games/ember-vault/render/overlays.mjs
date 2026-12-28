@@ -283,10 +283,11 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
-        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp;
+        // A guardian's health is the bar at the top of the screen.
+        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp && !enemy.boss;
         if (!windup.cued) sides.delete(enemy.id);
         if (enemy.hp <= 0 || (!windup.cued && !hurt)) continue;
-        const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
+        const entry = entries[used++] ?? make(), width = 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
         entry.root.quaternion.copy(camera.quaternion);

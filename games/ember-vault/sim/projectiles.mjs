@@ -20,7 +20,7 @@ export function updateProjectiles(world, dt) {
     if (result?.type === "hit") {
       world.hit({ targetId: hostile ? "hero" : result.target.id, attackerId: shot.attackerId, attack: shot.attack ?? shot.kind,
         amount: shot.damage, direction: { x: shot.dx, z: shot.dz }, projectileKind: shot.kind,
-        statuses: shot.statuses, basic: shot.basic });
+        statuses: shot.statuses, basic: shot.basic, depth: shot.depth });
     }
     return !result;
   });

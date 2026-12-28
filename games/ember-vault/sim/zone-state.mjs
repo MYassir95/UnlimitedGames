@@ -1,8 +1,9 @@
-import { BOSSES, ITEMS } from "../data.mjs";
+import { BOSSES } from "../data.mjs";
 import { enemyKind, packKind } from "../attacks.mjs";
 import { canStandInZone, refitBossHealth } from "../combat.mjs";
-import { generateLegacyFloor, pickItem } from "../rules.mjs";
-import { migrateLegacyZone, worldAt } from "../zone.mjs";
+import { generateLegacyFloor } from "../rules.mjs";
+import { blocked, migrateLegacyZone, worldAt } from "../zone.mjs";
+import { adoptOffers, openingOffers } from "./offers.mjs";
 
 export function spawnPack(pack, level, multiplier) {
   return pack.cells.map((cell, index) => {
@@ -14,17 +15,24 @@ export function spawnPack(pack, level, multiplier) {
   });
 }
 
-function newZoneState(data, floor, multiplier, rng) {
+/** The cells around the treasure and the shop, for a hero who already knows where they are. */
+function sighted(floor) {
+  const found = [];
+  for (const { x, y } of [floor.treasure, floor.shop]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!blocked(floor, x + dx, y + dy)) found.push((y + dy) * floor.width + x + dx);
+  }
+  return found;
+}
+
+function newZoneState(data, floor, build, rng) {
+  const multiplier = build.stats.enemyMultiplier;
   const enemies = floor.encounters.flatMap((pack) => spawnPack(pack, floor.floor, multiplier));
   const definition = BOSSES[floor.floor - 1];
   const boss = { id: definition.id, kind: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
     maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
     speed: definition.speed, xp: definition.xp, timer: 1, boss: true };
-  const eligible = ITEMS.filter((item) => data.itemPool.includes(item.id) && !data.player.items.includes(item.id));
-  const treasure = pickItem(eligible, rng);
-  const shop = pickItem(eligible.filter((item) => item.id !== treasure?.id), rng);
-  return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false, explored: [],
-    treasure: { item: treasure?.id ?? "", claimed: false }, shop: { item: shop?.id ?? "", claimed: false } };
+  return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false,
+    explored: build.stats.sight ? sighted(floor) : [], offers: openingOffers(data, floor, build, rng) };
 }
 
 function restorePosition(actor, floor, arenaLocked) {
@@ -41,7 +49,7 @@ function restorePosition(actor, floor, arenaLocked) {
 }
 
 /** Only durable fields belong on data. Paths, attacks and effects live in the world. */
-export function prepareZone(data, floor, multiplier, rng, seed) {
+export function prepareZone(data, floor, build, rng, seed) {
   if (data.floorNumber !== floor.floor) {
     data.floorNumber = floor.floor;
     data.zone = null;
@@ -49,14 +57,15 @@ export function prepareZone(data, floor, multiplier, rng, seed) {
   }
   const legacy = !data.zone && Boolean(data.rooms);
   if (!data.zone) {
-    data.zone = newZoneState(data, floor, multiplier, rng);
+    data.zone = newZoneState(data, floor, build, rng);
     if (legacy) migrateLegacyZone(data, data.zone, floor, generateLegacyFloor({ seed, floor: floor.floor }));
     delete data.rooms;
     delete data.current;
   }
   const zone = data.zone;
   zone.layoutVersion ??= 1;
-  refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * multiplier);
+  adoptOffers(zone, floor, data.player.items);
+  refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * build.stats.enemyMultiplier);
   for (const enemy of [...zone.enemies, zone.boss]) {
     enemy.kind ??= enemyKind(enemy);
     delete enemy.waypoint;

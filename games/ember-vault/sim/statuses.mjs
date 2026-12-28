@@ -24,11 +24,12 @@ export const STATUSES = {
   stagger: { speed: () => 0, apply: interrupt },
   root: { speed: () => 0 },
   slow: { speed: ({ factor = 0.5 }) => factor },
+  haste: { speed: ({ factor = 1.3 }) => factor },
   mark: { incoming: ({ factor = 1.25 }) => factor },
   burn: {
     interval: 1,
-    tick(world, { targetId, attackerId, damage }) {
-      world.hit({ targetId, attackerId, amount: damage, attack: "burn", overTime: true, status: true });
+    tick(world, { targetId, attackerId, damage, depth }) {
+      world.hit({ targetId, attackerId, amount: damage, attack: "burn", overTime: true, status: true, depth });
     },
   },
 };

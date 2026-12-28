@@ -1,7 +1,7 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
 export const SKILL_KEYS = { skill1: "q", skill2: "e", ultimate: "r" };
-const SHARED = { attack: ["f"], dodge: [" "], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
-const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["C", "Reset the camera"], ["Esc", "Menu"]];
+const SHARED = { interact: ["g"], tree: ["t"], attack: ["f"], dodge: [" "], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
+const CAMERA = [["Right or middle drag", "Turn the camera"], ["Scroll", "Zoom"], ["C", "Reset the camera"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
 const SKILLS = [["Q / E", "Use a skill toward the cursor"], ["R", "Use your ultimate at full Focus"]];
 const HINT = [["Q / E", "skills"], ["R", "ultimate"], ["Space", "dodge"], ["C", "reset camera"]];
 

@@ -20,14 +20,15 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   third is unlocked for future runs by winning.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
   Class and unlocked subclass branches include trade-off keystones. The whole
-  run tree can be reset for free. Treasure and purchased items last only for
-  the run; weighted rarities and item pairs provide build choices.
-- Spend persistent embers between runs on a separate tree. Challenge nodes
-  increase enemy power and the embers earned at the end of a run. Meta
-  purchases are permanent and their combined multipliers are displayed.
+  run tree can be reset for free. Treasure and elites offer one of three items and
+  the shop sells three. Items last only for the run and belong to families that
+  combine with each other, with passives and with classes.
+- Spend persistent embers between runs on a separate tree: rewards for dodging, ways to
+  start a run, new items to find, and hardships that strengthen enemies or thin out
+  offers for more embers. Purchases are permanent.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
-  subclass for the selected class. Completing a run can unlock a persistent relic that
-  may be equipped before a later run.
+  subclass for the selected class. Eight relics, each earned by a different deed,
+  change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
   Death and victory end the run permanently.
@@ -51,7 +52,8 @@ Serve the repository root over HTTP because the game imports template modules.
 `game.mjs` creates the browser services and runs the fixed loop. `ui/input.mjs`
 handles picking, camera controls and the conversion to world-space intent.
 `ui/presentation.mjs` owns the camera, poses, interpolation, audio and effects.
-`ui/screens.mjs` connects the menus, preferences, trees and HUD to `session.mjs`.
+`ui/director.mjs` frames the picture and sets how fast the game runs; see [Camera and staged moments](#camera-and-staged-moments).
+`ui/screens.mjs` connects the screens and the HUD to `session.mjs`; see [Interface](#interface).
 Only the session manages run transitions, progression, purchases, rewards and saves.
 In Node, the default store is in memory. In the browser the same session receives
 the version 1 store under `unlimitedgames:ember-vault`.
@@ -94,7 +96,9 @@ version on a saved zone as 1. New floors use the generator default.
 and checks saved positions. Only `data` goes into the run checkpoint. Focus,
 enemy kinds and the old enemy cooldown field `timer` persist. Paths, waypoints,
 wind-ups, casts, skill cooldowns, status timers, stagger meters, trigger cooldowns,
-shots and areas belong to the current world and disappear on reload or zone change.
+wards, shells, prepared hits, shots and areas belong to the current world and disappear on
+reload or zone change. A zone's offers (`zone.offers`), the uses spent of anything limited
+per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with it.
 
 ### Content extension points
 
@@ -124,13 +128,10 @@ shots and areas belong to the current world and disappear on reload or zone chan
   then interrupts and disables actions for the duration. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
-- Put `triggers: [{ on, do, ... }]` on an item, synergy, passive or relic.
-  `sim/triggers.mjs` listens for `hit`, `kill`, `dodge`, `evade`, `skill` (land),
-  `stagger` and `lowHealth` (crossing down to 30% while alive). Optional
-  `chance` is a fraction and `cooldown` is per entry. Add a function
-  `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`.
-  `focus` and `heal` use `amount`. `status` uses `status` and optionally
-  `target: "hero"`, otherwise the event target or attacker.
+- Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
+  see [Loot and builds](#loot-and-builds). Add a trigger action as a function
+  `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`, and its
+  words in `describe.mjs`. Tests fail for an entry without words or a number missing from them.
 - `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
   resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
   with `land(world, cast)` and optional `cast` time (default zero).
@@ -141,7 +142,11 @@ shots and areas belong to the current world and disappear on reload or zone chan
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
 - Damage marked `overTime` (burns, and areas with an `interval`) causes no hit stop or
   knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
-  A dodge avoids an area's ticks but not a burn already caught.
+  A dodge avoids an area's ticks but not a burn already caught. Anything with a `depth`,
+  which counts the effects that led to it, behaves the same way.
+
+`screen` in a snapshot is `loading`, `title`, `home`, `meta`, `settings`, `play`, `menu`,
+`passives`, `offer`, `dead`, `victory` or `error`.
 
 Only a URL with the `test` query key exposes `window.vaultTest`.
 `ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
@@ -150,6 +155,111 @@ starts a normal checkpointed run, so use a separate browser profile for tests.
 number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
 `run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
+
+### Interface
+
+The interface is marks cut into dark stone. Bone is what is said, iron what rests, and one
+ember accent goes only to what is chosen, ready or asked for right now. Structure comes from
+space, hairlines and notches rather than boxes. State is never told by colour alone: rarity
+is counted in notches, tree states have their own badge and outline, and low health says so.
+Text over the scene keeps at least the WCAG AA contrast.
+
+It reads the session and calls the functions it is given; it holds no rules. The DOM and CSS
+lie over the canvas, and the title and the preparation stand in the scene itself.
+
+| File in `ui/` | Holds |
+| --- | --- |
+| `screens.mjs` | Which screen leads to which |
+| `elements.mjs` | Elements, buttons, the open screen and its focus, and writers that touch the page only when a value changes |
+| `contracts.mjs` | The skills a class has, while some have none |
+| `entries.mjs` | Items, passives and unlocks in the words of `describe`, the terms they leave unexplained, and the build as one more choice would make it |
+| `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
+| `hud.mjs`, `standing.mjs`, `hud-state.mjs` | What is drawn over the fight, what holds for or against the hero right now, and how both are worked out |
+| `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
+| `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
+| `stage.mjs` | The camera shots behind the title and the preparation |
+| `director.mjs`, `cinema.mjs` | The camera during play, the staged moments, and the bars, veil and name drawn over them |
+| `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
+| `styles/` | One stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
+
+- `icon(entry)` draws an entry by its `icon` or id, then by a word in its name, its family,
+  its effect or its kind. A new item therefore always has an icon; add its id to `ICON_OF` for a better one.
+- A screen is opened with `openScreen(name, { label, back }, ...children)`. Escape and the
+  controller's back button call `back`. Give each button a `key`, so that focus survives a redraw.
+- `prompt(action)` shows the key or button of an action from `controls.mjs` and
+  `PAD_BUTTONS`, and follows whatever the player used last.
+- Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
+  screen gains room rather than size, and the corners of the HUD move in with it.
+- A blow that silences the hero's bonuses is explained in full the first time it matters
+  (`preferences.silenceSeen`), and later only marked. A build without extra damage never sees it.
+- A tall tree spreads sideways, and its names keep their size on the screen however small the nodes get.
+- The HUD runs every step. Write through `textOf`, `variableOf` or `attributeOf`, move bars with
+  transforms and never read layout there: when nothing changes, a frame must cost none.
+- `presentation.showHero(shot, classId)` puts the hero in a zone of its own that is neither
+  saved nor simulated.
+
+### Loot and builds
+
+`loot-data.mjs` holds items and relics, `progression-data.mjs` both trees, and both files
+explain their fields at the top. `buildFor` in `sim/build.mjs` gathers everything owned
+into `build.entries`, and the simulation reads only that list.
+
+**Triggers** answer a moment (`on`) with an action (`do`).
+
+| Field | Meaning |
+| --- | --- |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone) |
+| `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
+| `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
+| `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
+| `do: "area"` | `kind`, `radius`, `share`, a burst after `delay` or ticks every `interval` for `duration`, `statuses`, or `at: "burning"` for one on each burning enemy |
+| `do: "shards"` | `count` shots of `share` damage and `range`, at the nearest enemies or `around`. `like: "shot"` flies like the ranger's arrows |
+| `do: "empower"`, `"ward"`, `"shell"` | The next hit deals `damage` more within `duration`. A ward absorbs `share` of full health. A shell lets the next blow cost `gold` instead |
+| `do: "heal"`, `"focus"`, `"gold"`, `"cooldowns"`, `"refresh"` | `amount`, or `seconds` off every skill, or the dodge ready at once |
+
+`share` is always a fraction of the hero's damage. An effect can set off others only
+`CHAIN_LIMIT` (3) deep: its damage carries a `depth`, fires no `hit` trigger, and its kills stop
+answering at the limit. One roll counts as one evade, however many ticks it avoids.
+
+**Bonuses** (`sim/bonuses.mjs`) add damage while a condition holds. They add up, never multiply, and
+stop at `MAX_BONUS`. A blow that costs the hero health silences all of them for `SHAKEN` (2 s).
+`lastStand` turns a killing blow aside, for gold if it asks for it, and only soon after an
+evade if it says `within`.
+
+**Dodging stays necessary** by design: what helps a hero who stands still is small, and what
+helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
+climbs toward the strongest legal build for each class and guardian, assuming every enemy
+killed and every wanted item found, and lets it trade blows without dodging. The best so far
+deals 95% of a guardian's health before it falls; a plain character deals 23% to 61%.
+With `--dodge=3` it answers every third blow instead, to show how careless a build lets a player be.
+Wards and heals are sized so that this still costs most of the hero's health on the last floor.
+`balance.test.mjs` repeats short searches from the best ones, and checks that a plain character
+who dodges defeats all three guardians. Run the tool after changing items, passives, class
+numbers, skills or guardians, and put stronger finds into that test.
+
+**Offers** (`sim/offers.mjs`) are rolled once and saved in `zone.offers`:
+`{ id, kind, title?, x, z, closed, choices: [{ id, price, taken }] }`. The treasure and the shop are
+rolled with the zone, an elite's where it falls, with rarity as if one floor deeper. They
+leave out what is owned, already offered in the zone, for another class, or a payoff that nothing in
+the build can set up (`needs`). A family already begun is 1.6 times as likely. Older saves with one
+treasure and one shop item become offers of one, taken or not as they were left.
+
+**Gold** comes from kills: 3, 12 for an elite, 20 for a guardian. Prices are 25, 40 and 60 by rarity,
+a fifth more on each further floor. With today's floors the first shop finds a hero with about 60 gold and
+asks about 95 for all three items: two common ones, or one better one. The second finds about 105 for 115, the
+third about 125 for 145, if nothing was kept. What is not spent carries over, and the gold family makes
+keeping it a choice of its own.
+
+**Trees.** In the run tree the shared part grows down from the root in three branches (stand, strike,
+move) and the class branch grows up. Only one node of each `exclusive` group can be owned: `edge` picks
+burning, splitting or slowing blows, and `oath` one keystone. Rows -2 to -4 with x of 2 or more on
+either side are free for nodes that alter skills.
+
+**Words.** `describe(entry, { build })` writes every effect text from the data, `TERMS` explains the words
+it uses, and `unlockHint(id)` says how something locked is earned.
+
+**Unlocks.** `UNLOCK_RULES` with `event: "deed"` count what the player does; `deed()` in `session.mjs` keeps the
+counts, in the run for deeds of one run and in the permanent progress for falls.
 
 ### Combat and presentation events
 
@@ -176,7 +286,7 @@ direction and duration, and `vault:dodge:evade` names the attacker and attack th
 a dodge's invulnerability avoided. `vault:projectile:spawn` and
 `vault:projectile:move` carry the projectile kind, position and direction,
 `vault:impact` carries the attacker, target, damage, position, direction,
-projectile kind, the killing flag and `overTime`, and `vault:enemy:death` identifies the
+projectile kind, the killing flag, `overTime` and `depth`, and `vault:enemy:death` identifies the
 defeated enemy and its position. Projectile kind and direction are absent for
 enemy melee impacts. These transient events are not saved.
 
@@ -189,7 +299,14 @@ enemy melee impacts. These transient events are not saved.
 | `vault:stagger` | Full stagger status after interruption |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
-| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` on acquisition, no payload before a floor change, `{ victory, floor }` on the outcome screen |
+| `vault:scene`, `vault:veil` | `{ name, guardian, floor }` as a staged moment begins and `{ name: null }` as it ends; `{ shut }` when the picture goes dark for a cut and opens again |
+| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |
+| `vault:evaded` | `{ attackerId, attack, x, z }` once per dodge that avoided anything. `vault:dodge:evade` may repeat |
+| `vault:ward:raised`, `vault:ward:struck` | `{ amount, duration }`, then `{ amount, left, broken }` for each blow it absorbs |
+| `vault:shell:raised`, `vault:shell:broken` | `{ gold, source }`, then `{ gold, amount, x, z, source }` when a blow costs gold instead of `amount` health |
+| `vault:prepared`, `vault:prepared:used` | `{ damage, duration, source }` when the next hit is strengthened, `{ damage, targetId, x, z }` when it lands |
+| `vault:gold` | `{ amount, gold, x, z, source }` for gold from an effect |
+| `vault:last-stand` | `{ source, health, gold, x, z }` when a killing blow is turned aside |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
 `effects.mjs` turns those events into swing trails, projectile streaks, impacts,
@@ -201,6 +318,27 @@ nothing while high effects are off. Effects are matter first (dust, stone, wood,
 a few small sparks. Burning ground belongs to the wind-up warnings, which are drawn after
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
+
+## Camera and staged moments
+
+`PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down, but close and low enough
+to read a face and a weapon. The view leans towards the movement, the aim and the nearest
+enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
+the camera looks at the ground between the two and makes room for its height. The player's zoom
+scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
+
+`SCENES` holds the staged moments and what each does to the clock through `director.pace`:
+
+- Meeting a guardian holds the game. A veil shuts, the picture cuts to a low shot of the
+  guardian from the hero's side, it strikes the ground under its name, and the veil shuts again.
+  Dodge, attack or interact cuts it short. Nothing in the rules moves meanwhile.
+- A guardian's death runs in slow motion. The camera swings to the side, so neither fighter hides the
+  other, and the portal opens only once the body has fallen.
+- The hero's death does the same until the outcome opens.
+
+`game.mjs` multiplies the time it gives the session by `pace`, and the camera keeps real time.
+Players whose system asks for less motion get none of the scenes and no push. A gesture that belongs to a
+scene and not to an attack goes to the figure through `gestures` in `view.render`.
 
 ## Rendering
 
@@ -221,6 +359,15 @@ numbers match the picture.
 - Tall scenery makes way for the view. Whole stones draw back into the wall one by one,
   and trees and statues are cut along one clean edge. Neither uses a dotted fade.
   Light shafts thin out where they would cross the view of the hero.
+- Light leads the eye. `sunAt()` in `materials.mjs` lets the sun through in slow pools and never takes it off the
+  fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
+  grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
+- `blast.mjs` lets a blow light everything around it for a moment, through two uniforms and not a lamp, so it
+  costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.
+- `silhouette.mjs` draws the hero's outline through an enemy that stands in front. Enemies mark their pixels in
+  the stencil buffer, so nothing else lets the hero show through.
+- `drift.mjs` fills the air round the camera with ash and embers, without simulating any of it.
+- `sky.mjs` is only seen in the low shots. Its colours come from the haze, so far ruins melt into it.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
@@ -277,6 +424,5 @@ moments without an event (portal, item, victory).
 ## Deferred
 
 Open-world streaming, additional biomes and enemy archetypes, complex skills,
-large production trees, advanced loot affixes, controller
-support, cloud saves, and balancing for a full release are outside this slice.
+large production trees, advanced loot affixes, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

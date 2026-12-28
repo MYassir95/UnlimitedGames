@@ -57,6 +57,7 @@ repository root in PowerShell, Git Bash, macOS and Linux shells.
 npm run smoke
 npm run smoke -- --software
 npm run shot -- title preparation start tree combat guardian --class ranger
+npm run shot -- offer trader cooldown low-health death victory --size 1920x1080
 npm run shot -- combat --class arcanist --quality low --size 960x540 --camera 25,8,3 --frames 30
 npm run shot -- guardian --seed review --floor 3 --out _browser/arena.png
 npm run shot -- skill1-cast skill1 skill1-end skill2 ultimate --class ranger
@@ -72,7 +73,7 @@ console errors, failed requests and a missing or blank game canvas. It starts
 the rhythm and roguelike examples so they draw. For each Ember Vault class it
 enters through the title and preparation screens, starts a run, moves, attacks,
 dodges, opens and closes the menu and passive tree, then reloads and continues
-the saved run. It also switches between High and Low quality. Failures produce a
+the saved run. It also switches between High and Low quality in the settings. Failures produce a
 report and, when possible, a screenshot in `_browser/failures/`.
 
 `shot` defaults to Ember Vault, Warden, High quality, 1280×720 and `start`.
@@ -85,12 +86,19 @@ or a single PNG path. The command prints absolute paths.
   start through the game's buttons on floor 1 with a random seed. Choosing a
   seed or a higher floor requires the hook. With the hook, the default shot
   seed is `shot`.
-- For `combat` and `guardian`, the tool moves the player in a copy of the
-  temporary profile's checkpoint, continues through the title and waits for
-  damage or the arena to seal. Smoke tests only read the game's checkpoints.
-  - `skill1`, `skill2` and `ultimate` stage a full-Focus cast in the arena. Append
-    `-cast` or `-end` for the wind-up or final moments. The shot tool freezes the
-    draw clock for these moments and advances combat in fixed steps.
+- Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
+  In a run: `start`, `tree`, `combat`, `guardian`, `pause`, `offer`, `trader`,
+  `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
+  dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,
+  with damage bonuses to lose), `low-health`, `death` and `victory`.
+- For moments after `tree`, the tool changes a copy of the temporary profile's
+  checkpoint, for example the player's place or health, continues through the
+  title and waits for the state it should lead to. Smoke tests only read the
+  game's checkpoints.
+- Screens at rest are taken with reduced motion, so their picture is repeatable.
+- `skill1`, `skill2` and `ultimate` stage a full-Focus cast in the arena. Append
+  `-cast` or `-end` for the wind-up or final moments. The shot tool freezes the
+  draw clock for these moments and advances combat in fixed steps.
 - `--camera 25,8,3` turns 25 degrees, tilts up 8 degrees and zooms in three
   wheel steps from the default view. Use `--camera=-20,0,-2` for negative yaw.
 - `--frames N` saves N consecutive animation-frame intervals in milliseconds
