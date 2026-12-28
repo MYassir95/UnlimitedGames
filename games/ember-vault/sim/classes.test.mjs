@@ -77,6 +77,29 @@ for (const [classId, table] of Object.entries(SKILLS)) {
       }
     });
 
+    test(`${skill.name} replays identically inside the seal and cannot hit through it`, () => {
+      function replay() {
+        const world = practice(classId);
+        const { boss } = world.zone;
+        Object.assign(world.hero, { x: 26, z: 28 });
+        Object.assign(boss, { timer: 99, x: 26, z: 29, speed: 0, hp: 1100, maxHp: 1100 });
+        world.runtime.health.register({ id: boss.id, health: boss.hp, maxHealth: boss.maxHp });
+        const beyond = world.enemies[0];
+        Object.assign(beyond, { x: 26, z: 30.1, speed: 0 });
+        const events = record(world, "arena:sealed", "skill:cast", "skill:land", "impact", "status:applied", "stagger");
+        cast(world, slot, { x: 26, z: 32 });
+        if (skill.id === "last-bastion") world.hit({ targetId: "hero", attackerId: boss.id, amount: 10 });
+        play(world, 285);
+        assert.ok(world.zone.arenaLocked);
+        assert.ok(insideArena(world.floor, world.hero));
+        assert.ok(boss.hp < boss.maxHp);
+        assert.equal(beyond.hp, 100);
+        assert.equal(world.statuses.active.has(beyond.id), false);
+        return { events, hero: world.hero, boss, cooldowns: world.skills.cooldowns };
+      }
+      assert.deepEqual(replay(), replay());
+    });
+
     test(`${skill.name} checkpoints keep just the price and results already earned`, () => {
       const session = createSession();
       session.start({ classId, seed: "restore-cast" });

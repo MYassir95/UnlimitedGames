@@ -112,6 +112,9 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   amount are required. Optional `direction` applies knockback to enemies.
 - `world.shoot({ team, attackerId, kind, x, z, dx, dz, speed, range, damage })`
   in `sim/projectiles.mjs` accepts optional `attack`, `basic` and `statuses`.
+  `pierce` counts additional enemies the shot can pass through. The shot remembers
+  their ids in `contacts` and pays Focus only once. `knockback: false` keeps the
+  direction for effects without moving the target.
   Use unit directions and team `"hero"` or `"enemy"`. An enemy attack may set
   `projectile: { kind, speed, range }` to launch along its committed direction on strike.
   Account for travel time when authoring warnings for a new ranged attack.
@@ -120,6 +123,11 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   default to 0, 1. A burst hits once at expiry. With `interval`, it ticks every
   interval instead, including a tick at exact expiry. Both accept `statuses`
   as an array applied on contact. All timers are in seconds of unfrozen play.
+  `bossStatuses` replaces that list on a guardian. `finale: { damage, statuses }`
+  replaces the tick at expiry with a direct blow. A field can move toward
+  `destination: { x, z }` at `speed` and pull enemies at `pull` metres per second.
+  A line with `shove` pushes enemies sideways that many metres. A dash uses
+  `contacts: []` to follow the hero and hit each enemy once.
 - `world.statuses.apply(targetId, { kind, duration, attackerId })` refreshes one
   effect per kind. The attacker defaults to the opposing side. `root` stops movement,
   `slow` multiplies speed by `factor` (default 0.5), `mark` multiplies incoming
@@ -134,8 +142,10 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   see [Loot and builds](#loot-and-builds). Add a trigger action as a function
   `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`, and its
   words in `describe.mjs`. Tests fail for an entry without words or a number missing from them.
-- `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
-  resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
+- `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target, charge })`
+  resolves an attack. Optional `basic.draw` sets the seconds to full draw. A held
+  attack releases at full draw or when let go. The HUD reads `world.playerAttack.charge`
+  from 0 to 1. Other slots take `{ id, cost, cooldown, cast, land }`
   with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
   `{ skill: "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
   definition fields including `land`. The table follows the live build. A cast keeps its
@@ -145,6 +155,11 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
+  `vault:skill:cast`, `vault:skill:land` and `vault:skill:cancel` carry the slot, skill id,
+  class id, aim, cursor, hero position, cost, cooldown, duration and remaining time.
+  Cancellation adds a reason. `vault:skill:refused` carries `slot, skill, cost, focus, cooldown`
+  and a reason of `focus`, `cooldown`, `root` or `busy`. The HUD reads seconds left from
+  `world.skills.cooldowns[slot]` and the active cast from `world.skills.casting`.
 - Damage marked `overTime` (burns, and areas with an `interval`) causes no hit stop or
   knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
   A dodge avoids an area's ticks but not a burn already caught. Anything with a `depth`,

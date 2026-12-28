@@ -61,9 +61,16 @@ Build Focus by hitting with a basic attack (+6), killing (+4) or dodging through
 Aim skills at the cursor or with the right stick. Roll during a cast to cancel it for free.
 The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
 scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
-and return blows for six seconds. Heavy attacks fill the stagger bar and interrupt a
+and return blows for six seconds. The Arcanist can blink away with Rift Step and
+leave a delayed burst, draw enemies together with Hollow Star or drop Starfall
+on the pack. The Ranger can tap to shoot or hold for a piercing shot. Get close
+for Fan of Arrows, mark a group with Snare, then keep shooting through Arrow Rain.
+The bright part of a skill's circle shows how much time is left.
+
+Heavy attacks fill the stagger bar and interrupt a
 guardian when full. After you take a direct hit, guardians resist 60% of your damage and
-80% of your stagger for two seconds.
+80% of your stagger for two seconds. Each interruption makes a guardian or
+champion 25% harder to stagger next time.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press C to
 reset it. Explore the continuous zone to find a treasure, which offers items to choose
