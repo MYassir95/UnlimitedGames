@@ -59,7 +59,17 @@ function circle(args, inward = 0) {
 }
 
 function chase(args) {
-  const { state, lane, distance } = args;
+  const { world, enemy, state, lane, distance, dt } = args;
+  // Swift leaders break sideways before closing again. A burst never carries a hit.
+  if (enemy.affix === "swift" && lane && distance < 8 && (state.dashAt ?? 0) <= world.time) {
+    state.dashAt = world.time + 3;
+    state.dash = 0.35;
+  }
+  if (state.dash > 0 && lane) {
+    state.dash -= dt;
+    circle({ ...args, speed: args.speed * 5 }, distance > 2.5 ? 1.6 : 0);
+    return false;
+  }
   if (lane && state.waiting != null && distance < 1.4) circle(args, distance < 1 ? -0.5 : 0.25);
   else approach(args);
 }

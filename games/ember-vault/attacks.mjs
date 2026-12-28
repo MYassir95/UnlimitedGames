@@ -18,6 +18,9 @@
  */
 const DEGREE = Math.PI / 180;
 
+/** Burning elites leave a second, stationary warning at the hero's feet after every swing. */
+export const AFTERBURN = { id: "afterburn", windup: 1.15, track: 0, damage: 1.1, shape: { type: "circle", radius: 2.3 } };
+
 export const ENEMY_ATTACKS = {
   husk: { behaviour: "chase", rest: 0.35, attacks: [
     { id: "rake", swing: "rake", windup: 0.5, track: 0.2, recovery: 0.65, reach: 1.5, damage: 1.2, shape: { type: "cone", radius: 1.9, angle: 110 * DEGREE } },

@@ -3,12 +3,15 @@ import { enemyKind } from "../attacks.mjs";
 import { canStandInZone, refitBossHealth } from "../combat.mjs";
 import { generateLegacyFloor } from "../rules.mjs";
 import { blocked, migrateLegacyZone, worldAt } from "../zone.mjs";
-import { createEnemy } from "./enemies.mjs";
+import { AFFIXES, createEnemy, nameElite } from "./enemies.mjs";
+import { formation } from "./packs.mjs";
 import { prepareEvents } from "./events.mjs";
 import { adoptOffers, openingOffers } from "./offers.mjs";
 
-export function spawnPack(pack, level, multiplier) {
-  return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: pack.elite && index === 0, point: worldAt(cell), level, multiplier }));
+export function spawnPack(pack, level, multiplier, rng) {
+  const kinds = formation(pack, level, rng);
+  return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: pack.elite && index === 0,
+    kind: kinds[index], point: worldAt(cell), level, multiplier }));
 }
 
 /** The cells around the treasure and the shop, for a hero who already knows where they are. */
@@ -22,7 +25,7 @@ function sighted(floor) {
 
 function newZoneState(data, floor, build, rng) {
   const multiplier = build.stats.enemyMultiplier;
-  const enemies = floor.encounters.flatMap((pack) => spawnPack(pack, floor.floor, multiplier));
+  const enemies = floor.encounters.flatMap((pack) => spawnPack(pack, floor.floor, multiplier, rng.fork(pack.id)));
   const definition = BOSSES[floor.floor - 1];
   const boss = { id: definition.id, kind: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
     maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
@@ -65,6 +68,7 @@ export function prepareZone(data, floor, build, rng, seed) {
   refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * build.stats.enemyMultiplier);
   for (const enemy of [...zone.enemies, zone.boss]) {
     enemy.kind ??= enemyKind(enemy);
+    if (enemy.elite) nameElite(enemy, floor.floor, rng.fork(enemy.id).pick(AFFIXES));
     delete enemy.waypoint;
     restorePosition(enemy, floor, zone.arenaLocked);
   }

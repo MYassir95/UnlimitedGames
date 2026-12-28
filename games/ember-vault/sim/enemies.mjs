@@ -1,5 +1,5 @@
 import { aimDirection } from "../aim.mjs";
-import { packKind } from "../attacks.mjs";
+import { AFTERBURN, packKind } from "../attacks.mjs";
 import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
 
@@ -13,6 +13,15 @@ const STRENGTH = {
   champion: { hp: 5, damage: 1.5, xp: 40 },
 };
 
+export const AFFIXES = ["swift", "warded", "burning", "leeching"];
+const CHAMPION_AFFIX = ["swift", "warded", "leeching"];
+
+export function nameElite(enemy, level, rolled) {
+  enemy.affix ??= enemy.champion ? CHAMPION_AFFIX[level - 1] : rolled;
+  const title = enemy.affix[0].toUpperCase() + enemy.affix.slice(1);
+  if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} Elite`;
+}
+
 /** The one place an enemy's strength comes from, wherever it appears. */
 export function createEnemy({ id, elite = false, kind = packKind(id, elite), point, level, multiplier, champion = false }) {
   const scale = STRENGTH[champion ? "champion" : kind] ?? {};
@@ -24,15 +33,18 @@ export function createEnemy({ id, elite = false, kind = packKind(id, elite), poi
 
 /** The shield is tied to the same facing as the figure. Heavy blows still build stagger through a block. */
 export function guardBlow(world, enemy, { direction, statuses, status }) {
-  if (status || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger") || enemy.kind !== "bulwark") return false;
+  if (status || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger")) return false;
   const state = world.enemyAttacks.get(enemy.id), face = state?.area;
+  const ward = enemy.affix === "warded" && state?.windup > 0 && !state.broken;
+  if (!ward && enemy.kind !== "bulwark") return false;
   const yaw = face ? Math.atan2(face.dx, face.dz) : state?.yaw ?? Math.atan2(world.hero.x - enemy.x, world.hero.z - enemy.z);
   const x = Math.sin(yaw), z = Math.cos(yaw);
   const incoming = direction ?? aimDirection(world.hero, enemy, { x: -x, z: -z });
-  if (x * incoming.x + z * incoming.z > -0.5) return false;
+  if (!ward && x * incoming.x + z * incoming.z > -0.5) return false;
+  if (ward) state.broken = true;
   for (const effect of statuses ?? []) if (effect.kind === "stagger") world.statuses.apply(enemy.id, effect);
   world.hitStop.impact();
-  world.bus.emit("vault:enemy:block", { id: enemy.id, x: enemy.x + x * 0.55, z: enemy.z + z * 0.55, dx: x, dz: z });
+  world.bus.emit("vault:enemy:block", { id: enemy.id, ward, x: enemy.x + x * 0.55, z: enemy.z + z * 0.55, dx: x, dz: z });
   return true;
 }
 
@@ -67,8 +79,16 @@ function strike(world, enemy, state) {
     return;
   }
   const amount = enemy.damage * attack.damage;
+  if (enemy.affix === "burning" && attack !== AFTERBURN) {
+    world.fuses.push({ enemy, attack: AFTERBURN, x: world.hero.x, z: world.hero.z });
+  }
   if (areaHits(world.floor, area, world.hero)) {
+    const before = world.hero.hp;
     const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount });
+    if (enemy.affix === "leeching" && enemy.hp > 0 && world.hero.hp < before) {
+      const { amount: healed } = world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
+      if (healed > 0) world.bus.emit("vault:enemy:heal", { id: enemy.id, amount: healed, x: enemy.x, z: enemy.z });
+    }
     if (hit && attack.shove) moveFar(world.hero, { x: area.dx, z: area.dz }, attack.shove, world.move, world.zone.arenaLocked);
   }
   if (attack.friendlyFire) {
@@ -86,6 +106,7 @@ function announce(world, enemy, state) {
   delete state.waypoint;
   delete state.waiting;
   state.loosed = false;
+  state.broken = false;
   state.retreat = 0.9;
   state.hunt = 0;
   world.bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: state.attack.id,
