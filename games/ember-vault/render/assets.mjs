@@ -79,6 +79,7 @@ export async function loadVaultAssets(loader) {
   const rockMeshes = meshesIn(rocks), [statueMesh] = meshesIn(statue), [cliffMesh] = meshesIn(cliff);
   return {
     textures, ...library, motion: parseMotion(motion),
+    loadMerchant: () => loader.model("models/merchant.glb").then(figureFrom),
     rocks: { geometries: rockMeshes.map((mesh) => normalized(mesh, { by: "size" })), material: rockMeshes[0].material },
     cliff: { geometry: normalized(cliffMesh, { by: "size" }), material: cliffMesh.material },
     statue: { geometry: normalized(statueMesh, { by: "height" }), material: statueMesh.material },

@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three/three.module.js";
+import { createShieldFit } from "./warden-shield.mjs";
 import { actorSize } from "../visuals.mjs";
 import { FIGURES, ROLL, SWINGS, SKILL_CLIPS } from "./figures.mjs";
 import { createPuppet, FRAME_RATE, strideOf } from "./motion.mjs";
@@ -37,6 +38,7 @@ export function frameAt(keys, progress) {
 export function createFigureActor({ kind, hostile = true, actor = null, motion, model = null, materials = [] }) {
   const figure = FIGURES[kind], puppet = createPuppet(motion), { named, rest } = puppet, size = actorSize(actor);
   const object = new THREE.Group(), meshes = [];
+  const fitShield = kind === "warden" ? createShieldFit(puppet) : null;
   object.name = kind;
   object.scale.setScalar(size);
   object.add(puppet.root);
@@ -310,6 +312,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       carry = first ? 0 : Math.max(0, carry - dt * 12);
       puppet.blend(smoothstep(carry, 0, 1));
       followCloth(pose, time, dt, first, moving);
+      fitShield?.();
     },
     dispose() {
       skeleton?.dispose();

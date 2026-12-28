@@ -21,15 +21,15 @@ the red, green and blue channels of each `*_arh.webp`. Models were reduced for t
 ## Characters and monsters
 
 The figures (`arcanist`, `archer`, `acolyte`, `bearer`, `bulwark`, `cultist`, `elite`, `gatekeeper`, `hollow-king`,
-`husk`, `ranger`, `stalker`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
+`husk`, `merchant`, `ranger`, `stalker`, `vault-heart` and `warden` in `assets/models/`) and `motion.glb`
 were made for this game with the scripts in [`tools/figures`](tools/figures/README.md).
-Armour, cloth, weapons and materials are our own; the parts below come from
+Armour, shields, cloth, weapons and materials are our own; the parts below come from
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) packs, as stated on
 each source page, and were recoloured, reshaped and reduced.
 
 | Source | Author | Used in |
 |---|---|---|
-| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | Quaternius | skeleton, heads, hands and hair |
+| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | Quaternius | skeleton, heads, hands and hair, including the merchant’s face and beard |
 | [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Quaternius | `ranger` outfit and the hoods of `archer`, `arcanist` and `cultist` |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Quaternius | idle, walk, run, roll, sword, hit and death clips |
 | [Universal Animation Library 2](https://opengameart.org/content/universal-animation-library-2) | Quaternius | shambling, lurking and clawing clips |

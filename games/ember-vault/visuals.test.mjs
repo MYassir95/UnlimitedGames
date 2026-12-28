@@ -7,6 +7,7 @@ import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } 
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
+import { createGreeting, createMerchant } from "./render/merchant.mjs";
 import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
@@ -113,6 +114,18 @@ test("stagger reels back, buckles at the knees and recovers on planted feet", ()
   assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
 });
 
+test("the Warden keeps the shield socket on the left forearm through attack, roll and fall", () => {
+  const actor = figure("warden"), at = name => actor.bones[name].getWorldPosition(new Vector3());
+  for (let i = 0; i < 120; i++) {
+    const t = (i % 30) / 30;
+    actor.update({ ...still, speed: i < 30 ? 4 : 0, forward: 1, stride: i * 0.4,
+      attack: i >= 30 && i < 60 ? 1 - t : 0, death: i >= 90 ? t : 0 },
+    { time: i / 30, dodge: i >= 60 && i < 90 ? { progress: 1.5 * t, yaw: 0 } : null });
+    const mount = at("bow"), wrist = at("hand_l"), elbow = at("lowerarm_l");
+    assert.ok(mount.distanceTo(elbow.lerp(wrist, 0.5)) < 0.19, `shield detached at ${i}`);
+  }
+});
+
 test("the Warden charges behind the left arm and strikes the ground with both hands on the hilt", () => {
   const guard = clipPose("bastion", 12), charge = clipPose("bash", 11);
   assert.ok(charge("hand_l").z > guard("hand_l").z + 0.25);
@@ -131,6 +144,42 @@ test("blink catches low, channel raises both arms, and the Ranger has three dist
   assert.ok(fan("bow").z > fan("nock").z + 0.55);
   assert.ok(rain("bow").y > rain("nock").y + 0.3);
   assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
+});
+
+test("the cart skips the preview, survives a missing trader and ignores a late delivery", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const floor = { offers: [] }, preview = { enemies: [], boss: {}, shop: {} };
+  let requests = 0;
+  const assets = { motion, loadMerchant: async () => { requests++; throw new Error("offline"); } };
+  const merchant = createMerchant({}, assets);
+  merchant.update(0, still, preview);
+  assert.equal(requests, 0);
+  merchant.update(1, still, floor);
+  await new Promise(resolve => setImmediate(resolve));
+  merchant.update(2, still, floor);
+  assert.equal(requests, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  merchant.dispose();
+
+  const late = createMerchant({}, { motion, loadMerchant: async () => null });
+  late.update(3, still, floor);
+  late.dispose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test("the trader offers the bottle once per approach, even if the hero hovers at the boundary", () => {
+  const greet = createGreeting();
+  assert.ok(greet(0, 7) > motion.clips.greet.frames);
+  assert.equal(greet(1, 4), 0);
+  assert.equal(greet(1.5, 4.1), 12);
+  assert.equal(greet(1.75, 3.9), 18);
+  assert.ok(greet(3, 2) > motion.clips.greet.frames);
+  greet(4, 6);
+  assert.equal(greet(5, 3), 0);
+  const rest = clipPose("appraise", 0)("weapon"), offered = clipPose("greet", 18)("weapon");
+  assert.ok(offered.z > rest.z + 0.21 && offered.y > rest.y + 0.12);
+  assert.ok(clipPose("appraise", 110)("weapon").distanceTo(rest) < 0.01);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {

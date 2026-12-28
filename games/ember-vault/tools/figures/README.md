@@ -1,6 +1,6 @@
 # Figure sources
 
-These Blender scripts build every hero and enemy in `assets/models/`. The game
+These Blender scripts build every hero, enemy and the merchant in `assets/models/`. The game
 does not load this folder; it is only needed to change a figure.
 
 You need Blender 5.3 or newer, Node.js, and a folder with the npm packages listed
@@ -64,6 +64,14 @@ The reel peaks at 5. Hold the slump at 16–21 and recover by 30.
 | stalker | `crouch` holds both hooks low. `prowl` is the crouched run on the 22-frame running stride. | `leap` coils at 11, clears the ground at 15 and lands at 19. |
 | bearer | `laden` stoops under the fire cage. `trudge` uses the 32-frame walking stride. | `burst` folds up at 16 and opens at 20. Centre the blast on the carrier. |
 
+## Merchant
+
+Build `merchant.py` like an enemy with 768 px maps. `trade_motion.py` gives
+the trader a 110-frame `appraise` loop and a 40-frame `greet` gesture. The
+bottle reaches the customer at 18. The stall loads the mesh only for a
+playable floor. Keep it out of `FIGURES` and the combat actor list.
+Check the hands, the hanging cloth and the cart with `npm run shot -- merchant`.
+
 ## Skill clips
 
 `skill_motion.py` adds short actions on the same rig. The caller supplies
@@ -71,6 +79,6 @@ displacement, projectiles, skill effects and transitions back to locomotion.
 
 | Figure | Frames |
 |---|---|
-| Warden | `bash` leads with the armoured left forearm at 11. The model has no shield prop. `earthsplitter` raises the sword with both hands at 10 and strikes the ground at 16. `bastion` holds guard on a 40-frame loop. |
+| Warden | `bash` leads with the armoured left forearm at 11. The short heater rides on the `bow` socket. `render/warden-shield.mjs` fits that socket to the forearm after blending, including when both hands hold the sword. Inspect it in game because a raw Blender clip still puts that socket in the palm. `earthsplitter` raises the sword with both hands at 10 and strikes the ground at 16. `bastion` holds guard on a 40-frame loop. |
 | Arcanist | Start `blink` at the exit, catch at 4 and recover by 15. `channel` raises both arms by 12, sustains on 12–24 and lowers by 32. |
 | Ranger | Release the spread in `fan` and the high shot in `rain` at 10 from the left-hand bow. `snare` throws low from the right hand at 11. Hide the shaft after release and during the trap throw. |
