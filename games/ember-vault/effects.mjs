@@ -136,6 +136,34 @@ const EVENT = styled({
   wake: { ...sparks, count: 40, speed: [2, 6], spread: 3.2, life: [0.5, 1.1], size: [0.045, 0.014], gravity: 3, lift: 4, jitter: 0.5, color: "#ffe2a0", cool: "#a8641c" },
   ring: { ...dust, count: 18, speed: [3, 5.5], spread: 3.2, size: [0.35, 1.1], life: [0.5, 1], jitter: 0.4, color: "#a59a88", opacity: 0.7 },
 });
+/** What an elite gives off while it lives, and what its shield, ward and hunger look like when they work. */
+const AFFIXES = {
+  burning: styled({
+    lick: { ...sparks, count: 2, speed: [0.2, 0.8], spread: 0.7, life: [0.4, 0.9], size: [0.045, 0.012], gravity: -1.5, lift: 1.8, jitter: 0.24, color: "#ffc27a", cool: "#c2370e" },
+    smoke: { ...dust, count: 1, speed: [0.2, 0.5], spread: 1, size: [0.2, 0.6], life: [0.6, 1.1], lift: 1.6, jitter: 0.2, color: "#3c3430", opacity: 0.3 },
+  }),
+  leeching: styled({
+    wisp: { ...motes, count: 1, speed: [0.1, 0.4], spread: 1.2, life: [0.6, 1.1], size: [0.045, 0.012], gravity: 1.2, lift: 0.2, jitter: 0.3, color: "#ff5570", cool: "#5a0a1a", opacity: 1 },
+    haze: { ...dust, count: 1, speed: [0.1, 0.3], spread: 1.2, size: [0.24, 0.6], life: [0.5, 0.9], lift: 0.2, jitter: 0.24, color: "#3a0d16", opacity: 0.42 },
+  }),
+  warded: styled({
+    mote: { ...motes, count: 1, speed: [0.05, 0.3], spread: 1.4, life: [0.6, 1.2], size: [0.036, 0.01], lift: 0.8, jitter: 0.42, color: "#d2efff", cool: "#2f6f9a", opacity: 1 },
+  }),
+  swift: styled({
+    streak: { ...motes, count: 2, speed: [0.6, 1.6], spread: 0.25, life: [0.2, 0.4], size: [0.026, 0.006], stretch: 0.16, lift: 0.1, jitter: 0.34, color: "#eef7d4", cool: "#7d8a5e", opacity: 0.9 },
+  }),
+};
+const ANSWERS = styled({
+  clash: { ...sparks, count: 16, speed: [4, 11], spread: 0.8 },
+  glint: { size: [0.3, 0.6], life: [0.09, 0.09], color: "#fff0d2", opacity: 0.8 },
+  shards: { ...motes, count: 26, speed: [2.5, 7], spread: 1.6, life: [0.3, 0.75], size: [0.055, 0.014], gravity: 7, lift: 2, jitter: 0.3, color: "#e2f5ff", cool: "#2f7fb4", opacity: 1 },
+  flare: { size: [0.9, 1.7], life: [0.16, 0.16], color: "#8fd4ff", opacity: 0.6 },
+  drain: { ...motes, count: 14, speed: [5, 9], spread: 0.22, life: [0.22, 0.42], size: [0.06, 0.016], drag: 1.6, lift: 0.4, jitter: 0.2, color: "#ff6a80", cool: "#7d1024", opacity: 1 },
+});
+const WARD = [0.5, 0.82, 1];
+/** Metres an actor moves in a second before it leaves a streak behind. */
+const HASTY = 2.2;
+
 /** Areas that give off something for as long as they are there. */
 const LINGERING = {
   "burning-ground": { styles: [STYLES.fire.lick, STYLES.fire.smoke], spread: 0.95, high: 0.2 },
@@ -190,6 +218,21 @@ function rift(batch, at, scale) {
   for (const sign of [-1, 1]) {
     const axis = { x: sign * scale * 0.15, y: 1, z: 0 };
     batch.sprite(at.x, 1.08, at.z, 0.07 * scale, 1.6, PEARL, 0.98, 0, axis);
+  }
+}
+
+/** Bands of light close round a warded elite as it raises its weapon. One blow breaks them. */
+function drawWards(batch, world, poseOf, alpha) {
+  for (const { id, affix, hp } of world.enemies) {
+    const state = affix === "warded" && hp > 0 && world.enemyAttacks.get(id);
+    if (!(state?.windup > 0) || state.broken) continue;
+    const pose = poseOf(id, alpha), size = actorSize(world.actors.get(id));
+    if (!pose) continue;
+    const closed = Math.min(1, (state.attack.windup - state.windup) / 0.18), radius = (1.5 - 0.65 * closed) * size;
+    for (const [i, height] of [0.35, 1.05, 1.75].entries()) {
+      arc(batch, pose, radius * (i === 1 ? 1.08 : 1), WARD, { yaw: world.time * (i === 1 ? -2.4 : 2) + i * 2, span: TAU * 0.8, y: height * size, width: 0.09, opacity: 0.85 * closed });
+    }
+    batch.sprite(pose.x, 1.05 * size, pose.z, 1.5 * size, 1.7 * size, WARD, 0.16 * closed);
   }
 }
 
@@ -496,7 +539,7 @@ export function strikeSpots(shape, count, random = Math.random) {
 export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = Math.random }) {
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
-  const deaths = new Map(), risers = new Map(), patches = new Map();
+  const deaths = new Map(), risers = new Map(), patches = new Map(), auras = new Map();
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -645,6 +688,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
     }),
+    on("vault:enemy:block", ({ id, ward, x, z, dx, dz }) => {
+      const size = sizeOf(id), at = { x, y: 1.15 * size, z, direction: { x: dx, y: 0.35, z: dz } };
+      for (const style of ward ? [ANSWERS.shards, ANSWERS.flare] : [ANSWERS.clash, ANSWERS.glint, STYLES.stone.dust]) particles.emit(style, at);
+    }),
+    on("vault:enemy:heal", ({ id }) => {
+      const hero = poseOf("hero"), foe = poseOf(id);
+      if (hero && foe) particles.emit(ANSWERS.drain, { x: hero.x, y: 1.1, z: hero.z, direction: { x: foe.x - hero.x, y: 0.1, z: foe.z - hero.z } });
+    }),
     on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") ascend(ASCEND); }),
     on("vault:oath", () => ascend(SWEAR)),
     on("vault:enemy:join", ({ id, x, z }) => {
@@ -695,6 +746,23 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     patch.next = 0.05;
     const turn = random() * TAU, far = patch.radius * patch.spread * Math.sqrt(random());
     for (const style of patch.styles) particles.emit(style, { x: patch.x + Math.sin(turn) * far, y: 0.2 + random() * patch.high, z: patch.z + Math.cos(turn) * far, direction: UP });
+  }
+
+  /** An elite carries its affix with it, so it is known from afar. */
+  function updateAura(enemy, hero, dt) {
+    const pose = poseOf(enemy.id);
+    if (!pose || Math.hypot(pose.x - hero.x, pose.z - hero.z) > TRAP_SEEN) return;
+    const aura = auras.get(enemy.id) ?? { x: pose.x, z: pose.z, next: 0 };
+    auras.set(enemy.id, aura);
+    aura.next -= dt;
+    if (aura.next > 0) return;
+    aura.next = 0.06;
+    const dx = pose.x - aura.x, dz = pose.z - aura.z, size = actorSize(enemy);
+    Object.assign(aura, { x: pose.x, z: pose.z });
+    if (enemy.affix === "swift" && Math.hypot(dx, dz) < HASTY * 0.06) return;
+    for (const style of Object.values(AFFIXES[enemy.affix])) {
+      particles.emit(style, { x: pose.x, y: (0.3 + random() * 1.4) * size, z: pose.z, direction: enemy.affix === "swift" ? { x: -dx, y: 0, z: -dz } : UP });
+    }
   }
 
   function updateDeath(id, state) {
@@ -757,7 +825,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
       return null;
     },
-    update(dt) {
+    update(dt, world = null) {
       if (release && (release.life -= dt) <= 0) release = null;
       if (bursts.length) bursts = bursts.filter((area) => (area.life -= dt) > 0);
       if (!enabled) return;
@@ -772,6 +840,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (ascent && (ascent.age += dt) >= ascent.look.life) ascent = null;
       for (const [id, state] of risers) updateRiser(id, state, dt);
       for (const patch of patches.values()) updatePatch(patch, dt);
+      for (const enemy of world?.enemies ?? []) if (enemy.affix && enemy.hp > 0 && !enemy.asleep && !(enemy.rise > 0)) updateAura(enemy, world.hero, dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {
@@ -785,6 +854,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, own, alpha);
         if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, own, release);
         drawEffectsOfItems(batch, world.areas, bursts);
+        drawWards(batch, world, poseOf, alpha);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
@@ -818,6 +888,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       deaths.clear();
       risers.clear();
       patches.clear();
+      auras.clear();
       swinging = false;
       roll = ascent = null;
     },

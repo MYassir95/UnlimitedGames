@@ -8,6 +8,14 @@ export function projectileHeight({ kind, range, remaining }) {
   return 1.05 + (kind === "ranger" ? 0.36 : 0.62) * (1 - t * t * (3 - 2 * t));
 }
 
+/** The light and the cloth of an elite, so that what it can do is seen before it is felt. */
+export const AFFIX_COLORS = {
+  swift: { light: "#d8efb0", cloth: "#6f7560" },
+  warded: { light: "#7fcfff", cloth: "#3f5f78" },
+  burning: { light: "#ff7a2c", cloth: "#a8411c" },
+  leeching: { light: "#ff2f52", cloth: "#5c1220" },
+};
+
 /**
  * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands.
  * The moment to dodge is always DODGE_CUE seconds before the blow: `cueIn` is the time left until then and `cued` is true

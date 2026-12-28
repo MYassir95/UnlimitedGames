@@ -17,10 +17,12 @@ const STRENGTH = {
 export const AFFIXES = ["swift", "warded", "burning", "leeching"];
 const CHAMPION_AFFIX = ["swift", "warded", "leeching"];
 
+const ELITES = ["Gate Sergeant", "Court Knight", "Vault Keeper"];
+
 export function nameElite(enemy, level, rolled) {
   enemy.affix ??= enemy.champion ? CHAMPION_AFFIX[level - 1] : rolled;
   const title = enemy.affix[0].toUpperCase() + enemy.affix.slice(1);
-  if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} Elite`;
+  if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} ${ELITES[level - 1]}`;
 }
 
 /** The one place an enemy's strength comes from, wherever it appears. */
@@ -92,7 +94,9 @@ function strike(world, enemy, state) {
     const before = world.hero.hp;
     const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount });
     if (enemy.affix === "leeching" && enemy.hp > 0 && world.hero.hp < before) {
-      const { amount: healed } = world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
+      const weak = enemy.hp;
+      world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
+      const healed = enemy.hp - weak;
       if (healed > 0) world.bus.emit("vault:enemy:heal", { id: enemy.id, amount: healed, x: enemy.x, z: enemy.z });
     }
     if (hit && attack.shove) moveFar(world.hero, { x: area.dx, z: area.dz }, attack.shove, world.move, world.zone.arenaLocked);

@@ -115,6 +115,15 @@ export function createPresentation({ session, view }) {
     if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
   });
 
+  bus.on("vault:enemy:block", ({ id, ward }) => {
+    animations.get(id)?.trigger("hit");
+    if (preferences.highEffects) director.push({ x: -session.world.aim.x, z: -session.world.aim.z }, 1.2);
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf(id), kind: "blocked", text: ward ? "Warded" : "Blocked" });
+  });
+  bus.on("vault:enemy:heal", ({ id, amount }) => {
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf(id), kind: "healed", text: `+${Math.ceil(amount)}` });
+  });
+
   /**
    * The chosen hero standing at the threshold, for the screens before a run. The scene is given an empty zone of its
    * own, so nothing here enters the rules or a save.
@@ -161,7 +170,7 @@ export function createPresentation({ session, view }) {
     smoothing.begin(camera.target, visualTime);
     framed = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     visualTime += paced || dt;
-    effects.update(paced || dt);
+    effects.update(paced || dt, threshold ? null : session.world);
     blast.update(paced || dt);
     shake.update(dt);
     for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);

@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
+import { actorSize, AFFIX_COLORS, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
@@ -101,7 +101,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
   function actorFor(id, actor, kind, hostile) {
     if (!actors.has(id)) {
       const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
-      const drawnWith = [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })];
+      const affix = AFFIX_COLORS[actor?.affix];
+      const drawnWith = [materials.figure(source, { hostile, toMetres, affix }), materials.glow(affix?.light ?? glow, { molten, toMetres })];
       const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, materials: drawnWith });
       if (hostile) drawnWith.forEach(markEnemy);
       else drawnWith.push(view.silhouette = addSilhouette(view));

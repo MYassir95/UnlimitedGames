@@ -51,6 +51,8 @@ body[data-low]:has(#hud:not([hidden])) .vignette::after { opacity: 1; }
 .damage-number.heavy { font-size: 2.3rem; color: #ffc46b; text-shadow: 0 2px 2px #000, 0 0 14px #a33a08; animation-duration: 1s; }
 .damage-number.lasting { font-size: 1.05rem; color: #ff9a5c; }
 .damage-number.taken { color: #ff6a55; font-size: 1.7rem; }
+.damage-number.blocked { color: #d3dae0; font-size: 1.15rem; }
+.damage-number.healed { color: #ff5e78; font-size: 1.35rem; }
 @keyframes damage-rise {
   0% { transform: scale(.5); opacity: 0; }
   12% { transform: translate(calc(var(--aside) * .3), -.8rem) scale(1.45); opacity: 1; }

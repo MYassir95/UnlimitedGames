@@ -24,6 +24,7 @@ export const LESSONS = [
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
   { id: "hurt", stay: 8, when: ({ health }) => health < HURT },
   ...["ledge", "blades", "vent"].map((kind) => ({ id: kind, stay: 10, when: ({ trap }) => trap === kind })),
+  { id: "shield", stay: 9, when: ({ blocked }) => blocked },
   { id: "champion", stay: 9, when: ({ champion }) => champion },
   { id: "stagger", stay: 9, when: ({ stagger }) => stagger > 0 },
   { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, holds: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
@@ -34,10 +35,11 @@ export const LESSONS = [
 
 /** Keeps the facts that lessons turn on: some hold right now, others are whether the player has ever done something. */
 export function createObserver(bus) {
-  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0 };
+  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false };
   let at = null, points = 0;
   bus.on("vault:evaded", () => { done.evades++; });
   bus.on("vault:skill:land", ({ slot }) => { done.cast.add(slot); });
+  bus.on("vault:enemy:block", ({ ward }) => { done.blocked ||= !ward; });
   bus.on("vault:attack:start", ({ attackerId }) => { if (attackerId === "hero") done.struck = true; });
   bus.on("vault:zone:entered", () => { at = null; points = 0; });
   return (world) => {

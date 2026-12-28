@@ -10,8 +10,11 @@ export function clearPlace(number, others) {
     && Math.abs(place.y - other.y) < (place.height + other.height) / 2 - 1)) ?? places[0];
 }
 
-/** `kind` is who was hurt and how: `dealt`, `heavy` for a great or last blow, `lasting` for damage over time, `taken` by the hero. */
-export function showDamageNumber({ camera, view, target, amount, kind = "dealt" }) {
+/**
+ * `kind` is who was hurt and how: `dealt`, `heavy` for a great or last blow, `lasting` for damage over time, `taken` by
+ * the hero, `blocked` for none at all and `healed` for a foe that recovers. `text` stands in for the amount.
+ */
+export function showDamageNumber({ camera, view, target, amount, kind = "dealt", text = String(Math.ceil(amount)) }) {
   const numbers = document.querySelector("#numbers");
   if (!(view.size.width > 0 && view.size.height > 0)) return;
   const matrix = camera.getViewProjection(view.size.width / view.size.height);
@@ -20,7 +23,7 @@ export function showDamageNumber({ camera, view, target, amount, kind = "dealt" 
   if (w <= 0) return;
   const element = document.createElement("span");
   element.className = `damage-number ${kind}`;
-  element.textContent = String(Math.ceil(amount));
+  element.textContent = text;
   numbers.append(element);
   // One blow can wound a whole crowd. Its numbers stand side by side and then drift apart, so each can be read.
   const now = performance.now();

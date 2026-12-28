@@ -101,12 +101,13 @@ test("burning lights the ground after a miss and leaves another full dodge", () 
 
 test("a leech only recovers health actually taken, never from a ward or roll", () => {
   for (const answer of ["ward", "dodge", "none"]) {
-    const { world, enemy } = duel("leeching");
+    const { world, enemy } = duel("leeching"), heals = record(world, "enemy:heal");
     world.hit({ targetId: enemy.id, amount: 30, attackerId: "hero" });
     if (answer === "ward") world.bonuses.raiseWard(30, 2);
     play(world, 36);
     play(world, 10, { dodge: answer === "dodge" });
     assert.equal(enemy.hp, 70 + 80 - world.hero.hp);
     assert.equal(enemy.hp > 70, answer === "none");
+    assert.deepEqual(heals.map(({ amount }) => 70 + amount), answer === "none" ? [enemy.hp] : []);
   }
 });

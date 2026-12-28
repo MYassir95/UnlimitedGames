@@ -8,9 +8,10 @@ import { createReadiness, guardianState, refusalWords, skillState } from "./hud-
 import { icon } from "./icons.mjs";
 import { offerPrompt, SEALED } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
+import { inTheFight } from "./director.mjs";
 import { oathsOf } from "./entries.mjs";
 import { createStanding } from "./standing.mjs";
-import { placeName } from "./words.mjs";
+import { AFFIX_WORDS, placeName } from "./words.mjs";
 
 /** A message leaves sooner when it hangs over a guardian. */
 const LOW = 0.3, REFUSAL = 1.3, MESSAGE = 5, BRIEF = 2.2;
@@ -59,7 +60,8 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   const offer = el("p", { class: "near", "aria-live": "polite", hidden: true });
   const foe = { root: el("div", { class: "guardian", role: "img", hidden: true }) };
   foe.name = el("b", {});
-  foe.root.append(el("p", {}, foe.name), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})));
+  foe.trait = el("small", {});
+  foe.root.append(el("p", {}, foe.name, foe.trait), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})));
 
   hud.append(
     el("div", { class: "hud-top-left" }, place), foe.root, message, title,
@@ -72,13 +74,13 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   const set = {
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),
     points: textOf(points), pointsHidden: attributeOf(points, "hidden"), treeName: attributeOf(treeButton, "aria-label"), treeCall: attributeOf(treeButton, "data-call"),
-    message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeLabel: attributeOf(foe.root, "aria-label"),
+    message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeTrait: textOf(foe.trait), foeLabel: attributeOf(foe.root, "aria-label"),
     foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"), foeLesser: attributeOf(foe.root, "data-lesser"),
     ward: textOf(wardAmount), wardHidden: attributeOf(ward, "hidden"), warded: attributeOf(health.root, "data-warded"), silent: attributeOf(items, "data-silent"),
     focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
   };
   const readiness = createReadiness();
-  let knownSkills = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
+  let knownSkills = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", eliteShown = null, messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
 
   bus.on("vault:skill:refused", (event) => {
     const slot = slots[event.slot];
@@ -169,15 +171,25 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     set.treeName(hero.points ? `Passives, ${hero.points} to spend` : "Passives");
   }
 
-  /** The guardian of the floor, or a champion that is awake. Never both: the arena is sealed. */
-  function drawGuardian({ zone, events, statuses: effects }) {
-    const boss = zone.arenaLocked && !zone.bossDefeated && zone.boss.hp > 0 ? zone.boss : events.champion;
+  /** The nearest elite in the fight. Of two, the one already shown stays. */
+  function eliteNear(world) {
+    const elites = inTheFight(world).filter(({ elite }) => elite), away = ({ x, z }) => Math.hypot(x - world.hero.x, z - world.hero.z);
+    const elite = elites.find(({ id }) => id === eliteShown) ?? elites.sort((a, b) => away(a) - away(b))[0];
+    eliteShown = elite?.id ?? null;
+    return elite;
+  }
+
+  /** The guardian of the floor, a champion that is awake, or whoever leads the pack. */
+  function drawGuardian(world) {
+    const { zone, events, statuses: effects } = world;
+    const boss = zone.arenaLocked && !zone.bossDefeated && zone.boss.hp > 0 ? zone.boss : events.champion ?? eliteNear(world);
     set.foeHidden(!boss);
     if (!boss) return;
     set.foeLesser(!boss.boss);
     if (title.firstChild) title.replaceChildren();
     const { name, share: left, second, stagger } = guardianState({ name: BOSSES.find(({ id }) => id === boss.id)?.name ?? boss.name, ...boss }, effects.buildup.get(boss.id), boss.staggerLimit);
     set.foeName(name);
+    set.foeTrait(AFFIX_WORDS[boss.affix] ?? "");
     set.foeFill(share(left));
     set.foeStagger(String(stagger));
     set.foeSecond(second && Boolean(boss.boss));
