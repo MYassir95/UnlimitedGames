@@ -52,7 +52,9 @@ blender -b --python build.py -- motion && node pack.mjs motion
 ## Enemy clips
 
 `author.py` runs `enemy_motion.py` on the same skeleton. The stance supplies
-the upper body during travel. Frames count from zero at 24 fps.
+the upper body during travel. Frames count from zero at 24 fps. All figures can
+use `hit` for minor hurt, `death` for falling, and `stagger` for a broken guard.
+The reel peaks at 5. Hold the slump at 16–21 and recover by 30.
 
 | Figure | Stance and action | Contact |
 |---|---|---|

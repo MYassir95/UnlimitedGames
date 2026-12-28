@@ -26,6 +26,8 @@ export const SWINGS = {
 /** The dodge roll: 0 to 1 covers the ground, and the rest is getting back up while already free to act. */
 export const ROLL = { clip: "roll", keys: [[0, 3], [0.55, 14], [1, 21], [1.5, 25]], fade: [0.12, 1, 1.5] };
 
+// Shared stagger interrupts a swing. Reel back on 5, hold the exposed slump
+// between 16 and 21 for a long opening, then blend back to the stance by 30.
 export const FIGURES = {
   warden: { idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, carry: [0, 0.6], reach: 0.99, attack: { clip: "slash", keys: [[0, 3], [0.33, 8], [0.5, 10.5], [0.6, 12], [0.75, 19], [1, 33]], fade: [0.14, 0.78] } },
   ranger: { idle: "bow_idle", carry: [0.85, 0.9], reach: 0.3, arrow: true, attack: { clip: "bow", keys: [[0, 3], [0.3, 11], [0.5, 15], [0.68, 19], [1, 30]], fade: [0.16, 0.8] } },

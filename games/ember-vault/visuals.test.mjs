@@ -7,7 +7,7 @@ import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } 
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
-import { parseMotion } from "./render/motion.mjs";
+import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
@@ -92,6 +92,23 @@ test("the bearer folds low and throws both arms out at the burst", () => {
   assert.ok(braced("head").y < pose("bearer").local("head").y - 0.2);
   assert.ok(burst("handL").x - burst("handR").x > 1.1);
   assert.ok(burst("head").y > braced("head").y + 0.5);
+});
+
+function clipPose(clip, frame) {
+  const puppet = createPuppet(motion);
+  puppet.lay(clip, frame, [1, 1, 1], false);
+  return (name) => puppet.place(puppet.named[name], new Vector3());
+}
+
+test("stagger reels back, buckles at the knees and recovers on planted feet", () => {
+  const ready = clipPose("stagger", 0), reel = clipPose("stagger", 5), open = clipPose("stagger", 16);
+  assert.ok(reel("Head").z < ready("Head").z - 0.25);
+  assert.ok(open("Head").y < ready("Head").y - 0.15);
+  for (const foot of ["foot_l", "foot_r"]) {
+    assert.ok(ready(foot).distanceTo(open(foot)) < 0.015);
+    assert.ok(ready(foot).distanceTo(reel(foot)) < 0.015);
+  }
+  assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {

@@ -118,3 +118,15 @@ author('pound',[(0,gi(0,0)),(7,dict(sink=.0,lean=4,look=(0,0),**fists((-.42,-.42
 # key sets above untouched, including their original pelvis translations.
 def action(name,keys): author(name,keys,grounded=True)
 run('enemy_motion.py')
+
+# Shared stagger. Both grips stay upright to clear long weapons and shields.
+def reel(sink,lean,tilt,look,left,right,step=0):
+    return dict(base=('idle',0),sink=sink,lean=lean,tilt=tilt,look=(tilt,look),step=step,
+                left=(left,(1,.5,-.4),(-.1,-1,-.28),U,True),
+                right=(right,(-1,.5,-.4),(.1,-1,-.28),(-.20,-.26,1),True))
+ready=reel(.05,6,0,4,(.265,-.345,1.12),(-.326,-.248,1.06))
+action('stagger',[(0,ready),
+    (5,reel(.091,-24,-10,-32,(.424,-.18,1.365),(-.544,-.125,1.295),-.103)),
+    (9,reel(.123,-13,-14,-14,(.51,-.196,1.195),(-.572,-.186,1.08),-.108)),
+    (16,reel(.191,31,-7,42,(.361,-.453,.92),(-.433,-.362,.785),-.04)),
+    (21,reel(.176,32,-4,41,(.358,-.461,.904),(-.401,-.404,.765),-.02)),(30,ready)])
