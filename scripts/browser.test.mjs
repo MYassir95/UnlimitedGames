@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { options } from './browser/options.mjs';
+import { stageInterface } from './browser/interface.mjs';
 import { browserError } from './browser/page.mjs';
 import { stageEncounter } from './browser/shot.mjs';
 
@@ -23,10 +24,11 @@ test('parses deterministic shot requests and keeps output paths absolute', () =>
 
 test('rejects invalid moments, invalid settings and ambiguous paths before launching', () => {
   for (const args of [['bogus'], ['--camera', '180'], ['--floor', '0'], ['--class', 'bard'], ['--frames', '-1'],
-    ['--size', '0x100'], ['--quality', 'medium'], ['start', 'tree', '--out', 'one.png'], ['title', '--seed', 'x']]) {
+    ['--size', '0x100'], ['--quality', 'medium'], ['start', 'tree', '--out', 'one.png'], ['title', '--seed', 'x'], ['settings', 'permanent-tree', '--floor', '2']]) {
     assert.throws(() => options(['shot', ...args]), args.join(' '));
   }
   assert.throws(() => options(['smoke', '--game', 'one']));
+  assert.deepEqual(options(['shot', 'death', 'pause', 'settings']).moments, ['settings', 'pause', 'death']);
 });
 
 test('stages encounters next to a live actor without changing the saved run', () => {
@@ -39,6 +41,25 @@ test('stages encounters next to a live actor without changing the saved run', ()
   assert.deepEqual(stageEncounter(saved, 'guardian').data.player, { hp: 100, x: 42, z: 47 });
   assert.deepEqual(saved.data.player, { hp: 100, x: 1, z: 2 });
   assert.deepEqual(saved.data.zone, zone);
+});
+
+test('stages interface states on a copy of the run, at the points of its own floor', () => {
+  const player = { hp: 100, x: 1, z: 2, gold: 0, focus: 0 };
+  const zone = { boss: { hp: 900 }, bossDefeated: false, enemies: [{ hp: 10, x: 9, z: 9 }, { hp: 10, x: 2, z: 4 }],
+    offers: [{ id: 'treasure', kind: 'treasure', choices: [{ id: 'cinder' }] }] };
+  const saved = { floor: 1, maxFloors: 2, data: { player, zone } }, untouched = structuredClone(saved);
+  const spots = { treasure: { x: 5, z: 6 }, shop: { x: 7, z: 8 }, arena: { x: 20, z: 30 } };
+  const at = (moment) => stageInterface(saved, moment, spots).data.player;
+  assert.deepEqual([at('offer').x, at('offer').z], [5, 6]);
+  assert.equal(stageInterface(saved, 'offer', spots).data.zone.offers[0].choices.length, 3);
+  assert.deepEqual([at('trader').x, at('trader').z, at('trader').gold], [7, 8, 60]);
+  assert.deepEqual([at('silenced').x, at('silenced').items.includes('gallows')], [2, true]);
+  assert.equal(at('ready').focus, 100);
+  assert.equal(at('low-health').hp, 20);
+  assert.deepEqual([at('death').hp, at('death').x], [1, 2]);
+  const won = stageInterface(saved, 'victory', spots);
+  assert.ok(won.data.zone.bossDefeated && won.maxFloors === won.floor && won.data.player.x === 20);
+  assert.deepEqual(saved, untouched);
 });
 
 test('reports JS errors, promise failures and console errors without failing on warnings', () => {

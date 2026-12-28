@@ -3,6 +3,7 @@ import { ENEMY_ATTACKS } from "../attacks.mjs";
 import { createDodge, createHitStop } from "../combat.mjs";
 import { createArea, updateAreas } from "./areas.mjs";
 import { BEHAVIOURS } from "./behaviours.mjs";
+import { createBonuses } from "./bonuses.mjs";
 import { connectDamage, hit } from "./damage.mjs";
 import { updateEnemies } from "./enemies.mjs";
 import { addFocus } from "./focus.mjs";
@@ -66,6 +67,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
   };
   world.statuses = createStatuses(world, statuses);
   world.skills = createSkills(world, skills);
+  world.bonuses = createBonuses(world);
   const disconnect = connectDamage(world);
   const disconnectTriggers = connectTriggers(world, actions);
   world.setBuild(build);

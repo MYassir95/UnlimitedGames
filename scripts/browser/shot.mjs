@@ -1,6 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { checkpoint, continueRun, prepare, quality, startRun, title, tree } from './ember.mjs';
+import { installFixtures } from './fixtures.mjs';
+import { homeMoments, shootHome, shootRun } from './interface.mjs';
+
+// Screens with nothing happening in them are taken at rest: no entrance half done, no camera on its way.
+const atRest = ['title', ...homeMoments, 'preparation', 'tree', 'pause', 'offer', 'trader', 'death', 'victory'];
 
 function frameTimes(count) {
   return new Promise((resolve) => {
@@ -18,10 +23,13 @@ function frameTimes(count) {
 
 export async function capture(page, config, moment) {
   await page.canvas();
-  if (['title', 'preparation', 'tree'].includes(moment)) {
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  if (atRest.includes(moment)) {
+    await motion('reduce');
     await page.evaluate(async () => {
       const entrances = document.getAnimations().filter((a) => Number.isFinite(a.effect.getTiming().iterations));
       await Promise.allSettled(entrances.map((a) => a.finished));
+      for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
     });
   }
   const { out, game, classId, quality, frames } = config;
@@ -34,6 +42,7 @@ export async function capture(page, config, moment) {
     await writeFile(timings, JSON.stringify({ moment, frameTimesMs: intervals }, null, 2) + '\n');
     console.log(timings);
   }
+  await motion('');
 }
 
 // Match the game's right drag (0.008 radians/pixel) and wheel, at any viewport size.
@@ -65,8 +74,7 @@ export function stageEncounter(saved, moment) {
   return run;
 }
 
-async function encounter(page, url, saved, moment, config) {
-  const staged = stageEncounter(saved, moment);
+async function restore(page, url, staged, config) {
   await page.open(new URL(url).origin);
   await page.evaluate((run) => {
     const key = 'unlimitedgames:ember-vault';
@@ -77,6 +85,10 @@ async function encounter(page, url, saved, moment, config) {
   await page.open(url);
   await continueRun(page);
   await camera(page, config);
+}
+
+async function encounter(page, url, saved, moment, config) {
+  await restore(page, url, stageEncounter(saved, moment), config);
   if (moment === 'combat') await page.mouse('mousePressed', 'left', 1);
   await page.wait(moment === 'guardian' ? 'guardian arena to seal' : 'first combat damage', async () => {
     const { data } = await page.evaluate(checkpoint);
@@ -87,18 +99,24 @@ async function encounter(page, url, saved, moment, config) {
   if (moment === 'combat') await page.mouse('mouseReleased', 'left', 0);
 }
 
+/** Skills and offers the game lacks are stood in for, in its own shapes. See fixtures.mjs. */
+export function standIns(page) {
+  return page.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.endsWith('/ember-vault/')) (${installFixtures})();` });
+}
+
 export async function shootVault(page, url, config) {
-  const { moments, classId, seed, floor } = config;
+  const { moments, classId, seed, floor } = config, before = ['title', ...homeMoments, 'preparation'];
   const hook = await title(page);
   if (!hook && (seed || floor > 1)) {
     throw new Error('Choosing --seed or a higher --floor requires window.vaultTest, unavailable here even with ?test.');
   }
   await quality(page, config.quality);
   if (moments.includes('title')) await capture(page, config, 'title');
-  if (moments.every((m) => m === 'title')) return;
+  await shootHome(page, config, capture);
+  if (moments.every((m) => m === 'title' || homeMoments.includes(m))) return;
   if (!hook || moments.includes('preparation')) await prepare(page, classId);
   if (moments.includes('preparation')) await capture(page, config, 'preparation');
-  if (moments.every((m) => ['title', 'preparation'].includes(m))) return;
+  if (moments.every((m) => before.includes(m))) return;
   await startRun(page, hook, { classId, seed: seed ?? 'shot', floor });
   const saved = await page.evaluate(checkpoint);
   if (saved?.data.classId !== classId || saved.floor !== floor || seed && saved.seed !== seed) {
@@ -114,4 +132,5 @@ export async function shootVault(page, url, config) {
   for (const moment of ['combat', 'guardian']) {
     if (moments.includes(moment)) await encounter(page, url, saved, moment, config);
   }
+  await shootRun(page, saved, config, { capture, restore: (staged) => restore(page, url, staged, config) });
 }

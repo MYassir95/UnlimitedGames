@@ -169,7 +169,8 @@ test("the wind-up mark stays clear above the health bar from every camera angle"
         }
       });
       const height = Math.max(...mark) - Math.min(...mark);
-      assert.ok(bar.length && Math.min(...mark) > Math.max(...bar), `boss ${boss} at ${pitch}`);
+      assert.equal(bar.length > 0, !boss, "a guardian's health is the bar at the top of the screen");
+      assert.ok(Math.min(...mark) > Math.max(...bar), `boss ${boss} at ${pitch}`);
       assert.ok(height < (windup === 0.2 ? 0.08 : 0.14), `it takes ${height / 2} of the screen's height`);
     }
   }

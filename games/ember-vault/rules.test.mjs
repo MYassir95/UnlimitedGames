@@ -2,7 +2,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { applyEffects, canBuyNode, dropWeight, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { findPath } from "../../template/src/ai/index.js";
 import { blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { generateLegacyFloor } from "./rules.mjs";
@@ -48,14 +48,16 @@ test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const tree of [RUN_TREE, META_TREE]) {
     for (const node of tree) {
       for (const id of node.requires) assert.ok(tree.some((entry) => entry.id === id));
-      assert.ok(Object.values(node.effects).every(Number.isFinite));
+      assert.ok(Object.values(node.effects ?? {}).every(Number.isFinite));
     }
   }
   for (const rule of UNLOCK_RULES) {
     if (rule.boss) assert.ok(BOSSES.some((boss) => boss.id === rule.boss));
     if (rule.chance !== undefined) assert.ok(rule.chance >= 0 && rule.chance <= 1);
   }
-  assert.ok(ITEMS.filter((item) => item.unlock).every((item) => UNLOCK_RULES.some((rule) => rule.unlock === item.unlock)));
+  const earned = (id) => UNLOCK_RULES.some((rule) => rule.unlock === id) || META_TREE.some((node) => `meta:${node.id}` === id);
+  assert.ok(ITEMS.filter((item) => item.unlock).every((item) => earned(item.unlock)));
+  assert.ok(RELICS.every((relic) => earned(relic.id)));
 });
 
 test("saved layouts reproduce every tile, room, objective and pack in the original order", () => {
@@ -171,10 +173,27 @@ test("tree purchases require prerequisites and effects stack without changing th
   assert.equal(canBuyNode(RUN_TREE, [], "force"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "vigor"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "force"), false);
-  const base = { damage: 10, health: 50, enemyMultiplier: 1, rewardMultiplier: 1 };
-  const result = applyEffects(base, [RUN_TREE[0], RUN_TREE[1], META_TREE[2]]);
-  assert.deepEqual(result, { damage: 15, health: 75, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
-  assert.equal(base.damage, 10);
+  const base = { range: 2, speed: 4, enemyMultiplier: 1, rewardMultiplier: 1 };
+  const node = (tree, id) => tree.find((entry) => entry.id === id);
+  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(META_TREE, "wayfarer"), node(META_TREE, "ordeal")]);
+  assert.deepEqual(result, { range: 2.5, speed: 4.3, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
+  assert.equal(base.speed, 4);
+});
+
+test("only one node of an exclusive group can be owned, and giving it up frees the choice", () => {
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury"], "kindling"), true);
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "kindling"), false);
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "onslaught"), true);
+  for (const classId of CLASSES.map(({ id }) => id)) {
+    const tree = runTreeFor(classId, true), names = new Set(tree.flatMap(({ exclusive }) => exclusive ?? []));
+    const groups = [...names].map((name) => [name, tree.filter(({ exclusive }) => exclusive === name)]);
+    assert.ok(groups.length >= 2);
+    // Nothing may lie behind two nodes that exclude each other.
+    const above = (id) => { const { requires } = tree.find((node) => node.id === id); return [id, ...requires.flatMap(above)]; };
+    for (const node of tree) for (const [group, members] of groups) {
+      assert.ok(members.filter(({ id }) => above(node.id).includes(id)).length <= 1, `${node.id} needs two of ${group}`);
+    }
+  }
 });
 
 test("milestones, class-specific subclass and probabilistic victory rewards", () => {
@@ -219,12 +238,14 @@ test("class and meta trees are reachable, bounded and have no orphan prerequisit
 });
 
 test("item rarity weighting and pair synergies are deterministic", () => {
-  const common = ITEMS.find((item) => item.id === "heart");
+  const heart = ITEMS.find((item) => item.id === "heart");
   const charm = ITEMS.find((item) => item.id === "coal");
-  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm])), { damage: 3 });
-  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm, common])), { damage: 8, health: 30 });
+  assert.deepEqual(itemEffects([charm]), [charm]);
+  assert.deepEqual(itemEffects([charm, heart]), [charm, heart, charm.synergies.find((synergy) => synergy.with === "heart")]);
   const choices = [{ id: "common", rarity: "common" }, { id: "rare", rarity: "rare" }];
   assert.equal(pickItem(choices, { next: () => 0.8 }).id, "common");
   assert.equal(pickItem(choices, { next: () => 0.9 }).id, "rare");
   assert.equal(pickItem([], { next: () => 0 }), undefined);
+  assert.equal(pickItem(choices, { next: () => 0.8 }, { floor: 3 }).id, "rare", "rarer items come up more often further down");
+  assert.ok(dropWeight(heart, { families: ["blood"] }) > dropWeight(heart, { families: ["fire"] }));
 });

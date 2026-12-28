@@ -5,6 +5,7 @@ import { FOCUS } from "./focus.mjs";
  * Every damage source, including shots and ground effects, goes through the same dodge and health rules.
  * `overTime` marks ticks: they never stop the action, push, or count as a hit for triggers.
  * `status` marks damage already carried by the target, which a dodge cannot avoid.
+ * `depth` counts the item and passive effects that led to this damage. Theirs behaves like a tick.
  */
 export function hit(world, request) {
   const { targetId, attackerId, attack } = request;
@@ -18,7 +19,10 @@ export function hit(world, request) {
     return false;
   }
   if (request.amount > 0) {
-    world.bus.emit("rpg:damage:request", { ...request, amount: request.amount * world.statuses.incoming(targetId) });
+    const blow = { overTime: Boolean(request.overTime || request.depth), amount: request.amount * world.statuses.incoming(targetId) };
+    if (targetId === "hero") blow.amount = world.bonuses.taken(blow);
+    else if (attackerId === "hero") blow.amount = world.bonuses.dealt(blow, target);
+    if (blow.amount > 0) world.bus.emit("rpg:damage:request", { ...request, ...blow });
   }
   for (const status of request.statuses ?? []) world.statuses.apply(targetId, { attackerId, ...status });
   return true;
@@ -44,7 +48,7 @@ export function connectDamage(world) {
         zone.arenaLocked = false;
       }
     }),
-    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic, overTime = false }) => {
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic, overTime = false, depth = 0 }) => {
       const target = actors.get(targetId);
       if (!target) return;
       const killing = target.hp <= 0;
@@ -56,7 +60,7 @@ export function connectDamage(world) {
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
       if (direction && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-        killing, direction, projectileKind, overTime });
+        killing, direction, projectileKind, overTime, depth });
       if (targetId !== "hero" && killing) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
     }),
   ];

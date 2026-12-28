@@ -2,7 +2,6 @@ import { createGameLoop } from "../../template/src/core/game-loop.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createVaultView } from "./render/view.mjs";
-import { generateFloor } from "./rules.mjs";
 import { createSession } from "./session.mjs";
 import { STEP } from "./sim/world.mjs";
 import { hud, overlay, showFailure, showLoading } from "./ui/elements.mjs";
@@ -26,7 +25,7 @@ const view = openView();
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 const presentation = createPresentation({ session, view });
 const playing = () => session.active && !overlay.children.length;
-const controls = createGameInput({ canvas, view, camera: presentation.camera, session, playing, toggleMenu: () => screens.toggleMenu() });
+const controls = createGameInput({ canvas, view, camera: presentation.camera, director: presentation.director, session, playing, toggleMenu: () => screens.toggleMenu() });
 const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION });
 const markReady = installTestHook(window, { session, screens, update });
 
@@ -56,13 +55,18 @@ function update(dt, intent) {
     presentation.hold();
     return;
   }
-  presentation.begin(dt, active);
+  // A staged moment slows the game or holds it, while the camera keeps its own time.
+  const { pace } = presentation.director, paced = active ? dt * pace : dt;
+  presentation.begin(dt, active, paced);
   if (!active) controls.release();
-  else {
+  else if (!pace) {
+    if (["attack", "dodge", "interact"].some(controls.pressed)) presentation.director.skip();
+    presentation.pose(dt, world.hero, false, 0);
+  } else {
     const { x, z, hp } = world.hero;
-    const result = session.update(dt, intent ?? (hp > 0 ? controls.read() : {}));
+    const result = session.update(paced, intent ?? (hp > 0 ? controls.read() : {}));
     if (world === session.world) {
-      presentation.pose(dt, { x, z }, hp <= 0);
+      presentation.pose(dt, { x, z }, hp <= 0, paced);
       if (result === "played" && session.active) screens.update(dt);
     }
   }
@@ -77,7 +81,6 @@ try {
   throw cause;
 }
 session.restore();
-if (!session.world) presentation.showHall(generateFloor({ seed: "threshold", floor: 1 }));
 screens.showTitle();
 warnStorage();
 markReady?.();
