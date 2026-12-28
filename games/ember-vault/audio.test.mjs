@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
-import { CLIP_FILES, CUES, VOICE_LIMIT, createGameAudio, findOnset, readAudioSettings } from "./audio.mjs";
+import { VOICE_LIMIT, createGameAudio, findOnset, readAudioSettings } from "./audio.mjs";
+import { CLIP_FILES, CUES, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, stride: 0, death: 0 };
 const settle = async () => { for (let i = 0; i < 400; i += 1) await null; };
@@ -59,11 +60,13 @@ function setup(t, { broken = () => false } = {}) {
     frame: (extra = {}) => audio.frame({ x: 0, z: 0, yaw: 0, ...extra }) };
 }
 
-test("every clip the game asks for is in the repository, within the size budget", () => {
+test("every clip the game asks for is in the repository, and no floor needs a long download", () => {
   const folder = new URL("./assets/audio/", import.meta.url);
   const files = readdirSync(folder).filter((name) => name.endsWith(".mp3"));
   assert.deepEqual(files.sort(), CLIP_FILES.map((name) => `${name}.mp3`).sort());
-  assert.ok(files.reduce((sum, name) => sum + statSync(new URL(name, folder)).size, 0) <= 4e6);
+  const size = (names) => names.reduce((sum, name) => sum + statSync(new URL(`${name}.mp3`, folder)).size, 0);
+  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4e6, "the first floor");
+  for (const place of PLACES.slice(1)) assert.ok(size(filesOf(place)) <= 3.5e6, place.name);
 });
 
 test("no audio context exists before the first click or key, and events before it are harmless", async (t) => {
@@ -73,7 +76,7 @@ test("no audio context exists before the first click or key, and events before i
   frame();
   await settle();
   assert.equal(contexts.length, 0);
-  assert.equal(requests.length, CLIP_FILES.length);
+  assert.equal(requests.length, SHARED_FILES.length + filesOf(PLACES[0]).length);
   target.dispatchEvent(new Event("pointerdown"));
   await settle();
   assert.equal(contexts.length, 1);
@@ -124,16 +127,99 @@ test("repeated sounds never use the same clip twice in a row, and a crowd stays 
   assert.ok(played.filter(({ playing }) => playing).length <= VOICE_LIMIT);
 });
 
+test("dodging, guards, wards and the ground itself are heard", async (t) => {
+  const { bus, start, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  assert.deepEqual(heard("vault:dodge:start"), ["dodge"]);
+  assert.deepEqual(heard("vault:evaded"), ["evade"]);
+  assert.deepEqual(heard("vault:stagger", { targetId: "foe" }), ["stagger"]);
+  assert.deepEqual(heard("vault:attack:strike", { attackerId: "foe", area: { x: 3, z: 0 } }), ["swing"]);
+  assert.deepEqual(heard("vault:attack:strike", { attackerId: "boss", boss: true, area: { x: 0, z: 3 } }), ["slam"]);
+  assert.deepEqual(heard("vault:ward:struck", { broken: false }), ["wardhit"]);
+  assert.deepEqual(heard("vault:ward:struck", { broken: true }), ["shatter"]);
+  assert.deepEqual(heard("vault:skill:refused"), ["refuse"]);
+});
+
+test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {
+  const { start, frame, looping, played, advance } = setup(t);
+  await start();
+  const drums = () => played.find(({ buffer, playing }) => buffer.name === "fight-gate" && playing)?.to.gain.value ?? 0;
+  frame();
+  assert.equal(drums(), 0);
+  frame({ foes: [{}] });
+  const alone = drums();
+  frame({ foes: [{}, {}, { elite: true }] });
+  assert.ok(alone > 0 && drums() > alone);
+  const height = drums();
+  frame({ foes: [{}] });
+  advance(3);
+  frame();
+  assert.equal(drums(), height, "a pause between two packs is not the end");
+  advance(3);
+  frame();
+  assert.equal(drums(), 0);
+  frame({ foes: [{ elite: true }] });
+  frame({ foes: [{ boss: true }], boss: true });
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"], "the guardian's fall ends the fight at once");
+});
+
+test("low health is a heartbeat that grows stronger, and is silent in menus and in death", async (t) => {
+  const { start, frame, played } = setup(t);
+  await start();
+  const beat = (health, extra) => { frame({ health, ...extra }); return played.find(({ buffer, playing }) => buffer.name === "heartbeat" && playing)?.to.gain.value ?? 0; };
+  assert.equal(beat(0.5), 0);
+  const faint = beat(0.28);
+  assert.ok(faint > 0 && beat(0.05) > faint);
+  assert.equal(beat(0.05, { paused: true }), 0);
+  assert.equal(beat(0), 0);
+});
+
+test("each floor brings its own beds and lets go of the last one's", async (t) => {
+  const { audio, start, frame, looping, requests } = setup(t);
+  await start();
+  frame();
+  for (const [index, { name }] of PLACES.entries()) {
+    audio.enterZone([], index + 1);
+    await settle();
+    frame();
+    assert.deepEqual(looping(), [`ambience-${name}`, `music-${name}`]);
+    frame({ boss: true });
+    assert.ok(looping().includes(`guardian-${name}`));
+    for (const file of filesOf(PLACES[index])) assert.ok(requests.some((url) => url.endsWith(`/${file}.mp3`)), file);
+  }
+  // Leaving before a floor's sound was ready must not bring it along.
+  audio.enterZone([], 2);
+  audio.enterZone([], 1);
+  await settle();
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
+  for (const place of PLACES) for (const file of filesOf(place).slice(0, 4)) assert.ok(LOOPS[file], file);
+});
+
+test("something moves out of sight now and then, but not during a fight", async (t) => {
+  const { start, frame, cues, advance } = setup(t);
+  await start();
+  const far = () => cues().filter((cue) => cue === "far-gate").length;
+  frame({ foes: [{}] });
+  advance(20);
+  frame({ foes: [{}] });
+  assert.equal(far(), 0);
+  for (let i = 0; i < 60; i += 1) { advance(1); frame(); }
+  assert.ok(far() >= 1 && far() <= 4);
+});
+
 test("music changes when the arena seals and when the guardian dies", async (t) => {
   const { audio, start, frame, looping, cues } = setup(t);
   await start();
   frame();
-  assert.deepEqual(looping(), ["ambience", "music-explore"]);
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
   frame({ boss: true });
-  assert.deepEqual(looping(), ["ambience", "music-boss"]);
+  assert.deepEqual(looping(), ["ambience-gate", "guardian-gate"]);
   assert.equal(cues().filter((cue) => cue === "seal").length, 1);
   frame();
-  assert.deepEqual(looping(), ["ambience", "music-explore"]);
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
   // A run restored inside a sealed arena resumes the fight without the gate closing again.
   audio.enterZone([]);
   frame({ boss: true });
@@ -151,10 +237,23 @@ test("menus quieten the loops, and stingers hold the music back", async (t) => {
   frame();
   audio.play("victory");
   frame();
-  assert.deepEqual(looping(), ["ambience"]);
+  assert.deepEqual(looping(), ["ambience-gate"]);
   advance(10);
   frame();
-  assert.deepEqual(looping(), ["ambience", "music-explore"]);
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
+});
+
+test("the music steps back for a heavy blow and returns", async (t) => {
+  const { start, frame, hit, played, advance } = setup(t);
+  await start();
+  const music = () => { frame(); return played.find(({ buffer, playing }) => buffer.name === "music-gate" && playing).to.gain.value; };
+  const open = music();
+  hit();
+  assert.equal(music(), open, "ordinary hits leave it alone");
+  hit({ targetId: "hero" });
+  assert.ok(music() < open);
+  advance(1);
+  assert.equal(music(), open);
 });
 
 test("torches fade with distance and only the nearest are heard", async (t) => {
@@ -192,15 +291,15 @@ test("steps follow the drawn feet, and a body lands when it reaches the ground",
 });
 
 test("files that fail to load or decode only silence themselves", async (t) => {
-  const { start, hit, frame, cues, looping, advance, bus } = setup(t, { broken: (name) => name.startsWith("hit") || name.startsWith("music") });
+  const { start, hit, frame, cues, looping, advance, bus } = setup(t, { broken: (name) => name.startsWith("hit") || name.startsWith("music") || name.startsWith("guardian") });
   await start();
   frame();
-  assert.deepEqual(looping(), ["ambience"]);
+  assert.deepEqual(looping(), ["ambience-gate"]);
   advance(1);
   hit();
   hit({ killing: true });
   bus.emit("vault:attack:start", { attackerId: "hero", classId: "warden" });
-  assert.deepEqual(cues().filter((cue) => !["ambience"].includes(cue)), ["kill", "swing"]);
+  assert.deepEqual(cues().filter((cue) => cue !== "ambience-gate"), ["kill", "swing"]);
 });
 
 test("the game runs without Web Audio, and disposing stops every listener", async (t) => {

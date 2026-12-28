@@ -3,7 +3,7 @@ import test from "node:test";
 import { CLASSES } from "../data.mjs";
 import { isReward, killerName } from "./outcome.mjs";
 import { choiceState, offerPrompt } from "./offers.mjs";
-import { duration, HEROES, measure, tidy } from "./words.mjs";
+import { duration, HEROES, measure, split, tidy } from "./words.mjs";
 
 test("every hero has words, and its measures are told against the others", () => {
   for (const hero of CLASSES) {
@@ -22,6 +22,14 @@ test("times and units read well", () => {
   assert.equal(duration(48.6), "49 s");
   assert.equal(tidy("for 3 s within 4 m"), "for 3 s within 4 m");
   assert.equal(tidy("30 health"), "30 health");
+});
+
+test("the numbers of a sentence can be picked out with their units", () => {
+  const numbers = (text) => split(tidy(text)).filter((_, index) => index % 2);
+  assert.deepEqual(numbers("dealing 120% of your damage within 3.5 m for 2 s"), ["120%", "3.5\u00a0m", "2\u00a0s"]);
+  assert.deepEqual(numbers("\u221230% health. +5% damage. You gain 10 Focus."), ["\u221230%", "+5%", "10\u00a0Focus"]);
+  assert.equal(split("Nothing to count.").length, 1);
+  assert.equal(split("Up to 5 times").join(""), "Up to 5 times");
 });
 
 test("a killer is named when it has a name", () => {

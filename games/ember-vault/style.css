@@ -28,7 +28,7 @@
 * { box-sizing: border-box; }
 html, body, main { height: 100%; margin: 0; overflow: hidden; }
 main { position: fixed; inset: 0; }
-h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; font-weight: 400; }
+h2, h3, h4, p, ul, ol, dl, dd { margin: 0; padding: 0; font-weight: 400; }
 h3 { font-size: 1rem; }
 ul, ol { list-style: none; }
 b, strong { font-weight: 650; }
@@ -91,5 +91,5 @@ button:disabled, [aria-disabled="true"] { cursor: default; }
 .prompt svg { width: 1.1em; height: 1.1em; }
 body[data-device="keys"] .prompt[data-action="previous"], body[data-device="keys"] .prompt[data-action="next"] { display: none; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; } }
 @media (forced-colors: active) { .option[aria-pressed="true"] { outline: 2px solid Highlight; } }
