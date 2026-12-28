@@ -2,7 +2,6 @@ import { createGameLoop } from "../../template/src/core/game-loop.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createVaultView } from "./render/view.mjs";
-import { generateFloor } from "./rules.mjs";
 import { createSession } from "./session.mjs";
 import { STEP } from "./sim/world.mjs";
 import { hud, overlay, showFailure, showLoading } from "./ui/elements.mjs";
@@ -77,7 +76,6 @@ try {
   throw cause;
 }
 session.restore();
-if (!session.world) presentation.showHall(generateFloor({ seed: "threshold", floor: 1 }));
 screens.showTitle();
 warnStorage();
 markReady?.();

@@ -75,9 +75,9 @@ test("treasure, passive purchases, reset and death use the same headless session
   const { session, store } = setup();
   const { world } = session;
   Object.assign(world.hero, worldAt(world.floor.treasure));
-  const { item } = session.offer("treasure");
-  session.takeItem("treasure");
-  assert.equal(session.offer("treasure"), null);
+  const [{ id, choices: [item] }] = session.offers();
+  assert.equal(session.takeOffer(id, item.id), true);
+  assert.deepEqual(session.offers(), []);
   assert.deepEqual(store.load("roguelike:run").data.player.items, [item.id]);
   const damage = world.stats.damage;
   world.hero.points = 1;

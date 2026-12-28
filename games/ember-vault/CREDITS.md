@@ -36,6 +36,18 @@ each source page, and were recoloured, reshaped and reduced.
 | [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of the undead |
 | [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of the undead |
 
+## Fonts
+
+Both are under the [SIL Open Font License 1.1](https://openfontlicense.org), as stated
+in the licence file beside the source, and are kept here with their licence texts.
+They were cut down to the Latin letters, figures and signs the game uses.
+Marcellus reserves its name, so the reduced copy is called "Vault Inscription".
+
+| Files | Source | Author |
+|---|---|---|
+| `assets/fonts/inscription.woff2`, [licence](assets/fonts/inscription-OFL.txt) | [Marcellus](https://github.com/google/fonts/tree/main/ofl/marcellus) | Brian J. Bonislawsky (Astigmatic) |
+| `assets/fonts/commissioner.woff2`, [licence](assets/fonts/commissioner-OFL.txt) | [Commissioner](https://github.com/google/fonts/tree/main/ofl/commissioner), flared, weights 400 to 700 | The Commissioner Project Authors |
+
 ## Code
 
 `vendor/three/` is an unmodified subset of

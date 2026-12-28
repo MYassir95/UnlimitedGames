@@ -48,7 +48,6 @@ test("treasure and shop already claimed stay claimed, and the run goes on with t
   for (const kind of ["treasure", "shop"]) {
     standAt(session, kind);
     assert.deepEqual(session.offers(), []);
-    assert.equal(session.offer(kind), null);
   }
   const elite = session.world.enemies.find((enemy) => enemy.elite);
   session.world.hit({ attackerId: "hero", targetId: elite.id, amount: 9999 });

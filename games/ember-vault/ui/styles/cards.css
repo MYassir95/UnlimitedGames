@@ -1,0 +1,37 @@
+/* What a chest, a trader or an elite holds. The change it makes is the largest thing on a card after its name. */
+.offer-screen { display: grid; align-content: safe center; justify-items: center; gap: 1.2rem; padding: 1.1rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; background: #090807d1; }
+.offer-head { display: flex; align-items: baseline; gap: 1.2rem; }
+.offer-head h2 { font-family: var(--display); font-size: 2.2rem; }
+.offer-head > p:not(.purse) { color: var(--dust); font-size: 1.05rem; }
+.offer-head .purse { align-self: center; margin-left: 1rem; }
+.offer-head .purse .icon { color: #d9b878; }
+.cards { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 19.5rem)); justify-content: center; gap: 1.1rem; width: 100%; }
+.cards li { display: grid; }
+.card { position: relative; display: flex; flex-direction: column; min-height: 23.5rem; padding: 1.3rem 1.3rem 4.6rem; background: var(--slab); box-shadow: inset 0 0 0 1px var(--hair); transition: transform .14s ease-out, background .14s; }
+.card:hover, .card:focus-visible { background: #1b1714; }
+.card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
+.card .rarity { display: grid; justify-items: end; gap: .4rem; font-size: .9rem; color: var(--dust); }
+/* Rarity is counted, not coloured. */
+.notches { display: flex; gap: .3rem; }
+.notches i { width: .55rem; height: .55rem; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--iron); }
+.notches .on { background: var(--bone); box-shadow: none; }
+.card-name { font-family: var(--display); font-weight: 400; font-size: 1.5rem; line-height: 1.2; }
+.card-change { margin-top: .6rem; font-size: 1.1rem; line-height: 1.45; text-wrap: pretty; }
+.card-more { margin-top: .5rem; line-height: 1.45; color: #d8cfbe; }
+.synergies { display: grid; gap: .35rem; margin-top: auto; padding-top: 1rem; }
+.synergies:empty { display: none; }
+.card-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: .55rem; height: 3.4rem; padding: 0 1.3rem; font-weight: 600; background: #221e1a; }
+.card-foot .icon { color: #d9b878; font-size: 1.1rem; }
+/* The number that picks this card. A controller has none. */
+.card-foot .number { margin-left: auto; }
+body[data-device="pad"] .number { display: none; }
+.card.selected { transform: translateY(-.6rem); background: #211a14; }
+.card.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--ember); }
+.card.selected .card-foot { color: #fff7ec; background: var(--ember-deep); }
+.card.short .tile, .card.taken .tile { opacity: .6; }
+.card.short .card-foot, .card.taken .card-foot { color: var(--dust); background: #1a1714; }
+/* Two lines are kept for it, so going from card to card moves nothing. */
+.offer-screen .terms { min-height: 2.9rem; justify-items: center; text-align: center; }
+.arming .card { animation: arm .35s ease-out; }
+@keyframes arm { from { transform: translateY(1rem); opacity: 0; } }
+@media (max-height: 680px) { .card { min-height: 22rem; } }

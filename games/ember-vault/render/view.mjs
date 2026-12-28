@@ -199,6 +199,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
       fit();
       rebuild();
     },
+    /** Another class takes the hero's place without rebuilding the zone. */
+    changeHero() {
+      const known = actors.get("hero");
+      known?.object.removeFromParent();
+      known?.dispose();
+      actors.delete("hero");
+    },
     enterZone(floor, seed) {
       current = { floor, seed };
       if (pacer.enterZone()) fit();

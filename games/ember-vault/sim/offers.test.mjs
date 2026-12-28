@@ -136,17 +136,3 @@ test("rare items come up more often further down, but never become the rule", ()
   });
   assert.ok(share[0] > 0.02 && share[1] > share[0] * 1.3 && share[1] < 0.35, String(share));
 });
-
-test("the interface of one item at a time still works on top of offers", () => {
-  const { session } = begin({ classId: "warden", seed: "old-hud" });
-  assert.equal(session.offer("treasure"), null);
-  goTo(session, saved(session, "shop"));
-  assert.equal(session.offer("shop").affordable, false);
-  assert.equal(typeof session.offer("shop").item.description, "string");
-  assert.equal(session.offer("treasure"), null);
-  goTo(session, killElite(session));
-  const { item, price } = session.offer("treasure");
-  assert.equal(price, 0);
-  session.takeItem("treasure");
-  assert.deepEqual(session.world.hero.items, [item.id]);
-});

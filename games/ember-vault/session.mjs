@@ -241,29 +241,6 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     checkpoint();
   }
 
-  // Remove `offer`, `takeItem` and `withText` with the interface that still shows one item at a time.
-  const withText = (entry) => ({ ...entry, description: describe(entry, { build: world?.build }).lines.join(" ") });
-
-  /** The first thing within reach still to take, or to buy. What an elite left counts as treasure. */
-  function firstChoice(kind) {
-    for (const found of offers()) {
-      if ((found.kind === "shop") !== (kind === "shop")) continue;
-      const left = found.choices.filter(({ taken }) => !taken);
-      if (left.length) return { found, choice: left.find(({ affordable }) => affordable) ?? left[0] };
-    }
-    return null;
-  }
-
-  function offer(kind) {
-    const first = firstChoice(kind);
-    return first && { item: withText(first.choice.entry), price: first.choice.price, affordable: first.choice.affordable };
-  }
-
-  function takeItem(kind) {
-    const first = firstChoice(kind);
-    if (first) takeOffer(first.found.id, first.choice.id);
-  }
-
   function relics() {
     return RELICS.map((entry) => ({ id: entry.id, entry, unlocked: meta.isUnlocked(entry.id), equipped: preferences.relic === entry.id,
       hint: unlockHint(entry.id) }));
@@ -281,7 +258,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const nodes = metaNodes(meta), owned = nodes.map((node) => node.id);
     const difficulty = applyEffects({ enemyMultiplier: 1, rewardMultiplier: 1 }, nodes);
     const available = (node) => canBuyNode(META_TREE, owned, node.id) && meta.getCurrency("embers") >= node.cost;
-    return { tree: META_TREE.map(withText), owned, difficulty, available, buy(node) {
+    return { tree: META_TREE, owned, difficulty, available, buy(node) {
       if (!metaTree().available(node) || !meta.spend("embers", node.cost, "meta-upgrade")) return;
       meta.unlock(`meta:${node.id}`);
       saveMeta();
@@ -292,7 +269,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const { data, hero } = world;
     const tree = runTreeFor(data.classId, data.subclass);
     const available = (node) => hero.points >= (node.cost ?? 1) && canBuyNode(tree, hero.nodes, node.id);
-    return { tree: tree.map(withText), owned: hero.nodes, available, buy(node) {
+    return { tree, owned: hero.nodes, available, buy(node) {
       if (!available(node)) return;
       hero.nodes.push(node.id);
       hero.points -= node.cost ?? 1;
@@ -317,8 +294,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   return {
-    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, relics, equipRelic, offer, takeItem,
-    nextFloor, metaTree, runTree,
+    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, relics, equipRelic, nextFloor, metaTree, runTree,
     restore() { firstFloor = 1; return run.restore(); },
     get state() { return state; },
     get active() { return active(); },

@@ -192,9 +192,6 @@ TERMS                                 // { stagger, ward, marked, ... }: what ea
 unlockHint(id)                        // how something locked is earned, in one sentence
 ```
 
-`session.offer(kind)`, `session.takeItem(kind)` and the old text fields serve only today's interface and go
-when the new one lands.
-
 **Trees** keep `session.runTree()` and `session.metaTree()`. Nodes keep `id`, `name`, `requires`, `x`, `y`,
 `cost?` and `kind`, and may add `exclusive: "<group>"` (one per group) and `skill: "<slot>"`.
 

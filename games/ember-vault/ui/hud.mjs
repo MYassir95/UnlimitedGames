@@ -1,94 +1,269 @@
 import { DODGE } from "../combat.mjs";
+import { BOSSES } from "../data.mjs";
+import * as zones from "../zone.mjs";
 import { drawMinimap } from "../minimap.mjs";
-import { button } from "./elements.mjs";
+import { SLOTS } from "./contracts.mjs";
+import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
+import { createReadiness, guardianState, refusalWords, skillState } from "./hud-state.mjs";
+import { icon } from "./icons.mjs";
+import { offerPrompt } from "./offers.mjs";
+import { prompt } from "./prompts.mjs";
+import { createStanding } from "./standing.mjs";
+import { placeName } from "./words.mjs";
 
-export function createHud(session, camera, showRunTree) {
-  const status = document.querySelector("#status");
-  const map = document.querySelector("#map");
-  const actions = document.querySelector("#actions");
-  const message = document.querySelector("#message");
-  const dodgeMeter = document.querySelector("#dodge");
-  let hudTimer = 0, lastHudKey = "", lastMapKey = "";
+/** A message leaves sooner when it hangs over a guardian. */
+const LOW = 0.3, REFUSAL = 1.3, MESSAGE = 5, BRIEF = 2.2;
+/** Seconds between looks at things that need no more: what is in reach, and the map. */
+const SCAN = 0.1, MAP = 0.05;
+const share = (value) => String(Math.round(Math.max(0, Math.min(1, value)) * 500) / 500);
+
+/** Health and Focus: one bar each, with a number at the end nearest the hero. */
+function createBar(name, label) {
+  const value = el("b", {}), of = el("small", {}), root = el("div", { class: `bar-${name}`, role: "img" },
+    el("p", {}, el("span", { class: "bar-label" }, label), value, of), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "marks" })));
+  return { root, value: textOf(value), of: textOf(of), fill: variableOf(root, "--fill"), name: attributeOf(root, "aria-label"), marks: root.querySelector(".marks") };
+}
+
+function createSlot(slot) {
+  const face = el("span", { class: "face", "aria-hidden": "true" }), seconds = el("b", { class: "seconds", "aria-hidden": "true" }), cost = el("small", { class: "cost", "aria-hidden": "true" });
+  const refusal = el("span", { class: "refusal", "aria-hidden": "true" });
+  const root = el("div", { class: `slot ${slot}`, role: "img", hidden: true }, face, el("span", { class: "sweep" }), el("span", { class: "funded" }), seconds, cost, prompt(slot), refusal);
+  return { root, face, refusal, seconds: textOf(seconds), cost: textOf(cost), state: attributeOf(root, "data-state"), name: attributeOf(root, "aria-label"),
+    cooling: variableOf(root, "--cooling"), funded: variableOf(root, "--funded"), refused: attributeOf(root, "data-refused"), until: 0 };
+}
+
+/**
+ * Everything drawn over the fight. `update` runs every step and writes only what changed; positions never depend on a
+ * value, so a changing number moves nothing. `onReady` is told when Focus first pays for the ultimate.
+ */
+export function createHud({ session, camera, showTree, showMenu, onReady = () => {} }) {
+  const { bus } = session;
+  const health = createBar("health", "Health"), focus = createBar("focus", "Focus");
+  const slots = Object.fromEntries(SLOTS.map((slot) => [slot, createSlot(slot)]));
+  const dodge = createSlot("dodge");
+  dodge.face.append(icon("dodge"));
+  dodge.root.hidden = false;
+  dodge.name("Dodge");
+  dodge.root.id = "dodge";
+
+  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session });
+  health.root.querySelector("p").prepend(ward);
+  const items = el("ul", { class: "items", "aria-label": "Carried" });
+  const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
+  const points = el("span", { class: "count" }), treeButton = button("Passives", showTree, { class: "hud-button", key: "passives" }, icon("tree"), points, prompt("tree"));
+  const menuButton = button("Menu", showMenu, { class: "hud-button", key: "menu", id: "menu", "aria-label": "Menu" }, icon("menu"), prompt("menu"));
+  const map = el("canvas", { class: "minimap", role: "img", "aria-label": "Floor minimap" });
+  const place = el("p", { class: "place" }), title = el("div", { class: "arrival", "aria-live": "polite" });
+  const message = el("p", { class: "message", "aria-live": "polite" });
+  const offer = el("p", { class: "near", "aria-live": "polite", hidden: true });
+  const foe = { root: el("div", { class: "guardian", role: "img", hidden: true }) };
+  foe.name = el("b", {});
+  foe.root.append(el("p", {}, foe.name), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})));
+
+  hud.querySelector("#hint").before(
+    el("div", { class: "hud-top-left" }, place), foe.root, message, title,
+    el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
+    el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
+    offer,
+    el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
+    el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
+
+  const set = {
+    level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),
+    points: textOf(points), pointsHidden: attributeOf(points, "hidden"), treeName: attributeOf(treeButton, "aria-label"), treeCall: attributeOf(treeButton, "data-call"),
+    message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeLabel: attributeOf(foe.root, "aria-label"),
+    foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"),
+    ward: textOf(wardAmount), wardHidden: attributeOf(ward, "hidden"), warded: attributeOf(health.root, "data-warded"), silent: attributeOf(items, "data-silent"),
+    focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
+  };
+  const readiness = createReadiness();
+  let classId = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
+
+  bus.on("vault:skill:refused", (event) => {
+    const slot = slots[event.slot];
+    if (!slot) return;
+    slot.refusal.textContent = refusalWords(event);
+    slot.until = clock + REFUSAL;
+    // Asked again at once, the shake starts over.
+    slot.refused(null);
+    void slot.root.offsetWidth;
+    slot.refused(event.reason);
+  });
+  // Gold and experience already tell of an ordinary kill, so its line would only bury the ones that matter.
+  bus.on("vault:enemy:death", ({ id }) => { if (!session.world.actors.get(id)?.boss) lastMessage = session.message; });
+  bus.on("vault:last-stand", ({ source, gold: paid }) => {
+    const entry = session.world.build.entries.find(({ id }) => id === source);
+    say(`${entry?.name ?? "Something you carry"} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
+  });
+
+  function setSkills() {
+    const { table } = session.world.skills;
+    const known = SLOTS.filter((slot) => table[slot]?.land);
+    for (const slot of SLOTS) {
+      slots[slot].root.hidden = !known.includes(slot);
+      if (known.includes(slot)) slots[slot].face.replaceChildren(icon({ ...table[slot], skill: slot }));
+    }
+    set.focusHidden(!known.length);
+    // Each skill's cost is notched into the bar, so what is affordable reads off its fill.
+    focus.marks.replaceChildren(...known.filter((slot) => table[slot].cost < 100).map((slot) => el("i", { style: { "--at": table[slot].cost / 100 } })));
+  }
+
+  function drawSkills(hero, skills) {
+    for (const slot of SLOTS) {
+      const skill = skills.table[slot], view = slots[slot];
+      if (!skill?.land) continue;
+      const { state, short, seconds, cooling, funded } = skillState(skill, { focus: hero.focus, cooldown: skills.cooldowns[slot], casting: skills.casting?.slot === slot });
+      view.state(state);
+      view.seconds(seconds ? String(seconds) : "");
+      view.cooling(String(cooling));
+      view.funded(String(funded));
+      view.cost(String(skill.cost));
+      view.name(`${skill.name}: ${state === "cooling" ? `ready in ${seconds} s` : short ? `needs ${skill.cost} Focus` : state}`);
+      if (view.until && clock > view.until) { view.until = 0; view.refused(null); }
+    }
+    const { ultimate } = skills.table, ready = Boolean(ultimate?.land) && hero.focus >= ultimate.cost && !skills.cooldowns.ultimate;
+    set.focusReady(ready);
+    if (readiness(ready)) onReady();
+  }
+
+  function drawVitals(world, dt = 0) {
+    const { hero, stats, runtime, dodge: roll } = world, now = standing.update(world, dt);
+    set.ward(String(now.ward));
+    set.wardHidden(!now.ward);
+    set.warded(now.ward > 0);
+    set.silent(now.silent);
+    const maximum = Math.round(stats.health), left = Math.max(0, Math.ceil(hero.hp));
+    health.value(String(left));
+    health.of(`/ ${maximum}`);
+    health.fill(share(hero.hp / stats.health));
+    health.name(`Health ${left} of ${maximum}${now.ward ? `, ward ${now.ward}` : ""}`);
+    set.low(hero.hp > 0 && hero.hp / stats.health <= LOW);
+    focus.value(String(Math.floor(hero.focus)));
+    focus.of("/ 100");
+    focus.fill(share(hero.focus / 100));
+    focus.name(`Focus ${Math.floor(hero.focus)} of 100`);
+    dodge.cooling(String(Math.round(roll.cooldown / DODGE.cooldown * 50) / 50));
+    dodge.state(roll.cooldown > 0 ? "cooling" : "ready");
+    dodge.root.classList.toggle("waiting", roll.cooldown > 0);
+    const next = runtime.progression.nextLevelXp;
+    set.level(String(hero.level));
+    set.xp(share(hero.xp / next));
+    set.xpName(`${hero.xp} of ${next} experience`);
+    set.gold(String(hero.gold));
+    set.points(String(hero.points));
+    set.pointsHidden(!hero.points);
+    set.treeCall(hero.points > 0);
+    set.treeName(hero.points ? `Passives, ${hero.points} to spend` : "Passives");
+  }
+
+  function drawGuardian({ zone, statuses: effects }) {
+    const { boss } = zone, fighting = zone.arenaLocked && !zone.bossDefeated && boss.hp > 0;
+    set.foeHidden(!fighting);
+    if (!fighting) return;
+    if (title.firstChild) title.replaceChildren();
+    const { name, share: left, second, stagger } = guardianState({ name: BOSSES.find(({ id }) => id === boss.id)?.name ?? boss.name, ...boss }, effects.buildup.get(boss.id), boss.staggerLimit);
+    set.foeName(name);
+    set.foeFill(share(left));
+    set.foeStagger(String(stagger));
+    set.foeSecond(second);
+    set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second ? ", second phase" : ""}`);
+  }
+
+  function say(text) {
+    set.message(text);
+    messageUntil = clock + (foe.root.hidden ? MESSAGE : BRIEF);
+    set.messageGone(false);
+  }
+  function drawMessage() {
+    if (session.message !== lastMessage) {
+      lastMessage = session.message;
+      say(lastMessage);
+    } else if (messageUntil && clock > messageUntil) {
+      messageUntil = 0;
+      set.messageGone(true);
+    }
+  }
+
+  /** Things that change now and then, compared by their ids. */
+  function drawLists(world) {
+    const { hero, build, data } = world;
+    standing.drawStatuses(world);
+    const carried = [data.relic, ...hero.items].join();
+    if (carried !== itemsSeen) {
+      const grown = itemsSeen !== "" && carried.length > itemsSeen.length;
+      itemsSeen = carried;
+      const entries = [...build.sources.relic, ...build.items];
+      items.replaceChildren(...entries.map((entry, index) => el("li", { class: [grown && index === entries.length - 1 && "new", entry.bonuses && "bonus"].filter(Boolean).join(" ") }, icon(entry), el("span", { class: "visually-hidden" }, entry.name))));
+    }
+  }
+
+  function drawOffer() {
+    const [offerNear] = session.offers();
+    near = offerNear ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
+    const last = session.state.floor === session.state.maxFloors;
+    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : offerPrompt(near);
+    const seen = near ? `${name}|${note}` : "";
+    if (seen === offerSeen) return;
+    offerSeen = seen;
+    offer.hidden = !near;
+    if (near) offer.replaceChildren(button(name, interact, { class: "near-button", key: "near" }, prompt("interact"), el("b", {}, name), el("small", {}, note)));
+  }
+
+  function drawMap() {
+    const { data, floor, aim, time } = session.world, { player, zone } = data;
+    const phases = zones.hazardPhase && floor.hazards?.map((hazard) => zones.hazardPhase(hazard, time).phase).join();
+    const seen = `${player.x.toFixed(2)} ${player.z.toFixed(2)} ${aim.x.toFixed(2)} ${aim.z.toFixed(2)} ${camera.yaw.toFixed(3)} ${zone.explored.length} ${zone.bossDefeated} ${phases} ${zone.eventStates ? JSON.stringify(zone.eventStates) : ""}`;
+    if (seen === mapSeen) return;
+    mapSeen = seen;
+    drawMinimap(map, { floor, yaw: camera.yaw, explored: zone.explored, bossDefeated: zone.bossDefeated, player, aim, hazardTime: time, eventStates: zone.eventStates });
+  }
 
   function refresh() {
     if (!session.active) return;
-    const { hero } = session.world;
-    updateStatus();
-    updateMinimap();
-    const offers = ["treasure", "shop"].map((kind) => [kind, session.offer(kind)]);
-    const hudKey = JSON.stringify([hero.points, hero.gold, offers.map(([, offer]) => offer?.item.id), session.canEnterPortal]);
-    if (hudKey === lastHudKey) return;
-    lastHudKey = hudKey;
-    actions.replaceChildren();
-    button(actions, `Passives (${hero.points})`, showRunTree);
-    for (const [kind, offer] of offers) {
-      if (!offer) continue;
-      const { item, price, affordable } = offer;
-      button(actions, `${price ? "Buy" : "Take"} ${item.name}: ${item.description}${price ? ` (${price} gold)` : ""}`,
-        () => session.takeItem(kind), !affordable);
-    }
-    if (session.canEnterPortal) {
-      const last = session.state.floor === session.state.maxFloors;
-      button(actions, last ? "Complete descent" : "Enter portal", session.nextFloor);
-    }
-  }
-
-  function updateMinimap() {
-    const { data, floor, aim } = session.world;
-    const p = data.player;
-    const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
-    if (mapKey === lastMapKey) return;
-    lastMapKey = mapKey;
-    let image = map.firstElementChild;
-    if (!image) {
-      image = document.createElement("canvas");
-      image.className = "minimap";
-      map.append(image);
-    }
-    drawMinimap(image, { floor, yaw: camera.yaw, explored: data.zone.explored, bossDefeated: data.zone.bossDefeated,
-      player: p, aim });
-  }
-
-  function updateStatus() {
-    const { hero: p, stats, runtime } = session.world;
-    const maxHealth = stats.health;
-    status.replaceChildren();
-    const orb = document.createElement("span");
-    orb.className = "orb";
-    orb.style.setProperty("--fill", `${Math.max(0, p.hp / maxHealth) * 100}%`);
-    orb.textContent = Math.ceil(p.hp);
-    orb.title = `${Math.ceil(p.hp)} of ${maxHealth} health`;
-    const details = document.createElement("div");
-    details.className = "stats";
-    const line = (tag, text) => {
-      const element = document.createElement(tag);
-      element.textContent = text;
-      details.append(element);
-    };
-    line("b", `Level ${p.level}`);
-    const bar = document.createElement("div"), fill = document.createElement("i");
-    bar.className = "xp";
-    bar.title = `${p.xp}/${runtime.progression.nextLevelXp} XP`;
-    bar.style.setProperty("--fill", `${Math.min(1, p.xp / runtime.progression.nextLevelXp) * 100}%`);
-    bar.append(fill);
-    details.append(bar);
-    line("span", `Zone ${session.state.floor} of ${session.state.maxFloors} · ${p.gold} gold`);
-    status.append(orb, details);
-    message.textContent = session.message;
+    const { world } = session;
+    if (world.data.classId !== classId) { classId = world.data.classId; setSkills(); }
+    drawVitals(world);
+    drawSkills(world.hero, world.skills);
+    drawGuardian(world);
+    drawLists(world);
+    drawMessage();
+    drawOffer();
+    drawMap();
   }
 
   function update(dt) {
-    const { dodge } = session.world;
-    dodgeMeter.style.setProperty("--fill", `${(1 - dodge.cooldown / DODGE.cooldown) * 100}%`);
-    dodgeMeter.classList.toggle("waiting", dodge.cooldown > 0);
-    updateMinimap();
-    hudTimer += dt;
-    if (hudTimer >= 0.25) { hudTimer = 0; refresh(); }
+    const { world } = session;
+    clock += dt;
+    drawVitals(world, dt);
+    drawSkills(world.hero, world.skills);
+    drawGuardian(world);
+    drawMessage();
+    scan += dt;
+    if (scan >= SCAN) { scan = 0; drawLists(world); drawOffer(); }
+    mapTimer += dt;
+    if (mapTimer >= MAP) { mapTimer = 0; drawMap(); }
   }
 
-  return { update, refresh, reset() {
-    lastHudKey = lastMapKey = "";
-    hudTimer = 0;
-    refresh();
-  } };
+  // The map is measured only when the window changes, not on every look.
+  globalThis.addEventListener("resize", () => { mapSeen = ""; });
+  let interact = () => {};
+  return {
+    update, refresh,
+    onInteract(action) { interact = () => action(near); },
+    get near() { return near; },
+    /** A run taken up again is already under way: it needs no introduction. */
+    returnToZone() { title.replaceChildren(); refresh(); },
+    /** A new floor: name it once, large, with what to do there, and leave the name in the corner. */
+    enterZone() {
+      const { floor, maxFloors } = session.state;
+      classId = null;
+      mapSeen = itemsSeen = offerSeen = "";
+      place.replaceChildren(el("b", {}, placeName(floor)), el("small", {}, `Floor ${floor} of ${maxFloors}`));
+      lastMessage = session.message;
+      set.messageGone(true);
+      title.replaceChildren(el("div", {}, el("b", {}, placeName(floor)), el("small", {}, lastMessage)));
+      for (const slot of Object.values(slots)) { slot.until = 0; slot.refused(null); }
+      refresh();
+    },
+  };
 }
