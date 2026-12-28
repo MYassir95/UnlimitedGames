@@ -62,6 +62,18 @@ async function menus(page, high) {
   await page.wait('passive tree to close', async () => !await page.control(close));
 }
 
+/** Gives the run up from the title, which asks twice, and goes on to the next one. */
+async function abandon(page) {
+  await page.open();
+  await title(page, true);
+  await page.click(/^abandon descent/i);
+  if ((await page.evaluate(checkpoint)).status !== 'active') throw new Error('One press must not abandon a run');
+  await page.click(/abandon it for good/i);
+  await page.click(/next descent/i);
+  await page.button(start);
+  if ((await page.evaluate(checkpoint)).status === 'active') throw new Error('The abandoned run is still active');
+}
+
 export function checkpoint() {
   const save = JSON.parse(localStorage.getItem('unlimitedgames:ember-vault'));
   return save?.slots['roguelike:run'];
@@ -140,5 +152,9 @@ export async function smokeVault(page, url) {
       throw new Error(`Wrong ${classId} position after reload`);
     }
     await page.canvas();
+    if (index === classes.length - 1) {
+      report('abandoning the run');
+      await abandon(page);
+    }
   }
 }

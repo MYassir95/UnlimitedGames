@@ -297,7 +297,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:stagger` | Full stagger status after interruption |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
-| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor }` on the outcome screen |
+| `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |
 | `vault:evaded` | `{ attackerId, attack, x, z }` once per dodge that avoided anything. `vault:dodge:evade` may repeat |
 | `vault:ward:raised`, `vault:ward:struck` | `{ amount, duration }`, then `{ amount, left, broken }` for each blow it absorbs |
 | `vault:shell:raised`, `vault:shell:broken` | `{ gold, source }`, then `{ gold, amount, x, z, source }` when a blow costs gold instead of `amount` health |

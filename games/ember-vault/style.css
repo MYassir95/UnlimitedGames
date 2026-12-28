@@ -45,7 +45,7 @@ body[data-device="pad"] { cursor: none; }
 .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 42%, #05060699 100%), linear-gradient(to top, #040506b3, transparent 22%), linear-gradient(to bottom, #04050666, transparent 13%); }
 /* Low health closes in from the edges and leaves the ground, where the warnings are, as it was. */
 .vignette::after { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s; box-shadow: inset 0 0 6.5rem .4rem #7a1810a6; }
-body[data-low] .vignette::after { opacity: 1; }
+body[data-low]:has(#hud:not([hidden])) .vignette::after { opacity: 1; }
 #numbers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .damage-number { position: absolute; margin-left: .6rem; color: #fff1d8; font-weight: 700; font-size: 1.25rem; text-shadow: 0 1px 2px #000, 0 0 6px #000c; animation: damage-rise .8s ease-out forwards; }
 @keyframes damage-rise { 60% { opacity: 1; } to { transform: translateY(-45px); opacity: 0; } }

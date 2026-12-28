@@ -97,3 +97,21 @@ test("treasure, passive purchases, reset and death use the same headless session
   assert.equal(session.active, false);
   assert.equal(session.meta.getCurrency("embers"), 3);
 });
+
+test("an abandoned run pays only for the floors behind it, and counts toward nothing", () => {
+  for (const [floor, embers] of [[1, 0], [2, 3]]) {
+    const { session, store } = setup();
+    const outcomes = [];
+    session.bus.on("vault:outcome", (outcome) => outcomes.push(outcome));
+    session.meta.restore({ unlocks: ["meta:old-debts"], currencies: { embers: 0 } });
+    session.start({ classId: "warden", seed: "abandon", floor });
+    session.world.hero.gold = 100;
+    assert.equal(session.abandon(), true);
+    assert.equal(session.active, false);
+    assert.deepEqual(outcomes, [{ victory: false, floor, abandoned: true }]);
+    assert.equal(store.load("roguelike:run").status, "dead");
+    assert.deepEqual(["embers", "falls", "stash"].map((name) => session.meta.getCurrency(name)), [embers, 0, 0]);
+    assert.deepEqual(session.meta.serialize().unlocks, ["meta:old-debts"]);
+    assert.equal(session.abandon(), false);
+  }
+});

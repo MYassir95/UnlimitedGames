@@ -68,7 +68,8 @@ shop, red the arena and blue the open portal. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
-erases it. A storage warning is displayed if persistent saving is unavailable.
+erases it. The title screen also lets you abandon a run, which pays embers only for the floors
+already cleared. A storage warning is displayed if persistent saving is unavailable.
 Room-based active saves migrate to the zone entrance, retaining character
 progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.

@@ -137,7 +137,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   } });
   for (const name of ["gameOver", "victory"]) scenes.add(name, { enter(context) {
     state = context.state;
-    bus.emit("vault:outcome", { victory: name === "victory", floor: state.floor });
+    bus.emit("vault:outcome", { victory: name === "victory", floor: state.floor, abandoned: state.details?.reason === "abandoned" });
   } });
 
   function reward(targetId) {
@@ -199,6 +199,17 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     saveMeta();
     if (victory) run.advanceFloor();
     else run.die({ reason: "defeated" });
+  }
+
+  /** Gives the run up. It pays only for the floors behind it and earns nothing else, so starting over is never a shortcut. */
+  function abandon() {
+    if (!active()) return false;
+    world.enemyAttacks.clear();
+    const embers = Math.floor((state.floor - 1) * 3 * world.stats.rewardMultiplier);
+    if (embers) meta.grant("embers", embers, "death");
+    saveMeta();
+    run.die({ reason: "abandoned" });
+    return true;
   }
 
   function nextFloor() {
@@ -294,7 +305,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   return {
-    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, relics, equipRelic, nextFloor, metaTree, runTree,
+    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
     restore() { firstFloor = 1; return run.restore(); },
     get state() { return state; },
     get active() { return active(); },

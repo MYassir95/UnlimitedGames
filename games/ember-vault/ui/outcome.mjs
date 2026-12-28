@@ -30,26 +30,27 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
   bus.on("vault:impact", ({ targetId, attackerId, killing }) => { if (targetId === "hero" && killing) lastBlow = session.world.actors.get(attackerId); });
   bus.on("vault:zone:entered", ({ floor }) => { if (floor.floor === 1) { earned = 0; unlocked = []; } lastBlow = null; });
 
-  function descent(victory, floor) {
+  function descent(victory, floor, abandoned) {
     const { maxFloors } = session.state;
     return el("ol", { class: "descent", "aria-label": "Floors" }, Array.from({ length: maxFloors }, (_, index) => {
       const number = index + 1, state = number < floor || victory ? "cleared" : number === floor ? "fallen" : "unseen";
-      const words = { cleared: "Guardian defeated", fallen: "Fell here", unseen: "Not reached" }[state];
-      return el("li", { class: state }, el("span", { class: "tile", "aria-hidden": "true" }, icon({ cleared: "check", fallen: "skull", unseen: "lock" }[state])),
+      const words = { cleared: "Guardian defeated", fallen: abandoned ? "Turned back here" : "Fell here", unseen: "Not reached" }[state];
+      return el("li", { class: state }, el("span", { class: "tile", "aria-hidden": "true" }, icon({ cleared: "check", fallen: abandoned ? "portal" : "skull", unseen: "lock" }[state])),
         el("span", {}, el("b", {}, state === "unseen" ? `Floor ${number}` : placeName(number)), el("small", {}, words)));
     }));
   }
 
-  function show(victory, floor) {
-    const run = buildOf(session), time = session.state.data.elapsed ?? null, killer = killerName(lastBlow), affordable = unspent();
+  function show(victory, floor, abandoned = false) {
+    const run = buildOf(session), time = session.state.data.elapsed ?? null, killer = abandoned ? null : killerName(lastBlow), affordable = unspent();
     const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
     const gains = [...new Set(unlocked)].map((id) => unlockedThing(id)).filter(Boolean);
+    const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
-      : `The ${run.hero.name} fell on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
+      : `The ${run.hero.name} ${abandoned ? "turned back" : "fell"} on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
     const carried = run.items.map((item) => el("li", {}, el("span", { class: "tile small", "aria-hidden": "true" }, icon(item)), item.name));
-    openScreen(victory ? "victory" : "dead", { label: victory ? "The vault is conquered" : "You have fallen", back: () => showHome(), class: `outcome-screen ${victory ? "won" : "lost"}` },
-      el("div", { class: "outcome-head" }, el("h2", {}, victory ? "The vault is conquered" : "You have fallen"), el("p", { class: "story" }, story)),
-      descent(victory, floor),
+    openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen ${victory ? "won" : "lost"}` },
+      el("div", { class: "outcome-head" }, el("h2", {}, name), el("p", { class: "story" }, story)),
+      descent(victory, floor, abandoned),
       el("div", { class: "outcome-body" },
         el("section", { "aria-label": "The build" },
           el("h3", {}, "The build"),
