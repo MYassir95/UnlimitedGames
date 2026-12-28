@@ -8,7 +8,7 @@ import { blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideA
 import { generateLegacyFloor } from "./rules.mjs";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createPointerRay, getPlayerMovement, pickGround } from "../../template/src/genres/arpg/index.js";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
-import { getMinimapTransform } from "./minimap.mjs";
+import { getMinimapTransform, outlineOf } from "./minimap.mjs";
 
 test("minimap follows all four screen-relative movement directions at rotated yaws", () => {
   const floor = { width: 43, height: 35 };
@@ -261,4 +261,19 @@ test("item rarity weighting and pair synergies are deterministic", () => {
   assert.equal(pickItem([], { next: () => 0 }), undefined);
   assert.equal(pickItem(choices, { next: () => 0.8 }, { floor: 3 }).id, "rare", "rarer items come up more often further down");
   assert.ok(dropWeight(heart, { families: ["blood"] }) > dropWeight(heart, { families: ["fire"] }));
+});
+
+test("the map draws walls only where the found ground ends, and keeps shapes apart", () => {
+  const rows = ["......", ".####.", ".####.", "....#.", "......"];
+  const floor = { width: 6, height: 5, layers: [{ data: [...rows.join("")].map((tile) => tile === "#" ? 1 : 0) }] };
+  const all = new Set(floor.layers[0].data.flatMap((tile, index) => tile ? [index] : []));
+  const whole = outlineOf(floor, all);
+  assert.equal(whole.length, 1);
+  assert.ok(whole[0].walls.every(Boolean));
+  // Half of the room is still dark, so its far side has no wall yet.
+  const [half, ...rest] = outlineOf(floor, new Set([7, 8, 13, 14]));
+  assert.equal(rest.length, 0);
+  assert.ok(half.walls.includes(true) && half.walls.includes(false));
+  half.points.forEach(([x], i) => { if (!half.walls[i]) assert.ok(x > 2); });
+  assert.equal(outlineOf(floor, new Set([8, 13])).length, 2);
 });
