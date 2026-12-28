@@ -15,10 +15,19 @@ export function worldAt(cell) {
   return { x: cell.x * TILE_SIZE, z: cell.y * TILE_SIZE };
 }
 
-/** What stands in the middle of an event cannot be walked through. A champion stands there itself. */
-const STANDING = { shrine: 1.6, ambush: 1.3 };
-export const standsAt = (zone, x, y) => (zone.events ?? []).some(({ kind, cell }) => STANDING[kind] && cell.x === x && cell.y === y);
-export const standsInTheWay = (zone, x, z) => (zone.events ?? []).some(({ kind, cell }) => STANDING[kind] && Math.hypot(cell.x * TILE_SIZE - x, cell.y * TILE_SIZE - z) < STANDING[kind]);
+/** How much room each solid thing takes. A champion stands in the middle of its event itself. */
+const ROOM = { shrine: 1.6, ambush: 1.3, treasure: 1.15, shop: 1.6 };
+const standing = new WeakMap();
+/** Everything in a zone that cannot be walked through: its chests, its shrine and the merchant's stall. */
+function thingsIn(zone) {
+  if (!standing.has(zone)) {
+    const things = [...(zone.events ?? []), ...["treasure", "shop"].map((kind) => ({ kind, cell: zone[kind] }))];
+    standing.set(zone, things.filter(({ kind, cell }) => ROOM[kind] && cell).map(({ kind, cell }) => ({ cell, ...worldAt(cell), room: ROOM[kind] })));
+  }
+  return standing.get(zone);
+}
+export const standsAt = (zone, x, y) => thingsIn(zone).some(({ cell }) => cell.x === x && cell.y === y);
+export const standsInTheWay = (zone, x, z) => thingsIn(zone).some((thing) => Math.hypot(thing.x - x, thing.z - z) < thing.room);
 
 export function blocked(zone, x, y) {
   return x < 0 || y < 0 || x >= zone.width || y >= zone.height

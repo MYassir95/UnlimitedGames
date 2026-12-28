@@ -50,7 +50,8 @@ export function brokenGate(options) {
     trail(point, pocket, rng.pick([-1, 1]) * 1.5);
     shelf(pocket, 4);
     const kind = rewards[i];
-    reward(kind, pocket);
+    // What can be taken lies at the back, behind whoever guards it.
+    reward(kind, kind === "event" ? pocket : cell(pocket.x, pocket.y + 3));
     if (kind !== "event") pack(pocket, "pocket", out, 0);
   });
   trail(last, arena, 0, side);

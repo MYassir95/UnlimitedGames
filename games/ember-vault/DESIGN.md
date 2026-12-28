@@ -407,6 +407,10 @@ numbers match the picture.
   `scenery.mjs` places props from the zone and seed alone, never the player's
   position, so nothing appears or disappears while walking. Solid props stand
   clear of walkable ground; loose stone on it stays flat.
+- What can be taken is a thing in the world, never a floating sign. `sites.mjs` builds the chest, the merchant's
+  stall, the event places and the pack an elite drops. `ROOM` in `zone.mjs` says how much space each takes: nobody
+  walks through them, and the layouts keep the ground all round them free. They stand at the back of their room,
+  behind whoever guards them.
 - `ruins.mjs` plans the great ruins, trees and the drop, and `masonry.mjs` lays their
   stones. Each guardian's hall is recognisable: pointed arches and colossi on the first
   floor, a colonnade before a giant throne on the second, the ribs of a shattered dome

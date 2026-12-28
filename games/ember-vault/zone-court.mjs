@@ -23,7 +23,8 @@ export function hollowCourt(options) {
       rect(axis + side * 9, y, 4, 1);
       room(chapel, r, (x, z) => x * side < r || Math.abs(z) <= r - 2);
       const kind = side === sides[i] ? rewards[i] : "event";
-      reward(kind, chapel);
+      // What can be taken lies at the back, behind whoever guards it.
+      reward(kind, kind === "event" ? chapel : cell(chapel.x + side * (r - 2), y + r - 1));
       if (kind !== "event") pack(chapel, "pocket", side, 0);
       // The banks rise half a beat apart. Stagger the gaps across the aisle.
       const offset = side === sides[i] ? 0 : 2;

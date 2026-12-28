@@ -36,7 +36,8 @@ export function vault(options) {
     pack(head, "guard", side, 0);
     pack(mid, "path", 0, 1);
     pack(tail, "pocket", 0, 1);
-    reward(rewards.pop(), tail);
+    // At the outer edge, clear of the vents and of the way through.
+    reward(rewards.pop(), cell(tail.x + side * 3, tail.y));
     reward("event", spur);
     // Vents put pressure on a retreat. The old iron tracks skirt the hot
     // side of each landing, then rejoin the centre of the next bridge.

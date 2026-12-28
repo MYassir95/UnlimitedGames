@@ -341,15 +341,10 @@ export function createShafts(shafts, shared) {
   return mesh;
 }
 
-/** Relics and the shop's ware float above a flush stone seal, because actors can walk through them. */
-export function createRelic(color, shared) {
-  const group = new THREE.Group(), glow = new THREE.Color(color);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.8),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.2, metalness: 0.2, flatShading: true }));
-  const cage = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.016, 8, 40), new THREE.MeshStandardMaterial({ color: "#b08d57", roughness: 0.35, metalness: 0.9 }));
-  const cage2 = cage.clone();
-  const seal = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: glow } },
+/** A small ring cut into the paving, flush with it because actors walk over it. */
+export function createRing(color, shared) {
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: new THREE.Color(color) } },
     vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; uniform vec3 uColor; ${NOISE}
       void main() {
@@ -363,19 +358,9 @@ export function createRelic(color, shared) {
         ${OUTPUT}
       }`,
   }));
-  seal.position.y = 0.045;
-  seal.renderOrder = 4;
-  gem.castShadow = cage.castShadow = cage2.castShadow = true;
-  group.add(gem, cage, cage2, seal);
-  group.userData.seal = seal;
-  group.userData.update = (time) => {
-    const y = 1 + Math.sin(time * 1.8) * 0.07;
-    gem.position.y = cage.position.y = cage2.position.y = y;
-    gem.rotation.y = time * 0.8;
-    cage.rotation.set(time * 0.5, time * 0.9, 0);
-    cage2.rotation.set(Math.PI / 2 - time * 0.4, 0, time * 0.7);
-  };
-  return group;
+  ring.position.y = 0.045;
+  ring.renderOrder = 4;
+  return ring;
 }
 
 export function createPortal(shared) {
@@ -405,7 +390,7 @@ export function createPortal(shared) {
   veil.rotation.order = "YXZ";
   veil.rotation.x = -0.5;
   veil.renderOrder = 12;
-  const seal = createRelic("#6d98a3", shared).children[3];
+  const seal = createRing("#6d98a3", shared);
   seal.scale.setScalar(1.5);
   group.add(veil, seal);
   group.userData.update = (_time, yaw) => { veil.rotation.y = yaw + Math.PI; };

@@ -89,7 +89,8 @@ or a single PNG path. The command prints absolute paths.
   In a run: `start`, `tree`, `combat`, `guardian`, `lesson` (what a new player
   is told), `trap-warning`, `trap` (as it strikes), `altar` and `shrine` (the
   oaths it offers), `sealed`, `ambush` and `opened` (the chest and its guards),
-  `asleep` and `champion`, `pause`, `learnt` (the
+  `asleep` and `champion`, `chest`, `merchant` and `spoils` (what can be
+  taken, as it stands in the zone), `pause`, `learnt` (the
   passive tree half way), `offer`, `trader`,
   `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
   dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,

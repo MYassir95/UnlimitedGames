@@ -2,7 +2,7 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 /** A floor holds one or two of the three events. These need theirs. */
 const EVENT_OF = { shrine: 'shrine', sealed: 'ambush', ambush: 'ambush', asleep: 'champion', champion: 'champion', altar: 'shrine', opened: 'ambush' };
@@ -48,10 +48,19 @@ const STAGES = {
   learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
   /** The wordiest cards there are, one of them with a pairing at work: if these fit, all do. */
   offer({ player, zone }, { treasure }) {
-    Object.assign(player, treasure, { items: ['coal'] });
+    Object.assign(player, before(treasure), { items: ['coal'] });
     zone.offers.find(({ kind }) => kind === 'treasure').choices = ['heart', 'bloodstone', 'bell'].map((id) => ({ id, price: 0, taken: false }));
   },
-  trader: ({ player }, { shop }) => Object.assign(player, shop, { gold: 60 }),
+  chest: ({ player }, { treasure }) => Object.assign(player, before(treasure)),
+  merchant: ({ player }, { shop }) => Object.assign(player, before(shop), { gold: 60 }),
+  trader: ({ player }, { shop }) => Object.assign(player, before(shop), { gold: 60 }),
+  /** What an elite left, with nobody around it any more. */
+  spoils({ player, zone }) {
+    const elite = zone.enemies.find((enemy) => enemy.elite && !enemy.event), { x, z } = elite;
+    zone.enemies = zone.enemies.filter((enemy) => Math.hypot(enemy.x - x, enemy.z - z) > 14);
+    zone.offers.push({ id: `spoils:${elite.id}`, kind: 'elite', x, z, closed: false, choices: [{ id: 'bell', price: 0, taken: false }] });
+    Object.assign(player, before({ x, z }));
+  },
   cooldown: ({ player }) => Object.assign(player, { focus: 100 }),
   refused: ({ player }) => Object.assign(player, { focus: 100 }),
   ready: ({ player }) => Object.assign(player, { focus: 100 }),

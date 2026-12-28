@@ -7,12 +7,12 @@ import { createSession } from "../session.mjs";
 import { blocked, cellAt, worldAt } from "../zone.mjs";
 import { STEP } from "./world.mjs";
 
-/** A session on the first seed whose floor holds this event, with the hero kept out of harm. */
+/** A session on the first seed whose floor holds this event, or the treasure or shop that every floor has. */
 function at(kind, { classId = "warden", floor = 1, store = createSaveStore({ storage: null }) } = {}) {
   for (let n = 0; ; n++) {
     const session = createSession({ store });
     session.start({ classId, floor, seed: `event-${n}` });
-    const event = session.world.floor.events.find((entry) => entry.kind === kind);
+    const { events, [kind]: cell } = session.world.floor, event = cell ? { id: kind, kind, cell } : events.find((entry) => entry.kind === kind);
     if (event) return { session, store, event, place: worldAt(event.cell) };
   }
 }
@@ -207,14 +207,14 @@ test("a zone saved before events had rules gets them when it is opened, and olde
   assert.deepEqual(session.world.zone.eventStates, {});
 });
 
-test("nobody walks through a chest or a shrine, and enemies find their way round it", () => {
-  for (const kind of ["ambush", "shrine"]) {
+test("nobody walks through a chest, a shrine or the merchant's stall, and enemies find their way round them", () => {
+  for (const kind of ["ambush", "shrine", "treasure", "shop"]) {
     const { session, place } = at(kind, { floor: 2 }), { world } = session;
-    goTo(session, { x: place.x - 3, z: place.z });
+    goTo(session, { x: place.x - 2, z: place.z });
     for (let i = 0; i < 90; i++) world.update(STEP, { x: 1, z: 0 });
-    assert.ok(world.hero.x < place.x - 1.25, `${world.hero.x - place.x}`);
+    assert.ok(world.hero.x < place.x - 1.1, `${world.hero.x - place.x}`);
     // Straight across from each other, with the thing between them.
-    const chaser = { id: "chaser", kind: "husk", x: place.x + 3, z: place.z, hp: 50, maxHp: 50, damage: 0, speed: 2.4, xp: 0, timer: 99, elite: false };
+    const chaser = { id: "chaser", kind: "husk", x: place.x + 2, z: place.z, hp: 50, maxHp: 50, damage: 0, speed: 2.4, xp: 0, timer: 99, elite: false };
     world.join(chaser);
     for (let i = 0; i < 360; i++) world.update(STEP);
     assert.ok(Math.hypot(chaser.x - world.hero.x, chaser.z - world.hero.z) < 1.4, `${chaser.x - place.x}, ${chaser.z - place.z}`);
