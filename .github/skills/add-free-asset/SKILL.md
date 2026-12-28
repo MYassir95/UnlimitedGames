@@ -1,6 +1,6 @@
 ---
 name: add-free-asset
-description: Add or replace a sound, music track, texture or downloaded model in Ember Vault, with its licence check and credit. Use when bringing any third-party file into the game or wiring a new sound to an event.
+description: Add or replace a sound, music track, texture, font or downloaded model in Ember Vault, with its licence check and credit. Use when bringing any third-party file into the game or wiring a new sound to an event.
 ---
 
 # Add a free asset to Ember Vault
@@ -13,7 +13,7 @@ Paths are relative to `games/ember-vault/`. For heroes, enemies and bosses, use 
 - Open the asset's own source page and read the licence there. A search result or a
   copy on another site is not enough.
 - It must allow changing the file and publishing it in a public repository and game.
-  All art and sound so far is CC0. If the licence is unclear, or asks for more than a
+  All art and sound so far is CC0; the fonts are SIL OFL 1.1. If the licence is unclear, or asks for more than a
   credit, ask the user before using it.
 - Paid assets need the user's approval.
 
@@ -28,6 +28,7 @@ is already installed; ask the user before installing anything. Match the existin
 | Music | `assets/audio/<name>.mp3` | Stereo MP3, 44.1 kHz, about 80 kbit/s |
 | Surface texture | `assets/textures/<surface>_color.webp`, `_normal.webp` and `_arh.webp` | 1024 px WebP; `arh` holds occlusion, roughness and height in red, green and blue |
 | Scenery model | `assets/models/<name>.glb` | GLB, reduced for the web |
+| Font | `assets/fonts/<name>.woff2`, with its licence as `<name>-OFL.txt` | WOFF2, Latin subset |
 
 - Match the loudness of the existing effects; a cue's `gain` then sets its place in the mix.
 - The whole audio folder must stay under 4 MB, and it is close to that. A test checks it.
@@ -47,6 +48,8 @@ player's music volume applies to it.
 
 **Surface texture:** surfaces are listed in `SURFACES` in `render/assets.mjs`. Each one
 needs all three maps.
+
+**Font:** add an `@font-face` in `style.css` and a preload in `index.html`.
 
 **Scenery model:** load it in `loadVaultAssets` in `render/assets.mjs`.
 

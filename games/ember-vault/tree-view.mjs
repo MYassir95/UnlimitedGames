@@ -6,7 +6,7 @@ const ARROWS = { ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 }, ArrowL
 const STATE_TEXT = { owned: "Owned", ready: "Can be taken now", near: "Within reach, but not affordable yet", locked: "Not within reach yet" };
 /** Above this many nodes the names of small passives wait until you zoom in, and search appears. */
 const MANY = 40;
-const FONT = 'Optima, Candara, "Segoe UI", "Noto Sans", sans-serif';
+const FONT = 'Alegreya, Georgia, serif', TITLE_FONT = '"IM Fell Double Pica SC", Georgia, serif';
 const LINK_LOOK = { locked: ["#8b8982", 1.7], open: ["#b3965a", 2.1], owned: ["#f0a04f", 3], route: ["#f6e3b4", 2.6] };
 
 /**
@@ -54,6 +54,8 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
     arm(false);
     reset();
     refresh();
+    // The button is now disabled, which would leave the keyboard nowhere.
+    stage.focus({ preventScroll: true });
     live.textContent = `All passives returned. ${amount(points())} to spend.`;
   }, { onblur: () => arm(false) });
   function arm(on) {
@@ -312,11 +314,11 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
       ctx.fillRect(at.x - r, at.y - r, r * 2, r * 2);
       // Region names belong to the overview and give way to the passives as you come closer.
       ctx.globalAlpha = Math.max(0.5, Math.min(1, 1.6 - zoom * 1.1));
-      ctx.font = `500 ${Math.round(Math.max(15, Math.min(40, 30 * zoom ** 0.6)))}px ${FONT}`;
-      ctx.letterSpacing = "0.2em";
+      ctx.font = `400 ${Math.round(Math.max(18, Math.min(46, 35 * zoom ** 0.6)))}px ${TITLE_FONT}`;
+      ctx.letterSpacing = "0.08em";
       ctx.textAlign = "center";
       // With the whole tree in view, every name stays between the bars.
-      write(ctx, name.replace(/ \(.*\)$/, "").toUpperCase(), at.x, fitted ? Math.max(118 * ui, Math.min(size.height - 98 * ui, at.y)) : at.y, "#f3e8d0", 6);
+      write(ctx, name.replace(/ \(.*\)$/, ""), at.x, fitted ? Math.max(118 * ui, Math.min(size.height - 98 * ui, at.y)) : at.y, "#f3e8d0", 6);
       ctx.letterSpacing = "0px";
       ctx.globalAlpha = 1;
     }
@@ -369,7 +371,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
     ctx.globalAlpha = matches && !matches.has(id) && id !== focus ? 0.25 : 1;
     ctx.textAlign = "center";
     const px = (kind === "keystone" ? 16 : kind === "small" ? 13 : 14.5) * (many ? Math.min(1, 0.72 + zoom * 0.3) : Math.max(0.86, Math.min(1.15, zoom))) * ui;
-    ctx.font = `${kind === "small" ? 400 : 600} ${px.toFixed(1)}px ${FONT}`;
+    ctx.font = `${kind === "small" ? 500 : 700} ${px.toFixed(1)}px ${FONT}`;
     const color = state === "owned" ? "#ffdcae" : state === "ready" ? "#f1e6cd" : state === "near" ? "#c5b795" : "#bdb9b0";
     write(ctx, byId.get(id).name, x, y + r * (kind === "keystone" ? 1.05 : 1.25) + px * 1.05, color);
     ctx.globalAlpha = 1;

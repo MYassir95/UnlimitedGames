@@ -14,7 +14,7 @@ import { createScreenShake } from "../../template/src/vfx/index.js";
 import { BOSSES, CLASSES, ITEMS, META_TREE, REGIONS, RELICS, RUN_TREE } from "./data.mjs";
 import { BUILD_LIMIT, describeEffects } from "./meta-tree.mjs";
 import { applyEffects, canBuyNode, generateFloor, generateLegacyFloor, itemEffects, pickItem, runTreeFor, takesSlot, unlocksFor } from "./rules.mjs";
-import { TILE_SIZE, blocked, canUsePortal, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
+import { blocked, cellAt, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { activeNodes, buyNode, canRefund, createPassives, enemyScale, BLOCK_TEXT, FOCUS_TEXT, healedTo, heroStats, ownedNodes, refundAll, refundLegacy, refundNode, runEmbers, scoutedPlaces, shopPrice, slotsUsed } from "./passives.mjs";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
 import { ENEMY_ATTACKS, enemyKind } from "./attacks.mjs";
@@ -23,6 +23,7 @@ import { advanceDodge, advancePlayerAttack, advanceProjectile, areaHits, cancelP
   requestDodge, startDodge, startPlayerAttack, updateEnemyAttack } from "./combat.mjs";
 import { counterTargets, createGuard, guardBlow, guardState, isOpen, lowerGuard, mayStrike, openEnemy, takeCounter, updateGuard } from "./guard.mjs";
 import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
+import { thingsInReach } from "./interact.mjs";
 import { loadFight, saveFight } from "./fight.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
@@ -51,6 +52,7 @@ const error = document.querySelector("#error");
 const numbers = document.querySelector("#numbers");
 const menuButton = document.querySelector("#menu");
 const hint = document.querySelector("#hint");
+const prompt = document.querySelector("#prompt");
 const dodgeMeter = document.querySelector("#dodge");
 const blockMeter = document.querySelector("#block");
 document.title = GAME_TITLE;
@@ -501,16 +503,13 @@ bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projecti
   if (targetId !== "hero" && target.hp <= 0) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
   if (!held) flashes.set(targetId, visualTime + HIT_FLASH);
   if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? (held ? 0.08 : 0.2) : 0.1 + (counter ? 0.08 : 0) + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
-  if (!(view.size.width > 0 && view.size.height > 0)) return;
-  const matrix = camera.getViewProjection(view.size.width / view.size.height);
-  const x = target.x, y = target.boss ? 3 : 1.8, z = target.z;
-  const w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
-  if (w <= 0) return;
+  const at = onScreen(target.x, target.boss ? 3 : 1.8, target.z);
+  if (!at) return;
   const element = document.createElement("span");
   element.className = "damage-number";
   element.textContent = `${Math.ceil(amount)}${counter ? "!" : ""}`;
-  element.style.left = `${(1 + (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w) * 50}%`;
-  element.style.top = `${(1 - (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w) * 50}%`;
+  element.style.left = `${at.x}%`;
+  element.style.top = `${at.y}%`;
   numbers.append(element);
   element.addEventListener("animationend", () => element.remove(), { once: true });
 });
@@ -542,6 +541,34 @@ bus.on("rpg:health:depleted", ({ targetId }) => {
 
 bus.on("vault:dodge:evade", () => passives.evaded());
 
+/** Where a point of the world is in the window, in percent. */
+function onScreen(x, y, z) {
+  if (!(view.size.width > 0 && view.size.height > 0)) return null;
+  const matrix = camera.getViewProjection(view.size.width / view.size.height);
+  const w = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
+  return w > 0 ? { x: (1 + (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / w) * 50,
+    y: (1 - (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]) / w) * 50 } : null;
+}
+
+const inReach = () => thingsInReach({ player: data.player, state: data.zone, floor, shopPrice: shopPrice(data.zone.shop), lastFloor: run.state.floor >= run.state.maxFloors });
+const canUse = (kind) => inReach().some((thing) => thing.kind === kind && thing.allowed);
+const use = ({ kind }) => (kind === "portal" ? nextFloor() : takeItem(kind));
+
+/** Names the one thing the interact key would use, standing on it. Called for every picture, so it follows the camera. */
+function drawPrompt() {
+  const [thing] = data?.zone && run.state?.status === "active" && !overlay.children.length ? inReach() : [];
+  const at = thing && onScreen(thing.x, thing.kind === "portal" ? 2.6 : 1.7, thing.z);
+  prompt.hidden = !at;
+  if (!at) return;
+  prompt.style.left = `${at.x}%`;
+  prompt.style.top = `${at.y}%`;
+  const text = thing.price ? `${thing.action} · ${thing.price} gold` : thing.action, detail = thing.allowed ? thing.detail : `You have ${data.player.gold} gold`;
+  const [, name, small] = prompt.children;
+  if (name.textContent !== text) name.textContent = text;
+  if (small.textContent !== detail) small.textContent = detail;
+  prompt.classList.toggle("refused", !thing.allowed);
+}
+
 /** Ends the descent for good. `early` when the player chose to: it pays less and counts for no unlock. */
 function finishRun(victory, early = false) {
   if (run.state?.status !== "active") return;
@@ -558,7 +585,7 @@ function finishRun(victory, early = false) {
 }
 
 function nextFloor() {
-  if (!canUsePortal(data.zone, data.player, floor)) return;
+  if (!canUse("portal")) return;
   unlock("floor", { floor: run.state.floor });
   checkpoint();
   if (run.state.floor >= run.state.maxFloors) finishRun(true);
@@ -569,11 +596,8 @@ function nextFloor() {
 }
 
 function takeItem(kind) {
-  const state = data.zone[kind];
-  if (Math.hypot(data.player.x - floor[kind].x * TILE_SIZE, data.player.z - floor[kind].y * TILE_SIZE) > 3) return;
-  if (state.claimed) return;
-  const price = kind === "shop" ? shopPrice(state) : 0;
-  if (data.player.gold < price) return;
+  if (!canUse(kind)) return;
+  const state = data.zone[kind], price = kind === "shop" ? shopPrice(state) : 0;
   const previousHealth = stats().health;
   data.player.gold -= price;
   state.claimed = true;
@@ -599,21 +623,15 @@ function updateHud() {
   updateStatus();
   updateMinimap();
   const cell = cellAt(p.x, p.z);
-  const near = (point) => Math.hypot(p.x - point.x * TILE_SIZE, p.z - point.y * TILE_SIZE) < 3;
-  const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, data.zone.treasure.claimed,
-    data.zone.shop.claimed, data.zone.shop.item, data.zone.bossDefeated, near(floor.treasure), near(floor.shop), canUsePortal(data.zone, p, floor)]);
+  // Out of the way of a fight and its warnings, and back once it is quiet.
+  hint.classList.toggle("away", data.zone.arenaLocked || [...data.zone.enemies, data.zone.boss].some((enemy) => enemy.hp > 0 && Math.hypot(enemy.x - p.x, enemy.z - p.z) < 10));
+  const things = inReach().sort((a, b) => (a.kind < b.kind ? 1 : -1));
+  const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, things.map(({ action, price, allowed }) => [action, price, allowed])]);
   if (hudKey === lastHudKey) return;
   lastHudKey = hudKey;
   actions.replaceChildren();
   button(actions, `Passives (${p.points})`, screens.runTree);
-  for (const kind of ["treasure", "shop"]) {
-    const state = data.zone[kind];
-    if (!state.claimed && state.item && Math.hypot(p.x - floor[kind].x * TILE_SIZE, p.z - floor[kind].y * TILE_SIZE) < 3) {
-      const item = ITEMS.find((entry) => entry.id === state.item);
-      button(actions, `${kind === "shop" ? "Buy" : "Take"} ${item.name}: ${item.description}${kind === "shop" ? ` (${shopPrice(state)} gold)` : ""}`, () => takeItem(kind), kind === "shop" && p.gold < shopPrice(state));
-    }
-  }
-  if (canUsePortal(data.zone, p, floor)) button(actions, run.state.floor === run.state.maxFloors ? "Complete descent" : "Enter portal", nextFloor);
+  for (const thing of things) button(actions, `${thing.action}${thing.detail && `: ${thing.detail}`}${thing.price ? ` (${thing.price} gold)` : ""}`, () => use(thing), !thing.allowed);
 }
 
 function updateMinimap() {
@@ -813,6 +831,14 @@ function update(dt) {
     if (deathTimer <= 0) finishRun(false);
     input.endFrame();
     return;
+  }
+  if (input.wasActionPressed("interact")) {
+    const [thing] = inReach();
+    if (thing?.allowed) {
+      input.endFrame();
+      use(thing);
+      return;
+    }
   }
   const rect = canvas.getBoundingClientRect();
   const point = cursor ?? { x: rect.width / 2, y: rect.height * 0.35 };
@@ -1048,6 +1074,7 @@ function render(alpha) {
     guard: data?.player.hp > 0 && hasShield() ? { up: guard.raised, parried: guard.parried, points: guard.points, broken: guard.broken } : null,
     dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
+  drawPrompt();
   camera.setTarget(target);
 }
 

@@ -16,6 +16,10 @@ preferences:
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 | Block (Warden) | Hold right click or F | Hold right click or F |
+| Take, buy or enter | G, or its button at the bottom right | The same |
+
+G uses the nearest treasure, shop item or portal within three metres. A label on that
+object says what G will do and what it costs. Each press does one thing.
 
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
