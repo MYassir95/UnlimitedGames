@@ -1,5 +1,6 @@
 import { areaHits, moveFar } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
+import { aimDirection } from "../aim.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
 
 export function createArea(world, spec) {
@@ -31,7 +32,28 @@ function affect(world, area) {
   }
 }
 
+function advanceField(world, area, dt) {
+  const { destination, pull } = area;
+  if (destination) {
+    const distance = Math.hypot(destination.x - area.x, destination.z - area.z);
+    const part = distance ? Math.min(1, area.speed * dt / distance) : 0;
+    area.previous = { x: area.x, z: area.z };
+    area.x += (destination.x - area.x) * part;
+    area.z += (destination.z - area.z) * part;
+  }
+  if (!pull) return;
+  const sealed = world.zone.arenaLocked;
+  if (sealed && !insideArena(world.floor, area)) return;
+  for (const foe of world.enemies) {
+    if (foe.boss || foe.hp <= 0 || (sealed && !insideArena(world.floor, foe)) || !areaHits(world.floor, area, foe)) continue;
+    const distance = Math.hypot(area.x - foe.x, area.z - foe.z);
+    if (distance > 0.45) moveFar(foe, aimDirection(foe, area), Math.min(distance - 0.45, pull * (foe.elite ? 0.6 : 1) * dt), world.move, sealed);
+  }
+}
+
 function burst(world, area) {
+  // A finishing blow replaces the last tick, so it gets one impact and one set of triggers.
+  if (area.finale && area.remaining <= 1e-9) area = { ...area, ...area.finale, interval: undefined };
   world.bus.emit(area.interval ? "vault:area:tick" : "vault:area:burst", { ...area });
   affect(world, area);
 }
@@ -41,6 +63,7 @@ export function updateAreas(world, dt) {
   const areas = world.areas;
   world.areas = [];
   for (const area of areas) {
+    if (area.destination || area.pull) advanceField(world, area, Math.min(dt, area.remaining));
     if (area.contacts) {
       if (!world.skills.dash) area.remaining = 0;
       area.x = world.hero.x;

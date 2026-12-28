@@ -189,6 +189,8 @@ export function canStandInZone(zone, x, z, arenaBound = false) {
 }
 
 export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
+  const sealed = arenaLocked && projectile.team === "hero";
+  if (sealed && !insideArena(zone, projectile)) return { type: "wall" };
   const distance = Math.min(projectile.speed * dt, projectile.remaining);
   const steps = Math.max(1, Math.ceil(distance / 0.08));
   for (let i = 0; i < steps; i++) {
@@ -196,9 +198,10 @@ export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
     projectile.x += projectile.dx * step;
     projectile.z += projectile.dz * step;
     projectile.remaining -= step;
-    if (floorField(zone, projectile.x, projectile.z) < 0.5) return { type: "wall" };
+    if (floorField(zone, projectile.x, projectile.z) < 0.5 || (sealed && !insideArena(zone, projectile))) return { type: "wall" };
     const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked)
-      && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7));
+      && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7)
+      && (!sealed || insideArena(zone, enemy)) && clearLine(zone, projectile, enemy));
     if (target) return { type: "hit", target };
   }
   return projectile.remaining <= 1e-8 ? { type: "expired" } : null;

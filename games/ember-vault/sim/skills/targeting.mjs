@@ -1,5 +1,6 @@
 import { canStandInZone } from "../../combat.mjs";
 import { insideArena } from "../../zone.mjs";
+import { aimDirection } from "../../aim.mjs";
 
 export function sealArena({ zone, floor, hero, controls, bus }) {
   if (zone.bossDefeated || zone.arenaLocked || !insideArena(floor, hero)) return;
@@ -34,6 +35,13 @@ export function travelHero(world, aim, distance) {
 
 export function reach(hero, { cursor }, range) {
   return cursor ? Math.min(range, Math.hypot(cursor.x - hero.x, cursor.z - hero.z)) : range;
+}
+
+// Ground casts hold the selected point even if the hero strafes during the wind-up.
+export function ground(world, cast, range) {
+  const { hero } = world;
+  const aim = cast.cursor ? aimDirection(hero, cast.cursor, cast.aim) : cast.aim;
+  return trace(world, hero, aim, reach(hero, cast, range));
 }
 
 export function heroArea(world, kind, shape, multiplier, extra = {}) {

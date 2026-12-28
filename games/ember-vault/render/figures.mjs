@@ -21,6 +21,9 @@ export const SKILL_CLIPS = {
   "shield-bash": ["guard", 0, 6, 12],
   earthsplitter: ["smash", 0, 20, 32],
   "last-bastion": ["guard", 0, 12, 18],
+  "rift-step": ["cast", 4, 12, 24],
+  "hollow-star": ["cast", 1, 12, 29],
+  starfall: ["cast", 0, 10, 25],
   cleave: ["cleave", 3, 15, 30],
   stagger: ["hit", 0, 4, 8],
 };
