@@ -2,6 +2,7 @@ import { insideArena, worldAt } from "../zone.mjs";
 import { aimDirection, selectAimedTarget } from "../aim.mjs";
 import { advanceDodge, advancePlayerAttack, cancelPlayerAttack, DODGE, isDodging, moveFar,
   requestDodge, startDodge, startPlayerAttack } from "../combat.mjs";
+import { inTimedWindow, lowerShield, mayStrike, updateShield } from "./shield.mjs";
 import { sealArena, travelHero } from "./skills/targeting.mjs";
 
 export function createControlState() {
@@ -33,8 +34,9 @@ function aimAndRoute(world, dt, intent) {
     controls.routeTimer = 0.1;
     controls.path = navigation.walkToward(intent.cursor);
   }
+  // Behind the shield the hero looks where the player points, not at whoever was clicked.
   if (controls.targetId) {
-    world.aim = aimDirection(hero, enemy, world.aim);
+    if (!world.shield?.raised) world.aim = aimDirection(hero, enemy, world.aim);
     if (controls.path.length && targetInReach(world, [enemy])) controls.path = [];
   }
 }
@@ -51,7 +53,7 @@ function goRound({ controls, hero, navigation, velocity }) {
 function moveHero(world, dt, intent, toCursor) {
   const { controls, hero, velocity, dodge, zone, stats, move } = world;
   let { x: dx, z: dz } = intent.move ?? { x: 0, z: 0 };
-  const speed = stats.speed * world.statuses.speed("hero");
+  const speed = stats.speed * world.statuses.speed("hero"), pace = world.shield?.raised ? speed * stats.blockSpeed : speed;
   if (intent.dodge && speed > 0) requestDodge(dodge);
   if (speed > 0 && world.skills.canDodge() && startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
     world.skills.cancel("dodge");
@@ -71,8 +73,8 @@ function moveHero(world, dt, intent, toCursor) {
     else { dx = (target.x - hero.x) / distance; dz = (target.z - hero.z) / distance; }
   }
   const response = 1 - Math.exp(-12 * dt);
-  velocity.x += (dx * speed - velocity.x) * response;
-  velocity.z += (dz * speed - velocity.z) * response;
+  velocity.x += (dx * pace - velocity.x) * response;
+  velocity.z += (dz * pace - velocity.z) * response;
   const rolled = advanceDodge(dodge, dt);
   const dash = world.skills.dash;
   if (!speed) {
@@ -102,6 +104,16 @@ function moveHero(world, dt, intent, toCursor) {
   sealArena(world);
 }
 
+/** After moving, so that a dodge that starts now already takes the shield down. */
+function holdShield(world, dt, intent) {
+  const { shield, stats, skills, playerAttack } = world;
+  if (!shield) return;
+  const busy = isDodging(world.dodge) || Boolean(skills.casting || skills.dash || world.statuses.get("hero", "stagger"));
+  if (!updateShield(shield, dt, { pressed: intent.blockPressed, held: intent.block, busy, swinging: playerAttack.pending > 0 }, stats)) return;
+  cancelPlayerAttack(playerAttack);
+  world.bus.emit("vault:shield:raise", { timed: inTimedWindow(shield, stats), x: world.hero.x, z: world.hero.z });
+}
+
 export function updateHero(world, dt, intent) {
   const { controls, hero, playerAttack } = world;
   if (intent.aim) world.aim = aimDirection({ x: 0, z: 0 }, intent.aim, world.aim);
@@ -109,6 +121,7 @@ export function updateHero(world, dt, intent) {
   const toCursor = world.aim;
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
+  holdShield(world, dt, intent);
   const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
   if (advancePlayerAttack(playerAttack, dt, held)) {
     world.skills.table.basic.land(world, { target: targetInReach(world), charge: playerAttack.charge });
@@ -119,14 +132,16 @@ export function updateHero(world, dt, intent) {
     cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z } };
   if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
-  if (world.skills.casting || world.skills.dash || isDodging(world.dodge)) return;
+  if (world.skills.casting || world.skills.dash || isDodging(world.dodge) || !mayStrike(world.shield, world.stats)) return;
   const queued = controls.bufferedSkill;
   if (queued && (!playerAttack.pending || world.skills.table[queued.slot]?.cancelBasic)) {
     controls.bufferedSkill = null;
-    if (world.skills.cast(queued.slot, queued)) return;
+    if (world.skills.cast(queued.slot, queued)) { lowerShield(world.shield); return; }
   }
-  if ((intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
+  // Behind the shield nobody is struck by themselves: the player has to ask for it.
+  if ((intent.attack || controls.bufferedAttack || (controls.targetId && !world.shield?.raised)) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
+      lowerShield(world.shield);
       startPlayerAttack(playerAttack, world.skills.table.basic.draw);
       controls.bufferedAttack = false;
       world.skills.table.basic.start?.(world);

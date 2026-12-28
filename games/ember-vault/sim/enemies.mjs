@@ -3,6 +3,7 @@ import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
 import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
+import { isOpen } from "./shield.mjs";
 
 const STRENGTH = {
   archer: { hp: 0.8, speed: 1.65 },
@@ -38,9 +39,10 @@ export function createEnemy({ id, elite = false, kind = packKind(id, elite), poi
  * The shield is tied to the same facing as the figure. Heavy blows still build stagger through a block. What rains
  * down, burns or bursts under or behind it gets past, and so does what an item adds to a blow.
  */
-export function guardBlow(world, enemy, { direction, statuses, status, overTime, depth, from = world.hero }) {
+export function enemyBlocks(world, enemy, { direction, statuses, status, overTime, depth, from = world.hero }) {
   if (status || overTime || depth || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger")) return false;
   const state = world.enemyAttacks.get(enemy.id), face = state?.area;
+  if (isOpen(state)) return false;
   const ward = enemy.affix === "warded" && state?.windup > 0 && !state.broken;
   if (!ward && enemy.kind !== "bulwark") return false;
   const yaw = face ? Math.atan2(face.dx, face.dz) : state?.yaw ?? Math.atan2(world.hero.x - enemy.x, world.hero.z - enemy.z);
@@ -59,6 +61,8 @@ export function guardBlow(world, enemy, { direction, statuses, status, overTime,
 /** A loose arrow or a lit basket keeps its warning even if the owner falls. */
 export function leaveAttack(world, enemy) {
   const { enemyAttacks, kinds, fuses } = world, state = enemyAttacks.get(enemy.id);
+  // Whoever stands open stays open, also when it is staggered on top.
+  if (isOpen(state) && enemy.hp > 0) return;
   enemyAttacks.delete(enemy.id);
   const burst = enemy.hp <= 0 && enemy.kind === "bearer" && !state?.spent;
   if (state?.windup > 0 && (state.loosed || burst)) {
@@ -92,7 +96,8 @@ function strike(world, enemy, state) {
   }
   if (areaHits(world.floor, area, world.hero)) {
     const before = world.hero.hp;
-    const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount });
+    const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount,
+      blockable: { from: [{ x: area.x, z: area.z }, { x: enemy.x, z: enemy.z }], shape: attack.shape } });
     if (enemy.affix === "leeching" && enemy.hp > 0 && world.hero.hp < before) {
       const weak = enemy.hp;
       world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
@@ -180,7 +185,15 @@ export function updateEnemies(world, dt) {
   }
   for (const enemy of enemies) {
     if (hero.hp <= 0) return;
-    if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked) || world.statuses.get(enemy.id, "stagger") || enemy.asleep) continue;
+    if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked) || enemy.asleep) continue;
+    const kind = enemy.phase === 2 ? SECOND_PHASE[enemy.kind] ?? kinds[enemy.kind] : kinds[enemy.kind];
+    if (isOpen(enemyAttacks.get(enemy.id))) {
+      const open = enemyAttacks.get(enemy.id);
+      updateEnemyAttack(open, dt, { ...kind, enemy, target: hero, canStart: false });
+      enemy.timer = open.cooldown;
+      continue;
+    }
+    if (world.statuses.get(enemy.id, "stagger")) continue;
     if (enemy.rise > 0) { enemy.rise = Math.max(0, enemy.rise - dt); continue; }
     const distance = Math.hypot(hero.x - enemy.x, hero.z - enemy.z);
     let state = enemyAttacks.get(enemy.id);
@@ -191,7 +204,6 @@ export function updateEnemies(world, dt) {
       state = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, state);
     }
-    const kind = enemy.phase === 2 ? SECOND_PHASE[enemy.kind] ?? kinds[enemy.kind] : kinds[enemy.kind];
     if (isAttacking(state)) {
       advance(world, enemy, state, dt, kind);
       continue;

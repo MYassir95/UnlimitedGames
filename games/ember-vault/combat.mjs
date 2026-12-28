@@ -102,7 +102,7 @@ export function moveFar(actor, direction, distance, move, arenaBound) {
 }
 
 export function createEnemyAttack(cooldown = 0) {
-  return { cooldown, attack: null, area: null, windup: 0, recovery: 0, leap: 0, last: -1, animated: false };
+  return { cooldown, attack: null, area: null, windup: 0, recovery: 0, leap: 0, last: -1, animated: false, opened: 0, counter: false };
 }
 
 /** True from the start of a wind-up until the enemy may move again. */
@@ -133,8 +133,14 @@ function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
 /**
  * Runs one enemy's attack. Returns "start" when a wind-up begins, "swing" when the blow itself starts,
  * "impact" at the instant the area is hit, and null otherwise. `state.leap` is then the distance still to cover.
+ * An enemy opened by a timed block (sim/shield.mjs) only waits.
  */
 export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
+  if (state.opened > 0) {
+    state.opened = Math.max(0, state.opened - dt);
+    if (state.opened === 0) Object.assign(state, { counter: false, cooldown: rest });
+    return null;
+  }
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.windup > 0) {
     state.windup = state.windup <= dt + 1e-9 ? 0 : state.windup - dt;

@@ -42,7 +42,8 @@ export function updateProjectiles(world, dt) {
       if (result?.type !== "hit") return !result;
       world.hit({ targetId: hostile ? "hero" : result.target.id, attackerId: shot.attackerId, attack: shot.attack ?? shot.kind,
         amount: shot.damage, direction: { x: shot.dx, z: shot.dz }, knockback: shot.knockback, projectileKind: shot.kind,
-        statuses: shot.statuses, basic: shot.basic, depth: shot.depth });
+        statuses: shot.statuses, basic: shot.basic, depth: shot.depth,
+        ...(hostile && { blockable: { from: { x: world.hero.x - shot.dx, z: world.hero.z - shot.dz }, shot } }) });
       if (!shot.pierce || shot.contacts.length >= shot.pierce) return false;
       shot.contacts.push(result.target.id);
       shot.basic = false;

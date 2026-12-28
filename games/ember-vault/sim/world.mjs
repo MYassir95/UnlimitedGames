@@ -12,6 +12,7 @@ import { createHazards } from "./hazards.mjs";
 import { createControlState, updateHero } from "./hero.mjs";
 import { createNavigation, revealMap } from "./navigation.mjs";
 import { shoot, updateProjectiles } from "./projectiles.mjs";
+import { createShield } from "./shield.mjs";
 import { createSkills } from "./skills.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { connectTriggers } from "./triggers.mjs";
@@ -34,6 +35,8 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     data, floor, zone, hero, enemies, actors, bus, rng, runtime, kinds, behaviours, build,
     navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, aim: { x: 0, z: 1 },
     playerAttack: { cooldown: 0, pending: 0 }, enemyAttacks: new Map(), dodge: createDodge(),
+    /** Null for whoever carries none. */
+    shield: build.hero.shield ? createShield(build.stats.guardPoints) : null,
     projectiles: [], areas: [], fuses: [], lastBlow: -Infinity, hitStop: createHitStop(), deathTimer: 0, time: 0,
     get stats() { return world.build.stats; },
     hit: (request) => hit(world, request),
@@ -48,7 +51,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
       bus.emit("vault:enemy:join", { id: enemy.id, kind: enemy.kind, x: enemy.x, z: enemy.z });
     },
-    resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; },
+    resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; if (world.shield) world.shield.wanted = 0; },
     setBuild(next) {
       const previousHealth = world.stats.health;
       world.build = next;

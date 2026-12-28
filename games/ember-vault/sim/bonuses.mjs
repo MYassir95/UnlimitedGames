@@ -72,8 +72,10 @@ export function createBonuses(world) {
       world.bus.emit("vault:shell:raised", { gold, source });
     },
 
-    dealt({ amount, overTime }, target) {
-      if (state.shaken) return amount;
+    /** A counter multiplies the blow itself. What the build adds comes on top and is not multiplied again. */
+    dealt({ amount, overTime, counter }, target) {
+      const weight = counter ? world.stats.counterDamage : 1;
+      if (state.shaken) return amount * weight;
       let bonus = 0;
       const blow = { world, target, bonuses: state };
       for (const { bonuses = [] } of world.build.entries) for (const entry of bonuses) {
@@ -87,7 +89,7 @@ export function createBonuses(world) {
         if (next.usedAt === undefined) world.bus.emit("vault:prepared:used", { damage: next.damage, targetId: target.id, x: target.x, z: target.z });
         next.usedAt = world.time;
       }
-      return amount * (1 + Math.min(MAX_BONUS, bonus));
+      return amount * (weight + Math.min(MAX_BONUS, bonus));
     },
 
     taken({ amount, overTime }) {
