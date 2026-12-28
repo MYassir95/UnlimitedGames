@@ -1,14 +1,14 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
 import { projectileHeight } from "./visuals.mjs";
 
-export const EFFECT_LIMITS = Object.freeze({ particles: 256, quads: 640 });
+export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 900 });
 
 const styled = (styles) => Object.fromEntries(Object.entries(styles).map(([key, style]) => [key, defineSoftStyle(style)]));
 // Matter is lit by the scene where it is drawn, so its colours are those of the thing itself.
 const dust = { form: "smoke", solid: 1, speed: [0.8, 2], spread: 0.7, life: [0.4, 0.7], size: [0.24, 0.62], drag: 3, lift: 0.25, jitter: 0.06, color: "#b5a990", opacity: 0.75 };
 const chips = { form: "chip", solid: 1, speed: [2.5, 6], spread: 0.8, life: [0.35, 0.6], size: [0.058, 0.044], gravity: 14, lift: 2.2, lead: 0.03, color: "#8d8374" };
-const sparks = { speed: [5, 12], spread: 0.6, life: [0.16, 0.36], size: [0.026, 0.01], stretch: 0.03, gravity: 13, drag: 2.5, lift: 1.6, lead: 0.05,
-  color: "#ffe0a6", cool: "#a8421c", opacity: 0.95 };
+const sparks = { speed: [5, 15], spread: 0.75, life: [0.18, 0.46], size: [0.036, 0.012], stretch: 0.034, gravity: 13, drag: 2.5, lift: 2, lead: 0.05,
+  color: "#ffe6b4", cool: "#d2541c", opacity: 1 };
 const motes = { speed: [2.5, 7], spread: 0.8, life: [0.25, 0.55], size: [0.036, 0.01], drag: 4.5, lift: 0.8, lead: 0.05, color: "#d9ccf4", cool: "#584a86", opacity: 0.9 };
 
 // Wind-up warnings own burning ground. Effects are dust, stone, wood, ash and small sparks that die quickly.
@@ -16,26 +16,26 @@ const STYLES = {
   warden: styled({
     dust: { ...dust, count: 3 },
     chips: { ...chips, count: 4 },
-    flash: { size: [0.2, 0.34], life: [0.07, 0.07], color: "#ffe3b8", opacity: 0.4 },
-    cut: { size: [0.034, 0.01], aspect: 11, life: [0.1, 0.1], color: "#fff0d6", opacity: 0.7, spread: 0 },
-    sparks: { ...sparks, count: 10 },
+    flash: { size: [0.34, 0.62], life: [0.09, 0.09], color: "#ffd9a0", opacity: 0.6 },
+    cut: { size: [0.06, 0.012], aspect: 17, life: [0.13, 0.13], color: "#fff3dd", opacity: 1, spread: 0 },
+    sparks: { ...sparks, count: 20 },
   }),
   ranger: styled({
     chips: { ...chips, form: "splinter", count: 4, aspect: 5, size: [0.022, 0.018], speed: [3, 7.5], spread: 0.5, gravity: 11, color: "#a08259" },
     dust: { ...dust, count: 2, size: [0.14, 0.38], color: "#bdb097", opacity: 0.45 },
-    flash: { size: [0.12, 0.2], life: [0.06, 0.06], color: "#f4e6c4", opacity: 0.4 },
-    sparks: { ...sparks, count: 4, speed: [7, 14], spread: 0.3 },
+    flash: { size: [0.22, 0.4], life: [0.08, 0.08], color: "#f4e6c4", opacity: 0.75 },
+    sparks: { ...sparks, count: 10, speed: [7, 16], spread: 0.4 },
   }),
   arcanist: styled({
     dust: { ...dust, count: 4, speed: [0.9, 2.4], size: [0.2, 0.56], life: [0.4, 0.75], color: "#8f83ab", opacity: 0.52 },
-    flash: { size: [0.26, 0.5], life: [0.11, 0.11], color: "#b7a6dc", opacity: 0.4 },
-    sparks: { ...motes, count: 11 },
+    flash: { size: [0.4, 0.8], life: [0.13, 0.13], color: "#b79cff", opacity: 0.8 },
+    sparks: { ...motes, size: [0.046, 0.012], count: 20 },
   }),
   hero: styled({
     chips: { ...chips, count: 3, size: [0.035, 0.026], speed: [2, 4.5], color: "#5d534b" },
     dust: { ...dust, count: 2 },
-    flash: { size: [0.22, 0.36], life: [0.08, 0.08], color: "#ffd9b4", opacity: 0.45 },
-    sparks: { ...sparks, count: 7, speed: [3, 7], spread: 0.9, gravity: 9, color: "#ffd2a2" },
+    flash: { size: [0.3, 0.55], life: [0.09, 0.09], color: "#ffb48c", opacity: 0.8 },
+    sparks: { ...sparks, count: 14, speed: [3, 7], spread: 0.9, gravity: 9, color: "#ffd2a2" },
   }),
   release: styled({
     ranger: { ...dust, count: 2, speed: [0.8, 2], spread: 0.4, size: [0.06, 0.2], life: [0.18, 0.3], opacity: 0.25, color: "#b0a690" },
@@ -75,7 +75,7 @@ const STYLES = {
 };
 const MAX_STRIKE_SPOTS = 22;
 
-const SWING = { color: "#aeb6bd", opacity: 0.26, tipColor: "#eef0ee", tipOpacity: 0.62, tipWidth: 0.05 };
+const SWING = { color: "#c9d2da", opacity: 0.36, tipColor: "#fff6e6", tipOpacity: 1, tipWidth: 0.075 };
 /** Death progress at which a falling body reaches the ground. */
 export const FALL_LANDS = 0.55;
 /** The blade is moving fast enough to leave a trail between these points of the attack, counted down from 1. */

@@ -4,6 +4,7 @@ import { createScreenShake } from "../../../template/src/vfx/index.js";
 import { createGameAudio, readAudioSettings } from "../audio.mjs";
 import { createDodge, DODGE, isDodging } from "../combat.mjs";
 import { createCombatEffects } from "../effects.mjs";
+import { createBlast } from "../render/blast.mjs";
 import { ROLL } from "../render/figures.mjs";
 import { planAlcoves } from "../render/scenery.mjs";
 import { createSmoothing } from "../render/smoothing.mjs";
@@ -28,6 +29,7 @@ export function createPresentation({ session, view }) {
   const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
   const actorOf = (id) => session.world?.actors.get(id);
   const effects = createCombatEffects({ bus, poseOf, actorOf, weaponOf: () => view.hero });
+  const blast = createBlast({ bus, poseOf, actorOf });
   const audio = createGameAudio({ bus, poseOf, actorOf, stepsOf: () => view.hero?.steps ?? null });
   Object.assign(preferences, readAudioSettings(preferences));
 
@@ -35,6 +37,7 @@ export function createPresentation({ session, view }) {
     animations.clear();
     flashes.clear();
     effects.reset();
+    blast.reset();
     view.enterZone(floor, seed);
     audio.enterZone(planAlcoves(floor, seed).filter(({ kind }) => kind === "brazier"));
     camera.followImmediately({ x: point.x, y: 0, z: point.z });
@@ -121,6 +124,7 @@ export function createPresentation({ session, view }) {
     framed = { distance: camera.distance, pitch: camera.pitch };
     visualTime += paced || dt;
     effects.update(paced || dt);
+    blast.update(paced || dt);
     shake.update(dt);
     for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
     if (playing) smoothing.pose(session.world.enemyAttacks, session.world.dodge);
@@ -166,6 +170,7 @@ export function createPresentation({ session, view }) {
     const rolled = smoothing.dodge(dodge, drawn.alpha);
     view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, gestures, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
+      blast: threshold ? null : blast,
       drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
     camera.setTarget(target);
     Object.assign(camera, now);
@@ -175,6 +180,6 @@ export function createPresentation({ session, view }) {
     camera, director, audio, begin, hold: smoothing.hold, pose, render,
     showHero,
     setQuality(high) { effects.setEnabled(high); view.setQuality(high); },
-    dispose() { effects.dispose(); audio.dispose(); shake.dispose(); },
+    dispose() { effects.dispose(); blast.dispose(); audio.dispose(); shake.dispose(); },
   };
 }

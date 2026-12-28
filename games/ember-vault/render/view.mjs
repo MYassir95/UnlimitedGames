@@ -11,6 +11,7 @@ import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
 import { createArrow, createBolt } from "./props.mjs";
+import { addSilhouette, markEnemy } from "./silhouette.mjs";
 import { createSky } from "./sky.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
@@ -42,7 +43,7 @@ function createSurroundings(renderer) {
  * The caller's template camera stays authoritative, so picking and damage numbers line up.
  */
 export function createVaultView(canvas, { onProgress } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
@@ -99,8 +100,10 @@ export function createVaultView(canvas, { onProgress } = {}) {
   function actorFor(id, actor, kind, hostile) {
     if (!actors.has(id)) {
       const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
-      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion,
-        materials: [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })] });
+      const drawnWith = [materials.figure(source, { hostile, toMetres }), materials.glow(glow, { molten, toMetres })];
+      const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, materials: drawnWith });
+      if (hostile) drawnWith.forEach(markEnemy);
+      else drawnWith.push(view.silhouette = addSilhouette(view));
       actors.set(id, view);
       scene.add(view.object);
     }
@@ -213,7 +216,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -221,6 +224,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
       placeCamera(source);
       placeMoon();
       shared.uTime.value = time;
+      if (blast) blast.write(shared);
+      else shared.uBlast.value.w = 0;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
       let blocked = 0, heroPose = null;
       const block = (pose, actor) => {
@@ -229,6 +234,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
         drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
+        const own = actors.get("hero");
+        if (own) own.silhouette.visible = pose.death === 0;
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];

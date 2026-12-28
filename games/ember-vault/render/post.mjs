@@ -33,7 +33,7 @@ class Glow extends UnrealBloomPass {
 export function createPost(renderer, { width, height }) {
   // Half the memory of half-float colour, which matters most with four samples a pixel. Nothing here needs alpha.
   const colour = renderer.extensions.has("EXT_color_buffer_float") ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
-  const target = new THREE.WebGLRenderTarget(width, height, { ...colour, samples: 4, resolveDepthBuffer: false });
+  const target = new THREE.WebGLRenderTarget(width, height, { ...colour, samples: 4, stencilBuffer: true, resolveDepthBuffer: false });
   const glow = new Glow(new THREE.Vector2(width, height), 0.32, 0.55, 1.1);
   const material = new THREE.ShaderMaterial({
     uniforms: { uScene: { value: target.texture }, uGlow: { value: null } }, depthTest: false, depthWrite: false,
@@ -43,7 +43,7 @@ export function createPost(renderer, { width, height }) {
       #include <tonemapping_fragment>
       // Cold shadows against the low gold sun, deep blacks, and corners that fall away from the fight.
       float light = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-      vec3 graded = mix(vec3(light), gl_FragColor.rgb, 1.06) * mix(vec3(0.7, 0.96, 1.24), vec3(1.07, 1.0, 0.9), smoothstep(0.012, 0.3, light));
+      vec3 graded = mix(vec3(light), gl_FragColor.rgb, 1.06) * mix(vec3(0.72, 0.94, 1.24), vec3(1.09, 0.985, 0.9), smoothstep(0.012, 0.3, light));
       graded = pow(max(graded, 0.0), vec3(1.2)) * 1.3;
       vec2 corner = (vUv - vec2(0.5, 0.52)) * vec2(1.0, 0.92);
       gl_FragColor.rgb = graded * mix(1.0, 0.42, smoothstep(0.1, 0.52, dot(corner, corner) * 1.25));

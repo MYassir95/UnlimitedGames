@@ -12,6 +12,7 @@ export function createSharedUniforms() {
     uForward: { value: new THREE.Vector2(0, 1) }, uFocus: { value: new THREE.Vector3() },
     uFog: { value: new THREE.Color(0.088, 0.122, 0.146) }, uSunlit: { value: new THREE.Color(0.33, 0.295, 0.23) }, uFogRange: { value: new THREE.Vector2(17, 66) },
     uSun: { value: new THREE.Vector3(17, 21, 20).normalize() },
+    uBlast: { value: new THREE.Vector4() }, uBlastColor: { value: new THREE.Color() },
     uActors: { value: Array.from({ length: SHADOW_ACTORS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uArena: { value: new THREE.Vector4(0, 0, 0, 0) },
     // How the arena is paved: 0 in rings, 1 in rows along the given direction, 2 in great broken wedges.
@@ -99,14 +100,14 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   // A light of their own from over the viewer's shoulder lifts everyone who fights off the ground they stand on.
   float lit = clamp(dot(normal, normalize(vec3(-0.5, 0.55, 0.67))) * 0.6 + 0.4, 0.0, 1.0);
   outgoingLight += diffuseColor.rgb * uKey * lit * lit;
-  outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"} * ${cloth};
+  outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.85"} * ${cloth};
   // Brightest along the outline, so a struck figure keeps its shape and its own colours.
   float edge = 1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0);
   outgoingLight += uFlash * (outgoingLight * 0.65 + vec3(1.0, 0.72, 0.5) * (0.025 + 0.65 * edge * edge * edge));`;
 
 const COMMON = /* glsl */`
 uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch; uniform float uTime; uniform vec3 uFocus;
-uniform vec3 uFog, uSunlit, uSun; uniform vec2 uFogRange;
+uniform vec3 uFog, uSunlit, uSun; uniform vec2 uFogRange; uniform vec4 uBlast; uniform vec3 uBlastColor;
 varying vec3 vWorld; varying vec3 vSample;
 ${NOISE}
 ${MIST}
@@ -124,6 +125,11 @@ float sunAt(vec3 p) {
 const LIGHT = /* glsl */`
 float sunshine = sunAt(vWorld);
 reflectedLight.directDiffuse *= sunshine; reflectedLight.directSpecular *= sunshine;
+if (uBlast.w > 0.0) {
+  vec3 toBlast = uBlast.xyz - vWorld; float gap = dot(toBlast, toBlast);
+  float faces = dot(normal, normalize((viewMatrix * vec4(toBlast, 0.0)).xyz));
+  reflectedLight.directDiffuse += diffuseColor.rgb * uBlastColor * uBlast.w * max(faces * 0.75 + 0.25, 0.0) / (0.6 + gap);
+}
 vec4 torch = torchAt(vSample);
 #if defined( RE_Direct )
 if (torch.z > 0.002) {
@@ -434,7 +440,7 @@ export function createMaterials(shared, textures, { high }) {
     quality, floor, masonry, grass, wall, rock, wallDepth: terrainDepth("wall"), rockDepth: terrainDepth("rock"), prop,
     /** Skinned figures bring baked maps; this adds the shared torchlight, hit flash, dissolve and rim light. */
     figure(source, { hostile = false, toMetres = new THREE.Matrix4() } = {}) {
-      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 0.7) }, uToMetres: { value: toMetres } };
+      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 1) }, uToMetres: { value: toMetres } };
       const { map, normalMap, roughnessMap } = source;
       const material = patch(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, metalnessMap: roughnessMap, aoMap: roughnessMap, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
         rich: high, key: `figure-${quality}-${hostile}`, uniforms,

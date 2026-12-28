@@ -361,6 +361,10 @@ numbers match the picture.
 - Light leads the eye. `sunAt()` in `materials.mjs` lets the sun through in slow pools and never takes it off the
   fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
   grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
+- `blast.mjs` lets a blow light everything around it for a moment, through two uniforms and not a lamp, so it
+  costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.
+- `silhouette.mjs` draws the hero's outline through an enemy that stands in front. Enemies mark their pixels in
+  the stencil buffer, so nothing else lets the hero show through.
 - `sky.mjs` is only seen in the low shots. Its colours come from the haze, so far ruins melt into it.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
