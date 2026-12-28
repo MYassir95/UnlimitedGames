@@ -1,3 +1,5 @@
+import { split } from "./words.mjs";
+
 export const overlay = globalThis.document?.querySelector("#overlay");
 export const hud = globalThis.document?.querySelector("#hud");
 
@@ -15,6 +17,9 @@ export function el(tag, { class: className, on = {}, data = {}, style = {}, ...a
   element.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
   return element;
 }
+
+/** A sentence whose numbers stand out, because they are what a choice is weighed by. */
+export const worded = (text) => split(text).map((part, index) => (index % 2 ? el("span", { class: "figure" }, part) : part));
 
 /**
  * `key` names a control across redraws of the same screen, so focus can return to it. A key or button shown inside is
@@ -83,19 +88,26 @@ export function openScreen(name, { label, back = null, pad = null, focus = null,
   return root;
 }
 
+/** Puts focus somewhere on the player's behalf. The interface makes no sound for it. */
+export function placeFocus(element) {
+  overlay.dataset.placing = "";
+  element?.focus({ preventScroll: true });
+  delete overlay.dataset.placing;
+}
+
 /** Focus goes to the wanted control, else the one the screen starts on, else the first there is. */
 export function focusScreen(key = null) {
   const { root } = current;
   if (!root?.isConnected) return;
   const wanted = key && [...root.querySelectorAll("[data-key]")].find((element) => element.dataset.key === key && !element.disabled);
-  (wanted || root.querySelector("[data-start]:not(:disabled)") || root.querySelector("button:not(:disabled), input, [tabindex='0']"))?.focus({ preventScroll: true });
+  placeFocus(wanted || root.querySelector("[data-start]:not(:disabled)") || root.querySelector("button:not(:disabled), input, [tabindex='0']"));
 }
 
 export function showFailure(text) {
-  openScreen("error", { label: "The vault cannot open", class: "notice-screen" }, el("h2", {}, "The vault cannot open"), el("p", { role: "alert" }, text));
+  openScreen("error", { label: "The vault cannot open", class: "notice-screen" }, el("h2", { class: "metal cold" }, "The vault cannot open"), el("p", { role: "alert" }, text));
 }
 
 export function showLoading(title) {
-  openScreen("loading", { label: title, class: "title-screen" }, el("h2", { class: "wordmark" }, title),
+  openScreen("loading", { label: title, class: "title-screen" }, el("h2", { class: "wordmark metal" }, title), el("span", { class: "rule left" }),
     el("div", { class: "loading" }, el("progress", { max: 1, value: 0, "aria-label": "Loading the vault" }), el("p", {}, "Loading the vault…")));
 }

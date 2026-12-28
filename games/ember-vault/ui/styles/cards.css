@@ -1,37 +1,60 @@
 /* What a chest, a trader or an elite holds. The change it makes is the largest thing on a card after its name. */
-.offer-screen { display: grid; align-content: safe center; justify-items: center; gap: 1.2rem; padding: 1.1rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; background: #090807d1; }
-.offer-head { display: flex; align-items: baseline; gap: 1.2rem; }
-.offer-head h2 { font-family: var(--display); font-size: 2.2rem; }
-.offer-head > p:not(.purse) { color: var(--dust); font-size: 1.05rem; }
-.offer-head .purse { align-self: center; margin-left: 1rem; }
-.offer-head .purse .icon { color: #d9b878; }
-.cards { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 19.5rem)); justify-content: center; gap: 1.1rem; width: 100%; }
-.cards li { display: grid; }
-.card { position: relative; display: flex; flex-direction: column; min-height: 23.5rem; padding: 1.3rem 1.3rem 4.6rem; background: var(--slab); box-shadow: inset 0 0 0 1px var(--hair); transition: transform .14s ease-out, background .14s; }
-.card:hover, .card:focus-visible { background: #1b1714; }
-.card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
-.card .rarity { display: grid; justify-items: end; gap: .4rem; font-size: .9rem; color: var(--dust); }
-/* Rarity is counted, not coloured. */
+.offer-screen { display: grid; align-content: safe center; justify-items: center; gap: 1.1rem; padding: 1.1rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; background: radial-gradient(ellipse 62rem 34rem at 50% 58%, #5a2f1259, transparent), radial-gradient(ellipse at 50% 50%, #0907069e, #060505eb 85%); }
+.offer-head { display: grid; justify-items: center; gap: .15rem; text-align: center; }
+.offer-head h2 { font-family: var(--display); font-size: 2.7rem; line-height: 1.15; }
+.offer-head p { color: #d8cfbe; font-size: 1.05rem; }
+.offer-head .purse .icon { color: #e2bd78; }
+.cards { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 20rem)); justify-content: center; gap: 1.5rem; width: 100%; padding-top: 2.9rem; perspective: 80rem; }
+.cards li { display: grid; animation: deal .5s calc(var(--index) * 90ms) cubic-bezier(.15, .75, .25, 1) both; }
+.again .cards li { animation: none; }
+@keyframes deal { from { transform: translateY(3.2rem) rotateX(-24deg); opacity: 0; } }
+.card { display: flex; flex-direction: column; align-items: center; min-height: 25.5rem; padding: 3.5rem 1.65rem 5rem; text-align: center; transition: transform .16s ease-out, filter .16s; filter: drop-shadow(0 1rem 1.4rem #0009); }
+.card:hover, .card:focus-visible { transform: translateY(-.3rem); }
+.card:focus-visible { filter: drop-shadow(0 0 1.1rem #f3914399); }
+.card:hover::before, .card:focus-visible::before { filter: brightness(1.35); }
+/* It sits on the frame, half out of the card, like a thing laid there to be taken. */
+.card .medal { position: absolute; z-index: 1; left: 50%; top: -2.55rem; width: 5.7rem; height: 5.7rem; margin-left: -2.85rem; border-width: .3rem; font-size: 3.2rem; }
+.card.rare .medal { color: #ffe3ad; }
+.card.uncommon .medal { color: #dcefe4; }
+.halo { position: absolute; z-index: -1; left: 50%; top: -6.75rem; width: 14.1rem; height: 14.1rem; margin-left: -7.05rem; background: radial-gradient(closest-side, var(--gleam) 25%, transparent); }
+.card.rare .halo { background: radial-gradient(closest-side, #ffc46b80 20%, transparent), repeating-conic-gradient(#ffd9a03d 0 6deg, transparent 6deg 24deg); -webkit-mask: radial-gradient(closest-side, #000 35%, transparent); mask: radial-gradient(closest-side, #000 35%, transparent); animation: turn 50s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+.card-name { font-family: var(--display); font-weight: 400; font-size: 1.65rem; line-height: 1.15; color: #fff6e6; text-shadow: 0 1px 2px #000; }
+.card .rarity { display: flex; align-items: center; gap: .6rem; margin-top: .4rem; font-size: .9rem; color: var(--light); }
+.card.common .rarity { color: #c9bfad; }
+/* Rarity is counted. The metal only repeats it. */
 .notches { display: flex; gap: .3rem; }
-.notches i { width: .55rem; height: .55rem; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--iron); }
-.notches .on { background: var(--bone); box-shadow: none; }
-.card-name { font-family: var(--display); font-weight: 400; font-size: 1.5rem; line-height: 1.2; }
-.card-change { margin-top: .6rem; font-size: 1.1rem; line-height: 1.45; text-wrap: pretty; }
-.card-more { margin-top: .5rem; line-height: 1.45; color: #d8cfbe; }
-.synergies { display: grid; gap: .35rem; margin-top: auto; padding-top: 1rem; }
+.notches i { width: .5rem; height: .5rem; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--mid); }
+.notches .on { background: linear-gradient(135deg, var(--light), var(--mid)); box-shadow: 0 0 .4rem var(--gleam); }
+.card .rule { flex: none; width: 13rem; height: .8rem; margin: .65rem 0 .75rem; background-size: 16rem .8rem; opacity: .85; }
+.card-change { font-size: 1.1rem; line-height: 1.45; text-wrap: pretty; }
+.card-more { margin-top: .5rem; line-height: 1.45; color: #d8cfbe; text-wrap: pretty; }
+.synergies { display: grid; gap: .4rem; width: 100%; margin-top: auto; padding-top: .9rem; }
 .synergies:empty { display: none; }
-.card-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: .55rem; height: 3.4rem; padding: 0 1.3rem; font-weight: 600; background: #221e1a; }
-.card-foot .icon { color: #d9b878; font-size: 1.1rem; }
+.synergies .synergy { padding: .5rem .65rem; text-align: left; background: #00000059; box-shadow: inset 0 0 0 1px #ffffff0f; }
+.synergies .synergy.active { background: linear-gradient(to right, #94401a73, #94401a26); box-shadow: inset 2px 0 0 var(--ember); }
+/* The plate at the foot says what a press does. */
+.card-foot { position: absolute; left: .62rem; right: .62rem; bottom: .62rem; display: flex; align-items: center; justify-content: center; gap: .55rem; height: 3.1rem; padding: 0 1rem; font-weight: 600; color: #e6dbc6; background: linear-gradient(to bottom, #3a2f2499, #1a1511cc); border-top: 1px solid var(--mid); clip-path: polygon(0 0, 100% 0, 100% calc(100% - .8rem), calc(100% - .8rem) 100%, .8rem 100%, 0 calc(100% - .8rem)); }
+.card-foot .icon { color: #e2bd78; font-size: 1.15rem; }
+.card .number { position: absolute; left: 1.35rem; top: 1.35rem; }
 /* The number that picks this card. A controller has none. */
-.card-foot .number { margin-left: auto; }
 body[data-device="pad"] .number { display: none; }
-.card.selected { transform: translateY(-.6rem); background: #211a14; }
-.card.selected::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--ember); }
-.card.selected .card-foot { color: #fff7ec; background: var(--ember-deep); }
-.card.short .tile, .card.taken .tile { opacity: .6; }
-.card.short .card-foot, .card.taken .card-foot { color: var(--dust); background: #1a1714; }
+.card.selected { transform: translateY(-1rem) scale(1.02); filter: drop-shadow(0 0 1.6rem #f39143b3); }
+.card.selected::before { filter: brightness(1.5); }
+.card.selected .card-foot { color: #fff7ec; border-color: #ffc58c; background: radial-gradient(ellipse 70% 130% at 50% 120%, #ff9d4dcc, transparent), linear-gradient(to bottom, #a34a1c, #6b2a0e); text-shadow: 0 1px 2px #000a; }
+.card.short, .card.taken { filter: saturate(.35) brightness(.72); }
+.card.short:focus-visible, .card.taken:focus-visible { filter: saturate(.5) brightness(.85) drop-shadow(0 0 .8rem #ece4d466); }
 /* Two lines are kept for it, so going from card to card moves nothing. */
 .offer-screen .terms { min-height: 2.9rem; justify-items: center; text-align: center; }
-.arming .card { animation: arm .35s ease-out; }
-@keyframes arm { from { transform: translateY(1rem); opacity: 0; } }
-@media (max-height: 680px) { .card { min-height: 22rem; } }
+@media (max-height: 760px) {
+  .offer-screen { gap: .6rem; padding: .6rem 1.5rem; }
+  .offer-head { grid-template-columns: auto auto; column-gap: 1.6rem; align-items: center; justify-content: center; }
+  .offer-head h2 { grid-column: 1 / -1; justify-self: center; font-size: 2.2rem; }
+  .offer-head .rule { display: none; }
+  .offer-head > p:last-child:nth-child(3) { grid-column: 1 / -1; }
+  .cards { grid-template-columns: repeat(var(--count), minmax(0, 21rem)); }
+  .card { min-height: 21rem; padding: 3.2rem 1.5rem 4.3rem; }
+  .card .rule { margin: .4rem 0 .5rem; }
+  .card-foot { height: 2.7rem; }
+  .synergies { padding-top: .6rem; }
+}

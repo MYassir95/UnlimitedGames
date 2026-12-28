@@ -110,6 +110,16 @@ export function createVaultView(canvas, { onProgress } = {}) {
     return actors.get(id);
   }
 
+  /**
+   * A shader that has been compiled stays for as long as the game runs. The library frees one with the last material
+   * that uses it, so without this every new zone would compile the same shaders again, with the game standing still.
+   */
+  let kept = 0;
+  function keepPrograms() {
+    const { programs } = renderer.info;
+    for (; kept < programs.length; kept += 1) programs[kept].usedTimes += 1;
+  }
+
   function placeCamera(source) {
     const flat = Math.cos(source.pitch) * source.distance;
     forward.set(Math.sin(source.yaw), 0, Math.cos(source.yaw));
@@ -260,6 +270,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       drawEffects?.(batch);
       if (post) post.render(scene, camera);
       else renderer.render(scene, camera);
+      keepPrograms();
     },
     dispose() {
       disposed = true;

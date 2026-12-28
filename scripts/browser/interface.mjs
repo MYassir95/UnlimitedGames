@@ -2,7 +2,7 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['pause', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
   .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
@@ -15,6 +15,8 @@ const besideEnemy = (data, rest) => {
 /** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
 const STAGES = {
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
+  /** A tree with something learnt, something within reach and something out of it. */
+  learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
   /** The wordiest cards there are, one of them with a pairing at work: if these fit, all do. */
   offer({ player, zone }, { treasure }) {
     Object.assign(player, treasure, { items: ['coal'] });
@@ -77,6 +79,7 @@ const fight = async (page, state) => { if (!await page.evaluate(fightUntil, stat
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
+  async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },
   async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
   async trader(page) { await page.button(/trader|merchant|shop/i); await page.press('KeyG'); await screen(page, 'offer'); },
   async cooldown(page) { await cast(page, 'skill1', 0.9); await cast(page, 'skill2', 1.4); },

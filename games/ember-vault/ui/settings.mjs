@@ -59,17 +59,17 @@ export function createSettings({ session, controls, presentation, version }) {
     let list = controlsList();
     const redraw = () => { const next = controlsList(); list.replaceWith(next); list = next; };
     refreshList = () => { if (list.isConnected) redraw(); };
-    openScreen("settings", { label: "Settings", back, class: "settings-screen" },
-      el("header", { class: "bar" }, el("h2", {}, "Settings"), button("Back", back, { class: "quiet", data: { start: "" } }, prompt("back"), "Back")),
+    openScreen("settings", { label: "Settings", back, class: "settings-screen veiled" },
+      el("header", { class: "bar" }, el("h2", { class: "metal" }, "Settings"), button("Back", back, { class: "quiet", data: { start: "" } }, prompt("back"), "Back")),
       el("div", { class: "settings-body" },
-        el("div", { class: "settings-group" },
+        el("div", { class: "settings-group slab" },
           el("h3", {}, "Sound"), volume("Music", "musicVolume"), volume("Effects", "effectsVolume"),
           choice("Sound", [[false, "On"], [true, "Mute all sound"]], () => preferences.muted, (muted) => { preferences.muted = muted; audio.apply(preferences); }),
           el("h3", {}, "Picture"),
           choice("Quality", [[true, "High quality"], [false, "Low quality"]], () => preferences.highEffects, setQuality),
           el("p", { class: "aside" }, "Low quality turns off shadows, bloom and debris, for modest laptops."),
           el("p", { class: "version" }, `Version ${version}`)),
-        el("div", { class: "settings-group" },
+        el("div", { class: "settings-group slab" },
           el("h3", {}, "Controls"),
           choice("Movement", Object.entries(LAYOUTS).map(([id, { label }]) => [id, label]), () => preferences.controls, (id) => { setControls(id); redraw(); }),
           list)));

@@ -73,6 +73,13 @@ const STYLES = {
     ash: { form: "chip", solid: 1, speed: [0.1, 0.45], spread: 1.4, life: [0.7, 1.2], size: [0.034, 0.02], lift: 0.8, drag: 0.7, jitter: 0.25, color: "#4a4541", opacity: 0.85 },
   }),
 };
+/** Gaining a level: light stands on the hero for a moment, and embers rise out of the ground around it. */
+const ASCEND = { life: 1.1, warm: [1, 0.74, 0.36], pale: [1, 0.93, 0.76], up: { x: 0, y: 1, z: 0 },
+  ...styled({
+    motes: { speed: [0.3, 1.1], spread: 1.5, count: 40, life: [0.7, 1.5], size: [0.045, 0.012], lift: 3.4, drag: 1.1, jitter: 0.7, color: "#ffe6ae", cool: "#d2541c", opacity: 1 },
+    ring: { ...dust, count: 14, speed: [2.5, 4.5], spread: 3.2, size: [0.3, 0.9], life: [0.5, 0.9], jitter: 0.3, color: "#c7a878", opacity: 0.6 },
+    flash: { size: [0.7, 2.4], life: [0.4, 0.4], color: "#ffd790", opacity: 0.75 },
+  }) };
 const MAX_STRIKE_SPOTS = 22;
 
 const SWING = { color: "#c9d2da", opacity: 0.36, tipColor: "#fff6e6", tipOpacity: 1, tipWidth: 0.075 };
@@ -118,6 +125,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   let swinging = false;
   let blade = null;
   let roll = null;
+  let ascent = null;
 
   function bladeNow() {
     const weapon = weaponOf();
@@ -226,6 +234,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
     }),
+    on("rpg:level:up", ({ ownerId }) => {
+      const hero = ownerId === "hero" && poseOf("hero");
+      if (!hero) return;
+      ascent = 0;
+      particles.emit(ASCEND.flash, { x: hero.x, y: 1.1, z: hero.z });
+      particles.emit(ASCEND.ring, { x: hero.x, y: 0.12, z: hero.z });
+      particles.emit(ASCEND.motes, { x: hero.x, y: 0.4, z: hero.z });
+    }),
     on("vault:enemy:death", ({ id }) => deaths.set(id, { landed: false, next: 0.2 })),
   ];
 
@@ -282,6 +298,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         if (!pose || pose.attack < CUT.to) swinging = false;
       }
       if (roll) updateRoll(dt);
+      if (ascent !== null && (ascent += dt) >= ASCEND.life) ascent = null;
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { alpha = 1, projectiles = [] } = {}) {
@@ -292,6 +309,12 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const next = pose && pose.attack >= CUT.to && pose.attack <= CUT.from ? bladeNow() : null;
       if (next) pushBlade(next);
       swing.write(batch, SWING);
+      const risen = ascent === null ? null : poseOf("hero", alpha);
+      if (risen) {
+        const part = ascent / ASCEND.life, light = Math.min(1, part * 14) * (1 - part) ** 2;
+        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, ASCEND.warm, 0.5 * light, 0, ASCEND.up);
+        batch.sprite(risen.x, 2.8, risen.z, 0.2 - part * 0.12, 4.6, ASCEND.pale, 0.9 * light, 0, ASCEND.up);
+      }
       for (const projectile of projectiles) {
         const { kind, x, z, dx, dz } = projectile, y = projectileHeight(projectile);
         if (kind === "ranger") batch.sprite(x - dx * 0.55, y, z - dz * 0.55, 0.032, 0.7, [0.86, 0.83, 0.75], 0.32, 0, { x: dx, y: 0, z: dz });
@@ -308,7 +331,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       swing.clear();
       deaths.clear();
       swinging = false;
-      roll = null;
+      roll = ascent = null;
     },
     setEnabled(value) {
       enabled = Boolean(value);
