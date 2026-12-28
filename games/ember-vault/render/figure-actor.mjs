@@ -214,7 +214,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     const wanted = active ? smoothstep(progress, 0, fade[0]) * (1 - smoothstep(progress, fade[1], hostile ? 2 : 1)) : 0;
     attackWeight = first ? wanted : attackWeight + clamp(wanted - attackWeight, -dt * 16, dt * 24);
     // A loosed arrow is gone from the hand until the next one is drawn.
-    if (figure.arrow) named.weapon.scale.setScalar(attacking && progress > 0.5 && progress < 0.86 ? 1e-3 : 1);
+    if (figure.arrow) named.weapon.scale.setScalar(attacking && (hostile ? progress > 1.5 && progress < 1.87 : progress > 0.5 && progress < 0.86) ? 1e-3 : 1);
     if (attackWeight <= 0) return;
     const frame = active ? frameAt(keys, progress) : frameAt(keys, hostile ? 2 : 1);
     puppet.lay(clip, frame, [attackWeight * (1 - moving), attackWeight, attackWeight]);

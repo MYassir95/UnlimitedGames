@@ -104,8 +104,8 @@ function aimArea(state, enemy, target) {
     if (distance > 0.001) { area.dx = x / distance; area.dz = z / distance; }
     if (atTarget) { area.x = target.x; area.z = target.z; }
   }
-  // The area stays with an enemy that is knocked back, until it leaps.
-  if (!atTarget && state.windup > PLAYER_IMPACT_DELAY) { area.x = enemy.x; area.z = enemy.z; }
+  // Once fixed, knockback cannot slide a warned blow back over a fleeing hero.
+  if (!atTarget && state.windup > PLAYER_IMPACT_DELAY && !isCommitted(state)) { area.x = enemy.x; area.z = enemy.z; }
 }
 
 function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
@@ -124,10 +124,11 @@ function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
 export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.windup > 0) {
-    state.windup = Math.max(0, state.windup - dt);
+    state.windup = state.windup <= dt + 1e-9 ? 0 : state.windup - dt;
+    if (Math.abs(state.windup - DODGE_CUE) < 1e-9) state.windup = DODGE_CUE;
     aimArea(state, enemy, target);
     if (state.windup === 0) { state.recovery = state.attack.recovery; return "impact"; }
-    if (state.windup > PLAYER_IMPACT_DELAY || state.animated) return null;
+    if (state.windup > PLAYER_IMPACT_DELAY + (state.attack.projectile?.flight ?? 0) + 1e-9 || state.animated) return null;
     state.animated = true;
     const { leap } = state.attack;
     state.leap = leap === "target" ? Math.hypot(state.area.x - enemy.x, state.area.z - enemy.z) : leap ?? 0;
@@ -142,16 +143,22 @@ export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, can
     return null;
   }
   if (!canStart || state.cooldown > 0) return null;
+  const index = nextAttackIndex(state, attacks, enemy, target);
+  if (index < 0) return null;
+  state.last = index;
+  beginEnemyAttack(state, attacks[index], enemy, target);
+  return "start";
+}
+
+export function nextAttackIndex(state, attacks, enemy, target) {
   const distance = Math.hypot(target.x - enemy.x, target.z - enemy.z);
   // Attacks come round in a fixed order, skipping those that do not suit the distance, so they can be learnt.
   for (let i = 1; i <= attacks.length; i++) {
     const index = (state.last + i) % attacks.length, attack = attacks[index];
     if (distance < (attack.from ?? 0) || distance > attack.reach) continue;
-    state.last = index;
-    beginEnemyAttack(state, attack, enemy, target);
-    return "start";
+    return index;
   }
-  return null;
+  return -1;
 }
 
 /** How far a leaping enemy moves in this step, so that it arrives as the blow lands. */

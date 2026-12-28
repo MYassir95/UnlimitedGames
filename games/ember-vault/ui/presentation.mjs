@@ -152,8 +152,8 @@ export function createPresentation({ session, view }) {
     const { hero, enemies, enemyAttacks, aim, dodge } = session.world, step = paced || dt;
     gestures = greet(dt);
     for (const enemy of enemies) {
-      const area = !dying && enemyAttacks.get(enemy.id)?.area;
-      const yaw = enemy.asleep ? Math.PI : area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
+      const state = !dying && enemyAttacks.get(enemy.id), area = state?.area;
+      const yaw = enemy.asleep ? Math.PI : area ? Math.atan2(area.dx, area.dz) : state?.yaw ?? Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, step);
     }
     const met = director.scene === "guardian" && actorOf(roar.id);

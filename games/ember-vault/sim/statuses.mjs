@@ -1,5 +1,6 @@
 import { cancelPlayerAttack } from "../combat.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
+import { leaveAttack } from "./enemies.mjs";
 
 /** Whoever takes more than one blow to stagger takes this much more the next time, so that no build holds a guardian down. */
 const HARDENS = 1.25;
@@ -11,7 +12,7 @@ function interrupt(world, status) {
     cancelPlayerAttack(world.playerAttack);
     world.controls.bufferedAttack = false;
     world.dodge.wanted = 0;
-  } else world.enemyAttacks.delete(targetId);
+  } else leaveAttack(world, world.actors.get(targetId));
   world.bus.emit("vault:stagger", { ...status });
 }
 

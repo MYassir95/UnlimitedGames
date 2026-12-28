@@ -8,7 +8,7 @@
  * - `at: "target"` places the shape on the player instead of on the enemy.
  * - `leap` carries the enemy that many metres forward just before the hit, or onto the shape with `leap: "target"`.
  * - `chain` names the attack that follows at once, whatever the distance.
- * - `projectile: { kind, speed, range }` fires along the locked direction in place of a melee hit.
+ * - `projectile.flight` is part of the warning. Release before impact, keeping the locked line until contact.
  *
  * Shapes are in metres, facing +z. A player whose position is inside is hit, and the warning draws the same shape:
  * - circle: `radius`, optionally repeated at `points`
@@ -24,6 +24,26 @@ export const ENEMY_ATTACKS = {
   ] },
   cultist: { behaviour: "chase", rest: 0.6, attacks: [
     { id: "lunge", swing: "cleave", windup: 0.7, track: 0.35, recovery: 0.9, reach: 3.4, damage: 1.5, leap: 2.8, shape: { type: "line", length: 3.9, width: 1.1 } },
+  ] },
+  archer: { behaviour: "skirmish", rest: 1.4, attacks: [
+    { id: "arrow", swing: "shoot", windup: 1.35, track: 0.75, recovery: 0.7, reach: 10, damage: 1.35,
+      projectile: { kind: "ranger", range: 12, flight: 0.2 }, shape: { type: "line", length: 12, width: 1.2 } },
+  ] },
+  acolyte: { behaviour: "keepAway", rest: 1.1, attacks: [
+    { id: "seal", swing: "ritual", windup: 1.45, track: 0.65, recovery: 1, reach: 9, damage: 1.6,
+      at: "target", shape: { type: "circle", radius: 2 } },
+  ] },
+  bulwark: { behaviour: "advance", rest: 0.65, attacks: [
+    { id: "shove", swing: "shove", windup: 0.85, track: 0.25, recovery: 1.3, reach: 2.2, damage: 1.25,
+      leap: 0.75, shove: 2.1, shape: { type: "cone", radius: 2.65, angle: 110 * DEGREE } },
+  ] },
+  stalker: { behaviour: "prowl", rest: 1.6, attacks: [
+    { id: "pounce", swing: "leap", windup: 1.05, track: 0.55, recovery: 0.85, reach: 6.5, damage: 1.65,
+      at: "target", leap: "target", shape: { type: "circle", radius: 1.7 } },
+  ] },
+  bearer: { behaviour: "trudge", rest: 0.6, attacks: [
+    { id: "burst", swing: "burst", windup: 1.4, track: 0, recovery: 1, reach: 2.75, damage: 1.9,
+      friendlyFire: 2, shape: { type: "circle", radius: 3.3 } },
   ] },
   elite: { behaviour: "chase", rest: 0.4, attacks: [
     { id: "sweep", swing: "cleave", windup: 0.65, track: 0.25, recovery: 0.8, reach: 2, damage: 1.4, shape: { type: "cone", radius: 2.5, angle: 200 * DEGREE } },
@@ -56,7 +76,7 @@ export function enemyKind(enemy) {
   return packKind(enemy.id, enemy.elite);
 }
 
-/** Preserve the original mixture for new packs until a pack specifies its own kinds. */
+/** The original mixture, for older saves and layouts without ranks. */
 export function packKind(id, elite) {
   if (elite) return "elite";
   let hash = 0;

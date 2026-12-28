@@ -1,58 +1,174 @@
 import { aimDirection } from "../aim.mjs";
 import { packKind } from "../attacks.mjs";
-import { areaHits, clearLine, createEnemyAttack, isAttacking, leapStep, moveFar, updateEnemyAttack } from "../combat.mjs";
+import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
+import { openLane, stepEnemy } from "./behaviours.mjs";
+
+const STRENGTH = {
+  archer: { hp: 0.8, speed: 1.65 },
+  acolyte: { hp: 0.65, speed: 1.15 },
+  bulwark: { hp: 1.25, speed: 0.8 },
+  stalker: { hp: 0.9, speed: 2.6 },
+  bearer: { hp: 0.75, speed: 1.1 },
+  elite: { hp: 1.6, damage: 1.3, xp: 20 },
+  champion: { hp: 5, damage: 1.5, xp: 40 },
+};
 
 /** The one place an enemy's strength comes from, wherever it appears. */
-export function createEnemy({ id, elite = false, kind = packKind(id, elite), point, level, multiplier }) {
-  const hp = (25 + level * 8) * multiplier * (elite ? 1.6 : 1);
+export function createEnemy({ id, elite = false, kind = packKind(id, elite), point, level, multiplier, champion = false }) {
+  const scale = STRENGTH[champion ? "champion" : kind] ?? {};
+  const hp = (25 + level * 8) * multiplier * ((scale.hp ?? 1) + (champion ? level : 0));
   return { id, kind, x: point.x, z: point.z, hp, maxHp: hp,
-    damage: (5 + level * 2) * multiplier * (elite ? 1.3 : 1), speed: 1.15 + level * 0.1,
-    xp: elite ? 20 : 12, timer: 0.8, elite };
+    damage: (5 + level * 2) * multiplier * (scale.damage ?? 1), speed: (1.15 + level * 0.1) * (scale.speed ?? 1),
+    xp: scale.xp ?? 12, timer: 0.8, elite, ...(champion && { champion, staggerLimit: 45 }) };
 }
 
-function strike(world, enemy, { attack, area }) {
+/** The shield is tied to the same facing as the figure. Heavy blows still build stagger through a block. */
+export function guardBlow(world, enemy, { direction, statuses, status }) {
+  if (status || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger") || enemy.kind !== "bulwark") return false;
+  const state = world.enemyAttacks.get(enemy.id), face = state?.area;
+  const yaw = face ? Math.atan2(face.dx, face.dz) : state?.yaw ?? Math.atan2(world.hero.x - enemy.x, world.hero.z - enemy.z);
+  const x = Math.sin(yaw), z = Math.cos(yaw);
+  const incoming = direction ?? aimDirection(world.hero, enemy, { x: -x, z: -z });
+  if (x * incoming.x + z * incoming.z > -0.5) return false;
+  for (const effect of statuses ?? []) if (effect.kind === "stagger") world.statuses.apply(enemy.id, effect);
+  world.hitStop.impact();
+  world.bus.emit("vault:enemy:block", { id: enemy.id, x: enemy.x + x * 0.55, z: enemy.z + z * 0.55, dx: x, dz: z });
+  return true;
+}
+
+/** A loose arrow or a lit basket keeps its warning even if the owner falls. */
+export function leaveAttack(world, enemy) {
+  const { enemyAttacks, kinds, fuses } = world, state = enemyAttacks.get(enemy.id);
+  enemyAttacks.delete(enemy.id);
+  const burst = enemy.hp <= 0 && enemy.kind === "bearer" && !state?.spent;
+  if (state?.windup > 0 && (state.loosed || burst)) {
+    state.detached = enemy.id;
+    enemyAttacks.set(`loose:${enemy.id}`, state);
+  } else if (burst) {
+    fuses.push({ enemy, attack: kinds.bearer.attacks[0], x: enemy.x, z: enemy.z });
+  }
+}
+
+function fire(world, enemy, { attack, area }) {
+  const { projectile } = attack;
+  const { x, z, dx, dz } = area;
+  const start = projectile.flight ? 0.6 : 0;
+  world.shoot({ speed: 0, ...projectile, team: "enemy", attackerId: enemy.id, attack: attack.id,
+    x: x + dx * start, z: z + dz * start, dx, dz, damage: enemy.damage * attack.damage,
+    ...(projectile.flight && { lane: { ...area }, range: projectile.range - start }) });
+}
+
+function strike(world, enemy, state) {
+  const { attack, area } = state;
+  world.lastBlow = world.time;
   world.bus.emit("vault:attack:strike", { attackerId: enemy.id, attack: attack.id, boss: Boolean(enemy.boss), area: { ...area } });
   if (attack.projectile) {
-    world.shoot({ ...attack.projectile, team: "enemy", attackerId: enemy.id, attack: attack.id,
-      x: enemy.x, z: enemy.z, dx: area.dx, dz: area.dz, damage: enemy.damage * attack.damage });
+    if (!state.loosed) fire(world, enemy, state);
     return;
   }
+  const amount = enemy.damage * attack.damage;
   if (areaHits(world.floor, area, world.hero)) {
-    world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount: enemy.damage * attack.damage });
+    const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount });
+    if (hit && attack.shove) moveFar(world.hero, { x: area.dx, z: area.dz }, attack.shove, world.move, world.zone.arenaLocked);
+  }
+  if (attack.friendlyFire) {
+    state.spent = true;
+    for (const other of world.enemies) {
+      if (other !== enemy && other.hp > 0 && areaHits(world.floor, area, other)) {
+        world.hit({ targetId: other.id, attackerId: enemy.id, attack: attack.id, amount: amount * attack.friendlyFire });
+      }
+    }
+    if (enemy.hp > 0) world.hit({ targetId: enemy.id, attackerId: enemy.id, attack: attack.id, amount: enemy.hp });
+  }
+}
+
+function announce(world, enemy, state) {
+  delete state.waypoint;
+  delete state.waiting;
+  state.loosed = false;
+  state.retreat = 0.9;
+  state.hunt = 0;
+  world.bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: state.attack.id,
+    windup: state.windup, x: enemy.x, z: enemy.z });
+}
+
+function advance(world, enemy, state, dt, kind) {
+  const event = updateEnemyAttack(state, dt, { ...kind, enemy, target: world.hero, canStart: false });
+  enemy.timer = state.cooldown;
+  if (event === "start") announce(world, enemy, state);
+  if (event === "swing") world.bus.emit("vault:attack:swing", { attackerId: enemy.id, attack: state.attack.id });
+  if (state.attack?.projectile?.flight && !state.loosed && state.windup <= state.attack.projectile.flight + 1e-9) {
+    state.loosed = true;
+    fire(world, enemy, state);
+  }
+  const leap = leapStep(state, dt);
+  if (leap && !world.statuses.get(enemy.id, "root")) {
+    const direction = state.attack.leap === "target" ? aimDirection(enemy, state.area, state.area) : { x: state.area.dx, z: state.area.dz };
+    moveFar(enemy, direction, leap, (actor, x, z) => stepEnemy(world, actor, x, z));
+  }
+  if (event === "impact") strike(world, enemy, state);
+}
+
+/** Reserve impact times, not start times. Leave a roll between them even for a long cast followed by a quick rake.
+ * Oldest ready goes first so a short attack can never be starved by the back rank. */
+function takeTurns(world, ready) {
+  const { enemyAttacks, fuses, time, hero } = world;
+  let next = world.lastBlow, slots = world.floor.floor === 1 ? 2 : 3;
+  for (const state of enemyAttacks.values()) if (state.windup > 0) {
+    slots--;
+    next = Math.max(next, time + state.windup);
+  }
+  const fits = (attack) => slots > 0 && time + attack.windup >= next + DODGE.cooldown + 0.05 - 1e-9;
+  while (fuses.length && fits(fuses[0].attack)) {
+    const { enemy, attack, x, z } = fuses.shift();
+    const state = { detached: enemy.id, attack, windup: attack.windup, area: { x, z, dx: 0, dz: 1, shape: attack.shape } };
+    enemyAttacks.set(`loose:${enemy.id}`, state);
+    announce(world, enemy, state);
+    next = time + state.windup;
+    slots--;
+  }
+  ready.sort((a, b) => a.state.waiting - b.state.waiting);
+  for (const { enemy, state, kind, attack } of ready) {
+    if (enemy.hp <= 0 || !enemyAttacks.has(enemy.id)) continue;
+    if (!fits(attack) || fuses.length) break;
+    updateEnemyAttack(state, 0, { ...kind, enemy, target: hero, canStart: true });
+    announce(world, enemy, state);
+    next = time + state.windup;
+    slots--;
   }
 }
 
 export function updateEnemies(world, dt) {
-  const { bus, enemies, hero, enemyAttacks, behaviours, kinds } = world;
+  const { enemies, hero, enemyAttacks, behaviours, kinds } = world, ready = [];
+  for (const [id, state] of enemyAttacks) if (state.detached) {
+    state.windup -= dt;
+    if (state.windup > 1e-9) continue;
+    enemyAttacks.delete(id);
+    strike(world, world.actors.get(state.detached), state);
+  }
   for (const enemy of enemies) {
+    if (hero.hp <= 0) return;
     if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked) || world.statuses.get(enemy.id, "stagger") || enemy.asleep) continue;
     if (enemy.rise > 0) { enemy.rise = Math.max(0, enemy.rise - dt); continue; }
     const distance = Math.hypot(hero.x - enemy.x, hero.z - enemy.z);
     let state = enemyAttacks.get(enemy.id);
-    if (distance > 16 && !enemy.boss && !isAttacking(state)) continue;
+    if (!enemy.boss && (distance > 16 || world.zone.arenaLocked) && !isAttacking(state)) continue;
     if (!state) {
       state = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, state);
     }
-    const { behaviour, rest, attacks } = kinds[enemy.kind];
-    const speed = enemy.speed * world.statuses.speed(enemy.id);
-    if (!isAttacking(state) && speed > 0) {
-      behaviours[behaviour]({ world, enemy, state, distance, speed, dt });
+    const kind = kinds[enemy.kind];
+    if (isAttacking(state)) {
+      advance(world, enemy, state, dt, kind);
+      continue;
     }
-    const event = updateEnemyAttack(state, dt, { attacks, rest, enemy, target: hero, canStart: clearLine(world.floor, enemy, hero) });
-    enemy.timer = state.cooldown;
-    if (event === "start") {
-      delete state.waypoint;
-      bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: state.attack.id,
-        windup: state.windup, x: enemy.x, z: enemy.z });
-    }
-    if (event === "swing") bus.emit("vault:attack:swing", { attackerId: enemy.id, attack: state.attack.id });
-    const leap = leapStep(state, dt);
-    if (leap && !world.statuses.get(enemy.id, "root")) {
-      const direction = state.attack.leap === "target" ? aimDirection(enemy, state.area, state.area) : { x: state.area.dx, z: state.area.dz };
-      moveFar(enemy, direction, leap, world.move, Boolean(enemy.boss));
-    }
-    if (event === "impact") strike(world, enemy, state);
-    if (hero.hp <= 0) break;
+    state.cooldown = enemy.timer = Math.max(0, state.cooldown - dt);
+    const speed = enemy.speed * world.statuses.speed(enemy.id), lane = openLane(world, enemy, distance);
+    const willing = !speed || behaviours[kind.behaviour]({ world, enemy, state, distance, speed, dt, lane }) !== false;
+    const index = willing && lane && !state.cooldown ? nextAttackIndex(state, kind.attacks, enemy, hero) : -1;
+    if (index < 0) { delete state.waiting; continue; }
+    state.waiting ??= world.time;
+    ready.push({ enemy, state, kind, attack: kind.attacks[index] });
   }
+  if (hero.hp > 0 && (ready.length || world.fuses.length)) takeTurns(world, ready);
 }
