@@ -5,7 +5,7 @@ import { installFixtures } from './fixtures.mjs';
 import { homeMoments, shootHome, shootRun } from './interface.mjs';
 
 // Screens with nothing happening in them are taken at rest: no entrance half done, no camera on its way.
-const atRest = ['title', ...homeMoments, 'preparation', 'tree', 'pause', 'offer', 'trader', 'death', 'victory'];
+const atRest = ['title', ...homeMoments, 'preparation', 'tree', 'lesson', 'pause', 'offer', 'trader', 'death', 'victory'];
 
 function frameTimes(count) {
   return new Promise((resolve) => {
@@ -74,14 +74,16 @@ export function stageEncounter(saved, moment) {
   return run;
 }
 
-async function restore(page, url, staged, config) {
+/** The game tells a new player things once. Pictures leave them out, except the one of a lesson. */
+async function restore(page, url, staged, config, { hints = false } = {}) {
   await page.open(new URL(url).origin);
-  await page.evaluate((run) => {
+  await page.evaluate((run, told) => {
     const key = 'unlimitedgames:ember-vault';
     const save = JSON.parse(localStorage.getItem(key));
     save.slots['roguelike:run'] = run;
+    save.slots.preferences = { ...save.slots.preferences, hints: told };
     localStorage.setItem(key, JSON.stringify(save));
-  }, staged);
+  }, staged, hints);
   await page.open(url);
   await continueRun(page);
   await camera(page, config);
@@ -132,5 +134,5 @@ export async function shootVault(page, url, config) {
   for (const moment of ['combat', 'guardian']) {
     if (moments.includes(moment)) await encounter(page, url, saved, moment, config);
   }
-  await shootRun(page, saved, config, { capture, restore: (staged) => restore(page, url, staged, config) });
+  await shootRun(page, saved, config, { capture, restore: (staged, options) => restore(page, url, staged, config, options) });
 }

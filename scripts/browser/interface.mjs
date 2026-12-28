@@ -2,7 +2,7 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['lesson', 'pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
   .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
@@ -14,6 +14,11 @@ const besideEnemy = (data, rest) => {
 
 /** Each changes a copy of the starting checkpoint. `spots` are points of the saved floor. */
 const STAGES = {
+  /** Near enough for the first enemy to matter, and too far for its blow. */
+  lesson(data) {
+    const { x, z } = nearest(data);
+    Object.assign(data.player, { x, z: z - 5 });
+  },
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
   /** A tree with something learnt, something within reach and something out of it. */
   learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
@@ -78,6 +83,7 @@ const fight = async (page, state) => { if (!await page.evaluate(fightUntil, stat
 
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
+  lesson: (page) => page.wait('the lesson', () => page.evaluate(() => Boolean(document.querySelector('.lesson:not([hidden])')))),
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },
   async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
@@ -113,7 +119,7 @@ export async function shootRun(page, saved, config, { restore, capture }) {
   if (!wanted.length) return;
   const spots = await page.evaluate(floorSpots, saved);
   for (const moment of wanted) {
-    await restore(stageInterface(saved, moment, spots));
+    await restore(stageInterface(saved, moment, spots), { hints: moment === 'lesson' });
     await ACTIONS[moment]?.(page);
     await capture(page, config, moment);
   }

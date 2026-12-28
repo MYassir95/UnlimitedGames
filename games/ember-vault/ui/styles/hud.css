@@ -2,7 +2,7 @@
 #hud { --inset: max(1.2rem, calc((100vw - 195vh) / 2)); position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 .5rem #000b; }
 #hud button { pointer-events: auto; text-shadow: none; }
 /* Cards lie over the fight, and what they change stays in sight. Any other screen has the window to itself. */
-#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, #hint, .message, .arrival, .standing, .slots) { visibility: hidden; }
+#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, .message, .arrival, .standing, .slots) { visibility: hidden; }
 /* Bars are cast metal with something alive in them: a worn rim, a dark bed, and light along the top of the fill. */
 .trough { position: relative; height: var(--thick); background: linear-gradient(to bottom, #050404f2, #1a1512e6); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px #6b5a42, 0 0 0 3.5px #000, 0 -1px 0 3px #c9ab7a59, 0 .3rem .9rem #000b; overflow: hidden; }
 .trough i { position: absolute; inset: 0; transform: scaleX(var(--fill)); transform-origin: var(--from, left); }
@@ -76,7 +76,18 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .statuses [data-state="waiting"] { color: var(--dust); }
 .statuses [data-state="waiting"] .icon { color: inherit; }
 .statuses [data-state="broken"] { color: #f0d9a8; }
-.lesson { max-width: 27rem; padding: .7rem 1rem; line-height: 1.45; text-align: center; text-wrap: balance; background: linear-gradient(to bottom, #2b1d17f5, #120d0af5); box-shadow: 0 0 0 1px #000, 0 0 0 2px #b0785f, 0 0 0 3px #000, 0 .3rem 1rem #000a; }
+/* What a new player is told, once. Its keys stand in the sentence. */
+.lesson { display: flex; align-items: center; gap: 1.2rem; max-width: 31rem; padding: .75rem 1.2rem; line-height: 1.55; text-align: center; background: linear-gradient(to bottom, #2b231cf5, #120e0bf5); box-shadow: 0 0 0 1px #000, 0 0 0 2px #8a7047, 0 0 0 3px #000, 0 .3rem 1.2rem #000b; animation: told .4s ease-out; transition: box-shadow .25s; }
+@keyframes told { from { opacity: 0; transform: translateY(.6rem); } }
+.lesson p { text-wrap: balance; }
+.lesson b { display: block; font-size: 1.06rem; color: #fff3df; }
+.lesson .prompt { margin: 0 .12rem; }
+.lesson p:has(.step) { display: flex; gap: 1.3rem; white-space: nowrap; }
+.lesson button { flex: none; padding: .4rem .8rem; background: #332b23; box-shadow: inset 0 0 0 1px #6b5a42; }
+/* Done as told: it lights up for a moment before it goes. */
+.lesson[data-followed] { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.6rem #f3914380; }
+/* No controller button presses it. Walking and striking put it away. */
+body[data-device="pad"] .lesson button { display: none; }
 /* A ward cases the bar in steel, and its amount stands before the health it protects. */
 .ward { display: flex; align-items: center; gap: .3rem; margin-right: auto; color: #dbe6ec; }
 .bar-health .ward b { font-size: 1.2rem; }
@@ -140,15 +151,6 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .near-button { display: flex; align-items: center; gap: .7rem; padding: .65rem 1.2rem .65rem .8rem; background: radial-gradient(ellipse 80% 90% at 50% 115%, #94401ab3, transparent), linear-gradient(to bottom, #2b2019f5, #120d0af5); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.3rem #f3914359; }
 .near-button b { font: 400 1.2rem var(--display); }
 .near-button .prompt { font-size: .9rem; }
-#hint { position: absolute; left: 50%; bottom: 9.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1.2rem; padding: .6rem .7rem .6rem 1.2rem; background: linear-gradient(to bottom, #241e19f2, #100d0bf2); box-shadow: 0 0 0 1px #000, 0 0 0 2px #6b5a42, 0 0 0 3px #000, 0 .3rem 1rem #000a; }
-#hint p { display: flex; gap: 1.2rem; white-space: nowrap; }
-#hint span { display: inline-flex; align-items: center; gap: .45rem; }
-#hint button { padding: .4rem .8rem; background: #2b2621; }
-/* No controller button presses it. The first dodge puts the hint away. */
-body[data-device="pad"] #hint { padding-right: 1.1rem; }
-body[data-device="pad"] #hint button { display: none; }
-.near:not([hidden]) ~ #hint { bottom: 13.4rem; }
-#hud[data-lesson] #hint { visibility: hidden; }
 .near:not([hidden]) ~ .standing .lesson { margin-bottom: 3.8rem; }
 
 @media (max-width: 1180px) {

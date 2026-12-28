@@ -1,0 +1,85 @@
+import { inTheFight } from "./director.mjs";
+import { standingState } from "./hud-state.mjs";
+
+/** Below this share of health the player is told that it does not come back by itself. */
+const HURT = 0.4;
+/** Metres walked before the keys for walking have been understood. */
+const WALKED = 4;
+/** Seconds a lesson stays at least, so nothing flashes up unread, that it stays after it was followed, and between two of them. */
+export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
+
+/**
+ * What a new player is told, each thing once and when it first matters. When several apply, the first here is shown.
+ * `when` and `until` read the facts of `createObserver`. A lesson ends when the player has done what it asks (`until`),
+ * after `stay` seconds, or when it is put away. `yields` gives its place to any other.
+ */
+export const LESSONS = [
+  { id: "silence", stay: 8, when: ({ silent }) => silent },
+  { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
+  { id: "hurt", stay: 8, when: ({ health }) => health < HURT },
+  { id: "stagger", stay: 9, when: ({ stagger }) => stagger > 0 },
+  { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
+  { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), until: ({ cast }) => cast.has("skill1") || cast.has("skill2") },
+  { id: "points", stay: 14, when: ({ points, fighting, guardian }) => points > 0 && !fighting && !guardian, until: ({ spent }) => spent },
+  { id: "basics", stay: Infinity, yields: true, when: () => true, until: ({ walked, struck }) => walked > WALKED && struck },
+];
+
+/** Keeps the facts that lessons turn on: some hold right now, others are whether the player has ever done something. */
+export function createObserver(bus) {
+  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0 };
+  let at = null, points = 0;
+  bus.on("vault:evaded", () => { done.evades++; });
+  bus.on("vault:skill:land", ({ slot }) => { done.cast.add(slot); });
+  bus.on("vault:attack:start", ({ attackerId }) => { if (attackerId === "hero") done.struck = true; });
+  bus.on("vault:zone:entered", () => { at = null; points = 0; });
+  return (world) => {
+    const { hero, zone, stats, skills, statuses } = world, foes = inTheFight(world);
+    if (at) done.walked += Math.hypot(hero.x - at.x, hero.z - at.z);
+    at = { x: hero.x, z: hero.z };
+    if (hero.points < points) done.spent = true;
+    points = hero.points;
+    const ready = (slot) => Boolean(skills.table[slot]?.land) && hero.focus >= skills.table[slot].cost && !skills.cooldowns[slot];
+    const guardian = zone.arenaLocked && zone.boss.hp > 0;
+    return {
+      ...done, points, guardian, fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
+      stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent,
+      skill: ["skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
+    };
+  };
+}
+
+/** Which lesson is on screen. `seen` is kept with the preferences, and `learnt` is called whenever it gains one. */
+export function createLessonPlan({ seen, learnt = () => {} }) {
+  let current = null, shown = 0, followed = null, rest = 0;
+
+  function end({ keep = true } = {}) {
+    if (!current) return;
+    if (keep) { seen()[current.id] = true; learnt(current.id); }
+    current = followed = null;
+    rest = BREAK;
+  }
+  const next = (facts, lessons = LESSONS) => lessons.find(({ id, when, until }) => !seen()[id] && !until?.(facts) && when(facts));
+
+  return {
+    get current() { return current?.id ?? null; },
+    /** The player has just done what the lesson asked. It stays a moment to say so. */
+    get followed() { return followed !== null; },
+    dismiss: () => end(),
+    /** A lesson cut short by a new floor or a fall is not learnt, and comes again. */
+    clear() { end({ keep: false }); rest = 0; },
+    update(dt, facts) {
+      if (current) {
+        shown += dt;
+        followed ??= current.until?.(facts) ? shown : null;
+        const over = followed === null ? shown >= current.stay : shown >= Math.max(LEAST, followed + LEARNT);
+        const urgent = current.yields && next(facts, LESSONS.filter((lesson) => lesson !== current));
+        if (urgent) { end(); rest = 0; } else if (over) end();
+      } else rest = Math.max(0, rest - dt);
+      if (!current && !rest) {
+        current = next(facts) ?? null;
+        shown = 0;
+        followed = null;
+      }
+    },
+  };
+}

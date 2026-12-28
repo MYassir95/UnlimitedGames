@@ -36,7 +36,7 @@ function createSlot(slot) {
  * Everything drawn over the fight. `update` runs every step and writes only what changed; positions never depend on a
  * value, so a changing number moves nothing. `onReady` is told when Focus first pays for the ultimate.
  */
-export function createHud({ session, camera, showTree, showMenu, onReady = () => {} }) {
+export function createHud({ session, camera, lessons, showTree, showMenu, onReady = () => {} }) {
   const { bus } = session;
   const health = createBar("health", "Health"), focus = createBar("focus", "Focus");
   const slots = Object.fromEntries(SLOTS.map((slot) => [slot, createSlot(slot)]));
@@ -46,7 +46,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   dodge.name("Dodge");
   dodge.root.id = "dodge";
 
-  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session });
+  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session, lesson: lessons.root });
   health.root.querySelector("p").prepend(ward);
   const items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
@@ -60,7 +60,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
   foe.name = el("b", {});
   foe.root.append(el("p", {}, foe.name), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})));
 
-  hud.querySelector("#hint").before(
+  hud.append(
     el("div", { class: "hud-top-left" }, place), foe.root, message, title,
     el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
     el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
@@ -250,6 +250,7 @@ export function createHud({ session, camera, showTree, showMenu, onReady = () =>
     drawSkills(world.hero, world.skills);
     drawGuardian(world);
     drawMessage();
+    lessons.update(world, dt);
     scan += dt;
     if (scan >= SCAN) { scan = 0; drawLists(world); drawOffer(); }
     mapTimer += dt;

@@ -183,6 +183,7 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `entries.mjs` | Items, passives and unlocks in the words of `describe`, the terms they leave unexplained, and the build as one more choice would make it |
 | `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
 | `hud.mjs`, `standing.mjs`, `hud-state.mjs` | What is drawn over the fight, what holds for or against the hero right now, and how both are worked out |
+| `lesson-plan.mjs`, `lessons.mjs` | What a new player is told and when, and how it is worded and shown |
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
 | `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
 | `stage.mjs` | The camera shots behind the title and the preparation |
@@ -201,8 +202,11 @@ lie over the canvas, and the title and the preparation stand in the scene itself
   `PAD_BUTTONS`, and follows whatever the player used last.
 - Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
   screen gains room rather than size, and the corners of the HUD move in with it.
-- A blow that silences the hero's bonuses is explained in full the first time it matters
-  (`preferences.silenceSeen`), and later only marked. A build without extra damage never sees it.
+- A new player is told each thing once, at the moment it first matters: a lesson is an entry of `LESSONS` with
+  the facts that call for it (`when`), those that show it was followed (`until`) and its words in `WORDS`. The most
+  urgent comes first, one at a time and never two in a row. What has been told is kept in `preferences.lessons`.
+  Explain a new rule of combat this way and not with a message. Hints can be switched off in the settings, and
+  switching them on again starts them over.
 - A tall tree spreads sideways, and its names keep their size on the screen however small the nodes get.
 - The HUD runs every step. Write through `textOf`, `variableOf` or `attributeOf`, move bars with
   transforms and never read layout there: when nothing changes, a frame must cost none.
