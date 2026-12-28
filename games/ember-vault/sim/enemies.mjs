@@ -162,7 +162,8 @@ function takeTurns(world, ready) {
   for (const { enemy, state, kind, attack } of ready) {
     if (enemy.hp <= 0 || !enemyAttacks.has(enemy.id)) continue;
     if (!fits(attack) || fuses.length) break;
-    updateEnemyAttack(state, 0, { ...kind, enemy, target: hero, canStart: true });
+    // A blow that landed in this step may have carried the hero out of reach.
+    if (updateEnemyAttack(state, 0, { ...kind, enemy, target: hero, canStart: true }) !== "start") continue;
     announce(world, enemy, state);
     next = time + state.windup;
     slots--;

@@ -1,4 +1,4 @@
-import { insideArena } from "../zone.mjs";
+import { insideArena, worldAt } from "../zone.mjs";
 import { aimDirection, selectAimedTarget } from "../aim.mjs";
 import { advanceDodge, advancePlayerAttack, cancelPlayerAttack, DODGE, isDodging, moveFar,
   requestDodge, startDodge, startPlayerAttack } from "../combat.mjs";
@@ -37,6 +37,15 @@ function aimAndRoute(world, dt, intent) {
     world.aim = aimDirection(hero, enemy, world.aim);
     if (controls.path.length && targetInReach(world, [enemy])) controls.path = [];
   }
+}
+
+/** A straight way can graze a corner that a single step cannot pass. Back to the middle of the cell, and round it. */
+function goRound({ controls, hero, navigation, velocity }) {
+  const goal = controls.path.at(-1), middle = worldAt(navigation.cellOf(hero)), way = navigation.routeTo(goal);
+  if (!way.length || Math.hypot(middle.x - hero.x, middle.z - hero.z) < 0.05) { controls.path = []; return; }
+  controls.path = [middle, ...way];
+  controls.routeTimer = 0.5;
+  velocity.x = velocity.z = 0;
 }
 
 function moveHero(world, dt, intent, toCursor) {
@@ -86,7 +95,9 @@ function moveHero(world, dt, intent, toCursor) {
       const step = Math.hypot(stepX, stepZ);
       if (step > distance && step > 0) { stepX *= distance / step; stepZ *= distance / step; }
     }
+    const { x, z } = hero;
     move(hero, stepX, stepZ, zone.arenaLocked);
+    if (controls.path.length && (stepX || stepZ) && hero.x === x && hero.z === z) goRound(world);
   }
   sealArena(world);
 }

@@ -39,7 +39,7 @@ export function createNavigation(floor, hero, zone) {
 
   /** Go straight when possible, otherwise as close to the click as open ground allows. */
   function walkToward(point) {
-    const steps = Math.max(1, Math.ceil(Math.hypot(point.x - hero.x, point.z - hero.z) / 0.25));
+    const steps = Math.max(1, Math.ceil(Math.hypot(point.x - hero.x, point.z - hero.z) / 0.1));
     const open = Array.from({ length: steps }, (_, i) => ({
       x: hero.x + (point.x - hero.x) * (i + 1) / steps, z: hero.z + (point.z - hero.z) * (i + 1) / steps,
     })).map((near) => canStand(near) ? near : null);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DODGE, DODGE_CUE, canStandInZone } from "../combat.mjs";
-import { SECOND_PHASE } from "../attacks.mjs";
+import { createEnemyAttack, DODGE, DODGE_CUE, canStandInZone, updateEnemyAttack } from "../combat.mjs";
+import { ENEMY_ATTACKS, SECOND_PHASE } from "../attacks.mjs";
 import { arena, plain } from "../tools/builds.mjs";
 import { windupState } from "../visuals.mjs";
 import { createEnemy } from "./enemies.mjs";
@@ -9,6 +9,22 @@ import { play, record, room } from "./fixtures.mjs";
 import { STEP } from "./world.mjs";
 
 const distances = { archer: 8, acolyte: 7, bulwark: 2, stalker: 6, bearer: 2.5 };
+
+test("an enemy whose turn has come loses it if a shove carries the hero out of its reach in the same step", () => {
+  const world = room(), { hero, enemies: [bearer] } = world;
+  Object.assign(hero, { hp: 80 });
+  Object.assign(bearer, { kind: "bearer", x: hero.x, z: hero.z - 2.6, timer: 0 });
+  const bulwark = createEnemy({ id: "wall", kind: "bulwark", point: { x: hero.x, z: hero.z - 1.8 }, level: 2, multiplier: 1 }), state = createEnemyAttack(0);
+  world.join(bulwark);
+  updateEnemyAttack(state, 0, { ...ENEMY_ATTACKS.bulwark, enemy: bulwark, target: hero, canStart: true });
+  state.windup = STEP / 2;
+  world.enemyAttacks.set(bulwark.id, state);
+  const { z } = hero, events = record(world, "attack:start");
+  play(world, 1);
+  assert.ok(hero.z > z + 1, "the shove landed");
+  assert.deepEqual(events, []);
+  play(world, 120);
+});
 
 test("each guardian drops the unfinished blow at half health and starts its own new pattern once", () => {
   for (const floor of [1, 2, 3]) {

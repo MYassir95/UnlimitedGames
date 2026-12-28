@@ -365,6 +365,11 @@ it uses, and `unlockHint(id)` says how something locked is earned.
 **Unlocks.** `UNLOCK_RULES` with `event: "deed"` count what the player does; `deed()` in `session.mjs` keeps the
 counts, in the run for deeds of one run and in the permanent progress for falls.
 
+`node games/ember-vault/tools/runs.mjs` plays whole descents without a screen, for players who read a warned blow
+in time with a given chance (`--care=0.5,0.7,0.9`). It shows who falls where and to what, and finds dead ends and crashes. With
+nothing bought, about 3% win at 0.7, two in five at 0.85 and nine in ten at 0.95. With every upgrade it is one in ten at 0.7
+and seven in ten at 0.85, so upgrades help but reading the blows decides.
+
 ### Combat and presentation events
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
