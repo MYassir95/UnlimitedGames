@@ -1,11 +1,15 @@
+/* Shipped with the game. Text waits for them unseen instead of changing shape. Alegreya is small for its size, so it is enlarged. */
+@font-face { font-family: "IM Fell Double Pica SC"; src: url("./assets/fonts/im-fell-double-pica-sc.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: Alegreya; src: url("./assets/fonts/alegreya.woff2") format("woff2"); font-weight: 400 900; size-adjust: 108%; font-display: block; }
 :root { color-scheme: dark; --ink: #e6ddd0; --dim: #a39a8d; --line: #ffffff1f; --glass: #0c0d11c9; --ember: #e0873f;
-  font-family: Optima, Candara, "Segoe UI", "Noto Sans", sans-serif; background: #08090c; color: var(--ink); }
+  --title: "IM Fell Double Pica SC", Georgia, serif;
+  font-family: Alegreya, Georgia, serif; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; background: #08090c; color: var(--ink); }
 * { box-sizing: border-box; }
 /* Everything is sized in rem, so the whole interface grows with a large window. */
 html { font-size: clamp(16px, min(1.06vw, 1.86vh), 30px); }
 html, body, main { height: 100%; margin: 0; overflow: hidden; }
 main { position: fixed; inset: 0; }
-h1, h2 { font-weight: 500; }
+h1, h2, h3 { font-family: var(--title); font-weight: 400; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 button, select { font: inherit; color: var(--ink); background: #1a1c22e6; border: 1px solid var(--line); border-radius: 4px; padding: .55rem .95rem; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 button:hover:enabled { background: #2a2c34; border-color: #ffffff47; }
@@ -26,14 +30,14 @@ button.primary:hover:enabled { background: #b95f26; border-color: #f0a066; }
 main:has(> #overlay:not(:empty)) #hud { visibility: hidden; }
 #vitals { position: absolute; left: 1.6rem; bottom: 1.4rem; display: grid; justify-items: start; gap: .7rem; }
 #status { display: grid; gap: .55rem; }
-#dodge { padding: 0 0 .25rem; border: 0; border-bottom: 1px solid; border-image: linear-gradient(to right, #d9b36c var(--fill, 100%), #ffffff1f var(--fill, 100%)) 1; font-size: .8rem; white-space: nowrap; text-shadow: 0 1px 3px #000; color: #cfc5b6; }
+#dodge { padding: 0 0 .25rem; border: 0; border-bottom: 1px solid; border-image: linear-gradient(to right, #d9b36c var(--fill, 100%), #ffffff1f var(--fill, 100%)) 1; font-size: .88rem; white-space: nowrap; text-shadow: 0 1px 3px #000; color: #cfc5b6; }
 #dodge.waiting { color: #8d867b; }
 /* Health is a thin bar. The number sits at its end, clear of the fill. */
-.orb { position: relative; width: 19rem; height: 11px; display: flex; align-items: center; font-size: .82rem; color: #d8cfc0; text-shadow: 0 1px 3px #000; text-indent: calc(100% + .6rem); white-space: nowrap;
+.orb { position: relative; width: 19rem; height: 11px; display: flex; align-items: center; font-size: .92rem; color: #d8cfc0; text-shadow: 0 1px 3px #000; text-indent: calc(100% + .6rem); white-space: nowrap;
   background: linear-gradient(to bottom, #ffffff24, transparent 45%, #0005) , linear-gradient(to right, #8c1c17 var(--fill), #0b0b0ccc var(--fill));
   border: 1px solid #a8987a80; box-shadow: 0 0 0 1px #000a, 0 2px 10px #0009; }
-.stats { display: grid; gap: .3rem; width: 19rem; font-size: .82rem; text-shadow: 0 1px 3px #000, 0 0 8px #000a; }
-.stats b { font-weight: 500; font-size: .95rem; letter-spacing: .02em; }
+.stats { display: grid; gap: .3rem; width: 19rem; font-size: .92rem; text-shadow: 0 1px 3px #000, 0 0 8px #000a; }
+.stats b { font-weight: 600; font-size: 1.15rem; }
 .stats span { color: #bfb6a6; }
 .xp { height: 3px; background: #000a; overflow: hidden; }
 .xp i { display: block; height: 100%; width: var(--fill); background: #b8975a; }
@@ -49,9 +53,22 @@ main:has(> #overlay:not(:empty)) #hud { visibility: hidden; }
 #message:empty { display: none; }
 /* Sits above the health block, which the longest hint would reach at 1280 px. */
 #hint { position: absolute; left: 50%; bottom: 10.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; width: max-content; max-width: calc(100% - 2rem); padding: .6rem .7rem .6rem 1.1rem; border-radius: 6px; background: var(--glass); border: 1px solid var(--line); font-size: .92rem; }
-#hint[hidden] { display: none; }
+#hint[hidden], #hint.away { display: none; }
 #hint p { margin: 0; color: #cfc5b6; }
-#hint b { color: var(--ink); font-weight: 600; }
+#hint b { color: var(--ink); font-weight: 700; }
+/* Stands on the one thing the interact key would use. */
+#prompt { position: absolute; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: .6rem; width: max-content; max-width: 22rem; padding: .4rem .8rem .45rem .5rem; transform: translate(-50%, -100%); background: #0b0a09d9; border: 1px solid #d9b36c80; box-shadow: 0 0 0 1px #000a, 0 4px 18px #000a; }
+#prompt[hidden] { display: none; }
+#prompt::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 1.4rem; background: linear-gradient(to bottom, #d9b36c, transparent); }
+#prompt.below { transform: translate(-50%, 1.6rem); }
+#prompt.below::after { top: auto; bottom: 100%; background: linear-gradient(to top, #d9b36c, transparent); }
+#prompt kbd { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; font: inherit; font-weight: 700; color: #17110b; background: #e5c07a; border-radius: 2px; }
+#prompt p { margin: 0; font-size: 1.05rem; color: #f3e7cf; }
+#prompt small { grid-column: 2; font-size: .9rem; color: #b9ae9c; }
+#prompt small:empty { display: none; }
+#prompt.refused { border-color: #b4573d99; }
+#prompt.refused kbd { color: #cfc5b6; background: #4a423b; }
+#prompt.refused small { color: #e58d6d; }
 
 /* Screens. The 3D scene stays visible behind all of them except the passive tree. */
 #overlay:not(:empty) { position: absolute; inset: 0; overflow: auto; background: linear-gradient(to right, #050608e0, #05060899 26rem, transparent 52rem), linear-gradient(to top, #050608a0, transparent 30%); animation: appear .35s ease-out; }
@@ -65,10 +82,10 @@ main:has(> #overlay:not(:empty)) #hud { visibility: hidden; }
 #overlay button:focus-visible, #overlay input:focus-visible { outline: 2px solid #f0c078; outline-offset: 3px; }
 
 .title-screen { min-height: 100%; display: flex; flex-direction: column; padding: clamp(2rem, 11vh, 8rem) clamp(1.5rem, 7vw, 9rem) 4rem; }
-.game-title { margin: 0; font-size: clamp(2.2rem, 5.2vw, 5.4rem); font-weight: 400; line-height: 1.05; letter-spacing: .16em; text-transform: uppercase; color: #efe4cd; text-shadow: 0 2px 30px #000, 0 0 2px #0009; }
+.game-title { margin: 0; font-size: clamp(2.6rem, 6.1vw, 6.4rem); line-height: 1.05; letter-spacing: .05em; color: #efe4cd; text-shadow: 0 2px 30px #000, 0 0 2px #0009; }
 .game-title::after { content: ""; display: block; width: min(24rem, 60%); height: 1px; margin-top: 1.5rem; background: linear-gradient(to right, #d9b36c, transparent); }
 .title-screen .entries { margin-top: auto; }
-.version { margin: 0; font-size: .75rem; color: #a39a8d; }
+.version { margin: 0; font-size: .85rem; color: #a39a8d; }
 .title-screen .version { position: absolute; right: 1.4rem; bottom: 1.1rem; }
 .loading { width: min(20rem, 100%); margin-top: auto; }
 progress { appearance: none; display: block; width: 100%; height: 2px; border: 0; background: #ffffff1f; }
@@ -78,15 +95,15 @@ progress::-moz-progress-bar { background: #d9b36c; }
 
 /* Plain entries: the chosen one is marked by a line and brighter words, not by a box. */
 .entries { display: grid; justify-items: start; gap: .1rem; }
-#overlay .entries button { position: relative; display: grid; gap: .1rem; width: min(24rem, 100%); padding: .55rem 0 .55rem 1.4rem; margin-left: -1.4rem; text-align: left; font-size: 1.45rem; letter-spacing: .03em; color: #d8cebb; background: none; border: 0; text-shadow: 0 1px 8px #000, 0 0 2px #000; transition: color .15s, padding .15s; }
+#overlay .entries button { position: relative; display: grid; gap: .1rem; width: min(24rem, 100%); padding: .55rem 0 .55rem 1.4rem; margin-left: -1.4rem; text-align: left; font-family: var(--title); font-size: 1.62rem; line-height: 1.25; letter-spacing: .03em; color: #d8cebb; background: none; border: 0; text-shadow: 0 1px 8px #000, 0 0 2px #000; transition: color .15s, padding .15s; }
 #overlay .entries button::before { content: ""; position: absolute; left: 0; top: .6rem; bottom: .6rem; width: 2px; background: #eab066; transform: scaleY(0); transition: transform .15s; }
-#overlay .entries small { font-size: .92rem; letter-spacing: 0; color: #a99f8e; }
+#overlay .entries small { font-family: Alegreya, Georgia, serif; font-size: 1rem; letter-spacing: 0; color: #a99f8e; }
 #overlay .entries button:hover, #overlay .entries button:focus { color: #fff2da; padding-left: 1.7rem; outline: none; }
 #overlay .entries button:hover::before, #overlay .entries button:focus::before { transform: none; }
 #overlay .entries button:focus-visible { background: linear-gradient(to right, #d9b36c2e, transparent); }
 
 .side-screen { min-height: 100%; width: min(36rem, 100%); display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; padding: 2rem 1.5rem 2rem clamp(1.5rem, 7vw, 9rem); text-shadow: 0 1px 4px #000; }
-.side-screen h2 { margin: 0; font-size: 2.1rem; font-weight: 400; letter-spacing: .06em; color: #efe4cd; }
+.side-screen h2 { margin: 0; font-size: 2.5rem; line-height: 1.1; letter-spacing: .04em; color: #efe4cd; }
 .side-screen p { margin: 0; line-height: 1.5; color: #c3baac; }
 .settings { display: grid; gap: .95rem; }
 .setting { display: grid; grid-template-columns: 6.5rem 1fr; align-items: center; gap: 1rem; }
@@ -97,14 +114,14 @@ progress::-moz-progress-bar { background: #d9b36c; }
 .choice button[aria-pressed="true"] { z-index: 1; }
 .volume { display: grid; grid-template-columns: 1fr 2rem; align-items: center; gap: .8rem; }
 .volume input { width: 100%; margin: 0; accent-color: #d98a45; cursor: pointer; }
-.volume output { text-align: right; font-variant-numeric: tabular-nums; color: #a39a8d; }
+.volume output { text-align: right; color: #a39a8d; }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1.2rem; margin: .6rem 0 0; padding-top: 1.1rem; border-top: 1px solid #b9a47a33; font-size: .92rem; }
-.controls dt { font-weight: 600; }
+.controls dt { font-weight: 700; }
 .controls dd { margin: 0; color: #c3baac; }
 .classes { display: grid; gap: .5rem; }
 #overlay .class { display: grid; gap: .2rem; padding: .7rem 1rem; text-align: left; background: #0b0b0c80; border-color: #b9a47a33; }
 #overlay .class[aria-pressed="true"] { background: linear-gradient(to right, #7a3e1a80, #7a3e1a1a); border-color: #d9a05a; }
-.class b { font-size: 1.2rem; font-weight: 500; letter-spacing: .03em; }
+.class b { font-family: var(--title); font-size: 1.4rem; line-height: 1.1; font-weight: 400; letter-spacing: .03em; }
 .class span { color: #cdc3b1; }
 .class small { color: #a39a8d; }
 .extras { display: flex; flex-wrap: wrap; gap: .6rem; }
@@ -112,8 +129,8 @@ progress::-moz-progress-bar { background: #d9b36c; }
 .side-screen .warning { color: #efb08a; }
 @media (max-height: 820px) {
   .side-screen { gap: 1rem; padding-top: 1rem; padding-bottom: 1rem; }
-  .side-screen h2 { font-size: 1.8rem; }
-  #overlay .side-screen .entries button { padding-top: .35rem; padding-bottom: .35rem; font-size: 1.3rem; }
+  .side-screen h2 { font-size: 2.1rem; }
+  #overlay .side-screen .entries button { padding-top: .35rem; padding-bottom: .35rem; font-size: 1.45rem; }
   .settings { gap: .6rem; }
   .controls { gap: .25rem 1.2rem; margin-top: 0; padding-top: .8rem; font-size: .86rem; }
 }
@@ -128,7 +145,7 @@ progress::-moz-progress-bar { background: #d9b36c; }
 .tree-stage:focus-visible { outline: 1px solid #f0c07880; outline-offset: -5px; }
 .tree-stage canvas { display: block; width: 100%; height: 100%; }
 .tree-head { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: start; gap: 2rem; padding: 1.3rem 1.8rem 2.4rem; pointer-events: none; background: linear-gradient(to bottom, #0a0908fa 58%, transparent); }
-.tree-head h2 { margin: 0; font-size: 1.7rem; font-weight: 400; letter-spacing: .06em; color: #efe4cd; }
+.tree-head h2 { margin: 0; font-size: 2.05rem; line-height: 1.1; letter-spacing: .04em; color: #efe4cd; }
 .tree-head p { margin: .25rem 0 0; }
 .tree-note { font-size: .92rem; color: #a99f8e; }
 .tree-head .tree-points { margin: 0; white-space: nowrap; color: #cdc3b1; }
@@ -143,7 +160,7 @@ progress::-moz-progress-bar { background: #d9b36c; }
 #overlay .tree-region.here { color: #f3e6cf; background: #eab0660f; }
 .tree-region.here small { display: block; }
 .card-play span, .card-effect span { display: block; }
-.tree-region span { color: #958b7b; font-variant-numeric: tabular-nums; }
+.tree-region span { color: #958b7b; }
 .tree-side details { width: 13rem; font-size: .88rem; }
 .tree-side summary { padding: .2rem 0; color: #a99f8e; cursor: pointer; }
 .tree-build { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .4rem 0 0; }
@@ -159,7 +176,7 @@ progress::-moz-progress-bar { background: #d9b36c; }
 .tree-card[data-kind="keystone"] { border-color: #e2b86f; }
 .tree-card[data-kind="hardship"] { border-color: #b4573d; }
 .tree-card.glance { pointer-events: none; }
-.tree-card h3 { margin: .15rem 0 .55rem; font-size: 1.35rem; font-weight: 500; letter-spacing: .02em; color: #f3e7cf; }
+.tree-card h3 { margin: .15rem 0 .55rem; font-size: 1.6rem; line-height: 1.1; letter-spacing: .02em; color: #f3e7cf; }
 .tree-card p { margin: .4rem 0 0; line-height: 1.4; }
 .tree-card .card-kind { margin: 0; font-size: .82rem; color: #c39a5b; }
 [data-kind="hardship"] .card-kind { color: #d98062; }

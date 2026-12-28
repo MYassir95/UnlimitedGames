@@ -36,6 +36,23 @@ each source page, and were recoloured, reshaped and reduced.
 | [Skeleton with rig](https://opengameart.org/content/skeleton-with-rig) | Gord Goodwin | bones of the undead |
 | [Human Skull](https://opengameart.org/content/human-skull-0) | CDmir | skulls of the undead |
 
+## Fonts
+
+Both are under the [SIL Open Font License 1.1](https://openfontlicense.org), as stated
+on each source page. It allows shipping them with the game but not selling them on
+their own, and each licence text has to stay beside its font. The files are Google
+Fonts' Latin subsets, unmodified.
+
+| Source | Author | Used in |
+|---|---|---|
+| [IM Fell Double Pica SC](https://fonts.google.com/specimen/IM+Fell+Double+Pica+SC) | Igino Marini | `im-fell-double-pica-sc`: titles, menu entries ([licence](assets/fonts/im-fell-double-pica-sc-OFL.txt)) |
+| [Alegreya](https://fonts.google.com/specimen/Alegreya) | Juan Pablo del Peral, The Alegreya Project Authors | `alegreya`: all other text and numbers ([licence](assets/fonts/alegreya-OFL.txt)) |
+
+## Icon
+
+`assets/icon/` was made for this game. `256.png` is a render of the Gothic Statue
+above by `tools/icon/render.py`; the small sizes are drawn from `tools/icon/small.svg`.
+
 ## Code
 
 `vendor/three/` is an unmodified subset of

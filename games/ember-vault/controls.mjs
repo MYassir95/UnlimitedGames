@@ -1,7 +1,7 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
-const SHARED = { attack: ["e"], dodge: [" "], block: ["f"] };
+const SHARED = { attack: ["e"], dodge: [" "], block: ["f"], interact: ["g"] };
 const BLOCK = ["Right click or F, hold (Warden)", "Raise the shield; raise it just before a blow to open the enemy to a heavy counter"];
-const VIEW = [["Scroll", "Zoom"], ["Esc", "Menu"]];
+const VIEW = [["G", "Use what is nearest: take, buy or enter"], ["Scroll", "Zoom"], ["Esc", "Menu"]];
 
 export const LAYOUTS = {
   wasd: {
@@ -9,7 +9,7 @@ export const LAYOUTS = {
     bindings: { ...SHARED, moveUp: ["w", "ArrowUp"], moveDown: ["s", "ArrowDown"], moveLeft: ["a", "ArrowLeft"], moveRight: ["d", "ArrowRight"] },
     list: [["W A S D or arrows", "Move"], ["Left click or E", "Attack toward the cursor; hold to keep attacking"],
       ["Space", "Dodge the way you are moving, or toward the cursor"], BLOCK, ...VIEW],
-    hint: [["WASD", "move"], ["click", "attack"], ["Space", "dodge"]],
+    hint: [["WASD", "move"], ["click", "attack"], ["Space", "dodge"], ["G", "take, buy or enter"]],
   },
   click: {
     label: "Click to move",
@@ -17,7 +17,7 @@ export const LAYOUTS = {
     bindings: { ...SHARED, moveUp: [], moveDown: [], moveLeft: [], moveRight: [] },
     list: [["Left click", "Move there, or attack an enemy; hold to keep moving"], ["Shift + left click or E", "Attack toward the cursor without moving"],
       ["Space", "Dodge toward the cursor"], BLOCK, ...VIEW],
-    hint: [["Click", "move or attack"], ["Shift + click", "attack on the spot"], ["Space", "dodge"]],
+    hint: [["Click", "move or attack"], ["Shift + click", "attack on the spot"], ["Space", "dodge"], ["G", "take, buy or enter"]],
   },
 };
 

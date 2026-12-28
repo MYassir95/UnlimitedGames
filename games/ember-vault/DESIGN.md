@@ -110,7 +110,9 @@ attack and "wait" for another. `windupState()` in `visuals.mjs` gives both: `cue
 restyles the warnings should take the signal to dodge from the first three. The slam locks
 0.15 seconds after its cue, so `flash` holds until it has turned for the last time. `combat.mjs` runs the attacks and the dodge without
 drawing anything; its `DODGE` table holds the dodge numbers. `controls.mjs` holds
-the key bindings, control lists and hints of both layouts. Boss health in
+the key bindings, control lists and hints of both layouts. `interact.mjs` lists what the
+hero can use from where he stands; the G key, the label on the object and the buttons all
+read that one list. Boss health in
 `data.mjs` is set for fights of roughly 25 to 60 seconds without upgrades. Saves
 from before that change keep the share of health their boss had left.
 

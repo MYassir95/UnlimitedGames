@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="game-version" content="dev">
   <title>Game</title>
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/icon/16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon/32.png">
+  <link rel="icon" type="image/png" sizes="256x256" href="./assets/icon/256.png">
+  <link rel="apple-touch-icon" href="./assets/icon/256.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/fonts/im-fell-double-pica-sc.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/fonts/alegreya.woff2">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
   <link rel="modulepreload" href="./vendor/three/three.module.js">
@@ -17,11 +23,13 @@
     <div class="vignette" aria-hidden="true"></div>
     <div id="numbers" aria-hidden="true"></div>
     <div id="hud" hidden>
+      <!-- Hidden from screen readers: the buttons in #actions say the same. -->
+      <div id="prompt" hidden aria-hidden="true"><kbd>G</kbd><p></p><small></small></div>
       <div id="vitals">
         <div id="status"></div>
         <div id="dodge"><b>Space</b> Dodge</div>
         <!-- Stand-in styling, until the HUD gets a designed one. -->
-        <div id="block" hidden style="padding:0 0 .25rem;border:0;border-bottom:1px solid;border-image:linear-gradient(to right,#aebcc6 var(--fill,100%),#ffffff1f var(--fill,100%)) 1;font-size:.8rem;white-space:nowrap;text-shadow:0 1px 3px #000;color:#cfc5b6"><b>Right click</b> Block</div>
+        <div id="block" hidden style="padding:0 0 .25rem;border:0;border-bottom:1px solid;border-image:linear-gradient(to right,#aebcc6 var(--fill,100%),#ffffff1f var(--fill,100%)) 1;font-size:.88rem;white-space:nowrap;text-shadow:0 1px 3px #000;color:#cfc5b6"><b>Right click</b> Block</div>
       </div>
       <div id="corner">
         <div id="map" aria-label="Floor minimap"></div>
