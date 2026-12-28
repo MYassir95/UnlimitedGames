@@ -113,10 +113,11 @@ export function createTreeView({ tree, label, inspect, choose }) {
   /** Brings a node reached by keyboard or controller into the window. */
   function reveal(node) {
     if (!view || drag) return;
-    const { x, y } = at(node), { width, height } = window(), room = 4.4 * unit;
+    // The room each node has in the whole tree at this zoom, so a tree that is all in view does not move.
+    const { x, y } = at(node), { width, height } = window(), across = (column / 2 + MARGIN) * unit * view.scale, down = (ROW / 2 + MARGIN) * unit * view.scale;
     const px = view.x + x * unit * view.scale, py = view.y + y * unit * view.scale;
-    const dx = px < room ? room - px : px > width - room ? width - room - px : 0, dy = py < room ? room - py : py > height - room ? height - room - py : 0;
-    if (dx || dy) place({ ...view, x: view.x + dx, y: view.y + dy });
+    const dx = px < across ? across - px : px > width - across ? width - across - px : 0, dy = py < down ? down - py : py > height - down ? height - down - py : 0;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) place({ ...view, x: view.x + dx, y: view.y + dy });
   }
 
   function show(node) {
