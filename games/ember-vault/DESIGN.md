@@ -185,7 +185,7 @@ numbers match the picture.
   and trees and statues are cut along one clean edge. Neither uses a dotted fade.
   Light shafts thin out where they would cross the view of the hero.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
-  flames, portal and scenery meshes, and `overlays.mjs` the health bars and
+  flames, portal and scenery meshes, and `overlays.mjs` the health bars of ordinary enemies and
   ground warnings, which draw after everything else on both quality settings.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps

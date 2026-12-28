@@ -320,11 +320,12 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       drawGround(attacks, time);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
-        const windup = windupState(attack), hurt = enemy.hp < enemy.maxHp, open = isOpen(attack) && attack.counter;
+        // A boss has its health bar at the top of the screen instead.
+        const windup = windupState(attack), hurt = !enemy.boss && enemy.hp < enemy.maxHp, open = isOpen(attack) && attack.counter;
         if (!windup.cued && !open) sides.delete(enemy.id);
         if (!open) openings.delete(enemy.id);
         if (enemy.hp <= 0 || (!windup.cued && !hurt && !open)) continue;
-        const entry = entries[used++] ?? make(), width = enemy.boss ? 1.7 : 0.95;
+        const entry = entries[used++] ?? make(), width = 0.95;
         entry.root.visible = true;
         entry.root.position.set(pose.x, overheadHeight(enemy), pose.z);
         entry.root.quaternion.copy(camera.quaternion);
