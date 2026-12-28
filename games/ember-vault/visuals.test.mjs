@@ -7,7 +7,7 @@ import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } 
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
-import { createGreeting } from "./render/merchant.mjs";
+import { createGreeting, createMerchant } from "./render/merchant.mjs";
 import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
@@ -144,6 +144,28 @@ test("blink catches low, channel raises both arms, and the Ranger has three dist
   assert.ok(fan("bow").z > fan("nock").z + 0.55);
   assert.ok(rain("bow").y > rain("nock").y + 0.3);
   assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
+});
+
+test("the cart skips the preview, survives a missing trader and ignores a late delivery", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const floor = { offers: [] }, preview = { enemies: [], boss: {}, shop: {} };
+  let requests = 0;
+  const assets = { motion, loadMerchant: async () => { requests++; throw new Error("offline"); } };
+  const merchant = createMerchant({}, assets);
+  merchant.update(0, still, preview);
+  assert.equal(requests, 0);
+  merchant.update(1, still, floor);
+  await new Promise(resolve => setImmediate(resolve));
+  merchant.update(2, still, floor);
+  assert.equal(requests, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  merchant.dispose();
+
+  const late = createMerchant({}, { motion, loadMerchant: async () => null });
+  late.update(3, still, floor);
+  late.dispose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
 });
 
 test("the trader offers the bottle once per approach, even if the hero hovers at the boundary", () => {

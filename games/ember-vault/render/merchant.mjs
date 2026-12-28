@@ -46,9 +46,9 @@ export function createMerchant(stall, assets, materials) {
   }
 
   return {
-    update(time, hero) {
-      // The title also has a floor, but no customer. Leave its load untouched.
-      if (!hero) return;
+    update(time, hero, zone) {
+      // The title and class preview have a hero and a floor, but no offers.
+      if (disposed || !hero || !zone?.offers) return;
       if (!loading) load().catch(error => console.warn("Could not load the trader", error));
       if (!puppet) return;
       const x = hero.x - stall.position.x, z = hero.z - stall.position.z;

@@ -195,7 +195,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   return {
     group, center,
     update({ zone, hero = null, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
-      if (zone?.offers) merchant.update(time, hero);
+      merchant.update(time, hero, zone);
       for (const hazard of hazards) hazard.userData.update(hazardTime);
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
