@@ -64,8 +64,10 @@ thing changes. The first press lifts a card and the second takes it, so a stray 
 nothing, and the keys 1 to 3 pick a card too. The fight waits while any screen is open. Open the
 passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
-descend. The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. It rotates with the camera so
+descend. Each floor has a trap of its own, ledges, blades or fire: its plates
+glow amber before they strike and red while they do, and they catch enemies as well as you.
+The minimap reveals explored terrain: gold marks treasure, green the
+shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data

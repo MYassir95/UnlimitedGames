@@ -83,8 +83,8 @@ recordings. The scripts for the newer sounds are in [`tools/sounds`](tools/sound
 | [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | Juhani Junkala (SubspaceAudio) | `guardian-vault` |
 | [Loopable Dungeon Ambience](https://opengameart.org/content/loopable-dungeon-ambience) | JaggedStone | `ambience-court` |
 | [Fireplace Sound Loop](https://opengameart.org/content/fireplace-sound-loop) | PagDev | `torch` |
-| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui`, `stagger`, `wardhit`, `chest`, `learn`, `refuse`, `far-court`, `fight-*` |
-| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui`, `dodge`, `trade`, `lift`, `far-court`, `fight-court` |
+| [100 CC0 Metal and Wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `hit`, `kill`, `hurt`, `bow`, `arrowhit`, `bolthit`, `fall`, `ui`, `stagger`, `wardhit`, `chest`, `learn`, `refuse`, `far-court`, `fight-*`, `ledge-warn`, `blades`, `blades-warn` |
+| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `hit`, `hurt`, `cast`, `bolthit`, `death`, `fall`, `gold`, `item`, `seal`, `ui`, `dodge`, `trade`, `lift`, `far-court`, `fight-court`, `ledge-warn`, `blades`, `vent-warn` |
 | [80 CC0 Creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | `windup`, `bosswindup`, `death`, `far-gate` |
 | [80 CC0 Creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) | rubberduck | `hurt`, `kill`, `windup`, `death`, `bolthit`, `seal`, `far-vault` |
 | [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | `swing`, `bow` |
@@ -95,10 +95,10 @@ recordings. The scripts for the newer sounds are in [`tools/sounds`](tools/sound
 | [CC0 Deep Monster Roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 | `bossdeath` |
 | [Stone Door](https://opengameart.org/content/stone-door) | bonebrah | `seal`, `bossdeath` |
 | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | `shatter`, `far-court` |
-| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `slam`, `far-gate` |
-| [Breaking Rock](https://opengameart.org/content/breaking-rock) | themightyglider | `slam`, `stagger` |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `slam`, `far-gate`, `ledge` |
+| [Breaking Rock](https://opengameart.org/content/breaking-rock) | themightyglider | `slam`, `stagger`, `ledge` |
 | [Moving Boulder](https://opengameart.org/content/moving-boulder) | themightyglider | `slam`, `far-gate`, `fight-vault` |
-| [Catching fire](https://opengameart.org/content/catching-fire) | themightyglider | `learn`, `ready`, `laststand` |
+| [Catching fire](https://opengameart.org/content/catching-fire) | themightyglider | `learn`, `ready`, `laststand`, `vent` |
 | [Cave In](https://opengameart.org/content/cave-in) | StarNinjas | `far-vault` |
 | [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) | NenadSimic | `far-vault` |
 | [Fire Staff Sound Effects](https://opengameart.org/content/fire-staff-sound-effects) | LEGIT Audio | `far-vault` |

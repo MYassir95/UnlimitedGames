@@ -66,6 +66,15 @@ const STYLES = {
     "vault-heart": styled({ dust: { ...dust, speed: [1, 2.6], count: 2, size: [0.5, 1.3], life: [0.55, 1], jitter: 0.25, lift: 0.6, color: "#988a7e", opacity: 0.9 },
       bits: { ...sparks, speed: [1.5, 4.5], spread: 0.8, life: [0.5, 1], size: [0.055, 0.02], gravity: 6, lift: 3, color: "#ffc27a", cool: "#7a2a12" } }),
   },
+  // What a trap throws up from each of its plates.
+  trap: {
+    ledge: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.4], size: [0.4, 1.1], life: [0.5, 1], jitter: 0.6, color: "#a89a80", opacity: 0.8 },
+      bits: { ...chips, count: 5, speed: [1.5, 4], spread: 1.1, size: [0.09, 0.075], life: [0.45, 0.8], lift: 3.2, jitter: 0.6 } }),
+    blades: styled({ dust: { ...dust, count: 1, speed: [0.5, 1.4], size: [0.2, 0.55], jitter: 0.5, opacity: 0.4 },
+      bits: { ...sparks, count: 7, speed: [3, 8], spread: 1, size: [0.032, 0.01], lift: 3.5, jitter: 0.7 } }),
+    vent: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.2], spread: 0.6, size: [0.35, 1.1], life: [0.6, 1.2], lift: 2.2, jitter: 0.4, color: "#4a3f3a", opacity: 0.6 },
+      bits: { ...sparks, count: 16, speed: [2, 7], spread: 0.7, life: [0.5, 1.1], size: [0.05, 0.016], gravity: 4, lift: 6, jitter: 0.6, color: "#ffc27a", cool: "#c2370e" } }),
+  },
   ...styled({
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
     fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
@@ -81,6 +90,8 @@ const ASCEND = { life: 1.1, warm: [1, 0.74, 0.36], pale: [1, 0.93, 0.76], up: { 
     flash: { size: [0.7, 2.4], life: [0.4, 0.4], color: "#ffd790", opacity: 0.75 },
   }) };
 const MAX_STRIKE_SPOTS = 22;
+/** Traps farther from the hero than this are off the screen. */
+const TRAP_SEEN = 16;
 
 const SWING = { color: "#c9d2da", opacity: 0.36, tipColor: "#fff6e6", tipOpacity: 1, tipWidth: 0.075 };
 /** Death progress at which a falling body reaches the ground. */
@@ -241,6 +252,13 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(ASCEND.flash, { x: hero.x, y: 1.1, z: hero.z });
       particles.emit(ASCEND.ring, { x: hero.x, y: 0.12, z: hero.z });
       particles.emit(ASCEND.motes, { x: hero.x, y: 0.4, z: hero.z });
+    }),
+    on("vault:hazard:strike", ({ kind, points }) => {
+      const hero = poseOf("hero");
+      for (const { x, z } of points) {
+        if (!hero || Math.hypot(x - hero.x, z - hero.z) > TRAP_SEEN) continue;
+        for (const style of Object.values(STYLES.trap[kind])) particles.emit(style, { x, y: 0.12, z, direction: { x: 0, y: 1, z: 0 } });
+      }
     }),
     on("vault:enemy:death", ({ id }) => deaths.set(id, { landed: false, next: 0.2 })),
   ];

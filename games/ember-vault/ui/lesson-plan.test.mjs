@@ -4,7 +4,7 @@ import { createEventBus } from "../../../template/src/core/event-bus.js";
 import { createSession } from "../session.mjs";
 import { BREAK, createLessonPlan, createObserver, LEARNT, LEAST, LESSONS } from "./lesson-plan.mjs";
 
-const calm = { fighting: false, guardian: false, silent: false, health: 1, stagger: 0, points: 0, skill: null, ultimate: false, evades: 0, cast: new Set(), struck: false, spent: false, walked: 0 };
+const calm = { fighting: false, guardian: false, silent: false, health: 1, trap: null, stagger: 0, points: 0, skill: null, ultimate: false, evades: 0, cast: new Set(), struck: false, spent: false, walked: 0 };
 const STEP = 1 / 60;
 
 function setUp(seen = {}) {
@@ -71,6 +71,12 @@ test("a lesson cut short by a fall is told again, one put away is not", () => {
   assert.equal(run(1, { health: 0.1 }), "hurt");
   plan.dismiss();
   assert.equal(run(20, { health: 0.1 }), null);
+});
+
+test("each floor's trap is explained when it first glows nearby", () => {
+  const { run } = setUp({ ...all(), ledge: false, vent: false });
+  assert.equal(run(1, { trap: "blades" }), null);
+  assert.equal(run(1, { trap: "vent" }), "vent");
 });
 
 test("the facts come from the run itself", () => {

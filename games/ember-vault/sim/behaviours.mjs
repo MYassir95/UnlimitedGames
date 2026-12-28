@@ -11,6 +11,7 @@ function chase({ world, enemy, state, distance, speed, dt }) {
   const toward = state.waypoint ?? world.hero;
   const x = toward.x - enemy.x, z = toward.z - enemy.z, length = Math.hypot(x, z);
   const step = Math.min(speed * dt, distance - 1);
+  if (world.hazards.deters(enemy, enemy.x + x / length * step, enemy.z + z / length * step)) return;
   if (length > 0) world.move(enemy, x / length * step, z / length * step, Boolean(enemy.boss));
 }
 

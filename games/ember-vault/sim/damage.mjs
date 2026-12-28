@@ -56,7 +56,8 @@ export function connectDamage(world) {
         if (basic) world.addFocus(FOCUS.basic);
         if (killing) world.addFocus(FOCUS.kill);
       }
-      if (!overTime) hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
+      // What the hero has no part in, such as a trap catching an enemy, does not stop the action.
+      if (!overTime && (targetId === "hero" || attackerId === "hero")) hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
       if (direction && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,

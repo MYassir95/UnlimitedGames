@@ -87,7 +87,7 @@ or a single PNG path. The command prints absolute paths.
   seed is `shot`.
 - Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
   In a run: `start`, `tree`, `combat`, `guardian`, `lesson` (what a new player
-  is told), `pause`, `learnt` (the
+  is told), `trap-warning`, `trap` (as it strikes), `pause`, `learnt` (the
   passive tree half way), `offer`, `trader`,
   `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
   dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,

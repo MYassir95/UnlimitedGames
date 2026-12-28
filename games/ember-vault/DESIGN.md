@@ -14,8 +14,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
-- Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
-  guardian arena. The minimap reveals explored terrain. The arena locks during
+- Three seeded floors, each with its own layout, light, sound and trap, contain enemy packs,
+  treasure, a shop, and a guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
   third is unlocked for future runs by winning.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
@@ -38,9 +38,9 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 
 Classes, trees, items, bosses, and unlock rules are tables in game-owned
 modules. Tree prerequisites and stat modifiers share pure functions so content
-can grow without UI-specific rules. A seeded, widened cave tilemap and its
-smoothed contour build each continuous zone, with connected points of
-interest and grid navigation. Static surfaces and rocks are batched and remain
+can grow without UI-specific rules. A seeded tilemap, laid out by each floor's own
+generator, and its smoothed contour build each continuous zone, with connected
+points of interest and grid navigation. Static surfaces and rocks are batched and remain
 drawn across camera rotations. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the
@@ -155,6 +155,25 @@ starts a normal checkpointed run, so use a separate browser profile for tests.
 number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
 `run`, `time`, `arenaLocked`, `bossDefeated`, `hero`, `enemies`, `projectiles` and `areas`.
+
+### Floors and traps
+
+`generateZone` in `zone.mjs` calls one generator per floor: `zone-gate.mjs` (a ravine that doubles back
+at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
+a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
+saves, tile for tile. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
+
+`zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and
+its beat. `hazardPhase(hazard, time)` tells idle, warning and active apart, on the simulation clock. The renderer,
+the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
+
+- A trap hits everyone on it once per beat, for the damage in `HAZARDS`. Enemies take twice as much, so luring or
+  pushing them there pays. Those out of the player's sight are left alone.
+- A dodge passes through unhurt but earns no Focus and sets off no item, because a trap can be rolled through for ever.
+- Enemies never step onto plates that glow: a behaviour that moves an enemy asks `world.hazards.deters(enemy, x, z)`
+  first. `under(point)` and `glowing(point, range)` tell what is there.
+- `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
+- There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
 
 ### Interface
 
@@ -432,7 +451,7 @@ every sound and its place in the mix.
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
   silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
-- `PLACES` gives each floor its own music, ambience, guardian theme, distant sounds
+- `PLACES` gives each floor its own music, ambience, guardian theme, trap, distant sounds
   and echo: a ravine rings briefly, the hall for more than two seconds. Only the floor
   being played is downloaded and kept in memory.
 - Drums (`fight-*`) join the music while enemies are near, louder for a pack or an

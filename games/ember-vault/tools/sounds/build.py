@@ -215,7 +215,72 @@ FAR = {
     ],
 }
 
+def ledge_warn() -> np.ndarray:
+    """Cracks run through the stone, and grit begins to slide."""
+    return layers(
+        1.5,
+        (0, metal("wood_cracking_02", 0.5), -20),
+        (0.15, band(noise(1.3, 151), 90, 420) * swell(1.3, 1.15), -20),
+        (0.45, rpg("stones_02", 0.7), -23),
+        (0.85, metal("wood_cracking_04", 0.55), -18),
+        (1.05, rpg("stones_03", 0.75), -20),
+    )
+
+
+def ledge() -> np.ndarray:
+    return layers(
+        1.4,
+        (0, take("breaking-rock", "rock_break", rate=0.7), -10),
+        (0, boom(56, 0.09, 0.7), -11),
+        (0.12, fallen("rock_falling_05", 0.8), -15),
+        (0.4, fallen("rock_falling_09", 0.75), -20),
+    )
+
+
+def blades_warn() -> np.ndarray:
+    """A ratchet winds up under the floor, faster and faster."""
+    clicks = [(sum(0.17 * 0.86**k for k in range(i)), metal("lock_open_01", 1.5 + 0.03 * i)[: seconds(0.09)], -25 + 0.8 * i) for i in range(10)]
+    return layers(1, *clicks, (0, band(noise(0.95, 152), 160, 700) * swell(0.95, 0.85), -27))
+
+
+def blades() -> np.ndarray:
+    return layers(
+        0.9,
+        (0, rpg("blade_02", 0.8), -14),
+        (0.01, metal("metal_slam_01", 1.25), -15),
+        (0.02, rpg("blade_03", 0.7), -16),
+        (0, boom(88, 0.05, 0.3), -15),
+        (0.66, metal("metal_close_01", 1.1), -25),
+    )
+
+
+def vent_warn() -> np.ndarray:
+    """Gas hisses through the grate, and something far below answers."""
+    return layers(
+        1.25,
+        (0, band(noise(1.25, 153), 2600, 7000) * swell(1.25, 1.15, 1.6), -25),
+        (0, band(noise(1.25, 154), 70, 260) * swell(1.25, 1.2, 1.3), -17),
+        (0.35, rpg("spell_fire_03", 0.6), -26),
+    )
+
+
+def vent() -> np.ndarray:
+    return layers(
+        1.6,
+        (0, take("catching-fire", "flame", rate=0.6), -11),
+        (0, boom(62, 0.1, 0.7), -12),
+        (0.02, band(noise(1.5, 155), 120, 900) * fall(1.5, 0.35, 0.05), -15),
+        (0.05, band(noise(1.2, 156), 1500, 4500) * fall(1.2, 0.2, 0.04), -23),
+    )
+
+
 EFFECTS = {
+    "ledge-warn": (-18, 56, ledge_warn),
+    "ledge": (-10, 64, ledge),
+    "blades-warn": (-19, 56, blades_warn),
+    "blades": (-11, 64, blades),
+    "vent-warn": (-18, 56, vent_warn),
+    "vent": (-11, 64, vent),
     **{f"dodge-{i}": (-15, 64, lambda i=i: dodge(i)) for i in (1, 2, 3)},
     "evade": (-14, 64, evade),
     **{f"stagger-{i}": (-9, 64, lambda i=i: stagger(i)) for i in (1, 2)},

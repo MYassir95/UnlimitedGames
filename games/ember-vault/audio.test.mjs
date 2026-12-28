@@ -195,7 +195,25 @@ test("each floor brings its own beds and lets go of the last one's", async (t) =
   await settle();
   frame();
   assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
-  for (const place of PLACES) for (const file of filesOf(place).slice(0, 4)) assert.ok(LOOPS[file], file);
+  for (const { name } of PLACES) for (const bed of ["ambience", "music", "fight", "guardian"]) assert.ok(LOOPS[`${bed}-${name}`], `${bed}-${name}`);
+});
+
+test("of several traps only the nearest is heard, and none from far off", async (t) => {
+  const { audio, start, frame, cues, bus } = setup(t);
+  await start();
+  audio.enterZone([], 2);
+  await settle();
+  frame();
+  const strike = (...points) => bus.emit("vault:hazard:strike", { kind: "blades", points }), heard = () => cues().filter((cue) => cue === "blades").length;
+  strike({ x: 40, z: 0 });
+  frame();
+  assert.equal(heard(), 0);
+  strike({ x: 9, z: 0 }, { x: 11, z: 0 });
+  strike({ x: 3, z: 0 });
+  frame();
+  assert.equal(heard(), 1);
+  frame();
+  assert.equal(heard(), 1);
 });
 
 test("something moves out of sight now and then, but not during a fight", async (t) => {

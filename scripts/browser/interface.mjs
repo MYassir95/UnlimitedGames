@@ -2,7 +2,7 @@ import { prepare } from './ember.mjs';
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['lesson', 'pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['lesson', 'trap-warning', 'trap', 'pause', 'learnt', 'offer', 'trader', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 const nearest = ({ player, zone }) => zone.enemies.filter((e) => e.hp > 0)
   .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
@@ -19,6 +19,8 @@ const STAGES = {
     const { x, z } = nearest(data);
     Object.assign(data.player, { x, z: z - 5 });
   },
+  'trap-warning': ({ player }, { trap }) => Object.assign(player, trap),
+  trap: ({ player }, { trap }) => Object.assign(player, trap),
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2 }),
   /** A tree with something learnt, something within reach and something out of it. */
   learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
@@ -56,9 +58,12 @@ export function stageInterface(saved, moment, spots) {
 /** Runs in the page, which builds the saved floor with the game's own generator. */
 async function floorSpots({ seed, floor, data }) {
   const load = (file) => import(new URL(file, document.baseURI));
-  const [{ floorForRun }, { worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
+  const [{ floorForRun }, { blocked, worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
   const built = floorForRun({ seed: `${seed}:floor:${floor}`, floor }, data);
-  return { treasure: worldAt(built.treasure), shop: worldAt(built.shop), arena: worldAt(built.arena.center) };
+  // Beside the first trap, close enough to see it well.
+  const [cell] = built.hazards ?? [], beside = cell && [[0, 2], [0, -2], [2, 0], [-2, 0]].map(([x, y]) => ({ x: cell.cells[0].x + x, y: cell.cells[0].y + y }))
+    .find(({ x, y }) => !blocked(built, x, y));
+  return { trap: beside && worldAt(beside), treasure: worldAt(built.treasure), shop: worldAt(built.shop), arena: worldAt(built.arena.center) };
 }
 
 const screen = (page, name) => page.wait(`the ${name} screen`, () => page.evaluate((want) => document.querySelector('#overlay').dataset.screen === want, name));
@@ -79,10 +84,23 @@ function fightUntil(state) {
   }
   return false;
 }
+/** Runs in the page, until the first trap is in this phase and well under way. */
+function awaitTrap(phase) {
+  const hook = window.vaultTest;
+  for (let n = 0; n < 1200; n++) {
+    const [trap] = hook.snapshot().hazards;
+    if (trap?.phase === phase && trap.progress > (phase === 'warn' ? 0.7 : 0.12)) return true;
+    hook.advance(1 / 60);
+  }
+  return false;
+}
+const trap = async (page, phase) => { if (!await page.evaluate(awaitTrap, phase)) throw new Error(`No trap was ever in its "${phase}" phase`); };
 const fight = async (page, state) => { if (!await page.evaluate(fightUntil, state)) throw new Error(`The fight never brought about "${state}"`); };
 
 /** What is done once the staged run goes on. The rest need nothing. */
 const ACTIONS = {
+  'trap-warning': (page) => trap(page, 'warn'),
+  trap: (page) => trap(page, 'active'),
   lesson: (page) => page.wait('the lesson', () => page.evaluate(() => Boolean(document.querySelector('.lesson:not([hidden])')))),
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },

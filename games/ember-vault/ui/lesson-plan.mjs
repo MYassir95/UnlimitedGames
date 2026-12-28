@@ -3,6 +3,8 @@ import { standingState } from "./hud-state.mjs";
 
 /** Below this share of health the player is told that it does not come back by itself. */
 const HURT = 0.4;
+/** Metres from a glowing trap at which it is explained. */
+const TRAP = 7;
 /** Metres walked before the keys for walking have been understood. */
 const WALKED = 4;
 /** Seconds a lesson stays at least, so nothing flashes up unread, that it stays after it was followed, and between two of them. */
@@ -17,6 +19,7 @@ export const LESSONS = [
   { id: "silence", stay: 8, when: ({ silent }) => silent },
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
   { id: "hurt", stay: 8, when: ({ health }) => health < HURT },
+  ...["ledge", "blades", "vent"].map((kind) => ({ id: kind, stay: 10, when: ({ trap }) => trap === kind })),
   { id: "stagger", stay: 9, when: ({ stagger }) => stagger > 0 },
   { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
   { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), until: ({ cast }) => cast.has("skill1") || cast.has("skill2") },
@@ -41,7 +44,7 @@ export function createObserver(bus) {
     const ready = (slot) => Boolean(skills.table[slot]?.land) && hero.focus >= skills.table[slot].cost && !skills.cooldowns[slot];
     const guardian = zone.arenaLocked && zone.boss.hp > 0;
     return {
-      ...done, points, guardian, fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
+      ...done, points, guardian, trap: world.hazards.glowing(hero, TRAP), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
       stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent,
       skill: ["skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
     };

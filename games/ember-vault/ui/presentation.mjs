@@ -58,6 +58,10 @@ export function createPresentation({ session, view }) {
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
     roar = director.scene ? { id: boss.id, swing: ROARS[boss.kind] ?? "smash", landed: false } : null;
   });
+  bus.on("vault:hazard:strike", ({ points }) => {
+    const { hero } = session.world, near = Math.min(...points.map(({ x, z }) => Math.hypot(x - hero.x, z - hero.z)));
+    if (preferences.highEffects && near < 7) bus.emit("vfx:shake", { magnitude: 0.16 * (1 - near / 7), duration: 0.25 });
+  });
   bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
   bus.on("vault:item", () => audio.play("item"));

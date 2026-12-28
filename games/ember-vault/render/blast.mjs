@@ -7,6 +7,7 @@ const BLASTS = {
   wound: { strength: 5, life: 0.2, y: 1.3, color: "#ff5a3a" },
   arcane: { strength: 5, life: 0.24, y: 1.1, color: "#a88cff" },
   strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
+  vent: { strength: 3.6, life: 0.7, y: 1.2, color: "#ff7a2e" },
   ascend: { strength: 12, life: 1.1, y: 1.6, color: "#ffd48c" },
   guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
 };
@@ -30,6 +31,11 @@ export function createBlast({ bus, poseOf, actorOf }) {
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { const hero = ownerId === "hero" && poseOf("hero"); if (hero) flash("ascend", hero); }),
+    bus.on("vault:hazard:strike", ({ kind, points }) => {
+      const hero = kind === "vent" && poseOf("hero"), near = (point) => Math.hypot(point.x - hero.x, point.z - hero.z);
+      const [nearest] = hero ? [...points].sort((a, b) => near(a) - near(b)) : [];
+      if (nearest && near(nearest) < 14) flash("vent", nearest);
+    }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area }) => {
       if (!boss) return flash("strike", area);
       // A guardian's blow lands in front of it, not under its feet.
