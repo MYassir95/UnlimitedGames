@@ -43,9 +43,11 @@ export function vault(options) {
     const way = [start];
     for (const p of [head, mid, tail]) {
       way.push(p);
-      const x = p.x + side * rng.pick([-1, 1]);
-      hazard("vent", [cell(x, p.y + 3), cell(x + side, p.y + 3)], 5, 1.25, 1.25, rng.int(0, 4));
-      if (p !== tail) way.push(cell(x === p.x - side ? p.x + side : p.x, p.y + 3));
+      const turn = p === head ? -side : side;
+      const offset = rng.pick([0, 1]);
+      const x = p.x - turn * offset;
+      hazard("vent", [cell(x, p.y + 3), cell(x - turn, p.y + 3)], 5, 1.25, 1.25, rng.int(0, 4));
+      if (p !== tail) way.push(cell(p.x + turn * (1 - offset), p.y + 3));
     }
     zone.metadata.ways.push([...way, join, arena]);
   }

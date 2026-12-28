@@ -94,6 +94,19 @@ function checkGround(zone, label) {
   assert.equal(queue.length + danger.size, ground.filter((t) => t === 1).length, label);
   const length = steps[key(arena.center)];
   assert.ok(length >= 40 && length <= 80, `${label}: ${length} steps`);
+  // Follow the worn line a player sees, including the turns at both ends of a bridge.
+  for (const way of zone.metadata.ways ?? []) {
+    assert.deepEqual(way[0], entrance);
+    assert.deepEqual(way.at(-1), arena.center);
+    for (let k = 1; k < way.length; k++) {
+      const a = way[k - 1], b = way[k], count = Math.ceil(distance(a, b) * 4);
+      for (let i = 0; i < count; i++) {
+        const x = a.x + (b.x - a.x) * i / count, y = a.y + (b.y - a.y) * i / count;
+        assert.ok(canStandInZone(zone, x * TILE_SIZE, y * TILE_SIZE), label);
+        assert.ok(!danger.has(Math.round(y) * width + Math.round(x)), label);
+      }
+    }
+  }
   if (floor === 1) assert.ok(reflected / queue.length < 0.4 && wide < 180, label);
   if (floor === 2) assert.ok(reflected / queue.length > 0.95 && wide > 200, label);
   if (floor === 3) {
