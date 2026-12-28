@@ -25,6 +25,7 @@ export const SKILL_CLIPS = {
   "hollow-star": ["cast", 1, 12, 29],
   starfall: ["cast", 0, 10, 25],
   "draw-shot": ["bow", 3, 15, 30],
+  "fan-of-arrows": ["bow", 0, 15, 26],
   cleave: ["cleave", 3, 15, 30],
   stagger: ["hit", 0, 4, 8],
 };

@@ -209,7 +209,15 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
   }
 }
 
-function drawRanger(batch, world, pose, bow, projectiles) {
+function drawRanger(batch, world, pose, bow, projectiles, cast, age) {
+  if (cast?.skill === "fan-of-arrows") {
+    const yaw = Math.atan2(cast.aim.x, cast.aim.z);
+    for (let i = -2; i <= 2; i++) {
+      const angle = yaw + i * world.skills.table.skill1.spread / 4;
+      const x = Math.sin(angle), z = Math.cos(angle), distance = 1.4 - age * 0.48;
+      batch.sprite(pose.x + distance * x, 1.25, pose.z + distance * z, 0.065, 0.62, SILVER, 0.96, 0, { x, y: 0, z });
+    }
+  }
   const { charge } = world.playerAttack;
   if (charge > 0) {
     const yaw = Math.atan2(world.aim.x, world.aim.z);
@@ -217,7 +225,7 @@ function drawRanger(batch, world, pose, bow, projectiles) {
     if (bow) batch.sprite(bow.x, bow.y, bow.z, 0.11 + charge * 0.25, 0.11 + charge * 0.25, SILVER, charge);
   }
   for (const shot of projectiles) {
-    if (shot.charge !== 1) continue;
+    if (shot.charge !== 1 && shot.attack !== "fan-of-arrows") continue;
     batch.sprite(shot.x - shot.dx * 0.8, projectileHeight(shot), shot.z - shot.dz * 0.8,
       0.085, 1.2, SILVER, 0.98, 0, { x: shot.dx, y: 0, z: shot.dz });
   }
@@ -557,7 +565,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
-        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;

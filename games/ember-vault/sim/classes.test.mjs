@@ -325,6 +325,20 @@ test("piercing shots trace the whole step even after contact and cannot pass thr
   assert.equal(world.projectiles.length, 0);
 });
 
+test("Fan of Arrows overlaps all five at point blank and only the centre arrow at distance", () => {
+  for (const z of [9, 12]) {
+    const world = practice("ranger", z);
+    const shots = record(world, "projectile:spawn"), hits = record(world, "impact");
+    cast(world, "skill1");
+    play(world, 55);
+    assert.equal(shots.length, 5);
+    assert.ok(Math.abs(shots[0].dx + 0.5) < 1e-8 && Math.abs(shots[4].dx - 0.5) < 1e-8);
+    assert.equal(hits.length, z === 9 ? 5 : 1);
+    assert.ok(hits.every((hit) => hit.amount === world.stats.damage * 0.78));
+    assert.equal(world.hero.focus, 80);
+  }
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;
