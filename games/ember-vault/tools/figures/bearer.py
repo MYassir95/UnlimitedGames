@@ -9,11 +9,12 @@ IRON=iron('basket',(.084,.065,.048),(.39,.313,.205),rust=.64,rivets=False)
 BRASS=iron('bronze',(.285,.132,.045),(.68,.46,.184),rust=.51,rivets=False)
 CINDER=dull_steel('cinder',(.048,.019,.008),(.42,.075,.008),rust=.8)
 COAL=flat('glow_coal',(1,.17,.01))
-skeleton(BONE,1.44,flesh_mat())
+# The kilt closes all the way around the hips.
+skeleton(BONE,1.44,flesh_mat(),pelvis=False)
 skull(value=.55,ratio=.44,amount=.42)
 eyes((1,.2,.04))
 rags('kilt',ASH,[(.5,.238,.218,.204),(.92,.178,.155,.145),(1.04,.154,.134,.131)],
-     .58,1.02,leg_skin,.24,7,nt=36,nz=8)
+     .58,1.02,leg_skin,.24,7,nt=32,nz=7)
 rags('apron',HEMP,[(.38,.256,.238,.21),(.92,.194,.165,.16),(1.04,.172,.143,.14)],
      .45,1.02,leg_skin,.21,4,a0=-1.05,a1=1.04,nt=17,nz=9)
 wrapped('strips',[(.93,.185,.145,.15),(1.1,.089,.082,.084),(1.26,.14,.12,.128)],
@@ -31,7 +32,7 @@ for side,x in SIDE:
     strap('yoke',lambda t:keyed([(0,x*.112,.296,1.385),(.22,x*.13,.132,1.518),
           (.35,x*.126,.032,1.56),(.51,x*.106,-.112,1.437),(.7,x*.048,-.139,1.29),
           (1,x*.101,-.105,1.004)],t),.033,HIDE,core_skin,n=23,buckle=BRASS)
-chain([(-.146,-.095,1.434),(0,-.157,1.28),(.146,-.095,1.434)],IRON,'spine_03',.04,.006,.02)
+chain([(-.146,-.095,1.434),(0,-.157,1.28),(.146,-.095,1.434)],IRON,'spine_03',.05,.006,.02)
 
 # The basket axis leans back against the stoop. The cage, coals and hoops
 # all follow the same vertebra so the bars cannot shear during the burst.

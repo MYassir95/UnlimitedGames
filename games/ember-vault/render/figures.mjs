@@ -38,7 +38,7 @@ export const FIGURES = {
   acolyte: { idle: "prayer", walkOnly: true, carry: [0.78, 0.9], reach: 0.55, glow: "#de4b18" },
   bulwark: { idle: "advance", walkOnly: true, carry: [1, 0.9], reach: 0.59, flinch: 0.55 },
   stalker: { idle: "crouch", walk: "run", walkOnly: true, cycle: 3.2, carry: [0.82, 0.74], reach: 0.495 },
-  bearer: { idle: "laden", walkOnly: true, cycle: 1.2, carry: [0.86, 0.8], reach: 0.2, glow: "#ff5612" },
+  bearer: { idle: "laden", walkOnly: true, cycle: 1.2, carry: [0.86, 0.8], reach: 0.2, glow: "#f83e0d", molten: true },
   elite: { idle: "guard", ease: [0.8, 0.6, 0.2], carry: [0, 0.4], reach: 0.8 },
   gatekeeper: { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.1, flinch: 0.4, glow: "#ff7a2c" },
   "hollow-king": { idle: "heavy_idle", walkOnly: true, carry: [0.7, 0.9], reach: 1.5, flinch: 0.4, glow: "#ff3f62" },
