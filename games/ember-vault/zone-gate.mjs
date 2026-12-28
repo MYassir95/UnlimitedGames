@@ -12,6 +12,9 @@ export function brokenGate(options) {
   }
   const last = bends[2], arena = cell(last.x + rng.int(-2, 2), last.y + 14);
   const { zone, tile, room, pack, hazard, reward } = planZone(options, "gate", 45, start, arena);
+  // Keep the curve in cell coordinates for the worn way through each fork.
+  const way = [start];
+  zone.metadata.ways = [way];
   const shelf = (point, r) => {
     const radius = r + 0.35 + rng.next() * 0.5;
     room(point, r, (x, y) => Math.hypot(x, y) <= radius);
@@ -23,6 +26,7 @@ export function brokenGate(options) {
     for (let i = 0; i <= 32; i++) {
       const t = i / 32, bend = bow * 4 * t * (1 - t) / length;
       const x = a.x + dx * t - dy * bend, y = a.y + dy * t + dx * bend;
+      if (i && i % 4 === 0 && (b === arena || bends.includes(b))) way.push(cell(x, y));
       for (let j = Math.ceil(y - r); j <= y + r; j++) for (let k = Math.ceil(x - r); k <= x + r; k++) {
         if (Math.hypot(k - x, j - y) > r) continue;
         tile(k, j);

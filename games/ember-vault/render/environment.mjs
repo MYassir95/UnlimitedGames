@@ -48,7 +48,7 @@ function meshFrom(arrays, sizes, material) {
   return mesh;
 }
 
-const SIZES = { top: 2, toward: 2, along: 1, rise: 1, depth: 1 };
+const SIZES = { top: 2, toward: 2, along: 1, rise: 1, depth: 1, way: 1 };
 
 /** Builds everything that stays put in one zone. It is complete before the first frame and never changes as the player moves. */
 export function buildEnvironment({ floor, seed, assets, materials, shared, high, moon }) {

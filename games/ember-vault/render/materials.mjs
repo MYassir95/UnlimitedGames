@@ -259,11 +259,12 @@ export function createMaterials(shared, textures, { high }) {
 
   const floor = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), shared, {
     rich: high, key: `floor-${quality}`,
+    vertexHead: "attribute float way; varying float vWay;", vertex: "vWay = way;",
     uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh },
       uSlab: { value: textures.stone_color }, uSlabNormal: { value: textures.stone_normal }, uSlabArh: { value: textures.stone_arh } },
     fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh, uSlab, uSlabNormal, uSlabArh;
       uniform vec4 uActors[${SHADOW_ACTORS}]; ${SLABS} ${tileFree}
-      vec3 floorNormal; float floorRough;
+      varying float vWay; vec3 floorNormal; float floorRough;
       float ringLine(float d, float r, float w) { return 1.0 - smoothstep(w * 0.45, w, abs(d - r)); }`,
     // Actors block torchlight, throwing a soft shadow away from the strongest fire.
     shade: `float light = 1.0; vec2 away = -torch.xy / max(length(torch.xy), 0.001);
@@ -303,6 +304,8 @@ export function createMaterials(shared, textures, { high }) {
           arh = mix(arh, vec4(slabArh, 1.0), slab); stone = mix(stone, face * slabTone, slab);
         }
         float cover = patchy + (1.0 - edge) * 0.42 - inArena * 0.5;
+        float bank = smoothstep(0.7, 2.85, vWay + (patchy - 0.5) * 2.6);
+        if (uTheme == 1.0) cover += (0.32 * bank - 0.22) * (1.0 - inArena);
         float soil = smoothstep(-0.12, 0.12, cover - 0.62 + (dirtArh.b - arh.b) * 0.24);
         soil = max(soil * (1.0 - slab * 0.75), laid * (1.0 - slab));
         float macro = 0.5 + 0.55 * noise2(vWorld.xz * 0.31 + 3.0) + 0.4 * noise2(vWorld.xz * 0.09 + 17.0);
@@ -314,7 +317,7 @@ export function createMaterials(shared, textures, { high }) {
         float growth = smoothstep(0.5, 0.78, noise2(vWorld.xz * 0.27 + 71.0) * 0.7 + noise2(vWorld.xz * 1.9) * 0.3 + (1.0 - edge) * 0.25) * smoothstep(0.62, 0.3, mix(arh.b, 0.35, soil));
         if (uTheme == 1.0) {
           ground *= vec3(0.91, 1.0, 0.84);
-          growth = min(1.0, growth * 1.6 + 0.22 * soil);
+          growth = min(1.0, growth * 1.4 + (0.22 * soil + 0.19) * bank * (1.0 - inArena));
         }
         if (uTheme < 2.0) ground = mix(ground, vec3(0.055, 0.062, 0.026) * (0.6 + arh.b), growth * 0.75);
         if (uTheme == 2.0) {
@@ -328,8 +331,16 @@ export function createMaterials(shared, textures, { high }) {
           float gilding = smoothstep(0.23, 0.69, noise2(vWorld.xz * 4.0) * 0.6 + patchy * 0.4);
           ground = mix(ground, vec3(0.34, 0.21, 0.084) * macro, inlay * slab * (1.0 - inArena) * gilding);
         }
+        float binding = 0.0;
         if (uTheme == 3.0) {
           ground *= vec3(0.62, 0.62, 0.67);
+          // A dark iron binding follows both roads, worn down through to the rust.
+          float trace = vWay + (arh.b - 0.5) * 0.09;
+          float exposed = smoothstep(0.18, 0.6, patchy + (arh.b - 0.5) * 0.6);
+          binding = ringLine(trace, 1.72, 0.12) * slab * exposed * (1.0 - inArena);
+          float bevel = ringLine(abs(trace - 1.72), 0.115, 0.042) * slab * (1.0 - inArena);
+          ground *= mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.8, 0.69), bank * (1.0 - inArena));
+          ground = mix(ground, vec3(0.19, 0.09, 0.041) * macro, binding) * (1.0 - bevel * 0.45);
         }
         // Rain has gathered wherever the paving has sunk.
         float hollow = noise2(vWorld.xz * 0.21 + 31.0) * 0.78 + noise2(vWorld.xz * 0.83 + 9.0) * 0.22;
@@ -337,6 +348,7 @@ export function createMaterials(shared, textures, { high }) {
         ground *= (1.0 - damp * 0.4) * (1.0 - pool * 0.5);
         surfaceOcclusion = mix(arh.r, dirtArh.r, soil);
         floorRough = mix(mix(mix(arh.g, dirtArh.g, soil), 0.42, damp * 0.7), 0.24, pool);
+        floorRough = mix(floorRough, 0.34, binding);
         vec3 n1 = loose(uNormalMap, uv, offsets, mixing).xyz * 2.0 - 1.0, n2 = loose(uGroundNormal, dirtUv, dirtOffsets, dirtMixing).xyz * 2.0 - 1.0;
         n1 = mix(n1, vec3(slabNormal.xy + vec2(slabTilt.x, -slabTilt.y), slabNormal.z), slab);
         vec3 n = mix(n1, n2, soil); n.xy *= mix(mix(1.45, 0.9, damp), 0.03, pool);

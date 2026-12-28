@@ -6,6 +6,7 @@ export function vault(options) {
   const rng = createRng(`${options.seed}:pit`), axis = 25;
   const start = cell(axis, 5), join = cell(axis, rng.int(30, 32)), arena = cell(axis, join.y + 13);
   const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 51, start, arena);
+  zone.metadata.ways = [];
   const island = (point, r = 4) => {
     const cut = rng.int(2, Math.min(3, r - 1));
     room(point, r, (x, y) => Math.abs(x) + Math.abs(y) <= 2 * r - cut);
@@ -37,11 +38,16 @@ export function vault(options) {
     pack(tail, "pocket", 0, 1);
     reward(rewards.pop(), tail);
     reward("event", spur);
-    // Vents at the landings put pressure on a retreat from either bridge.
+    // Vents put pressure on a retreat. The old iron tracks skirt the hot
+    // side of each landing, then rejoin the centre of the next bridge.
+    const way = [start];
     for (const p of [head, mid, tail]) {
+      way.push(p);
       const x = p.x + side * rng.pick([-1, 1]);
       hazard("vent", [cell(x, p.y + 3), cell(x + side, p.y + 3)], 5, 1.25, 1.25, rng.int(0, 4));
+      if (p !== tail) way.push(cell(x === p.x - side ? p.x + side : p.x, p.y + 3));
     }
+    zone.metadata.ways.push([...way, join, arena]);
   }
   bridge(join, arena, false);
   pack(join, "guard", rng.pick([-1, 1]), 0, true);

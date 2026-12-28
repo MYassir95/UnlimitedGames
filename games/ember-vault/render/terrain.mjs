@@ -53,6 +53,27 @@ function createGrid(zone, noise, niches) {
   return { x0, z0, nx, nz, field };
 }
 
+// Bake distance to the travelled line once. At a fork the worn stone continues
+// towards the guardian, while the path to the side room is overgrown or ashy.
+function measureWay(ways, { x0, z0, nx, nz }) {
+  const range = 4;
+  const field = new Float32Array(nx * nz).fill(range);
+  for (const way of ways ?? []) for (let k = 1; k < way.length; k++) {
+    const a = worldAt(way[k - 1]), b = worldAt(way[k]);
+    const dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
+    const left = Math.max(0, Math.ceil((Math.min(a.x, b.x) - range - x0) / STEP));
+    const top = Math.max(0, Math.ceil((Math.min(a.z, b.z) - range - z0) / STEP));
+    const right = Math.min(nx - 1, (Math.max(a.x, b.x) + range - x0) / STEP);
+    const bottom = Math.min(nz - 1, (Math.max(a.z, b.z) + range - z0) / STEP);
+    for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+      const x = x0 + i * STEP - a.x, z = z0 + j * STEP - a.z;
+      const t = Math.max(0, Math.min(1, (x * dx + z * dz) / length2));
+      field[j * nx + i] = Math.min(field[j * nx + i], Math.hypot(x - dx * t, z - dz * t));
+    }
+  }
+  return field;
+}
+
 // Marks solid regions small enough to be a lone pillar instead of a wall.
 function findIslands({ nx, nz, x0, z0, field }) {
   const label = new Int32Array(nx * nz).fill(-1);
@@ -168,12 +189,13 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
   const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
   const grid = createGrid(zone, noise, niches);
   const { nx, nz, x0, z0, field } = grid;
+  const way = measureWay(zone.metadata.ways, grid);
   const { label, islands } = findIslands(grid);
   const solid = measureSolid(grid);
   const chunks = new Map();
   const chunkAt = (x, z) => {
     const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
-    if (!chunks.has(key)) chunks.set(key, { floor: { position: [] },
+    if (!chunks.has(key)) chunks.set(key, { floor: { position: [], way: [] },
       rock: { position: [], normal: [], top: [], toward: [], depth: [] },
       wall: { position: [], normal: [], along: [], rise: [], top: [], toward: [] } });
     return chunks.get(key);
@@ -214,7 +236,8 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     if (!crossings.has(key)) {
       const t = a.value / (a.value - b.value), rock = a.value < 0 ? a : b;
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      crossings.set(key, { key, x, z, value: 0, island: rock.island, distance: 0, dx: rock.dx, dz: rock.dz, top: heights(x, z, 0, rock.island) });
+      const road = way[a.key] + t * (way[b.key] - way[a.key]);
+      crossings.set(key, { key, x, z, road, value: 0, island: rock.island, distance: 0, dx: rock.dx, dz: rock.dz, top: heights(x, z, 0, rock.island) });
     }
     return crossings.get(key);
   };
@@ -232,7 +255,11 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
       const triangle = [polygon[0], polygon[i], polygon[i + 1]];
       const chunk = chunkAt((triangle[0].x + triangle[1].x + triangle[2].x) / 3, (triangle[0].z + triangle[1].z + triangle[2].z) / 3);
       for (const p of triangle) {
-        if (isFloor) { chunk.floor.position.push(p.x, 0, p.z); continue; }
+        if (isFloor) {
+          chunk.floor.position.push(p.x, 0, p.z);
+          chunk.floor.way.push(p.road ?? way[p.key]);
+          continue;
+        }
         chunk.rock.position.push(p.x, 0, p.z);
         p.normal ??= normalAt(p);
         chunk.rock.normal.push(...p.normal);
