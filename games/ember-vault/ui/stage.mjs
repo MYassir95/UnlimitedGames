@@ -1,4 +1,5 @@
 import { cameraGroundBasis } from "../../../template/src/graphics/camera.js";
+import { PLAY_VIEW } from "./director.mjs";
 
 /**
  * Where the camera stands on the screens before a run. `side` puts the hero that many metres right of the middle,
@@ -8,7 +9,7 @@ export const SHOTS = {
   title: { yaw: 3.02, pitch: 0.06, distance: 5.4, height: 1.5, side: 1.35, turned: 2.75 },
   hero: { yaw: 3.0, pitch: 0.07, distance: 3.9, height: 0.74, side: 0, turned: 0.12 },
 };
-export const PLAY_CAMERA = { yaw: 0, pitch: 0.9, distance: 18 };
+const FOV = 45;
 const GLIDE = 1.3;
 const ease = (t) => t * t * (3 - 2 * t);
 
@@ -40,12 +41,12 @@ export function createStage({ still = () => globalThis.matchMedia?.("(prefers-re
       const drift = still() ? 0 : 1;
       const yaw = last.yaw + Math.sin(time * 0.16) * 0.035 * drift, pitch = last.pitch + Math.sin(time * 0.11) * 0.012 * drift;
       const { right } = cameraGroundBasis(yaw);
-      Object.assign(camera, { yaw, pitch, distance: last.distance });
+      Object.assign(camera, { yaw, pitch, distance: last.distance, fov: FOV });
       camera.followImmediately({ x: spot.x - right.x * last.side, y: last.height, z: spot.z - right.z * last.side });
     },
     /** Hands the camera back to the game. */
     leave(camera) {
-      if (to) Object.assign(camera, PLAY_CAMERA);
+      if (to) Object.assign(camera, PLAY_VIEW);
       from = to = last = null;
     },
   };

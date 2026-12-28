@@ -47,8 +47,17 @@ body[data-device="pad"] { cursor: none; }
 .vignette::after { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s; box-shadow: inset 0 0 6.5rem .4rem #7a1810a6; }
 body[data-low]:has(#hud:not([hidden])) .vignette::after { opacity: 1; }
 #numbers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.damage-number { position: absolute; margin-left: .6rem; color: #fff1d8; font-weight: 700; font-size: 1.25rem; text-shadow: 0 1px 2px #000, 0 0 6px #000c; animation: damage-rise .8s ease-out forwards; }
-@keyframes damage-rise { 60% { opacity: 1; } to { transform: translateY(-45px); opacity: 0; } }
+.damage-number { position: absolute; translate: -50% -50%; color: #fff1d8; font-weight: 700; font-size: 1.5rem; line-height: 1; text-shadow: 0 1px 2px #000, 0 0 8px #000; animation: damage-rise .8s cubic-bezier(.15, .7, .3, 1) forwards; }
+.damage-number.heavy { font-size: 2.3rem; color: #ffc46b; text-shadow: 0 2px 2px #000, 0 0 14px #a33a08; animation-duration: 1s; }
+.damage-number.lasting { font-size: 1.05rem; color: #ff9a5c; }
+.damage-number.taken { color: #ff6a55; font-size: 1.7rem; }
+@keyframes damage-rise {
+  0% { transform: scale(.5); opacity: 0; }
+  12% { transform: translate(calc(var(--aside) * .3), -.8rem) scale(1.45); opacity: 1; }
+  28% { transform: translate(calc(var(--aside) * .6), -1.6rem) scale(1); }
+  65% { opacity: 1; }
+  to { transform: translate(var(--aside), -3rem) scale(.9); opacity: 0; }
+}
 #error { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); max-width: calc(100% - 2rem); }
 #error:not(:empty) { background: #762f39; padding: .6rem 1rem; }
 

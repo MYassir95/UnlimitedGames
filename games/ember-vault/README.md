@@ -53,7 +53,8 @@ the ground ignites and a glint appears over the enemy: dodge now. The signal alw
 comes 0.4 seconds before the blow, whatever the attack, and dodging before it is
 usually too early. Some attacks turn with you for a last moment after it, staying lit
 until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
-which come round in a set order, and trading blows with one loses.
+which come round in a set order, and trading blows with one loses. The game waits while a
+guardian shows itself; dodge, attack or interact to cut that short.
 
 Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
 reset it. Explore the continuous zone to find a treasure, which offers items to choose
@@ -100,7 +101,8 @@ itself to stay smooth. Nothing is loaded from other sites.
 sound**, saved the same way. Sound starts with the first click or
 key, not with a controller button, because browsers wait for one of those. It
 gets quieter while a menu is open and stops while the tab is hidden. If your system asks
-for less motion, screens change at once and the title camera stands still.
+for less motion, screens change at once, the title camera stands still, and guardians
+appear without a scene.
 
 "Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
 `game.mjs`.

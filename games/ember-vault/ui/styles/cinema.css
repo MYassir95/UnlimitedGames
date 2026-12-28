@@ -1,0 +1,16 @@
+/* Staged moments: a guardian met, a guardian felled, the hero lost. */
+.cinema-veil { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: #030303; opacity: 0; transition: opacity .22s linear; }
+.cinema-veil.shut { opacity: 1; }
+.cinema { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.cinema i { position: absolute; left: 0; right: 0; height: 11vh; background: #050505; transition: transform .24s cubic-bezier(.3, 0, .2, 1); }
+.cinema i:first-child { top: 0; transform: translateY(-101%); }
+.cinema i:last-child { bottom: 0; transform: translateY(101%); }
+[data-scene="guardian"] .cinema i { transform: none; }
+.cinema-name { position: absolute; left: 0; right: 0; bottom: 17vh; display: grid; gap: .5rem; text-align: center; opacity: 0; }
+.cinema-name b { font-family: var(--display); font-weight: 400; font-size: clamp(2.6rem, 8.5vh, 6rem); line-height: 1; color: var(--bone); letter-spacing: .02em; text-shadow: 0 0 2.4rem #000, 0 2px 6px #000; }
+.cinema-name small { font-size: 1rem; letter-spacing: .06em; color: #e2d6c0; text-shadow: 0 0 1rem #000, 0 1px 3px #000; }
+[data-scene="guardian"] .cinema-name { animation: named 2s 1.05s both; }
+@keyframes named { from { opacity: 0; letter-spacing: .12em; } 22% { opacity: 1; } 74% { opacity: 1; } to { opacity: 0; letter-spacing: 0; } }
+#hud { transition: opacity .3s; }
+[data-scene="guardian"] #hud, [data-scene="defeat"] #hud { opacity: 0; }
+[data-scene="guardian"] #numbers { visibility: hidden; }

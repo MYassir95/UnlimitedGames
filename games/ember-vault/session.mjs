@@ -173,7 +173,6 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   const unsubscribe = [
     bus.on("vault:arena:sealed", () => {
       world.zone.blowsAtSeal = world.zone.blows ?? 0;
-      message = "The arena seals. Defeat the guardian!";
     }),
     bus.on("vault:gold", ({ gold }) => deed("purse", gold)),
     bus.on("vault:evaded", () => deed("evades", ++world.data.deeds.evades)),

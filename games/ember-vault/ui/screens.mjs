@@ -1,5 +1,6 @@
 import { CLASSES } from "../data.mjs";
 import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
+import { createCinema } from "./cinema.mjs";
 import { createHud } from "./hud.mjs";
 import { createOffers } from "./offers.mjs";
 import { createOutcome } from "./outcome.mjs";
@@ -14,6 +15,7 @@ import { placeName } from "./words.mjs";
 export function createScreens({ session, controls, presentation, title, version }) {
   const { bus, preferences, saveMeta } = session;
   const hint = hud.querySelector("#hint");
+  createCinema({ bus });
   const settings = createSettings({ session, controls, presentation, version });
   const trees = createTreeScreens({ session });
   const { unspent } = trees;

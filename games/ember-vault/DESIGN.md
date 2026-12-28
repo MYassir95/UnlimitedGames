@@ -52,6 +52,7 @@ Serve the repository root over HTTP because the game imports template modules.
 `game.mjs` creates the browser services and runs the fixed loop. `ui/input.mjs`
 handles picking, camera controls and the conversion to world-space intent.
 `ui/presentation.mjs` owns the camera, poses, interpolation, audio and effects.
+`ui/director.mjs` frames the picture and sets how fast the game runs; see [Camera and staged moments](#camera-and-staged-moments).
 `ui/screens.mjs` connects the screens and the HUD to `session.mjs`; see [Interface](#interface).
 Only the session manages run transitions, progression, purchases, rewards and saves.
 In Node, the default store is in memory. In the browser the same session receives
@@ -177,6 +178,7 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
 | `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
 | `stage.mjs` | The camera shots behind the title and the preparation |
+| `director.mjs`, `cinema.mjs` | The camera during play, the staged moments, and the bars, veil and name drawn over them |
 | `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
 | `styles/` | One stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
 
@@ -297,6 +299,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:stagger` | Full stagger status after interruption |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
+| `vault:scene`, `vault:veil` | `{ name, guardian, floor }` as a staged moment begins and `{ name: null }` as it ends; `{ shut }` when the picture goes dark for a cut and opens again |
 | `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |
 | `vault:evaded` | `{ attackerId, attack, x, z }` once per dodge that avoided anything. `vault:dodge:evade` may repeat |
 | `vault:ward:raised`, `vault:ward:struck` | `{ amount, duration }`, then `{ amount, left, broken }` for each blow it absorbs |
@@ -315,6 +318,26 @@ nothing while high effects are off. Effects are matter first (dust, stone, wood,
 a few small sparks. Burning ground belongs to the wind-up warnings, which are drawn after
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
+
+## Camera and staged moments
+
+`PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down, but close and low enough
+to read a face and a weapon. The view leans towards the movement, the aim and the nearest
+enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
+the camera looks at the ground between the two and makes room for its height. The player's zoom
+scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
+
+`SCENES` holds the staged moments and what each does to the clock through `director.pace`:
+
+- Meeting a guardian holds the game. A veil shuts, the picture cuts to a low shot of the
+  guardian from the hero's side, it strikes the ground under its name, and the veil shuts again.
+  Dodge, attack or interact cuts it short. Nothing in the rules moves meanwhile.
+- A guardian's death runs in slow motion while the camera glides in.
+- The hero's death does the same until the outcome opens.
+
+`game.mjs` multiplies the time it gives the session by `pace`, and the camera keeps real time.
+Players whose system asks for less motion get none of the scenes and no push. A gesture that belongs to a
+scene and not to an attack goes to the figure through `gestures` in `view.render`.
 
 ## Rendering
 
@@ -335,6 +358,10 @@ numbers match the picture.
 - Tall scenery makes way for the view. Whole stones draw back into the wall one by one,
   and trees and statues are cut along one clean edge. Neither uses a dotted fade.
   Light shafts thin out where they would cross the view of the hero.
+- Light leads the eye. `sunAt()` in `materials.mjs` lets the sun through in slow pools and never takes it off the
+  fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
+  grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
+- `sky.mjs` is only seen in the low shots. Its colours come from the haze, so far ruins melt into it.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.

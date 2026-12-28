@@ -6,7 +6,7 @@ import { menuActions, watchMenuKeys } from "./navigation.mjs";
 import { setPromptBindings, useDevice, usingPad, watchKeyboard } from "./prompts.mjs";
 
 /** Project clicks when they arrive, but apply each command only at the next unfrozen step. */
-export function createGameInput({ canvas, view, camera, session, playing, toggleMenu }) {
+export function createGameInput({ canvas, view, camera, director, session, playing, toggleMenu }) {
   const input = createInput(canvas, { getSize: () => view.size });
   const pointer = createPointerControls();
   const pad = createGamepad({ input, menu: { ...menuActions, options: toggleMenu }, onUse: (id) => useDevice("pad", id) });
@@ -78,11 +78,10 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
     release();
   });
   for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
-  const zoom = (metres) => { camera.distance = Math.max(10, Math.min(26, camera.distance + metres)); };
-  const resetCamera = () => Object.assign(camera, { yaw: 0, pitch: 0.9, distance: 18 });
+  const { zoom, reset: resetCamera } = director;
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
-    if (playing()) zoom(Math.sign(event.deltaY) * 1.5);
+    if (playing()) zoom(Math.sign(event.deltaY) * 1.1);
   }, { passive: false });
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape" && !event.repeat) {
