@@ -73,6 +73,16 @@ test("the path runs from the entrance to the guardian over open ground", () => {
   for (const cell of path) assert.equal(blocked(zone, cell.x, cell.y), false);
 });
 
+test("the way to each guardian avoids every trap", () => {
+  for (const floor of FLOORS) for (const seed of SEEDS) {
+    const zone = zoneFor(seed, floor), path = pathToArena(zone);
+    assert.ok(path.length > 0);
+    for (const hazard of zone.hazards) {
+      for (const cell of hazard.cells) assert.ok(!path.some((p) => p.x === cell.x && p.y === cell.y));
+    }
+  }
+});
+
 test("cliff faces and grass keep to their own ground", () => {
   const zone = zoneFor("s1a");
   for (const { x, z } of planCliffs(terrainFor(zone, "s1a"), "s1a")) assert.equal(intrusion(zone, x, z), 0);

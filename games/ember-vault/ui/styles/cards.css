@@ -29,6 +29,11 @@
 .card .rule { flex: none; width: 13rem; height: .8rem; margin: .65rem 0 .75rem; background-size: 16rem .8rem; opacity: .85; }
 .card-change { font-size: 1.1rem; line-height: 1.45; text-wrap: pretty; }
 .card-more { margin-top: .5rem; line-height: 1.45; color: #d8cfbe; text-wrap: pretty; }
+/* An oath: what it costs stands apart from what it gives, in the red of a wound. */
+.card.oath .rarity { color: #9fdbe4; }
+.card.oath .medal { color: #d5f6fb; }
+.card-price { display: grid; gap: .3rem; width: 100%; margin-top: auto; padding: .7rem .8rem; line-height: 1.4; color: #ffc6b4; text-wrap: pretty; background: linear-gradient(to bottom, #6e1c1240, #3a0f0a66); box-shadow: inset 0 1px 0 #d8593d80; }
+.card-price b { font-weight: 400; font-size: .9rem; color: #ff9274; }
 .synergies { display: grid; gap: .4rem; width: 100%; margin-top: auto; padding-top: .9rem; }
 .synergies:empty { display: none; }
 .synergies .synergy { padding: .5rem .65rem; text-align: left; background: #00000059; box-shadow: inset 0 0 0 1px #ffffff0f; }

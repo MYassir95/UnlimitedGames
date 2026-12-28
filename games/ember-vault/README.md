@@ -64,8 +64,12 @@ thing changes. The first press lifts a card and the second takes it, so a stray 
 nothing, and the keys 1 to 3 pick a card too. The fight waits while any screen is open. Open the
 passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
-descend. The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. It rotates with the camera so
+descend. Each floor has a trap of its own, ledges, blades or fire: its plates
+glow amber before they strike and red while they do, and they catch enemies as well as you.
+Floors also hold events: a shrine that trades power for a price, a sealed chest whose guards come
+when you open it, and a sleeping champion that guards a rare item. All three can be left alone.
+The minimap reveals explored terrain: gold marks treasure, green the
+shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run and retains meta progression; clearing site data
@@ -91,7 +95,8 @@ says so while it lasts, next to a ward, a shell or a strengthened next hit. Reli
 from the start of a run, one at a time, and each is earned in its own way.
 
 The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
-lists the controls and holds the layout, sound and quality. **High quality** adds shadows, bloom, mist, swing
+lists the controls and holds the layout, hints, sound and quality. The game explains
+each thing once, when it first matters; switch **Hints** off and on to hear it all again. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by

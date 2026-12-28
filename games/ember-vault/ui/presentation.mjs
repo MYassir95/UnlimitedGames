@@ -25,7 +25,7 @@ export function createPresentation({ session, view }) {
   const animations = new Map(), flashes = new Map();
   const idle = { enemyAttacks: new Map(), dodge: createDodge(), projectiles: [] };
   const stage = createStage();
-  let visualTime = 0, hall = null, threshold = null, roar = null, framed = null;
+  let visualTime = 0, previousTime = 0, hall = null, threshold = null, roar = null, framed = null;
   const poseOf = (id, alpha = 1) => animations.get(id)?.sample(alpha);
   const actorOf = (id) => session.world?.actors.get(id);
   const effects = createCombatEffects({ bus, poseOf, actorOf, weaponOf: () => view.hero });
@@ -37,6 +37,7 @@ export function createPresentation({ session, view }) {
     animations.clear();
     flashes.clear();
     effects.reset();
+    previousTime = 0;
     blast.reset();
     view.enterZone(floor, seed);
     audio.enterZone(planAlcoves(floor, seed).filter(({ kind }) => kind === "brazier"), floor.floor);
@@ -50,12 +51,22 @@ export function createPresentation({ session, view }) {
     director.arrive();
     threshold = roar = null;
     enterZone(floor, seed, session.world.hero);
-    for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
+    // A sleeper stands with its face to the camera until it wakes.
+    for (const [id, { x, z, asleep }] of session.world.actors) animations.set(id, createCharacterMotion({ x, z, yaw: asleep ? Math.PI : 0 }));
   });
+  bus.on("vault:enemy:join", ({ id, x, z }) => {
+    const { hero } = session.world;
+    animations.set(id, createCharacterMotion({ x, z, yaw: Math.atan2(hero.x - x, hero.z - z) }));
+  });
+  bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
     roar = director.scene ? { id: boss.id, swing: ROARS[boss.kind] ?? "smash", landed: false } : null;
+  });
+  bus.on("vault:hazard:strike", ({ points }) => {
+    const { hero } = session.world, near = Math.min(...points.map(({ x, z }) => Math.hypot(x - hero.x, z - hero.z)));
+    if (preferences.highEffects && near < 7) bus.emit("vfx:shake", { magnitude: 0.16 * (1 - near / 7), duration: 0.25 });
   });
   bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
@@ -121,6 +132,7 @@ export function createPresentation({ session, view }) {
 
   /** `dt` is real time and `paced` how much of it the game itself takes. */
   function begin(dt, playing, paced = dt) {
+    previousTime = session.world?.time ?? 0;
     smoothing.begin(camera.target, visualTime);
     framed = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     visualTime += paced || dt;
@@ -141,7 +153,7 @@ export function createPresentation({ session, view }) {
     gestures = greet(dt);
     for (const enemy of enemies) {
       const area = !dying && enemyAttacks.get(enemy.id)?.area;
-      const yaw = area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
+      const yaw = enemy.asleep ? Math.PI : area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, step);
     }
     const met = director.scene === "guardian" && actorOf(roar.id);
@@ -171,7 +183,8 @@ export function createPresentation({ session, view }) {
     if (framed && !threshold) for (const key of ["distance", "pitch", "yaw"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;
     const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
     const rolled = smoothing.dodge(dodge, drawn.alpha);
-    view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, gestures, staged: !threshold && director.scene !== null, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
+    const hazardTime = previousTime + ((session.world?.time ?? 0) - previousTime) * drawn.alpha;
+    view.render({ source: camera, data, time: drawn.time, hazardTime, alpha: drawn.alpha, flashes, animations, gestures, staged: !threshold && director.scene !== null, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
       blast: threshold ? null : blast,
       drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });

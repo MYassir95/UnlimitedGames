@@ -1,4 +1,4 @@
-import { DODGE_CUE, isCommitted, PLAYER_IMPACT_DELAY } from "./combat.mjs";
+import { DODGE_CUE, isCommitted, PLAYER_IMPACT_DELAY, RISE } from "./combat.mjs";
 
 const SNAP = 0.16;
 
@@ -34,10 +34,16 @@ export function hitFlash(until, time) {
 }
 
 export function actorSize(actor) {
-  return actor?.boss ? 1.65 : actor?.elite ? 1.15 : 1;
+  return actor?.boss ? 1.65 : actor?.champion ? 1.42 : actor?.elite ? 1.15 : 1;
+}
+
+/** How deep an enemy that is climbing out of the ground still stands in it, in metres. It comes up fast and then settles. */
+export function sunkBy({ rise = 0 } = {}) {
+  const left = Math.min(1, rise / RISE);
+  return 2.3 * left * left * (3 - 2 * left);
 }
 
 /** Height of the health bar in world units, clear of the tallest silhouette in each tier. */
 export function overheadHeight(actor) {
-  return actor?.boss ? 3.8 : actor?.elite ? 2.45 : 2.15;
+  return actor?.boss ? 3.8 : actor?.champion ? 3 : actor?.elite ? 2.45 : 2.15;
 }

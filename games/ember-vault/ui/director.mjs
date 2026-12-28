@@ -157,6 +157,6 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
   };
 }
 
-/** Everyone the camera has to keep in view: whoever is near, and a guardian wherever it stands in its arena. */
-export const inTheFight = ({ hero, zone, enemies }) => enemies.filter((enemy) => enemy.hp > 0
+/** Everyone the camera has to keep in view: whoever is near and awake, and a guardian wherever it stands in its arena. */
+export const inTheFight = ({ hero, zone, enemies }) => enemies.filter((enemy) => enemy.hp > 0 && !enemy.asleep
   && (enemy.boss ? zone.arenaLocked : Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < ENGAGED));

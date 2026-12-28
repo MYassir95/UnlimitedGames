@@ -13,15 +13,17 @@ export function priceOf(item, floor, factor = 1) {
 /**
  * Rolls an offer once, for good: it belongs to the saved zone, so opening the game again cannot change it. It leaves out
  * everything owned, everything already on offer in the zone, and everything this class or build has no use for.
- * `rarer` counts as that many floors further down. Returns null when nothing is left to offer.
+ * `rarer` counts as that many floors further down, and `sure` is a rarity the first choice has while any is left.
+ * Returns null when nothing is left to offer.
  */
-export function createOffer({ data, build, floor, rng, offers = [], id, kind, point, title, rarer = 0 }) {
+export function createOffer({ data, build, floor, rng, offers = [], id, kind, point, title, rarer = 0, sure }) {
   const { player, itemPool, classId } = data;
   const gone = new Set([...player.items, ...offers.flatMap(({ choices }) => choices.map((choice) => choice.id))]);
   const pool = ITEMS.filter((item) => itemPool.includes(item.id) && !gone.has(item.id) && suitsBuild(item, { classId, entries: build.entries }));
   const families = build.items.map(({ family }) => family), choices = [];
   while (pool.length && choices.length < build.stats.choices) {
-    const item = pickItem(pool, rng, { floor: floor + rarer, families });
+    const certain = choices.length ? [] : pool.filter(({ rarity }) => rarity === sure);
+    const item = pickItem(certain.length ? certain : pool, rng, { floor: floor + rarer, families });
     pool.splice(pool.indexOf(item), 1);
     choices.push({ id: item.id, price: kind === "shop" ? priceOf(item, floor, build.stats.prices) : 0, taken: false });
   }

@@ -15,6 +15,7 @@ export function createSharedUniforms() {
     uBlast: { value: new THREE.Vector4() }, uBlastColor: { value: new THREE.Color() },
     uActors: { value: Array.from({ length: SHADOW_ACTORS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uArena: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uTheme: { value: 0 }, uStone: { value: new THREE.Color(1, 1, 1) }, uBelow: { value: new THREE.Color(0, 0, 0) },
     // How the arena is paved: 0 in rings, 1 in rows along the given direction, 2 in great broken wedges.
     uHall: { value: new THREE.Vector3(0, 0, 1) },
   };
@@ -32,15 +33,21 @@ float noise2(vec2 p) {
  * and the attack warnings both read them from here, so heat always rises through the gaps that are really there.
  * `within` is the distance to the stone's edge, `crack` the distance to a crack through it. Expects NOISE.
  */
-export const SLABS = /* glsl */`uniform vec4 uArena; uniform vec3 uHall;
+export const SLABS = /* glsl */`uniform vec4 uArena; uniform vec3 uHall; uniform float uTheme;
 struct Slab { float laid, id, other, within, crack, gone, aisle; vec2 cell, gap, along; };
 Slab slabAt(vec2 p) {
   Slab s; vec2 q = p - uArena.xy; float d = length(q);
   s.laid = 1.0 - smoothstep(uArena.z * 0.86, uArena.z * 0.94, d + (noise2(p * 0.8) - 0.5) * 2.4);
-  bool rows = uHall.x > 0.5 && uHall.x < 1.5, wedges = uHall.x > 1.5;
-  vec2 onward = uHall.yz, across = vec2(-onward.y, onward.x); float deep = rows ? 1.5 : wedges ? 2.1 : 1.2, wide;
+  bool route = uTheme >= 2.0 && d >= uArena.z, bridge = route && uTheme == 3.0;
+  bool rows = route || (uHall.x > 0.5 && uHall.x < 1.5), wedges = !route && uHall.x > 1.5;
+  vec2 onward = route ? vec2(0.0, 1.0) : uHall.yz, across = vec2(-onward.y, onward.x);
+  float deep = bridge ? 1.0 : rows ? 1.5 : wedges ? 2.1 : 1.2, wide;
   float ringAt = rows ? dot(q, onward) / deep + 60.0 : d / deep, ring = floor(ringAt), turnAt, place;
-  if (rows) { wide = 2.1; turnAt = dot(q, across) / wide + 60.5; place = floor(turnAt); }
+  if (rows) {
+    wide = bridge ? 2.5 : 2.1;
+    turnAt = dot(q, across) / wide + 60.5 + (bridge ? mod(ring, 2.0) * 0.5 : 0.0);
+    place = floor(turnAt);
+  }
   else {
     float many = max(5.0, floor((ring + 0.5) * deep * 6.28318 / (wedges ? 2.9 : 1.85)));
     turnAt = (atan(q.y, q.x) / 6.28318 + 0.5 + hash21(vec2(ring, 3.0))) * many; place = mod(floor(turnAt), many); wide = 6.28318 * d / many;
@@ -50,6 +57,10 @@ Slab slabAt(vec2 p) {
   s.within = min(s.gap.x, s.gap.y) + (noise2(p * 2.7) - 0.5) * 0.09 + (noise2(p * 9.0) - 0.5) * 0.05 - 0.012;
   s.crack = s.other > (wedges ? 0.2 : 0.55) ? abs(noise2(p * 0.9 + s.id * 40.0) - 0.5) * 1.1 + abs(noise2(p * 6.0) - 0.5) * 0.06 : 1.0;
   s.gone = step(s.id, 0.07 + 0.42 * smoothstep(0.5, 0.92, d / uArena.z));
+  if (route) {
+    s.laid = smoothstep(uArena.z, uArena.z + 1.8, d);
+    s.gone = step(s.id, bridge ? 0.13 : 0.05);
+  }
   s.aisle = rows && place == 60.0 ? 1.0 : 0.0; s.along = rows ? onward : q / max(d, 0.01);
   return s;
 }`;
@@ -59,6 +70,7 @@ Slab slabAt(vec2 p) {
  * depth texture and every surface agrees on it. Expects `uFog`, `uSunlit`, `uSun`, `uFogRange`, `uFocus` and `uTime`.
  */
 export const MIST = /* glsl */`
+uniform vec3 uBelow;
 vec4 mistAt(vec3 p) {
   vec3 ray = p - cameraPosition; float far = length(ray), low = max(p.y, -16.0);
   float drift = noise2(p.xz * 0.075 + uTime * vec2(0.021, 0.013));
@@ -72,7 +84,9 @@ vec4 mistAt(vec3 p) {
   float reach = smoothstep(uFogRange.x, uFogRange.y, length(p.xz - uFocus.xz));
   amount = 1.0 - (1.0 - clamp(amount, 0.0, 1.0)) * (1.0 - reach * 0.92);
   float sunward = 0.5 + 0.5 * dot(normalize(ray.xz), normalize(uSun.xz));
-  return vec4(mix(uFog, uSunlit, sunward * sunward * 0.62) * (0.8 + 0.4 * drift), amount);
+  vec3 haze = mix(uFog, uSunlit, sunward * sunward * 0.62) * (0.8 + 0.4 * drift);
+  haze += uBelow * smoothstep(0.0, 9.0, -low) * (0.55 + drift);
+  return vec4(haze, amount);
 }`;
 
 /** Burns a figure away from noise-shaped edges; returns how close this point is to the burning edge. */
@@ -107,7 +121,7 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
 
 const COMMON = /* glsl */`
 uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch; uniform float uTime; uniform vec3 uFocus;
-uniform vec3 uFog, uSunlit, uSun; uniform vec2 uFogRange; uniform vec4 uBlast; uniform vec3 uBlastColor;
+uniform vec3 uFog, uSunlit, uSun, uStone; uniform vec2 uFogRange; uniform vec4 uBlast; uniform vec3 uBlastColor;
 varying vec3 vWorld; varying vec3 vSample;
 ${NOISE}
 ${MIST}
@@ -245,11 +259,12 @@ export function createMaterials(shared, textures, { high }) {
 
   const floor = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), shared, {
     rich: high, key: `floor-${quality}`,
+    vertexHead: "attribute float way; varying float vWay;", vertex: "vWay = way;",
     uniforms: { ...maps("floor"), uGround: { value: textures.ground_color }, uGroundNormal: { value: textures.ground_normal }, uGroundArh: { value: textures.ground_arh },
       uSlab: { value: textures.stone_color }, uSlabNormal: { value: textures.stone_normal }, uSlabArh: { value: textures.stone_arh } },
     fragmentHead: `uniform sampler2D uColor, uNormalMap, uArh, uGround, uGroundNormal, uGroundArh, uSlab, uSlabNormal, uSlabArh;
       uniform vec4 uActors[${SHADOW_ACTORS}]; ${SLABS} ${tileFree}
-      vec3 floorNormal; float floorRough;
+      varying float vWay; vec3 floorNormal; float floorRough;
       float ringLine(float d, float r, float w) { return 1.0 - smoothstep(w * 0.45, w, abs(d - r)); }`,
     // Actors block torchlight, throwing a soft shadow away from the strongest fire.
     shade: `float light = 1.0; vec2 away = -torch.xy / max(length(torch.xy), 0.001);
@@ -273,7 +288,7 @@ export function createMaterials(shared, textures, { high }) {
         float arenaDistance = length(vWorld.xz - uArena.xy);
         float inArena = uArena.z > 0.0 ? 1.0 - smoothstep(uArena.z * 0.82, uArena.z, arenaDistance) : 0.0;
         float laid = 0.0, slab = 0.0, slabTone = 1.0; vec2 slabTilt = vec2(0.0); vec3 slabNormal = vec3(0.0, 0.0, 1.0);
-        if (uArena.z > 0.0 && arenaDistance < uArena.z) {
+        if (uArena.z > 0.0 && (arenaDistance < uArena.z || uTheme >= 2.0)) {
           Slab s = slabAt(vWorld.xz);
           laid = s.laid;
           slab = smoothstep(0.0, 0.06, s.within) * smoothstep(0.004, 0.026, s.crack) * (1.0 - s.gone) * laid;
@@ -281,6 +296,7 @@ export function createMaterials(shared, textures, { high }) {
           vec3 slabArh = texture2D(uSlabArh, slabUv).rgb, face = texture2D(uSlab, slabUv).rgb;
           // A paler aisle leads to the throne.
           slabTone = 0.4 + 0.34 * s.other + 0.2 * s.aisle;
+          if (uTheme == 3.0) slabTone = 0.21 + 0.24 * s.other;
           slabNormal = texture2D(uSlabNormal, slabUv).xyz * 2.0 - 1.0;
           float rounded = smoothstep(0.2, 0.0, s.within);
           vec2 lean = s.gap.x < s.gap.y ? s.along * sign(s.cell.x) : vec2(-s.along.y, s.along.x) * sign(s.cell.y);
@@ -288,6 +304,8 @@ export function createMaterials(shared, textures, { high }) {
           arh = mix(arh, vec4(slabArh, 1.0), slab); stone = mix(stone, face * slabTone, slab);
         }
         float cover = patchy + (1.0 - edge) * 0.42 - inArena * 0.5;
+        float bank = smoothstep(0.7, 2.85, vWay + (patchy - 0.5) * 2.6);
+        if (uTheme == 1.0) cover += (0.32 * bank - 0.22) * (1.0 - inArena);
         float soil = smoothstep(-0.12, 0.12, cover - 0.62 + (dirtArh.b - arh.b) * 0.24);
         soil = max(soil * (1.0 - slab * 0.75), laid * (1.0 - slab));
         float macro = 0.5 + 0.55 * noise2(vWorld.xz * 0.31 + 3.0) + 0.4 * noise2(vWorld.xz * 0.09 + 17.0);
@@ -297,13 +315,40 @@ export function createMaterials(shared, textures, { high }) {
         vec3 loam = mix(vec3(dirtGrey), dirt, 0.4) * vec3(0.52, 0.5, 0.48);
         vec3 ground = mix(paving, loam, soil) * macro;
         float growth = smoothstep(0.5, 0.78, noise2(vWorld.xz * 0.27 + 71.0) * 0.7 + noise2(vWorld.xz * 1.9) * 0.3 + (1.0 - edge) * 0.25) * smoothstep(0.62, 0.3, mix(arh.b, 0.35, soil));
-        ground = mix(ground, vec3(0.055, 0.062, 0.026) * (0.6 + arh.b), growth * 0.75);
+        if (uTheme == 1.0) {
+          ground *= vec3(0.91, 1.0, 0.84);
+          growth = min(1.0, growth * 1.4 + (0.22 * soil + 0.19) * bank * (1.0 - inArena));
+        }
+        if (uTheme < 2.0) ground = mix(ground, vec3(0.055, 0.062, 0.026) * (0.6 + arh.b), growth * 0.75);
+        if (uTheme == 2.0) {
+          // A dark marble processional way with a double brass fillet, worn through at the joints.
+          float x = abs(vWorld.x - uArena.x);
+          float aisle = (1.0 - smoothstep(2.94, 3.04, x)) * (1.0 - inArena);
+          float inlay = max(ringLine(x, 2.79, 0.09), ringLine(x, 2.52, 0.045));
+          float diamond = abs(x - 2.655) + abs(fract(vWorld.z / 1.5) - 0.5) * 1.5;
+          inlay = max(inlay, ringLine(diamond, 0.23, 0.05));
+          ground *= mix(vec3(0.74, 0.81, 0.9), vec3(0.36, 0.46, 0.57), aisle);
+          float gilding = smoothstep(0.23, 0.69, noise2(vWorld.xz * 4.0) * 0.6 + patchy * 0.4);
+          ground = mix(ground, vec3(0.34, 0.21, 0.084) * macro, inlay * slab * (1.0 - inArena) * gilding);
+        }
+        float binding = 0.0;
+        if (uTheme == 3.0) {
+          ground *= vec3(0.62, 0.62, 0.67);
+          // A dark iron binding follows both roads, worn down through to the rust.
+          float trace = vWay + (arh.b - 0.5) * 0.09;
+          float exposed = smoothstep(0.18, 0.6, patchy + (arh.b - 0.5) * 0.6);
+          binding = ringLine(trace, 1.72, 0.12) * slab * exposed * (1.0 - inArena);
+          float bevel = ringLine(abs(trace - 1.72), 0.115, 0.042) * slab * (1.0 - inArena);
+          ground *= mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.8, 0.69), bank * (1.0 - inArena));
+          ground = mix(ground, vec3(0.19, 0.09, 0.041) * macro, binding) * (1.0 - bevel * 0.45);
+        }
         // Rain has gathered wherever the paving has sunk.
         float hollow = noise2(vWorld.xz * 0.21 + 31.0) * 0.78 + noise2(vWorld.xz * 0.83 + 9.0) * 0.22;
         float damp = smoothstep(0.48, 0.62, hollow), pool = smoothstep(0.6, 0.655, hollow - (mix(arh.b, dirtArh.b, soil) - 0.5) * 0.16);
         ground *= (1.0 - damp * 0.4) * (1.0 - pool * 0.5);
         surfaceOcclusion = mix(arh.r, dirtArh.r, soil);
         floorRough = mix(mix(mix(arh.g, dirtArh.g, soil), 0.42, damp * 0.7), 0.24, pool);
+        floorRough = mix(floorRough, 0.34, binding);
         vec3 n1 = loose(uNormalMap, uv, offsets, mixing).xyz * 2.0 - 1.0, n2 = loose(uGroundNormal, dirtUv, dirtOffsets, dirtMixing).xyz * 2.0 - 1.0;
         n1 = mix(n1, vec3(slabNormal.xy + vec2(slabTilt.x, -slabTilt.y), slabNormal.z), slab);
         vec3 n = mix(n1, n2, soil); n.xy *= mix(mix(1.45, 0.9, damp), 0.03, pool);
@@ -351,6 +396,7 @@ export function createMaterials(shared, textures, { high }) {
         float grey = dot(stone, vec3(0.3, 0.59, 0.11));
         float grime = smoothstep(0.9, 0.0, vWorld.y) * 0.45 + 0.3 * noise2(vec2(vWorld.x + vWorld.z, vWorld.y * 0.6) * 1.4);
         diffuseColor.rgb = mix(vec3(grey), stone, 0.5) * vec3(1.0, 0.98, 0.93) * (0.72 - 0.4 * grime) * (0.8 + 0.4 * noise2(vWorld.xz * 0.4));
+        diffuseColor.rgb *= uStone;
         surfaceOcclusion = arh.r * (0.55 + 0.45 * smoothstep(0.0, 0.5, vWorld.y));
         wallRough = arh.g;
         vec3 up = vec3(0.0, 1.0, 0.0), face = normalize(vFace);
@@ -375,7 +421,8 @@ export function createMaterials(shared, textures, { high }) {
         vec3 n = texture2D(uNormalMap, flatUv).xyz * 2.0 - 1.0, na = texture2D(uNormalMap, acrossUv).xyz * 2.0 - 1.0, nb = texture2D(uNormalMap, alongUv).xyz * 2.0 - 1.0;
         float grass = smoothstep(0.62, 0.9, slope.y) * smoothstep(0.35, 0.7, noise2(vWorld.xz * 0.6 + 8.0) * 0.7 + noise2(vWorld.xz * 2.7) * 0.3);
         diffuseColor.rgb = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 0.45) * vec3(1.08, 1.02, 0.94) * 1.5 * (0.6 + 0.7 * noise2(vWorld.xz * 0.5));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.078, 0.036) * (0.5 + arh.b), grass * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.078, 0.036) * (0.5 + arh.b), grass * 0.8) * uStone;
+        totalEmissiveRadiance += uBelow * smoothstep(0.0, 3.0, -vWorld.y) * arh.r;
         surfaceOcclusion = arh.r * mix(0.45, 0.9, smoothstep(-6.0, 0.0, vWorld.y)); rockRough = arh.g;
         rockNormal = normalize(slope + 1.5 * (vec3(n.x, 0.0, -n.y) * side.y + vec3(0.0, na.y, na.x) * side.x + vec3(nb.x, nb.y, 0.0) * side.z));`,
       "#include <roughnessmap_fragment>": "float roughnessFactor = clamp(rockRough, 0.4, 1.0);",
@@ -397,8 +444,8 @@ export function createMaterials(shared, textures, { high }) {
   };
 
   /** Loose props keep their own maps and only gain the shared lighting. */
-  const prop = (parameters, key, tint = "", { veil = false } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
-    rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil,
+  const prop = (parameters, key, tint = "", { veil = false, uniforms, fragmentHead } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
+    rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil, uniforms, fragmentHead,
     replace: tint ? { "#include <color_fragment>": `#include <color_fragment>\n${tint}` } : {},
   });
 
@@ -422,7 +469,7 @@ export function createMaterials(shared, textures, { high }) {
         float stain = noise2(vec2(vWorld.x + vWorld.z, vWorld.y * 0.16) * 1.7) * 0.6 + noise2(vec2(vWorld.x - vWorld.z, vWorld.y * 0.3) * 4.3) * 0.4;
         diffuseColor.rgb *= mix(1.12, 0.5, smoothstep(0.42, 0.78, stain)) * mix(0.55, 1.0, smoothstep(-0.2, 1.1, vWorld.y + noise2(vWorld.xz * 1.6) * 0.6));
         float moss = smoothstep(0.35, 0.95, vFacing.y + (noise2(vWorld.xz * 2.6 + vWorld.y) - 0.5) * 1.1) * smoothstep(0.35, 0.65, noise2(vWorld.xz * 0.33 + 60.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.068, 0.028), moss * 0.8);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.068, 0.028), moss * 0.8) * uStone;`,
     },
   });
 

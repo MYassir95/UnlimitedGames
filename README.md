@@ -86,7 +86,11 @@ or a single PNG path. The command prints absolute paths.
   seed or a higher floor requires the hook. With the hook, the default shot
   seed is `shot`.
 - Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
-  In a run: `start`, `tree`, `combat`, `guardian`, `pause`, `learnt` (the
+  In a run: `start`, `tree`, `combat`, `guardian`, `lesson` (what a new player
+  is told), `trap-warning`, `trap` (as it strikes), `altar` and `shrine` (the
+  oaths it offers), `sealed`, `ambush` and `opened` (the chest and its guards),
+  `asleep` and `champion`, `chest`, `merchant` and `spoils` (what can be
+  taken, as it stands in the zone), `pause`, `learnt` (the
   passive tree half way), `offer`, `trader`,
   `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
   dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,

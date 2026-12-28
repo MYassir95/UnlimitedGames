@@ -1,10 +1,10 @@
-import { BOSSES, CLASSES, ITEMS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BOSSES, CLASSES, ITEMS, OATHS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { STAGGER_TIME } from "./loot-data.mjs";
 import { SHAKEN } from "./sim/bonuses.mjs";
 import { LOW_HEALTH } from "./sim/triggers.mjs";
 
 /**
- * The words for every item, passive, upgrade and relic. No other file writes effect text, and every number below is read
+ * The words for every item, passive, upgrade, relic and oath. No other file writes effect text, and every number below is read
  * from the entry it describes, so the text cannot drift from the rules.
  */
 const number = (value) => String(Math.round(value * 100) / 100);
@@ -124,7 +124,7 @@ const sameEnemies = (entry, before) => entry.do === "status" && before?.do === "
   && entry.radius === before.radius && entry.nearest === before.nearest;
 const moment = ({ on, every, against, cooldown, perZone, chance }) => JSON.stringify([on, every, against, cooldown, perZone, chance]);
 
-function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, stash, sight, effects = {}, unlocks = [] }) {
+function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, grant = {}, stash, sight, effects = {}, unlocks = [] }) {
   const lines = [];
   for (let i = 0; i < triggers.length;) {
     // Effects of the same moment share one sentence.
@@ -143,6 +143,7 @@ function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, s
   if (start.gold) lines.push(sentence(`you start each run with ${start.gold} gold`));
   if (start.points) lines.push(sentence(`you start each run with ${start.points} passive point${start.points === 1 ? "" : "s"}`));
   if (start.item) lines.push(sentence(`you start each run with a random ${start.item} item`));
+  if (grant.points) lines.push(sentence(`you gain ${grant.points} passive point${grant.points === 1 ? "" : "s"} now`));
   if (stash) lines.push(sentence(`${percent(stash.share)} of the gold you hold when a run ends, up to ${stash.limit}, waits for the next one`));
   if (sight) lines.push("The treasure and the shop are on your map as soon as you enter a zone.");
   if (unlocks.length) lines.push(sentence(`adds ${list(unlocks)} to the items you can find`));
@@ -167,9 +168,10 @@ function synergiesFor(entry, build) {
   }));
 }
 
-/** `lines[0]` says what changes in play. `icon` is the item's or relic's family. */
+/** `lines[0]` says what changes in play. `icon` is the entry's family. An oath also has `price`, the lines of what it costs. */
 export function describe(entry, { build } = {}) {
   const unlocks = ITEMS.filter((item) => item.unlock === `meta:${entry.id}`).map((item) => item.name);
+  if (OATHS.includes(entry)) return { name: entry.name, kind: "oath", icon: entry.family, lines: linesFor(entry.boon), price: linesFor(entry.price), synergies: [] };
   const kind = entry.rarity ? "item" : RELICS.includes(entry) ? "relic" : entry.kind ?? "passive";
   return { name: entry.name, kind, ...(entry.rarity && { rarity: entry.rarity }), ...(entry.family && { icon: entry.family }),
     lines: linesFor({ ...entry, unlocks }), synergies: synergiesFor(entry, build) };

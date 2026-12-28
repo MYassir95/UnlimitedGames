@@ -4,11 +4,11 @@ import { createSceneManager } from "../../template/src/core/scene-manager.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BOSSES, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { describe, unlockHint } from "./describe.mjs";
 import { ECONOMY } from "./loot-data.mjs";
 import { applyEffects, canBuyNode, generateFloor, pickItem, runTreeFor, suitsBuild, unlocksFor } from "./rules.mjs";
-import { canUsePortal, generateClassicZone } from "./zone.mjs";
+import { canUsePortal } from "./zone.mjs";
 import { buildFor, metaNodes } from "./sim/build.mjs";
 import { createOffer } from "./sim/offers.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
@@ -16,7 +16,14 @@ import { createWorld } from "./sim/world.mjs";
 
 /** How near the hero must stand to an offer, in metres. */
 const REACH = 3;
-const OFFER_TITLES = { treasure: "Treasure", shop: "Merchant", elite: "Spoils", event: "Reward" };
+const OFFER_TITLES = { treasure: "Treasure", shop: "Merchant", elite: "Spoils", event: "Shrine of oaths" };
+/** What an event leaves behind, on its own ground: how much rarer than usual, and a rarity that is certain to be there. */
+const REWARDS = {
+  ambush: { title: "The sealed chest", rarer: 2, text: "The chest is open." },
+  champion: { title: "The champion's hoard", rarer: 2, sure: "rare", text: "What it guarded is yours." },
+};
+/** Gold for a reward when nothing is left to find. */
+const CONSOLATION = 40;
 /** Raised when items change in a way that an unfinished run should share in. */
 const LOOT_VERSION = 2;
 
@@ -24,7 +31,6 @@ const LOOT_VERSION = 2;
 export function floorForRun(options, data) {
   const restoring = data?.zone && data.floorNumber === options.floor;
   const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : undefined;
-  if (layoutVersion === 1) return generateClassicZone(options);
   return generateFloor({ ...options, layoutVersion });
 }
 
@@ -108,7 +114,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       loot: LOOT_VERSION,
       deeds: { evades: 0 },
       floorNumber: 0,
-      player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], gold: 0 },
+      player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], oaths: [], gold: 0 },
       zone: null,
     };
     outfit(data, seed);
@@ -157,7 +163,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       unlock("boss", { boss: enemy.id });
       message = "The portal is open.";
     } else message = `Enemy defeated. +${enemy.xp} XP, +${gold} gold.`;
-    if (enemy.elite) dropSpoils(enemy);
+    // Whoever belongs to an event was guarding its reward and has nothing else.
+    if (enemy.elite && !enemy.event) dropSpoils(enemy);
   }
 
   /** An elite's offer lies where it fell. It is rolled now, from the run's seed, and saved with the zone at once. */
@@ -170,7 +177,24 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     message = "The elite left something behind.";
   }
 
+  function rewardEvent({ id, kind, x, z }) {
+    if (!REWARDS[kind]) return;
+    const { data, zone, floor, build, hero } = world, { text, ...reward } = REWARDS[kind];
+    const offer = createOffer({ data, build, floor: floor.floor, offers: zone.offers, ...reward,
+      rng: createRng(`${state.seed}:${floor.floor}:event:${id}`), id: `reward:${id}`, kind: "event", point: { x, z } });
+    if (offer) zone.offers.push(offer);
+    else hero.gold += CONSOLATION;
+    message = offer ? text : `Nothing you could use is left in it, only ${CONSOLATION} gold.`;
+    checkpoint();
+  }
+
   const unsubscribe = [
+    bus.on("vault:event:start", ({ kind }) => {
+      message = kind === "champion" ? "It wakes." : "The seal breaks. They are coming.";
+      checkpoint();
+    }),
+    bus.on("vault:event:wave", ({ wave }) => { if (wave > 1) message = "More of them are coming."; }),
+    bus.on("vault:event:end", rewardEvent),
     bus.on("vault:arena:sealed", () => {
       world.zone.blowsAtSeal = world.zone.blows ?? 0;
     }),
@@ -221,14 +245,14 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     }
   }
 
-  /** Everything within reach that can still be taken or bought, nearest first. */
+  /** Everything within reach that can still be taken, bought or sworn, nearest first. */
   function offers() {
     if (!active()) return [];
     const { hero, zone } = world;
     const distance = ({ x, z }) => Math.hypot(hero.x - x, hero.z - z);
     return zone.offers.filter((offer) => !offer.closed && distance(offer) < REACH).sort((a, b) => distance(a) - distance(b))
-      .map(({ id, kind, title = OFFER_TITLES[kind], choices }) => ({ id, kind, title, mode: kind === "shop" ? "buy" : "pick",
-        choices: choices.map((choice) => ({ ...choice, entry: ITEMS.find((item) => item.id === choice.id), affordable: hero.gold >= choice.price })) }));
+      .map(({ id, kind, title = OFFER_TITLES[kind], choices }) => ({ id, kind, title, mode: OATHS.some((oath) => oath.id === choices[0]?.id) ? "swear" : kind === "shop" ? "buy" : "pick",
+        choices: choices.map((choice) => ({ ...choice, entry: [...ITEMS, ...OATHS].find((entry) => entry.id === choice.id), affordable: hero.gold >= choice.price })) }));
   }
 
   function takeOffer(offerId, choiceId) {
@@ -236,14 +260,26 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (!choice || choice.taken || !choice.affordable) return false;
     const saved = world.zone.offers.find(({ id }) => id === offerId);
     saved.choices.find(({ id }) => id === choiceId).taken = true;
-    saved.closed = offer.mode === "pick" || saved.choices.every(({ taken }) => taken);
+    saved.closed = offer.mode !== "buy" || saved.choices.every(({ taken }) => taken);
     world.hero.gold -= choice.price;
-    world.hero.items.push(choiceId);
-    message = `Acquired ${choice.entry.name}. ${describe(choice.entry).lines[0]}`;
+    const [effect] = describe(choice.entry).lines;
+    if (offer.mode === "swear") swear(choice.entry);
+    else world.hero.items.push(choiceId);
+    message = `${offer.mode === "swear" ? "Sworn:" : "Acquired"} ${choice.entry.name}. ${effect}`;
+    if (saved.event) world.events.close(saved.event);
     refreshBuild();
-    bus.emit("vault:item", { kind: offer.kind, id: choiceId });
+    bus.emit(offer.mode === "swear" ? "vault:oath" : "vault:item", { kind: offer.kind, id: choiceId });
     return true;
   }
+
+  function swear({ id, boon }) {
+    const { hero } = world;
+    hero.oaths = [...hero.oaths ?? [], id];
+    hero.points += boon.grant?.points ?? 0;
+  }
+
+  /** Breaks the seal of the chest in reach. Its guards come at once. */
+  const breakSeal = (id) => active() && world.events.begin(id);
 
   function refreshBuild() {
     world.setBuild(buildFor(world.data, meta));
@@ -303,13 +339,15 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   return {
-    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
+    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
     restore() { firstFloor = 1; return run.restore(); },
     get state() { return state; },
     get active() { return active(); },
     get world() { return world; },
     get message() { return message; },
     get maxFloors() { return maxFloors(); },
+    /** The sealed chest in reach, or null. */
+    get sealed() { return active() ? world.events.sealed : null; },
     get canEnterPortal() { return portal(); },
     dispose() { unsubscribe.forEach((stop) => stop()); world?.dispose(); meta.dispose(); },
   };

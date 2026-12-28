@@ -1,4 +1,4 @@
-import { CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "../data.mjs";
+import { CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE } from "../data.mjs";
 import { activeSynergies, applyEffects } from "../rules.mjs";
 
 export const metaNodes = (meta) => META_TREE.filter((node) => meta.isUnlocked(`meta:${node.id}`));
@@ -17,6 +17,8 @@ export function buildFor(data, meta) {
     items: [...items, ...activeSynergies([...items, ...passives, ...relic], owned)],
     subclass: data.subclass ? [{ id: "subclass", effects: hero.subclassBonus }] : [],
     relic,
+    // Swearing one takes both halves.
+    oaths: OATHS.filter(({ id }) => data.player.oaths?.includes(id)).flatMap(({ id, boon, price }) => [{ id, ...boon }, { id: `${id}:price`, ...price }]),
   };
   const entries = Object.values(sources).flat();
   const stats = applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed,

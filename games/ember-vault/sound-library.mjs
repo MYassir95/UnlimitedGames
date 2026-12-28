@@ -43,6 +43,17 @@ export const CUES = Object.freeze({
   bossdeath: { gain: 1, voices: 1 },
   seal: { gain: 0.9, voices: 1 },
   portal: { gain: 0.7, voices: 1 },
+  unseal: { gain: 0.85, voices: 1, duck: 1.6 },
+  rise: { clips: 2, gain: 0.55, voices: 3, vary: 0.1 },
+  wake: { gain: 0.9, voices: 1, duck: 1.4 },
+  shrine: { gain: 0.55, voices: 1, dry: true },
+  oath: { gain: 0.75, voices: 1, duck: 2, dry: true },
+  "ledge-warn": { gain: 0.7, voices: 1, vary: 0.04 },
+  ledge: { gain: 0.6, voices: 1, vary: 0.05 },
+  "blades-warn": { gain: 0.7, voices: 1, vary: 0.02 },
+  blades: { gain: 0.55, voices: 1, vary: 0.05 },
+  "vent-warn": { gain: 0.7, voices: 1, vary: 0.03 },
+  vent: { gain: 0.6, voices: 1, vary: 0.05 },
   "far-gate": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
   "far-court": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
   "far-vault": { clips: 3, gain: 0.42, voices: 1, vary: 0.06, dry: true },
@@ -72,17 +83,17 @@ export const LOOPS = Object.freeze({
   "guardian-vault": { length: 5443201 / 44100, ...guardian },
 });
 
-/** The floors in order. Each has its own beds, distant sounds and echo: a ravine, a stone hall and a pit. */
+/** The floors in order. Each has its own beds, trap, distant sounds and echo: a ravine, a stone hall and a pit. */
 export const PLACES = Object.freeze([
-  { name: "gate", echo: { seconds: 0.9, level: 0.16, tone: 2600 } },
-  { name: "court", echo: { seconds: 2.3, level: 0.34, tone: 3600 } },
-  { name: "vault", echo: { seconds: 1.7, level: 0.26, tone: 1900 } },
+  { name: "gate", trap: "ledge", echo: { seconds: 0.9, level: 0.16, tone: 2600 } },
+  { name: "court", trap: "blades", echo: { seconds: 2.3, level: 0.34, tone: 3600 } },
+  { name: "vault", trap: "vent", echo: { seconds: 1.7, level: 0.26, tone: 1900 } },
 ]);
 
 /** The files of one cue. */
 export const clipsOf = (cue) => CUES[cue].clips ? Array.from({ length: CUES[cue].clips }, (_, index) => `${cue}-${index + 1}`) : [cue];
 /** What is only heard in one place, in the order it is needed there. */
-export const filesOf = ({ name }) => [`ambience-${name}`, `music-${name}`, `fight-${name}`, `guardian-${name}`, ...clipsOf(`far-${name}`)];
+export const filesOf = ({ name, trap }) => [`ambience-${name}`, `${trap}-warn`, trap, `music-${name}`, `fight-${name}`, `guardian-${name}`, ...clipsOf(`far-${name}`)];
 
 const everything = [...Object.keys(CUES).flatMap(clipsOf), ...Object.keys(LOOPS)];
 const local = new Set(PLACES.flatMap(filesOf));
