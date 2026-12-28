@@ -105,7 +105,8 @@ from the start of a run, one at a time, and each is earned in its own way.
 
 The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
 lists the controls and holds the layout, hints, sound and quality. The game explains
-each thing once, when it first matters; switch **Hints** off and on to hear it all again. **High quality** adds shadows, bloom, mist, swing
+each thing once, when it first matters; switch **Hints** off and on to hear it all again. **Camera** softens or stops the shake of heavy blows, which also stops when the
+system asks for less motion, and **Damage** hides the numbers. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by

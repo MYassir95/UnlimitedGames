@@ -110,6 +110,8 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
       clock = Math.max(clock, arrive + stay);
     },
     end,
+    /** Whether the player's system asks for less motion. */
+    get still() { return still(); },
     /** A blow pushes the picture the way it went, and it springs back. */
     push(direction, strength) {
       if (still() || !direction) return;

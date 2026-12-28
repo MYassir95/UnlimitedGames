@@ -68,6 +68,8 @@ export function createSettings({ session, controls, presentation, lessons, versi
           el("h3", {}, "Picture"),
           choice("Quality", [[true, "High quality"], [false, "Low quality"]], () => preferences.highEffects, setQuality),
           el("p", { class: "aside" }, "Low quality turns off shadows, bloom and debris, for modest laptops."),
+          choice("Camera", [[1, "Full shake"], [0.4, "Soft shake"], [0, "Still"]], () => preferences.shake ?? 1, (shake) => { preferences.shake = shake; }),
+          choice("Damage", [[true, "Show numbers"], [false, "Hide"]], () => preferences.numbers !== false, (numbers) => { preferences.numbers = numbers; }),
           el("p", { class: "version" }, `Version ${version}`)),
         el("div", { class: "settings-group slab" },
           el("h3", {}, "Controls"),
