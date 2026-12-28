@@ -33,7 +33,8 @@ export const SKILL_CLIPS = {
   "last-bastion": ["bastion", 0, 12, 40],
   "rift-step": ["blink", 0, 4, 15],
   "hollow-star": ["channel", 0, 12, 32],
-  starfall: ["channel", 0, 12, 32],
+  // The staff goes up to the sky and comes down with the first of them.
+  starfall: ["earthsplitter", 0, 16, 30],
   "draw-shot": ["bow", 3, 15, 30],
   "fan-of-arrows": ["fan", 0, 10, 23],
   snare: ["snare", 0, 11, 23],

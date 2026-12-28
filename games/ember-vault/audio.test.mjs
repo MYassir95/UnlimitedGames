@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { VOICE_LIMIT, createGameAudio, findOnset, readAudioSettings } from "./audio.mjs";
-import { CLIP_FILES, CUES, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { AREA_SOUNDS, CLIP_FILES, CUES, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { SKILLS } from "./sim/skills.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, stride: 0, death: 0 };
 const settle = async () => { for (let i = 0; i < 400; i += 1) await null; };
@@ -125,6 +126,24 @@ test("repeated sounds never use the same clip twice in a row, and a crowd stays 
   }
   assert.ok(audio.voiceCount <= VOICE_LIMIT);
   assert.ok(played.filter(({ playing }) => playing).length <= VOICE_LIMIT);
+});
+
+test("every skill and every area has a sound of its own, and a skill's arrows add none", async (t) => {
+  const { bus, start, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const own = [];
+  for (const { skill1, skill2, ultimate } of Object.values(SKILLS)) for (const { id } of [skill1, skill2, ultimate]) {
+    const [cue] = [...heard("vault:skill:land", { skill: id }), ...heard("vault:skill:cast", { skill: id })];
+    assert.ok(cue, id);
+    own.push(cue);
+  }
+  assert.equal(new Set(own).size, own.length);
+  for (const [kind, moments] of Object.entries(AREA_SOUNDS)) {
+    for (const [moment, cue] of Object.entries(moments)) assert.deepEqual(heard(`vault:area:${moment}`, { kind, x: 2, z: 0 }), [cue]);
+  }
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", attack: "fan-of-arrows" }), []);
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", charge: 1 }), ["loose"]);
 });
 
 test("dodging, guards, wards and the ground itself are heard", async (t) => {

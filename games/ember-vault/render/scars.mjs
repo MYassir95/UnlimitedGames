@@ -25,7 +25,7 @@ export const SCARS = {
   "burning-ground": { look: "scorch", life: 7, scale: 0.95, dark: 0.75, glow: EMBER },
   "ash-burst": { look: "ash", life: 9, scale: 1, dark: 0.7, glow: [0, 0, 0] },
   shade: { look: "ash", life: 6, scale: 0.7, dark: 0.6, glow: [0, 0, 0] },
-  fallen: { look: "ash", life: 14, scale: 1, dark: 0.62, glow: [0.5, 0.15, 0.04] },
+  fallen: { look: "ash", life: 14, scale: 1, dark: 0.62, glow: [0, 0, 0] },
   gatekeeper: { look: "crack", life: 9, scale: 0.92, dark: 0.85, glow: [0, 0, 0] },
   "hollow-king": { look: "crack", life: 7, scale: 0.85, dark: 0.5, glow: [0, 0, 0] },
   "vault-heart": { look: "scorch", life: 8, scale: 0.92, dark: 0.75, glow: [0.7, 0.2, 0.05] },
@@ -70,7 +70,7 @@ void main() {
   } else {
     // Soot, thick in the middle and torn into tongues at the rim. Ash lies thinner and has no seams.
     float rim = 1.0 - smoothstep(0.42, 0.98, reach);
-    seam = vLook.x < 1.5 ? rim * smoothstep(0.25, 0.7, noise2(world * 2.3)) * (1.0 - smoothstep(0.0, 0.05, shards(p * 1.7 + 0.3 * noise2(world * 3.0) + seed).x)) : rim * step(0.94, hash21(floor(world * 24.0))) * 0.8;
+    seam = vLook.x < 1.5 ? rim * smoothstep(0.25, 0.7, noise2(world * 2.3)) * (1.0 - smoothstep(0.0, 0.05, shards(p * 1.7 + 0.3 * noise2(world * 3.0) + seed).x)) : 0.0;
     dark = rim * (vLook.x < 1.5 ? 0.62 + 0.38 * rough : 0.35 + 0.75 * rough * noise2(world * 11.0 + 4.0));
   }
   float left = 1.0 - smoothstep(life * 0.6, life, age), hot = exp(-age * (vLook.x < 0.5 ? 2.6 : 3.6));

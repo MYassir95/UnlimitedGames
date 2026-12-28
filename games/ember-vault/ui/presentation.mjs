@@ -73,23 +73,8 @@ export function createPresentation({ session, view }) {
   bus.on("vault:projectile:spawn", ({ charge, dx, dz }) => {
     if (charge === 1 && preferences.highEffects) director.push({ x: dx, z: dz }, 1.8);
   });
-  bus.on("vault:skill:cast", ({ classId }) => {
-    audio.play({ arcanist: "ward", ranger: "draw", warden: "swing" }[classId], { rate: 0.85, gain: 0.65 });
-  });
-  bus.on("vault:skill:land", ({ classId, skill, slot, aim }) => {
-    const power = { skill1: 1, skill2: 1.35, ultimate: 1.8 }[slot];
-    if (preferences.highEffects) director.push(aim, 2.3 * power);
-    const cue = { earthsplitter: "slam", "last-bastion": "laststand", snare: "swing" }[skill]
-      ?? { warden: "hit", ranger: "bow", arcanist: "cast" }[classId];
-    if (skill !== "fan-of-arrows") audio.play(cue, { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
-  });
-  bus.on("vault:area:burst", ({ kind, x, z }) => {
-    const cue = { reprisal: "hit", "hollow-star": "shatter", "rift-step": "bolthit", starfall: "shatter", snare: "arrowhit", "arrow-rain": "arrowhit" }[kind];
-    if (cue) audio.play(cue, { at: { x, z }, rate: 0.76 });
-  });
-  bus.on("vault:area:tick", ({ kind, x, z }) => {
-    if (kind === "starfall") audio.play("cast", { at: { x, z }, rate: 1.25, gain: 0.55 });
-    if (kind === "arrow-rain") audio.play("bow", { at: { x, z }, rate: 1.16, gain: 0.55 });
+  bus.on("vault:skill:land", ({ slot, aim }) => {
+    if (preferences.highEffects) director.push(aim, { skill1: 2.3, skill2: 3.1, ultimate: 4.1 }[slot]);
   });
   // What the blows leave behind on the floor.
   bus.on("vault:area:burst", (area) => view.scars.mark(area.kind, area, visualTime));

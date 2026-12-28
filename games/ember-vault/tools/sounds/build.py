@@ -7,7 +7,7 @@ import numpy as np
 
 from kit import (
     add, band, bell, boom, circle, clip, clock, drift, fall, join, layers, level, loudness, master, noise, room, save,
-    seconds, swell, tone, RATE,
+    seconds, swell, tone, trim, RATE,
 )
 
 SOURCES = Path(sys.argv[1]) if len(sys.argv) > 1 else Path()
@@ -336,7 +336,296 @@ def oath() -> np.ndarray:
     ), 2.6, 0.42)
 
 
+# The skills. Each class keeps to one material: iron and stone, glass and low hum, string and wood.
+
+
+def bash() -> np.ndarray:
+    """A charge behind the shield: a rush of air and mail, then the whole weight of iron."""
+    return room(layers(
+        1.0,
+        (0, air(0.26, 201, 0.15, 260, 1900), -15),
+        (0.02, rpg("chain_02", 1.3)[: seconds(0.22)], -26),
+        (0.15, metal("metal_slam_01", 0.62), -9),
+        (0.15, boom(62, 0.09, 0.6), -9),
+        (0.15, bell(196, 0.16, 0.7, 0.7), -19),
+    ), 0.7, 0.22)
+
+
+def split() -> np.ndarray:
+    """The blade goes into the floor and the floor gives way, further and further off."""
+    return room(layers(
+        2.0,
+        (0, metal("metal_hit_03", 0.6), -15),
+        (0, boom(43, 0.16, 1.3, 1.7), -7),
+        (0, take("breaking-rock", "rock_break", rate=0.62), -9),
+        (0.09, fallen("rock_breaking_01", 0.72), -13),
+        (0.2, fallen("rock_breaking_03", 0.66), -16),
+        (0.34, fallen("rock_falling_04", 0.8), -20),
+        (0.1, band(noise(1.0, 205), 50, 260) * fall(1.0, 0.2, 0.05), -17),
+    ), 1.2, 0.26, 2800)
+
+
+def bastion() -> np.ndarray:
+    """Six plates lock into place, one after the other, and ring as one."""
+    plates = [(0.05 + 0.065 * i, metal("metal_hit_05" if i % 2 else "metal_hit_03", 0.55 + 0.045 * i), -17 + 0.8 * i) for i in range(6)]
+    return room(layers(
+        2.4,
+        *plates,
+        (0.4, metal("metal_slam_01", 0.5), -11),
+        (0.4, boom(55, 0.18, 1), -10),
+        (0.4, bell(147, 0.5, 1.9, 0.6), -15),
+        (0.4, bell(220, 0.42, 1.8, 0.4), -20),
+    ), 1.7, 0.34)
+
+
+def reprisal(index: int) -> np.ndarray:
+    """A blow comes back off the shield as a ring of force."""
+    return room(layers(
+        1.0,
+        (0, metal("metal_sheet_05", 0.62 + 0.08 * index), -13),
+        (0, bell(165 + 20 * index, 0.2, 0.9, 1.2), -14),
+        (0.02, boom(66 + 6 * index, 0.09, 0.5), -10),
+        (0.03, air(0.4, 209 + index, 0.06, 400, 2600), -21),
+    ), 1.1, 0.3)
+
+
+def glass(name: str, rate: float) -> np.ndarray:
+    return take("100-cc0-sfx-2", f"sfx100v2_glass_{name}", rate=rate)
+
+
+def backwards(sound: np.ndarray, length: float) -> np.ndarray:
+    return sound[: seconds(length)][::-1] * np.linspace(0, 1, min(len(sound), seconds(length))) ** 1.5
+
+
+def rift() -> np.ndarray:
+    """Pulled out of one place and let go in another."""
+    return room(layers(
+        0.95,
+        (0, backwards(glass("04", 0.8), 0.17), -14),
+        (0, air(0.17, 211, 0.16, 500, 3600), -18),
+        (0.17, boom(88, 0.06, 0.35), -13),
+        (0.17, bell(494, 0.12, 0.7, 0.6), -19),
+        (0.18, tone(520 * np.exp(-clock(0.4) / 0.2) + 90, 0.4) * fall(0.4, 0.07), -20),
+    ), 1.2, 0.4)
+
+
+def riftburst() -> np.ndarray:
+    return room(layers(
+        1.1,
+        (0, glass("02", 0.7), -14),
+        (0, boom(70, 0.09, 0.6, 1.4), -9),
+        (0.01, air(0.35, 215, 0.03, 700, 5200), -18),
+        (0.03, bell(415, 0.14, 0.8), -21),
+    ), 1.1, 0.32)
+
+
+def star() -> np.ndarray:
+    """A hollow thing that hums as it draws everything in, for exactly as long as it lives."""
+    length = 1.9
+    t = clock(length)
+    pull = 0.35 + 0.65 * (t / length) ** 1.6
+    beat = 0.72 + 0.28 * np.sin(2 * np.pi * np.cumsum(5 + 9 * t / length) / RATE)
+    hum = sum(tone(pitch * (1 + 0.16 * (t / length) ** 2), length) * part for pitch, part in [(65, 1), (98, 0.6), (131.5, 0.4), (197, 0.18)])
+    return room(layers(
+        2.1,
+        (0, hum * pull * beat * np.minimum(1, (length - t) / 0.05), -13),
+        (0, air(length, 217, length - 0.06, 260, 1700), -19),
+        (0, bell(311, 0.3, 1.2, 0.4), -24),
+    ), 1.0, 0.3)
+
+
+def collapse() -> np.ndarray:
+    """Everything drawn in goes off at once."""
+    return room(layers(
+        1.9,
+        (0, boom(38, 0.2, 1.5, 2.4), -6),
+        (0, glass("01", 0.55), -14),
+        (0.01, glass("05", 0.62), -18),
+        (0, band(noise(0.5, 219), 180, 2200) * fall(0.5, 0.06), -14),
+        (0.04, bell(147, 0.4, 1.6), -18),
+    ), 1.6, 0.34)
+
+
+def starcall() -> np.ndarray:
+    """The sky answers: a chord that opens upwards."""
+    chord = [(0.07 * i, bell(pitch, 0.5, 2.1, 0.6), -17 - 0.5 * i) for i, pitch in enumerate([147, 220, 294, 440, 587])]
+    return room(layers(
+        2.6,
+        *chord,
+        (0, air(1.1, 221, 0.55, 900, 6200), -22),
+        (0, tone(60 + 70 * clock(1.0), 1.0) * swell(1.0, 0.8), -16),
+    ), 2.2, 0.46)
+
+
+def starbolt(index: int) -> np.ndarray:
+    """One of them comes down."""
+    return room(layers(
+        0.9,
+        (0, tone(1500 * np.exp(-clock(0.14) / 0.09) + 160, 0.14) * swell(0.14, 0.12), -21),
+        (0, air(0.15, 223 + index, 0.13, 1200, 6000), -21),
+        (0.13, boom(74 - 6 * index, 0.07, 0.5, 1.6), -10),
+        (0.13, glass(f"0{1 + index}", 0.7 + 0.06 * index)[: seconds(0.5)], -19),
+        (0.14, take("breaking-rock", "rock_break", rate=0.95 + 0.1 * index)[: seconds(0.45)], -20),
+    ), 0.9, 0.3)
+
+
+def starend() -> np.ndarray:
+    return room(layers(
+        2.5,
+        (0, boom(36, 0.26, 1.9, 2.6), -5),
+        (0, fallen("rock_breaking_02", 0.6), -14),
+        (0, glass("01", 0.5), -15),
+        (0.02, bell(110, 0.6, 2.2), -15),
+        (0.02, bell(220, 0.5, 2.1), -19),
+        (0.05, band(noise(1.3, 227), 60, 420) * fall(1.3, 0.24), -14),
+    ), 2.1, 0.36)
+
+
+def string(rate: float) -> np.ndarray:
+    """One bowstring let go."""
+    return layers(
+        0.4,
+        (0, metal("wood_hit_03", 1.5 * rate)[: seconds(0.12)], -19),
+        (0, sum(tone(pitch * rate * (1 + 0.05 * np.exp(-clock(0.3) / 0.02)), 0.3) / n for n, pitch in enumerate([146, 293, 441], 1)) * fall(0.3, 0.03), -15),
+        (0.004, band(noise(0.18, round(1000 * rate)), 1400, 6500) * swell(0.18, 0.03), -20),
+    )
+
+
+def fan() -> np.ndarray:
+    """Five arrows leave in one breath."""
+    return room(layers(0.8, *[(0.022 * i, string(0.9 + 0.055 * i), -13) for i in range(5)], (0.02, air(0.3, 231, 0.08, 900, 4200), -20)), 0.6, 0.18)
+
+
+def loose(index: int) -> np.ndarray:
+    """The full draw: more wood in it, and the arrow keeps on going."""
+    return room(layers(
+        0.9,
+        (0, string(0.72 + 0.03 * index), -10),
+        (0, boom(105, 0.03, 0.2), -15),
+        (0.02, air(0.6, 233 + index, 0.05, 1500, 6800), -18),
+        (0.02, tone(900 - 420 * clock(0.5), 0.5) * fall(0.5, 0.11, 0.02), -31),
+    ), 0.9, 0.22)
+
+
+def snare() -> np.ndarray:
+    """Rope through the air, twice round and away."""
+    return room(layers(
+        0.7,
+        (0, air(0.18, 235, 0.09, 300, 1500), -20),
+        (0.15, air(0.24, 236, 0.09, 420, 2300), -16),
+        (0.16, rpg("chain_01", 1.4)[: seconds(0.35)], -25),
+    ), 0.5, 0.16)
+
+
+def snareshut() -> np.ndarray:
+    """Iron jaws, and what they closed on held by a chain."""
+    return room(layers(
+        1.1,
+        (0, metal("metal_spring_01", 0.8)[: seconds(0.2)], -19),
+        (0.02, metal("metal_close_01", 0.72), -11),
+        (0.02, boom(98, 0.05, 0.3), -14),
+        (0.08, rpg("chain_03", 0.85)[: seconds(0.7)], -20),
+    ), 0.7, 0.2)
+
+
+def raincall() -> np.ndarray:
+    """A volley straight up. For a moment nothing comes down."""
+    many = [(0.02 * i + 0.013 * (i * 7 % 5), string(0.78 + 0.05 * (i * 5 % 7)), -16) for i in range(9)]
+    climb = clock(1.1)
+    return room(layers(
+        1.6,
+        *many,
+        (0.08, air(1.1, 241, 0.25, 1400, 7000), -18),
+        (0.1, tone(520 + 700 * climb / 1.1, 1.1) * swell(1.1, 0.35), -31),
+    ), 1.4, 0.3)
+
+
+def rainhit(index: int) -> np.ndarray:
+    """A handful of arrows in stone and earth."""
+    random = np.random.default_rng(243 + index)
+    parts = []
+    for _ in range(6):
+        at = float(random.uniform(0.05, 0.3))
+        parts.append((at - 0.05, air(0.07, int(random.integers(1000)), 0.06, 1800, 7000), -25))
+        parts.append((at, metal(f"wood_hit_0{int(random.integers(1, 9))}", float(random.uniform(1.1, 1.5)))[: seconds(0.16)], float(random.uniform(-19, -14))))
+        parts.append((at, boom(float(random.uniform(110, 150)), 0.02, 0.12), -20))
+    return room(layers(0.7, *parts), 0.5, 0.16)
+
+
+def rainend() -> np.ndarray:
+    return room(layers(
+        1.5,
+        (0, rainhit(1), -12),
+        (0.04, rainhit(2), -11),
+        (0.09, rainhit(3), -12),
+        (0.05, boom(56, 0.12, 0.8), -9),
+        (0.05, take("breaking-rock", "rock_break", rate=0.8), -16),
+    ), 1.0, 0.24)
+
+
+# What items and upgrades set off.
+
+
+def flame(rate: float) -> np.ndarray:
+    return take("catching-fire", "flame", rate=rate)
+
+
+def ignite() -> np.ndarray:
+    return room(layers(1.0, (0, flame(1.1), -14), (0, air(0.5, 251, 0.1, 240, 1500), -17)), 0.5, 0.14)
+
+
+def flare(index: int) -> np.ndarray:
+    return room(layers(
+        1.3,
+        (0, boom(64 + 6 * index, 0.09, 0.6, 1.5), -9),
+        (0, flame(0.75 + 0.1 * index), -11),
+        (0, band(noise(0.7, 253 + index), 200, 2600) * fall(0.7, 0.09, 0.012), -14),
+    ), 0.8, 0.22)
+
+
+def quake(index: int) -> np.ndarray:
+    return room(layers(
+        1.0,
+        (0, boom(54 + 6 * index, 0.1, 0.8, 1.2), -8),
+        (0.02, rpg(f"stones_0{index}", 0.7), -20),
+        (0, band(noise(0.4, 257 + index), 90, 700) * fall(0.4, 0.06, 0.004), -15),
+    ), 0.8, 0.2)
+
+
+def shade() -> np.ndarray:
+    """A breath drawn in the wrong direction, and gone."""
+    return room(layers(
+        1.1,
+        (0, backwards(air(0.3, 261, 0.03, 300, 2400), 0.3), -16),
+        (0.24, boom(72, 0.08, 0.5), -12),
+        (0.24, air(0.5, 263, 0.05, 500, 3400), -17),
+        (0.26, bell(233, 0.12, 0.7, 0.5), -23),
+    ), 1.3, 0.38)
+
+
 EFFECTS = {
+    "bash": (-9, 64, bash),
+    "split": (-6, 56, split),
+    "bastion": (-9, 56, bastion),
+    **{f"reprisal-{i}": (-10, 64, lambda i=i: reprisal(i)) for i in (1, 2)},
+    "rift": (-13, 64, rift),
+    "riftburst": (-10, 64, riftburst),
+    "star": (-15, 56, star),
+    "collapse": (-7, 56, collapse),
+    "starcall": (-11, 56, starcall),
+    **{f"starbolt-{i}": (-11, 64, lambda i=i: starbolt(i)) for i in (1, 2, 3)},
+    "starend": (-6, 56, starend),
+    "fan": (-12, 64, fan),
+    **{f"loose-{i}": (-11, 64, lambda i=i: loose(i)) for i in (1, 2)},
+    "snare": (-15, 56, snare),
+    "snareshut": (-11, 64, snareshut),
+    "raincall": (-12, 56, raincall),
+    **{f"rainhit-{i}": (-14, 56, lambda i=i: rainhit(i)) for i in (1, 2, 3)},
+    "rainend": (-9, 56, rainend),
+    "ignite": (-15, 56, ignite),
+    **{f"flare-{i}": (-10, 64, lambda i=i: flare(i)) for i in (1, 2)},
+    **{f"quake-{i}": (-10, 56, lambda i=i: quake(i)) for i in (1, 2)},
+    "shade": (-13, 56, shade),
     "unseal": (-9, 64, unseal),
     **{f"rise-{i}": (-14, 56, lambda i=i: rise(i)) for i in (1, 2)},
     "wake": (-8, 64, wake),
@@ -531,7 +820,7 @@ def build(name: str) -> None:
     path = OUT / f"{name}.mp3"
     if name in EFFECTS:
         target, kbits, make = EFFECTS[name]
-        save(master(make(), target), path, kbits)
+        save(trim(master(make(), target)), path, kbits)
     else:
         target, kbits, make = LOOPS[name]
         sound = make()

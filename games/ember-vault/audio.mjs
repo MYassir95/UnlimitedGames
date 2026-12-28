@@ -2,7 +2,7 @@ import { createAudioSystem } from "../../template/src/audio/index.js";
 import { createAssetLoader } from "../../template/src/core/assets.js";
 import { cameraGroundBasis } from "../../template/src/graphics/camera.js";
 import { FALL_LANDS } from "./effects.mjs";
-import { clipsOf, CUES, filesOf, LOOP_START, LOOPS, PLACES, SHARED_FILES } from "./sound-library.mjs";
+import { AREA_SOUNDS, clipsOf, CUES, filesOf, LOOP_START, LOOPS, PLACES, SHARED_FILES, SKILL_SOUNDS } from "./sound-library.mjs";
 
 export const AUDIO_DEFAULTS = Object.freeze({ musicVolume: 0.8, effectsVolume: 0.8, muted: false });
 export const VOICE_LIMIT = 24;
@@ -232,7 +232,18 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:last-stand", () => play("laststand")),
     bus.on("vault:skill:refused", () => play("refuse")),
     bus.on("vault:zone:entered", () => play("arrive", { delay: 0.25 })),
-    bus.on("vault:projectile:spawn", ({ kind }) => play(kind === "ranger" ? "bow" : "cast")),
+    bus.on("vault:projectile:spawn", ({ kind, charge, attack }) => {
+      // The arrows of a skill leave with the sound of the skill.
+      if (!SKILL_SOUNDS[attack]) play(charge === 1 ? "loose" : kind === "ranger" ? "bow" : "cast");
+    }),
+    ...["cast", "land"].map((moment) => bus.on(`vault:skill:${moment}`, ({ skill }) => {
+      const cue = SKILL_SOUNDS[skill]?.[moment];
+      if (cue) play(cue);
+    })),
+    ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z }) => {
+      const cue = AREA_SOUNDS[kind]?.[moment];
+      if (cue) play(cue, { at: { x, z } });
+    })),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind }) => {
       if (targetId === "hero") {
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });

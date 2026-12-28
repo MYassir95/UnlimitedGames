@@ -150,6 +150,7 @@ const STEEL = [0.55, 0.85, 1];
 const AMETHYST = [0.72, 0.53, 1];
 const SILVER = [0.58, 1, 0.83];
 const PEARL = [0.96, 0.9, 1];
+const VOID = [0.012, 0.004, 0.03];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
@@ -209,8 +210,9 @@ function hollow(batch, at, radius, time, size) {
     }
   }
   batch.sprite(at.x, y, at.z, size * 2.4, size * 2.4, AMETHYST, 0.84);
-  batch.sprite(at.x, y, at.z, size, size, [0.07, 0.03, 0.18], 1, 1, null, 2);
-  arc(batch, at, size * 0.9, PEARL, { width: 0.12, y, opacity: 1 });
+  // Nothing at all in the middle, with the light bent round it.
+  for (const share of [1, 0.8]) batch.sprite(at.x, y, at.z, size * share, size * share, VOID, 1, 1);
+  arc(batch, at, size * 1.15, PEARL, { width: 0.07 + size * 0.06, y, opacity: 0.9 });
 }
 
 const BOLT_AXIS = { x: 0.32, y: 1, z: -0.15 };

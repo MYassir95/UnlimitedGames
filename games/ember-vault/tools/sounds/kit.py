@@ -173,6 +173,14 @@ def master(sound: np.ndarray, target: float, loop: bool = False) -> np.ndarray:
     return loud
 
 
+def trim(sound: np.ndarray, floor: float = -52) -> np.ndarray:
+    """Ends a sound where its echo can no longer be heard, so files hold no silence."""
+    size = seconds(0.02)
+    parts = np.sqrt((sound[: len(sound) // size * size].reshape(-1, size) ** 2).mean(1))
+    heard = np.flatnonzero(parts > parts.max() * 10 ** (floor / 20))
+    return soften(sound[: (heard[-1] + 1) * size], out=0.12)
+
+
 def loudness(path: Path) -> float:
     """How loud a file sounds over its whole length, in LUFS."""
     run = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, errors="ignore")

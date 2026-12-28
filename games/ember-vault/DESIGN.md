@@ -497,6 +497,7 @@ the combat events above, so sound does not depend on the quality setting;
 and the moments without an event (portal, item, victory). `sound-library.mjs` lists
 every sound and its place in the mix.
 
+- `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments.
 - `CUES` sets each effect's level, number of variants, pitch range and how many
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
