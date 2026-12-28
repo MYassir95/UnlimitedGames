@@ -7,7 +7,7 @@ const BLASTS = {
   wound: { strength: 5, life: 0.2, y: 1.3, color: "#ff5a3a" },
   arcane: { strength: 5, life: 0.24, y: 1.1, color: "#a88cff" },
   strike: { strength: 5, life: 0.22, y: 0.7, color: "#ffc79a" },
-  guardian: { strength: 16, life: 0.4, y: 0.9, color: "#ffc48e" },
+  guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
 };
 const COLORS = Object.fromEntries(Object.entries(BLASTS).map(([name, { color }]) => [name, new THREE.Color(color)]));
 

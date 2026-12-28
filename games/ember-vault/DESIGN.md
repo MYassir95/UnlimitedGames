@@ -365,6 +365,7 @@ numbers match the picture.
   costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.
 - `silhouette.mjs` draws the hero's outline through an enemy that stands in front. Enemies mark their pixels in
   the stencil buffer, so nothing else lets the hero show through.
+- `drift.mjs` fills the air round the camera with ash and embers, without simulating any of it.
 - `sky.mjs` is only seen in the low shots. Its colours come from the haze, so far ruins melt into it.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and

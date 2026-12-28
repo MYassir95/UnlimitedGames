@@ -1,6 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { worldAt } from "../zone.mjs";
+import { createDrift } from "./drift.mjs";
 import { brazierGeometry, columnGeometry, createAbyss, createFlames, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
 import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
@@ -134,7 +135,8 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const flames = createFlames(braziers.map(({ x, z }) => ({ x, y: 1.13, z })), shared, { high });
   group.add(flames);
   let mist = null;
-  if (high) group.add(mist = createMist(shared));
+  const drift = high ? createDrift(shared) : null;
+  if (high) group.add(mist = createMist(shared), drift);
   const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
   group.add(abyss);
   if (shafts) group.add(shafts);
@@ -146,7 +148,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
   const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
   shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
-  for (const item of [flames, ...Object.values(relics), portal, abyss, ...(mist ? [mist] : []), ...(shafts ? [shafts] : [])]) {
+  for (const item of [flames, ...Object.values(relics), portal, abyss, ...(mist ? [mist, drift] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
@@ -155,6 +157,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
     update({ zone, time, yaw, focus, pixels }) {
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
+      if (drift) drift.userData.pixels.value = pixels * 0.5;
       if (flames.userData.scale) flames.userData.scale.value = pixels;
       let lit = null;
       const away = ({ x, z }) => Math.hypot(x - focus.x, z - focus.z);

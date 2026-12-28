@@ -128,7 +128,7 @@ reflectedLight.directDiffuse *= sunshine; reflectedLight.directSpecular *= sunsh
 if (uBlast.w > 0.0) {
   vec3 toBlast = uBlast.xyz - vWorld; float gap = dot(toBlast, toBlast);
   float faces = dot(normal, normalize((viewMatrix * vec4(toBlast, 0.0)).xyz));
-  reflectedLight.directDiffuse += diffuseColor.rgb * uBlastColor * uBlast.w * max(faces * 0.75 + 0.25, 0.0) / (0.6 + gap);
+  reflectedLight.directDiffuse += diffuseColor.rgb * uBlastColor * uBlast.w * max(faces * 0.75 + 0.25, 0.0) / (1.0 + gap);
 }
 vec4 torch = torchAt(vSample);
 #if defined( RE_Direct )
