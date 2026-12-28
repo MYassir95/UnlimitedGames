@@ -184,9 +184,11 @@ function starfall(batch, area) {
     const y = 10 * (1 - part * part);
     const scale = i ? 0.65 : remaining < interval ? 2 : 1.2;
     const px = x + y * BOLT_AXIS.x, pz = z + y * BOLT_AXIS.z;
-    batch.sprite(px, y + 1.6, pz, 0.26 * scale, 2.8, AMETHYST, 0.74, 0, BOLT_AXIS);
-    batch.sprite(px, y + 1.25, pz, 0.078 * scale, 2.1, PEARL, 1, 0, BOLT_AXIS);
-    batch.sprite(px, y + 0.48, pz, 0.28 * scale, 0.44, PEARL, 0.94, 0, BOLT_AXIS);
+    const bolt = (height, width, length, color, opacity) => batch.sprite(
+      px + height * BOLT_AXIS.x, y + height, pz + height * BOLT_AXIS.z, width * scale, length, color, opacity, 0, BOLT_AXIS);
+    bolt(1.6, 0.26, 2.8, AMETHYST, 0.74);
+    bolt(1.25, 0.078, 2.1, PEARL, 1);
+    bolt(0.48, 0.24, 0.44, PEARL, 0.94);
     if (part > 0.78) batch.sprite(x, 0.2, z, 0.55 * scale, 0.42, AMETHYST, (part - 0.78) * 3);
   }
 }
@@ -279,9 +281,12 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
   const rain = cast ?? release;
   if (rain?.skill === "arrow-rain") {
     const loft = cast ? age * 0.7 : 0.7 + 4 * (1 - release.life / 0.22);
-    for (let i = -3; i <= 3; i++) {
-      const x = rain.aim.x + i * 0.18 * rain.aim.z, z = rain.aim.z - i * 0.18 * rain.aim.x;
-      batch.sprite(pose.x + x * 1.2, 1.1 + loft, pose.z + z * 1.2, 0.08, 0.72 + loft * 0.28, SILVER, 0.97, 0, UP);
+    for (let i = -2; i <= 2; i++) {
+      const side = i * (0.08 + loft * 0.09);
+      const x = rain.aim.x + side * rain.aim.z, z = rain.aim.z - side * rain.aim.x;
+      const axis = { x: x * 0.45, y: 1, z: z * 0.45 };
+      batch.sprite(pose.x + x, 1.65 + loft - Math.abs(i) * 0.16, pose.z + z,
+        0.055, 0.45 + loft * 0.28, SILVER, 0.95 - Math.abs(i) * 0.14, 0, axis);
     }
   }
   if (cast?.skill === "snare") {

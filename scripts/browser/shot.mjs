@@ -2,7 +2,6 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { checkpoint, continueRun, prepare, quality, startRun, title, tree } from './ember.mjs';
 import { skillSlots } from './options.mjs';
-import { installFixtures } from './fixtures.mjs';
 import { homeMoments, shootHome, shootRun } from './interface.mjs';
 
 // Screens with nothing happening in them are taken at rest: no entrance half done, no camera on its way.
@@ -145,11 +144,6 @@ async function skillShots(page, url, saved, config) {
       await capture(page, config, moment);
     }
   }
-}
-
-/** Skills and offers the game lacks are stood in for, in its own shapes. See fixtures.mjs. */
-export function standIns(page) {
-  return page.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.endsWith('/ember-vault/')) (${installFixtures})();` });
 }
 
 export async function shootVault(page, url, config) {
