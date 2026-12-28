@@ -7,12 +7,20 @@ function interrupt(world, status) {
     world.skills.cancel("stagger");
     cancelPlayerAttack(world.playerAttack);
     world.controls.bufferedAttack = false;
+    world.controls.bufferedSkill = null;
+    world.skills.dash = null;
     world.dodge.wanted = 0;
   } else world.enemyAttacks.delete(targetId);
   world.bus.emit("vault:stagger", { ...status });
 }
 
 export const STATUSES = {
+  guard: {
+    incoming: ({ factor }) => factor,
+    struck(world, { counter }) {
+      if (counter) world.area({ ...counter, team: "hero", attackerId: "hero", x: world.hero.x, z: world.hero.z });
+    },
+  },
   stagger: { speed: () => 0, apply: interrupt },
   root: { speed: () => 0 },
   slow: { speed: ({ factor = 0.5 }) => factor },
@@ -25,8 +33,10 @@ export const STATUSES = {
   },
 };
 
+export const staggerLimit = (actor) => actor.staggerLimit ?? (actor.boss ? 100 : actor.elite ? 60 : 30);
+
 export function createStatuses(world, definitions = STATUSES) {
-  const active = new Map(), buildup = new Map();
+  const active = new Map(), buildup = new Map(), lastHeavy = new Map();
   const get = (id, kind) => active.get(id)?.get(kind);
 
   function apply(targetId, spec) {
@@ -39,10 +49,13 @@ export function createStatuses(world, definitions = STATUSES) {
     if (definition.interval) status.interval ??= definition.interval;
     Object.assign(status, startTimer(status));
     if (kind === "stagger") {
-      const total = (buildup.get(targetId) ?? 0) + (spec.power ?? 1);
-      const limit = actor.staggerLimit ?? (actor.boss ? 100 : 1);
+      if (get(targetId, kind)) return false;
+      const total = (buildup.get(targetId) ?? 0) + (spec.power ?? 30);
+      const limit = targetId === "hero" ? actor.staggerLimit ?? 1 : staggerLimit(actor);
+      lastHeavy.set(targetId, world.time);
       if (total < limit) { buildup.set(targetId, total); return false; }
       buildup.delete(targetId);
+      lastHeavy.delete(targetId);
     }
     if (!active.has(targetId)) active.set(targetId, new Map());
     active.get(targetId).set(kind, status);
@@ -63,6 +76,7 @@ export function createStatuses(world, definitions = STATUSES) {
 
   function clear(targetId) {
     buildup.delete(targetId);
+    lastHeavy.delete(targetId);
     for (const status of [...(active.get(targetId)?.values() ?? [])]) end(status);
   }
 
@@ -74,6 +88,12 @@ export function createStatuses(world, definitions = STATUSES) {
   }
 
   function update(dt, previous) {
+    for (const [id, power] of buildup) {
+      if (world.time - lastHeavy.get(id) <= 2.5) continue;
+      const left = power - dt * 12;
+      if (left > 1e-9) buildup.set(id, left);
+      else { buildup.delete(id); lastHeavy.delete(id); }
+    }
     for (const status of previous) {
       const { targetId, kind } = status;
       if (get(targetId, kind) !== status) continue;
@@ -84,6 +104,9 @@ export function createStatuses(world, definitions = STATUSES) {
 
   return {
     active, buildup, apply, get, clear, update,
+    struck(id) {
+      for (const status of active.get(id)?.values() ?? []) definitions[status.kind].struck?.(world, status);
+    },
     current: () => [...active.values()].flatMap((group) => [...group.values()]),
     speed: (id) => factor(id, "speed"),
     incoming: (id) => factor(id, "incoming"),

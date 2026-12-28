@@ -1,4 +1,5 @@
 import { DODGE } from "../combat.mjs";
+import { SKILL_KEYS } from "../controls.mjs";
 import { drawMinimap } from "../minimap.mjs";
 import { button } from "./elements.mjs";
 
@@ -9,6 +10,23 @@ export function createHud(session, camera, showRunTree) {
   const message = document.querySelector("#message");
   const dodgeMeter = document.querySelector("#dodge");
   let hudTimer = 0, lastHudKey = "", lastMapKey = "";
+  let refusal;
+  session.bus.on("vault:skill:refused", (event) => { refusal = { ...event, until: session.world.time + 1 }; });
+  session.bus.on("vault:zone:entered", () => { refusal = null; });
+
+  function showSkills(line) {
+    const { hero, skills, time } = session.world;
+    line("b", `Focus ${Math.floor(hero.focus)}/100`);
+    for (const [slot, key] of Object.entries(SKILL_KEYS)) {
+      const skill = skills.table[slot];
+      if (!skill) continue;
+      const left = skills.cooldowns[slot];
+      const blocked = refusal?.slot === slot && refusal.until > time;
+      const state = left ? `${left.toFixed(1)}s` : blocked && refusal.reason === "focus" ? `Need ${skill.cost} Focus`
+        : blocked && refusal.reason === "root" ? "Rooted" : skill.cost;
+      line(!left && hero.focus >= skill.cost ? "strong" : "span", `${key.toUpperCase()}  ${skill.name} · ${state}`);
+    }
+  }
 
   function refresh() {
     if (!session.active) return;
@@ -73,6 +91,7 @@ export function createHud(session, camera, showRunTree) {
     bar.append(fill);
     details.append(bar);
     line("span", `Zone ${session.state.floor} of ${session.state.maxFloors} · ${p.gold} gold`);
+    showSkills(line);
     status.append(orb, details);
     message.textContent = session.message;
   }

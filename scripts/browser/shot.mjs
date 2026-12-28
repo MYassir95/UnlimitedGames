@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { checkpoint, continueRun, prepare, quality, startRun, title, tree } from './ember.mjs';
+import { skillSlots } from './options.mjs';
 
 function frameTimes(count) {
   return new Promise((resolve) => {
@@ -65,8 +66,7 @@ export function stageEncounter(saved, moment) {
   return run;
 }
 
-async function encounter(page, url, saved, moment, config) {
-  const staged = stageEncounter(saved, moment);
+async function restore(page, url, staged, config) {
   await page.open(new URL(url).origin);
   await page.evaluate((run) => {
     const key = 'unlimitedgames:ember-vault';
@@ -77,6 +77,10 @@ async function encounter(page, url, saved, moment, config) {
   await page.open(url);
   await continueRun(page);
   await camera(page, config);
+}
+
+async function encounter(page, url, saved, moment, config) {
+  await restore(page, url, stageEncounter(saved, moment), config);
   if (moment === 'combat') await page.mouse('mousePressed', 'left', 1);
   await page.wait(moment === 'guardian' ? 'guardian arena to seal' : 'first combat damage', async () => {
     const { data } = await page.evaluate(checkpoint);
@@ -85,6 +89,50 @@ async function encounter(page, url, saved, moment, config) {
   });
   await capture(page, config, moment);
   if (moment === 'combat') await page.mouse('mouseReleased', 'left', 0);
+}
+
+// Seconds after release. Include the impact, even for effects that leave the ground immediately.
+const phases = {
+  warden: [[0.08, 0.18], [0.03, 0.24], [1.32, 5.85]],
+  arcanist: [[0.2, 0.62], [0.85, 1.86], [1.2, 2.95]],
+  ranger: [[0.11, 0.3], [0.25, 0.6], [1.9, 3.9]],
+};
+
+async function skillShots(page, url, saved, config) {
+  if (!config.moments.some((m) => skillSlots.includes(m.split('-')[0]))) return;
+  // Keep the normal draw loop but freeze its timestamp. Only vaultTest.advance moves the fight,
+  // so even a slow software renderer catches the same step. Limited to this temporary profile.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => frame(() => draw(0));
+  ` });
+  for (const [index, slot] of skillSlots.entries()) {
+    const moments = config.moments.filter((m) => m.split('-')[0] === slot);
+    if (!moments.length) continue;
+    const staged = stageEncounter(saved, 'guardian');
+    const { player, zone } = staged.data;
+    player.focus = 100;
+    zone.boss.timer = 0.45;
+    player.z = zone.boss.z - (config.classId === 'warden' ? 3 : 4.5);
+    for (const [i, enemy] of zone.enemies.slice(0, 2).entries()) {
+      Object.assign(enemy, { x: player.x + (i ? 1 : -1), z: player.z + 1.5 + i, timer: 0.5 });
+    }
+    await restore(page, url, staged, config);
+    const cast = await page.evaluate((skill, cursor) => {
+      window.vaultTest.advance(1 / 60, { skill, cursor });
+      return window.vaultTest.snapshot().hero.casting;
+    }, slot, { x: zone.boss.x, z: zone.boss.z });
+    if (!cast) throw new Error(`Could not cast ${slot}`);
+    const [middle, end] = phases[config.classId][index];
+    for (const moment of moments) {
+      const offset = moment.endsWith('-cast') ? -cast.duration * 0.36 : moment.endsWith('-end') ? end : middle;
+      await page.evaluate((time) => {
+        const test = window.vaultTest;
+        for (let i = 0; i < 600 && test.snapshot().time < time - 0.001; i++) test.advance(1 / 60);
+      }, 1 / 60 + cast.duration + offset);
+      await capture(page, config, moment);
+    }
+  }
 }
 
 export async function shootVault(page, url, config) {
@@ -114,4 +162,5 @@ export async function shootVault(page, url, config) {
   for (const moment of ['combat', 'guardian']) {
     if (moments.includes(moment)) await encounter(page, url, saved, moment, config);
   }
+  await skillShots(page, url, saved, config);
 }

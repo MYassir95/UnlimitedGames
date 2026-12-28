@@ -204,7 +204,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null, actionOf = () => null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -219,13 +219,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, flash: hitFlash(flashes.get("hero"), time) });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, action: actionOf("hero", pose), flash: hitFlash(flashes.get("hero"), time) });
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, action: actionOf(enemy.id, enemyPose), windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

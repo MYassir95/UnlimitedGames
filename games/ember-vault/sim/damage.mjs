@@ -52,7 +52,10 @@ export function connectDamage(world) {
         if (basic) world.addFocus(FOCUS.basic);
         if (killing) world.addFocus(FOCUS.kill);
       }
-      if (!overTime) hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
+      if (!overTime) {
+        hitStop.impact({ killing, heavy: amount >= 25 || Boolean(target.boss) });
+        if (!killing && amount > 0) world.statuses.struck(targetId);
+      }
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
       if (direction && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,

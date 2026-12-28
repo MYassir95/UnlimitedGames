@@ -2,7 +2,9 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { classes } from './ember.mjs';
 
-export const moments = ['title', 'preparation', 'start', 'tree', 'combat', 'guardian'];
+export const skillSlots = ['skill1', 'skill2', 'ultimate'];
+export const moments = ['title', 'preparation', 'start', 'tree', 'combat', 'guardian',
+  ...skillSlots.flatMap((slot) => [slot + '-cast', slot, slot + '-end'])];
 
 export function options([command, ...args]) {
   const shot = command === 'shot';

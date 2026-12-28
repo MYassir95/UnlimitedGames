@@ -39,6 +39,12 @@ export function createPresentation({ session, view }) {
     for (const [id, actor] of session.world.actors) animations.set(id, createCharacterMotion({ x: actor.x, z: actor.z }));
   });
   bus.on("vault:portal", () => audio.play("portal"));
+  bus.on("vault:skill:cast", ({ classId }) => {
+    if (classId !== "arcanist") audio.play(classId === "ranger" ? "draw" : "swing", { rate: 0.85 });
+  });
+  bus.on("vault:skill:land", ({ classId, skill }) => {
+    if (skill !== "fan-of-arrows") audio.play({ warden: "hit", ranger: "bow", arcanist: "cast" }[classId], { rate: 0.85 });
+  });
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
   bus.on("vault:attack:start", ({ attackerId }) => {
@@ -70,7 +76,7 @@ export function createPresentation({ session, view }) {
       const yaw = area ? Math.atan2(area.dx, area.dz) : Math.atan2(hero.x - enemy.x, hero.z - enemy.z);
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, dt);
     }
-    const facing = !dying && isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : aim;
+    const facing = !dying && isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : session.world.skills.casting?.aim ?? aim;
     animations.get("hero").update({ x: hero.x, z: hero.z, yaw: Math.atan2(facing.x, facing.z), dead: dying }, dt);
     if (dying) return;
     const dx = hero.x - previous.x, dz = hero.z - previous.z, moved = Math.hypot(dx, dz);
@@ -89,7 +95,9 @@ export function createPresentation({ session, view }) {
     const rolled = smoothing.dodge(dodge, drawn.alpha);
     view.render({ source: camera, data, time: drawn.time, alpha: drawn.alpha, flashes, animations, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
-      drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
+      actionOf: (id, pose) => effects.actionOf(session.world, id, pose, drawn.alpha),
+      drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height),
+        { world: session.world, alpha: drawn.alpha, projectiles: shots }) });
     camera.setTarget(target);
   }
 

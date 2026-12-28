@@ -1,6 +1,6 @@
 import { createInput } from "../../../template/src/core/input.js";
 import { getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../../template/src/genres/arpg/index.js";
-import { createPointerControls, LAYOUTS } from "../controls.mjs";
+import { createPointerControls, LAYOUTS, SKILL_KEYS } from "../controls.mjs";
 
 /** Project clicks when they arrive, but apply each command only at the next unfrozen step. */
 export function createGameInput({ canvas, view, camera, session, playing, toggleMenu }) {
@@ -11,7 +11,7 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
   function release() {
     pointer.release();
     click = null;
-    if (session.world) session.world.controls.bufferedAttack = false;
+    if (session.world) Object.assign(session.world.controls, { bufferedAttack: false, bufferedSkill: null });
   }
 
   function setLayout(layout) {
@@ -81,7 +81,7 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
     }
     // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
     if (event.code === "Space" && playing()) document.activeElement?.blur();
-    if (event.code === "KeyR" && playing()) {
+    if (event.code === "KeyC" && playing()) {
       camera.yaw = 0;
       camera.pitch = 0.9;
       camera.distance = 18;
@@ -102,6 +102,7 @@ export function createGameInput({ canvas, view, camera, session, playing, toggle
     if (holdGround || !(target?.hp > 0)) pointer.dropEnemy();
     const intent = { ...click, move: getPlayerMovement(input, camera.yaw), cursor: cursorGround,
       attackPressed, attack, holdGround, dodge: input.wasActionPressed("dodge"),
+      skill: Object.keys(SKILL_KEYS).find((slot) => input.wasActionPressed(slot)),
       follow: pointer.walking, holdingEnemy: pointer.holdingEnemy };
     click = null;
     return intent;

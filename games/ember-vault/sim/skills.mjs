@@ -1,4 +1,5 @@
 import { cancelPlayerAttack, isDodging } from "../combat.mjs";
+import { aimDirection } from "../aim.mjs";
 import { ARCANIST } from "./skills/arcanist.mjs";
 import { RANGER } from "./skills/ranger.mjs";
 import { WARDEN } from "./skills/warden.mjs";
@@ -11,7 +12,8 @@ export function createSkills(world, table = SKILLS[world.data.classId]) {
 
   function canCast(slot) {
     const skill = table[slot];
-    return Boolean(slot !== "basic" && skill?.land && !casting && !cooldowns[slot]
+    return Boolean(slot !== "basic" && skill?.land && !casting && !world.skills.dash && !cooldowns[slot]
+      && !(skill.movement && !world.statuses.speed("hero"))
       && world.hero.hp > 0 && !isDodging(world.dodge) && !world.statuses.get("hero", "stagger")
       && (world.playerAttack.pending <= 0 || skill.cancelBasic)
       && world.hero.focus >= skill.cost);
@@ -34,17 +36,27 @@ export function createSkills(world, table = SKILLS[world.data.classId]) {
     casting = null;
     // Spending on landing makes a cancelled cast free, including a checkpoint mid-windup.
     world.addFocus(-skill.cost);
-    cooldowns[cast.slot] = skill.cooldown;
-    world.bus.emit("vault:skill:land", { ...cast });
+    if (skill.cooldown) cooldowns[cast.slot] = skill.cooldown;
+    world.bus.emit("vault:skill:land", { ...cast, x: world.hero.x, z: world.hero.z });
     skill.land(world, cast);
   }
 
   function cast(slot, intent = {}) {
-    if (!canCast(slot)) return false;
     const skill = table[slot];
+    if (!canCast(slot)) {
+      if (slot !== "basic" && skill?.land) {
+        const reason = cooldowns[slot] ? "cooldown" : world.hero.focus < skill.cost ? "focus"
+          : skill.movement && !world.statuses.speed("hero") ? "root" : "busy";
+        world.bus.emit("vault:skill:refused", { slot, skill: skill.id, reason, cost: skill.cost,
+          focus: world.hero.focus, cooldown: cooldowns[slot] ?? 0 });
+      }
+      return false;
+    }
     if (skill.cancelBasic) cancelPlayerAttack(world.playerAttack);
+    const cursor = intent.cursor ? { x: intent.cursor.x, z: intent.cursor.z } : null;
+    const aim = cursor ? aimDirection(world.hero, cursor, world.aim) : intent.aim ?? world.aim;
     casting = { slot, skill: skill.id, classId: world.data.classId, x: world.hero.x, z: world.hero.z,
-      aim: { ...world.aim }, cursor: intent.cursor ? { ...intent.cursor } : null,
+      aim: { ...aim }, cursor, cost: skill.cost, cooldown: skill.cooldown,
       duration: skill.cast ?? 0, remaining: skill.cast ?? 0 };
     world.bus.emit("vault:skill:cast", { ...casting });
     if (casting && casting.remaining <= 0) land();
@@ -57,9 +69,10 @@ export function createSkills(world, table = SKILLS[world.data.classId]) {
       if (cooldowns[slot] <= 1e-9) delete cooldowns[slot];
     }
     if (!casting) return;
+    if (table[casting.slot].movement && !world.statuses.speed("hero")) { cancel("root"); return; }
     casting.remaining -= dt;
     if (casting.remaining <= 1e-9) { casting.remaining = 0; land(); }
   }
 
-  return { table, cooldowns, get casting() { return casting; }, canCast, cast, cancel, canDodge, advance };
+  return { table, cooldowns, dash: null, get casting() { return casting; }, canCast, cast, cancel, canDodge, advance };
 }

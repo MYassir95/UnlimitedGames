@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { actorSize } from "../visuals.mjs";
-import { FIGURES, ROLL, SWINGS } from "./figures.mjs";
+import { FIGURES, ROLL, SWINGS, SKILL_CLIPS } from "./figures.mjs";
 import { createPuppet, FRAME_RATE, strideOf } from "./motion.mjs";
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -280,7 +280,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0, swing = null, dodge = null } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null, action = null } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
       object.position.set(pose.x, 0, pose.z);
@@ -292,6 +292,11 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       before = { attack: pose.attack, death: pose.death };
       const moving = locomotion(pose, time, dt, first);
       strike(pose, windup, swing, moving, dt, first);
+      if (action && SKILL_CLIPS[action.skill] && !dodge && !pose.death) {
+        const [clip, from, hit, end] = SKILL_CLIPS[action.skill], t = action.progress;
+        const weight = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
+        puppet.lay(clip, frameAt([[0, from], [0.5, hit], [1, end]], t), [weight * (1 - moving), weight, weight], false);
+      }
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);
         puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);

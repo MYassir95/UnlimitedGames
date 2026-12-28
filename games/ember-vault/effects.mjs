@@ -1,5 +1,6 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
 import { projectileHeight } from "./visuals.mjs";
+import { STEP } from "./sim/world.mjs";
 
 export const EFFECT_LIMITS = Object.freeze({ particles: 256, quads: 640 });
 
@@ -75,6 +76,62 @@ const STYLES = {
 };
 const MAX_STRIKE_SPOTS = 22;
 
+const STEEL = [0.73, 0.88, 0.96];
+const TAU = Math.PI * 2;
+
+// No fill. The faint rim stays put while the brighter part counts down.
+function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width = 0.13, left = 1, opacity = 0.82 } = {}) {
+  const steps = Math.ceil(44 * span / TAU);
+  let a, b;
+  for (let i = 0; i <= steps; i++) {
+    const angle = yaw + (i / steps - 0.5) * span;
+    const at = (r) => ({ x: center.x + Math.sin(angle) * r, y, z: center.z + Math.cos(angle) * r });
+    const c = at(radius), d = at(radius - width);
+    const value = opacity * (i > left * steps ? 0.22 : 1);
+    if (i) batch.band(a, b, value, c, d, value, color, 0.55);
+    a = c;
+    b = d;
+  }
+}
+
+function drawWarden(batch, world, pose, cast, age, bursts) {
+  const dash = world.skills.dash;
+  const guard = world.statuses.get("hero", "guard");
+  if (guard) {
+    const left = guard.remaining / guard.duration;
+    arc(batch, pose, 1.05, STEEL, { left, width: 0.16 });
+    for (let i = 0; i < 6; i++) arc(batch, pose, 1, STEEL, { yaw: i * TAU / 6, span: 0.58, y: 0.72, opacity: 0.45 });
+  }
+  if (cast || dash) {
+    const { x, z } = dash?.aim ?? cast.aim;
+    const yaw = Math.atan2(x, z);
+    if (cast?.skill === "earthsplitter") {
+      for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const along = i * 0.35 + 0.5;
+        batch.sprite(pose.x + x * along + side * z * 0.35, 0.14, pose.z + z * along - side * x * 0.35,
+          0.065, 0.28, STEEL, 0.75, 0, { x, y: 0, z });
+      }
+    } else arc(batch, pose, 0.95 + age * 0.25, STEEL,
+      { yaw, span: cast?.skill === "last-bastion" ? TAU : 2.2, y: 0.9, width: dash ? 0.32 : 0.18 });
+  }
+  for (const area of bursts) {
+    const t = 1 - area.life / 0.32;
+    if (area.kind === "earthsplitter") {
+      for (let i = 0; i < 22; i++) {
+        const along = area.shape.length * (i + 0.5) / 22, side = 0.14 * Math.sin(i * 2);
+        const x = area.x + along * area.dx + side * area.dz, z = area.z + along * area.dz - side * area.dx;
+        batch.sprite(x, 0.15, z, 0.13, 0.51, STEEL, 0.9 * (1 - t), 0.2, { x: area.dx, y: 0, z: area.dz });
+        for (const s of [-1, 1]) batch.sprite(x + s * area.dz * t, 0.18 + Math.sin(t * Math.PI) * 0.48,
+          z - s * area.dx * t, 0.11, 0.32, STEEL, 1 - t, 1, { x: s * area.dz, y: 1, z: -s * area.dx }, 2, i / 22, t);
+      }
+    } else {
+      const { shape, dx, dz } = area;
+      arc(batch, area, shape.radius * (0.65 + 0.35 * t), STEEL, { yaw: Math.atan2(dx, dz),
+        y: shape.angle ? 1 : 0.27, span: shape.angle, width: 0.22, opacity: 1 - t });
+    }
+  }
+}
+
 const SWING = { color: "#aeb6bd", opacity: 0.26, tipColor: "#eef0ee", tipOpacity: 0.62, tipWidth: 0.05 };
 /** Death progress at which a falling body reaches the ground. */
 export const FALL_LANDS = 0.55;
@@ -114,6 +171,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
   const deaths = new Map();
+  let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
   let blade = null;
@@ -149,6 +207,18 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
+    bus.on("vault:skill:land", (cast) => { release = { ...cast, life: 0.22 }; }),
+    bus.on("vault:dodge:start", () => { release = null; }),
+    bus.on("vault:area:burst", (area) => {
+      if (area.team !== "hero" || !["earthsplitter", "reprisal", "cleave"].includes(area.kind)) return;
+      bursts.push({ ...area, life: 0.32 });
+      if (!enabled) return;
+      for (const { ahead, side } of strikeSpots(area.shape, 12, random)) {
+        const at = { x: area.x + area.dx * ahead + area.dz * side, y: 0.14, z: area.z + area.dz * ahead - area.dx * side };
+        particles.emit(STYLES.warden.dust, { ...at, count: 1 });
+        particles.emit(STYLES.warden.chips, { ...at, count: 2 });
+      }
+    }),
     on("vault:attack:start", ({ attackerId, classId }) => {
       if (attackerId !== "hero" || classId !== "warden") return;
       swing.clear();
@@ -272,7 +342,20 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   }
 
   return {
+    actionOf(world, id, pose, alpha) {
+      const stagger = world.statuses.get(id, "stagger");
+      if (stagger) return { skill: "stagger", progress: 1 - stagger.remaining / stagger.duration };
+      if (id !== "hero") return null;
+      const cast = world.skills.casting;
+      const lag = (1 - alpha) * STEP;
+      if (cast) return { skill: cast.skill, progress: Math.max(0, 1 - (cast.remaining + lag) / cast.duration) / 2 };
+      if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
+      if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
+      return null;
+    },
     update(dt) {
+      if (release && (release.life -= dt) <= 0) release = null;
+      if (bursts.length) bursts = bursts.filter((area) => (area.life -= dt) > 0);
       if (!enabled) return;
       particles.update(dt);
       // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
@@ -284,9 +367,16 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (roll) updateRoll(dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
-    render(batch, viewProjection, { alpha = 1, projectiles = [] } = {}) {
-      if (!enabled) return;
+    render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {
+      if (!enabled && !world) return;
       batch.begin(viewProjection);
+      if (world?.hero.hp > 0) {
+        const hero = poseOf("hero", alpha) ?? world.hero;
+        const cast = world.skills.casting;
+        const age = cast ? 1 - cast.remaining / cast.duration : 0;
+        if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
+      }
+      if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
       // Sampled here because the figure has just been posed for this frame, so the trail ends on the drawn blade.
       const next = pose && pose.attack >= CUT.to && pose.attack <= CUT.from ? bladeNow() : null;
@@ -304,6 +394,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       batch.flush();
     },
     reset() {
+      release = null;
+      bursts = [];
       particles.clear();
       swing.clear();
       deaths.clear();
