@@ -20,7 +20,8 @@ function affect(world, area) {
     if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
-      amount: area.damage ?? 0, statuses: area.statuses, overTime: Boolean(area.interval), basic, depth: area.depth });
+      amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,
+      overTime: Boolean(area.interval), basic, depth: area.depth });
     if (!hit) continue;
     basic = false; // One Focus reward per attack, even for a cleave.
     area.contacts?.push(actor.id);

@@ -19,7 +19,7 @@ function createEntry(shape, kind) {
 export function createStanding({ session }) {
   const { bus, preferences, saveMeta } = session;
   const silent = createEntry("crack", "silent"), next = createEntry("blade", "next"), shell = createEntry("shield", "good");
-  const draw = createEntry("ranger", "good");
+  const draw = createEntry("bow", "good");
   draw.words("Piercing shot");
   const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root, draw.root);
   // Not a list item: it is read once, when the rule first bites, and then never again.

@@ -33,7 +33,10 @@ test("the test hook exists only for a test query key and drives real, fixed sess
   assert.ok(Math.abs(result.time - 0.2) < 1e-10);
   assert.equal(result.hero.classId, "ranger");
   assert.ok(result.enemies.some((actor) => actor.kind === "vault-heart"));
-  assert.equal(result.projectiles[0].team, "hero");
+  assert.ok(result.hero.attack.charge > 0);
+  assert.deepEqual(result.projectiles, []);
+  api.advance(1 / 60, {});
+  assert.equal(api.snapshot().projectiles[0].team, "hero");
   assert.deepEqual(result.areas, []);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
   result.hero.items.push("bad");

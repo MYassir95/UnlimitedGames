@@ -68,7 +68,7 @@ export function createPresentation({ session, view }) {
   bus.on("vault:skill:land", ({ classId, skill, slot, aim }) => {
     const power = { skill1: 1, skill2: 1.35, ultimate: 1.8 }[slot];
     if (preferences.highEffects) director.push(aim, 2.3 * power);
-    const cue = { earthsplitter: "slam", "last-bastion": "laststand" }[skill]
+    const cue = { earthsplitter: "slam", "last-bastion": "laststand", snare: "swing" }[skill]
       ?? { warden: "hit", ranger: "bow", arcanist: "cast" }[classId];
     if (skill !== "fan-of-arrows") audio.play(cue, { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
   });

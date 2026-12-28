@@ -339,6 +339,38 @@ test("Fan of Arrows overlaps all five at point blank and only the centre arrow a
   }
 });
 
+test("Snare flies to the selected point, roots for two seconds and amplifies follow-ups for three", () => {
+  const world = practice("ranger", 16);
+  const outside = another(world, 11, 16);
+  cast(world, "skill2", { x: 8, z: 22 });
+  assert.equal(world.areas[0].z, 16);
+  play(world, 28);
+  assert.equal(world.statuses.speed("one"), 1);
+  play(world, 5);
+  assert.equal(world.statuses.speed("one"), 0);
+  assert.equal(world.statuses.incoming("one"), 1.35);
+  assert.equal(world.statuses.incoming(outside.id), 1);
+  world.hit({ targetId: "one", attackerId: "hero", amount: 10 });
+  assert.equal(world.enemies[0].hp, 100 - 1.15 * world.stats.damage - 13.5);
+  play(world, 135);
+  assert.equal(world.statuses.speed("one"), 1);
+  assert.equal(world.statuses.incoming("one"), 1.35);
+  play(world, 60);
+  assert.equal(world.statuses.incoming("one"), 1);
+});
+
+test("Snare marks a guardian without stopping it or interrupting its wind-up", () => {
+  const world = practice("ranger");
+  Object.assign(world.hero, { x: 26, z: 24 });
+  const { boss } = world.zone;
+  boss.timer = 20;
+  cast(world, "skill2", boss);
+  play(world, 34);
+  assert.equal(world.statuses.incoming(boss.id), 1.35);
+  assert.equal(world.statuses.speed(boss.id), 1);
+  assert.equal(world.statuses.get(boss.id, "stagger"), undefined);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;

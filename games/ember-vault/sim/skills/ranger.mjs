@@ -1,5 +1,5 @@
 import { fireBasic } from "./ranged.mjs";
-import { stagger } from "./targeting.mjs";
+import { ground, heroArea, stagger } from "./targeting.mjs";
 
 export const RANGER = {
   basic: {
@@ -24,6 +24,18 @@ export const RANGER = {
           x: hero.x, z: hero.z, dx: Math.sin(angle), dz: Math.cos(angle), speed: 21,
           range: stats.range, damage: stats.damage * skill.damage });
       }
+    },
+  },
+  skill2: {
+    id: "snare", name: "Snare", cost: 35, cooldown: 8, cast: 0.24,
+    description: "Throw a trap. Root enemies for 2 s and mark them for 35% more damage for 3 s. Guardians can only be marked.",
+    range: 8, radius: 2.4, damage: 1.15, factor: 1.35,
+    land(world, cast, skill) {
+      const { x, z } = world.hero;
+      const mark = { kind: "mark", duration: 3, factor: skill.factor };
+      heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
+        { ...ground(world, cast, skill.range), origin: { x, z }, duration: 0.55,
+          statuses: [{ kind: "root", duration: 2 }, mark], bossStatuses: [mark] });
     },
   },
 };

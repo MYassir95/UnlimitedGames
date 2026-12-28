@@ -91,6 +91,7 @@ const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
   "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
+  snare: "ranger",
 };
 const TAU = Math.PI * 2;
 
@@ -209,7 +210,40 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
   }
 }
 
-function drawRanger(batch, world, pose, bow, projectiles, cast, age) {
+function trap(batch, at, radius, height, twist, opacity) {
+  arc(batch, at, radius, SILVER, { y: height, width: 0.1, opacity });
+  for (let i = 0; i < 10; i++) {
+    const yaw = i * TAU / 10 + twist;
+    const point = (angle, distance, y) => ({ x: at.x + Math.sin(angle) * distance, y, z: at.z + Math.cos(angle) * distance });
+    const tip = point(yaw, radius * 0.76, height + 0.28);
+    batch.band(point(yaw - 0.17, radius, height), point(yaw + 0.17, radius, height), opacity,
+      tip, { ...tip, y: tip.y + 0.045 }, opacity, SILVER, 1, true);
+  }
+}
+
+function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts) {
+  if (cast?.skill === "snare") {
+    const at = { x: pose.x + cast.aim.x * 0.8, z: pose.z + cast.aim.z * 0.8 };
+    trap(batch, at, 0.4, 0.65 + age * 0.5, age, 1);
+  }
+  for (const area of world.areas) {
+    if (area.kind !== "snare") continue;
+    const left = area.remaining / area.duration, { origin } = area;
+    arc(batch, area, area.shape.radius, SILVER, { left });
+    const at = { x: area.x + (origin.x - area.x) * left, z: area.z + (origin.z - area.z) * left };
+    trap(batch, at, 0.42 + (1 - left) ** 4, 0.14 + left + 6 * left * (1 - left), left * TAU, 1);
+  }
+  for (const area of bursts) {
+    const left = area.life / 0.32;
+    if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
+  }
+  for (const foe of world.enemies) {
+    const mark = world.statuses.get(foe.id, "mark");
+    if (!mark) continue;
+    const y = world.statuses.get(foe.id, "root") ? 0.38 : 0.16;
+    for (let i = 0; i < 4; i++) arc(batch, foe, foe.boss ? 1.15 : 0.66, SILVER,
+      { y, yaw: i * TAU / 4, span: 0.68, opacity: Math.min(1, mark.remaining * 3) });
+  }
   if (cast?.skill === "fan-of-arrows") {
     const yaw = Math.atan2(cast.aim.x, cast.aim.z);
     for (let i = -2; i <= 2; i++) {
@@ -565,7 +599,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
-        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, bursts);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
