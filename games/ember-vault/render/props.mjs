@@ -365,13 +365,16 @@ export function createRing(color, shared) {
 }
 
 export function createPortal(shared) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), uHero = { value: new THREE.Vector3() };
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 4.8).translate(0, 2.05, 0), new THREE.ShaderMaterial({
-    ...GLOW, uniforms: { uTime: shared.uTime },
-    vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; ${NOISE}
+    ...GLOW, uniforms: { uTime: shared.uTime, uHero },
+    vertexShader: "varying vec2 vUv; varying vec3 vAt; void main() { vUv = uv * 2.0 - 1.0; vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vAt; uniform float uTime; uniform vec3 uHero; ${NOISE}
       void main() {
         float d = length(vUv), a = atan(vUv.y, vUv.x);
+        // The mist parts in front of a hero who stands behind it.
+        vec3 sight = vAt - cameraPosition, seen = uHero - cameraPosition; float far = length(sight), along = dot(seen, sight / far);
+        float parted = (1.0 - smoothstep(0.55, 1.5, length(seen - sight / far * along))) * smoothstep(-0.1, 0.5, along - far);
         float turn = a + d * 2.6 - uTime * 0.5;
         float swirl = noise2(vec2(cos(turn), sin(turn)) * (1.4 + d * 2.0) + vec2(d * 2.0 + uTime * 0.35, 3.0)) * 0.6 + noise2(vUv * vec2(3.2, 5.6) + vec2(sin(turn), uTime * -0.4)) * 0.4;
         float edge = 0.8 + 0.14 * (noise2(vUv * vec2(2.6, 4.2) + vec2(0.0, uTime * 0.3)) - 0.5) + 0.07 * (noise2(vUv * vec2(8.0, 13.0) - vec2(0.0, uTime * 0.6)) - 0.5);
@@ -381,7 +384,7 @@ export function createPortal(shared) {
         vec3 color = vec3(0.05, 0.075, 0.083) * inside * (0.25 + wisp * 1.3) + vec3(0.4, 0.55, 0.58) * rim * 0.62;
         color += vec3(0.17, 0.27, 0.29) * pow(max(0.0, 1.0 - d * 1.4), 2.0) * (0.4 + 0.5 * wisp);
         // Weighted by its alpha last, or the faint mist would come out too bright without post-processing.
-        float cover = max(inside * 0.88, rim * 0.5);
+        float cover = max(inside * 0.88, rim * 0.5) * (1.0 - parted * 0.82);
         gl_FragColor = vec4(color / max(cover, 0.001), cover);
         ${OUTPUT}
         gl_FragColor.rgb *= cover;
@@ -394,7 +397,10 @@ export function createPortal(shared) {
   const seal = createRing("#6d98a3", shared);
   seal.scale.setScalar(1.5);
   group.add(veil, seal);
-  group.userData.update = (_time, yaw) => { veil.rotation.y = yaw + Math.PI; };
+  group.userData.update = (yaw, hero) => {
+    veil.rotation.y = yaw + Math.PI;
+    uHero.value.set(hero.x, 1.1, hero.z);
+  };
   return group;
 }
 
