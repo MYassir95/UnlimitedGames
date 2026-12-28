@@ -10,8 +10,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 - Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
-  enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
-  Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
+  enemy it was held on is dead. Space dodges, F attacks on the spot, Q and E use skills
+  and R uses the ultimate. Drag right or middle mouse to orbit, scroll to zoom and press C to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
 - Seeded zones contain winding paths, enemy packs, treasure, a shop, and a
@@ -124,8 +124,9 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   effect per kind. The attacker defaults to the opposing side. `root` stops movement,
   `slow` multiplies speed by `factor` (default 0.5), `mark` multiplies incoming
   damage by `factor` (1.25), and `burn` deals `damage` every `interval` (1 s).
-  `stagger` adds `power` (1) until `actor.staggerLimit` (100 for guardians, 1 otherwise),
-  then interrupts and disables actions for the duration. Extend `STATUSES` in
+  `stagger` adds `power` (30) until `actor.staggerLimit` (100 for guardians, 60 for elites,
+  30 for ordinary enemies, 1 for the hero). After 2.5 seconds it fades by 12 per second.
+  A full meter interrupts and disables actions for the duration. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
 - Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
@@ -134,7 +135,10 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   words in `describe.mjs`. Tests fail for an entry without words or a number missing from them.
 - `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
   resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
-  with `land(world, cast)` and optional `cast` time (default zero).
+  with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
+  `{ skill: "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
+  definition fields including `land`. The table follows the live build. A cast keeps its
+  original definition even through a tree reset. The last tap waits through rolls and casts.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
   on landing. A pending basic blocks casting unless `cancelBasic: true`.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
@@ -297,7 +301,8 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
-| `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
+| `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
+| `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
 | `vault:scene`, `vault:veil` | `{ name, guardian, floor }` as a staged moment begins and `{ name: null }` as it ends; `{ shut }` when the picture goes dark for a cut and opens again |
 | `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |

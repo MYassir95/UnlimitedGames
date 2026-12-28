@@ -76,7 +76,7 @@ const STYLES = {
 };
 const MAX_STRIKE_SPOTS = 22;
 
-const STEEL = [0.73, 0.88, 0.96];
+const STEEL = [0.55, 0.85, 1];
 const TAU = Math.PI * 2;
 
 // No fill. The faint rim stays put while the brighter part counts down.
@@ -88,7 +88,7 @@ function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width
     const at = (r) => ({ x: center.x + Math.sin(angle) * r, y, z: center.z + Math.cos(angle) * r });
     const c = at(radius), d = at(radius - width);
     const value = opacity * (i > left * steps ? 0.22 : 1);
-    if (i) batch.band(a, b, value, c, d, value, color, 0.55);
+    if (i) batch.band(a, b, value, c, d, value, color, 1, true);
     a = c;
     b = d;
   }
@@ -106,8 +106,9 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
       const yaw = i * TAU / 6, x = Math.sin(yaw), z = Math.cos(yaw);
       const at = (u, y) => ({ x: pose.x + x + z * u, z: pose.z + z - x * u, y: 0.12 + y * raised });
       for (const sign of [-1, 1]) {
-        batch.band(at(0, 0), at(0, 1.25), 0.44, at(sign * 0.38, 0.38), at(sign * 0.38, 1.12), 0.19, STEEL, 0.7);
-        batch.band(at(0, 1.21), at(0, 1.32), 0.86, at(sign * 0.38, 1.08), at(sign * 0.38, 1.19), 0.7, STEEL);
+        batch.band(at(0, 0), at(0, 1.25), 0.52, at(sign * 0.38, 0.38), at(sign * 0.38, 1.12), 0.22, STEEL, 1, true);
+        batch.band(at(0, 1.21), at(0, 1.32), 0.92, at(sign * 0.38, 1.08), at(sign * 0.38, 1.19), 0.7, STEEL, 1, true);
+        batch.band(at(0, 0), at(0, 0.13), 0.93, at(sign * 0.38, 0.38), at(sign * 0.38, 0.49), 0.62, STEEL, 1, true);
       }
     }
   }
@@ -126,10 +127,17 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
   for (const area of bursts) {
     const t = 1 - area.life / 0.32;
     if (area.kind === "earthsplitter") {
+      const point = (i, offset) => {
+        const along = area.shape.length * i / 22, side = 0.19 * Math.sin(i * 2) + offset;
+        return { x: area.x + along * area.dx + side * area.dz, y: 0.13, z: area.z + along * area.dz - side * area.dx };
+      };
       for (let i = 0; i < 22; i++) {
         const along = area.shape.length * (i + 0.5) / 22, side = 0.14 * Math.sin(i * 2);
         const x = area.x + along * area.dx + side * area.dz, z = area.z + along * area.dz - side * area.dx;
-        batch.sprite(x, 0.15, z, 0.13, 0.51, STEEL, 0.9 * (1 - t), 0.2, { x: area.dx, y: 0, z: area.dz });
+        const opacity = 1 - t * t;
+        batch.band(point(i, -0.22), point(i, 0.22), opacity, point(i + 1, -0.22), point(i + 1, 0.22), opacity, STEEL, 1, true);
+        const branch = (i % 2 ? 1 : -1) * (0.8 + 0.22 * Math.sin(i * 5));
+        batch.band(point(i, 0), point(i + 0.6, 0), opacity, point(i + 0.9, branch), point(i + 1, branch), 0.2 * opacity, STEEL, 1, true);
         for (const s of [-1, 1]) batch.sprite(x + s * area.dz * t, 0.18 + Math.sin(t * Math.PI) * 0.48,
           z - s * area.dx * t, 0.11, 0.32, STEEL, 1 - t, 1, { x: s * area.dz, y: 1, z: -s * area.dx }, 2, i / 22, t);
       }

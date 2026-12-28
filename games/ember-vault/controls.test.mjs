@@ -2,6 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getPlayerMovement } from "../../template/src/gameplay/player.js";
 import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
+import { withPad } from "./ui/gamepad.mjs";
+
+test("both layouts and four gamepads share the same combat actions", () => {
+  for (const { bindings, list, hint } of Object.values(LAYOUTS)) {
+    const pad = withPad(bindings);
+    for (const [action, key, button] of [["skill1", "q", 4], ["skill2", "e", 5], ["ultimate", "r", 3], ["attack", "f", 7]]) {
+      assert.deepEqual(bindings[action], [key]);
+      assert.deepEqual(pad[action].filter((b) => b.button === button).map((b) => b.gamepadIndex), [0, 1, 2, 3]);
+    }
+    for (const labels of [list, hint]) assert.ok(labels.some(([key]) => key === "C"));
+  }
+});
 
 const setup = (layout) => { const pointer = createPointerControls(); pointer.setLayout(layout); return pointer; };
 

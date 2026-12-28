@@ -12,8 +12,9 @@ with your other preferences:
 | | WASD to move | Click to move |
 | --- | --- | --- |
 | Move | WASD or arrows | Left click, or hold to follow the cursor |
-| Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
-| Attack without moving | The same | Shift + left click or E, or hold either |
+| Attack | Left click or F, or hold either | Click an enemy to walk into range and attack it. Keep holding to walk on once it is dead |
+| Attack without moving | The same | Shift + left click or F, or hold either |
+| Skills and ultimate | Q, E and R | Q, E and R |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 
 In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
@@ -56,7 +57,15 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses. The game waits while a
 guardian shows itself; dodge, attack or interact to cut that short.
 
-Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
+Build Focus by hitting with a basic attack (+6), killing (+4) or dodging through a blow (+20).
+Aim skills at the cursor or with the right stick. Roll during a cast to cancel it for free.
+The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
+scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
+and return blows for six seconds. Heavy attacks fill the stagger bar and interrupt a
+guardian when full. After you take a direct hit, guardians resist 60% of your damage and
+80% of your stagger for two seconds.
+
+Drag right or middle mouse to rotate the camera, scroll to zoom, and press C to
 reset it. Explore the continuous zone to find a treasure, which offers items to choose
 from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
 offer where it falls. Gold you keep carries over to the next merchant. The cards say what each

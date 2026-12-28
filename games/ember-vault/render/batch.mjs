@@ -38,7 +38,7 @@ export function createSoftBatch({ maxQuads = 512, shared = {} } = {}) {
         #endif
         vec3 seen = (viewMatrix * vec4(position, 1.0)).xyz;
         // Bands move towards the eye along the view ray: nearby bodies cannot hide them, yet they stay put on screen.
-        if (look.x > 3.5) seen *= 1.0 - uBandLift / max(length(seen), uBandLift * 2.0);
+        if (look.x > 3.5 && look.x < 4.5) seen *= 1.0 - uBandLift / max(length(seen), uBandLift * 2.0);
         gl_Position = projectionMatrix * vec4(seen, 1.0);
       }`,
     fragmentShader: `uniform float uGain; uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch;
@@ -87,6 +87,18 @@ export function createSoftBatch({ maxQuads = 512, shared = {} } = {}) {
           }
           float soft = max(fwidth(cut), 0.02);
           gl_FragColor = vec4(vTint.rgb * lightAt(facing), vTint.a) * (1.0 - smoothstep(1.0 - soft, 1.0, cut));
+        } else if (form > 4.5) {
+          // A narrow glint in a dark, broken lip. Premultiply after conversion on Low,
+          // so the fading part of a skill's rim stays dim against pale paving.
+          float grain = noise2(vWorld.xz * 19.0);
+          float edge = abs(vShape.x + (grain - 0.5) * 0.38);
+          float core = 1.0 - smoothstep(0.12, 0.68, edge);
+          vec3 metal = vTint.rgb / max(0.001, vTint.a);
+          gl_FragColor = vec4(metal * (0.03 + core * (0.7 + 0.55 * grain)), vTint.a * (1.0 - smoothstep(0.7, 1.0, edge)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          gl_FragColor.rgb *= gl_FragColor.a;
+          return;
         } else {
           // Blade trails: a sheen on moving steel, drawn out into fine streaks along the sweep.
           float streaks = 0.5 + 0.5 * noise2(vec2(vShape.x * 9.0, 3.0)) + 0.35 * (noise2(vec2(vShape.x * 27.0, 8.0)) - 0.5);
@@ -154,13 +166,14 @@ export function createSoftBatch({ maxQuads = 512, shared = {} } = {}) {
         vertex(k + i, x + rx * u * halfWidth + ux * v * halfLength, y + ry * u * halfWidth + uy * v * halfLength, z + rz * u * halfWidth + uz * v * halfLength, u, v, rgb, opacity, solid, form, seed, age);
       }
     },
-    band(a0, b0, opacity0, a1, b1, opacity1, rgb, solid = 0) {
+    band(a0, b0, opacity0, a1, b1, opacity1, rgb, solid = 0, rim = false) {
       if (count >= maxQuads || !(opacity0 > 0 || opacity1 > 0)) return;
       const k = count++ * 4;
-      vertex(k, a0.x, a0.y, a0.z, -1, 0, rgb, opacity0, solid, BAND, 0, 0);
-      vertex(k + 1, b0.x, b0.y, b0.z, 1, 0, rgb, opacity0, solid, BAND, 0, 0);
-      vertex(k + 2, b1.x, b1.y, b1.z, 1, 0, rgb, opacity1, solid, BAND, 0, 0);
-      vertex(k + 3, a1.x, a1.y, a1.z, -1, 0, rgb, opacity1, solid, BAND, 0, 0);
+      const form = rim ? 5 : BAND;
+      vertex(k, a0.x, a0.y, a0.z, -1, 0, rgb, opacity0, solid, form, 0, 0);
+      vertex(k + 1, b0.x, b0.y, b0.z, 1, 0, rgb, opacity0, solid, form, 0, 0);
+      vertex(k + 2, b1.x, b1.y, b1.z, 1, 0, rgb, opacity1, solid, form, 0, 0);
+      vertex(k + 3, a1.x, a1.y, a1.z, -1, 0, rgb, opacity1, solid, form, 0, 0);
     },
     flush() {
       geometry.setDrawRange(0, count * 6);

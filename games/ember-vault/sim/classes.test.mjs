@@ -197,3 +197,21 @@ test("partial stagger fades after a lull and an elite needs two bashes", () => {
   assert.equal(heavy(), true);
   assert.equal(heavy(), false);
 });
+
+test("a wound gives the guardian two seconds of resistance, then damage and stagger recover", () => {
+  const world = practice();
+  const { boss } = world.zone;
+  Object.assign(world.hero, { x: 26, z: 24 });
+  boss.timer = 20;
+  world.update(STEP);
+  world.hit({ targetId: "hero", attackerId: boss.id, amount: 10 });
+  const heavy = () => world.hit({ attackerId: "hero", targetId: boss.id, amount: 20,
+    statuses: [{ kind: "stagger", power: 30, duration: 0.6 }] });
+  heavy();
+  assert.equal(boss.hp, 92);
+  assert.equal(world.statuses.buildup.get(boss.id), 6);
+  play(world, 128);
+  heavy();
+  assert.equal(boss.hp, 72);
+  assert.equal(world.statuses.buildup.get(boss.id), 36);
+});
