@@ -40,6 +40,19 @@ test("rotated minimap fits floor corners and markers at desktop and small-screen
   }
 });
 
+test("the entrance is centred and legible before the rest of the map is discovered", () => {
+  for (const floor of [1, 2, 3]) {
+    const zone = generateFloor({ seed: "entrance", floor }), { x, y } = zone.entrance;
+    for (const yaw of [0, Math.PI / 4, -Math.PI / 2]) {
+      const bounds = { width: 17, height: 17, cx: x, cy: y };
+      const [a, b, c, d, e, f] = getMinimapTransform(zone, yaw, 172, 140, bounds);
+      assert.ok(Math.abs(a * x + c * y + e - 86) < 1e-8);
+      assert.ok(Math.abs(b * x + d * y + f - 70) < 1e-8);
+      assert.ok(Math.hypot(a, b) * 3 > 14); // a bridge stays wider than the player arrow
+    }
+  }
+});
+
 test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const list of [BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE]) {
     assert.equal(new Set(list.map((entry) => entry.id)).size, list.length);

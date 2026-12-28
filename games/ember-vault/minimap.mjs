@@ -1,15 +1,16 @@
 import { cameraGroundBasis } from "../../template/src/graphics/camera.js";
 import { TILE_SIZE, hazardPhase } from "./zone.mjs";
 
-export function getMinimapTransform(floor, yaw, width, height) {
+export function getMinimapTransform(floor, yaw, width, height, bounds = floor) {
   const { right, forward } = cameraGroundBasis(yaw);
-  // Fit the entire floor and objective markers at every camera angle.
-  const across = Math.abs(right.x) * floor.width + Math.abs(right.z) * floor.height;
-  const deep = Math.abs(forward.x) * floor.width + Math.abs(forward.z) * floor.height;
+  // Fit everything the player has found, at any yaw. Leave space around the
+  // entrance so discovering the first bend doesn't immediately shrink the map.
+  const across = Math.abs(right.x) * bounds.width + Math.abs(right.z) * bounds.height;
+  const deep = Math.abs(forward.x) * bounds.width + Math.abs(forward.z) * bounds.height;
   const scale = Math.min((width - 10) / (across + 3), (height - 10) / (deep + 3));
   const a = right.x * scale, b = -forward.x * scale;
   const c = right.z * scale, d = -forward.z * scale;
-  const x = (floor.width - 1) / 2, y = (floor.height - 1) / 2;
+  const x = bounds.cx ?? (floor.width - 1) / 2, y = bounds.cy ?? (floor.height - 1) / 2;
   return [a, b, c, d, width / 2 - a * x - c * y, height / 2 - b * x - d * y];
 }
 
@@ -29,11 +30,17 @@ function planFor(floor, explored) {
   plan.found = new Set(explored);
   const ctx = plan.image.getContext("2d");
   ctx.clearRect(0, 0, floor.width, floor.height);
+  let left = floor.width, top = floor.height, right = -1, bottom = -1;
   for (const index of explored) {
     if (floor.layers[0].data[index] !== 1) continue;
+    const x = index % floor.width, y = Math.floor(index / floor.width);
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
     ctx.fillStyle = "#b8a78d";
-    ctx.fillRect(index % floor.width, Math.floor(index / floor.width), 1, 1);
+    ctx.fillRect(x, y, 1, 1);
   }
+  plan.bounds = right < 0 ? floor : { cx: (left + right) / 2, cy: (top + bottom) / 2,
+    width: Math.max(17, right - left + 1), height: Math.max(17, bottom - top + 1) };
   return plan;
 }
 
@@ -44,8 +51,9 @@ const EVENT_MARK = {
   champion: { color: "#ffe19c", points: [[-5, -3], [-2, -1], [0, -5], [2, -1], [5, -3], [3, 3], [-3, 3]] },
 };
 
-function drawSites(ctx, floor, found, at, hazardTime, eventStates) {
+function drawSites(ctx, floor, found, at, scale, hazardTime, eventStates) {
   const known = (p) => found.has(p.y * floor.width + p.x);
+  const size = Math.max(2.4, scale);
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -60,10 +68,10 @@ function drawSites(ctx, floor, found, at, hazardTime, eventStates) {
       ctx.lineTo(x + 0.1, y);
     }
     ctx.strokeStyle = "#2c130e";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = size + 1.6;
     ctx.stroke();
     ctx.strokeStyle = HAZARD_COLOR[hazardPhase(hazard, hazardTime).phase];
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = size;
     ctx.stroke();
   }
   for (const { id, kind, cell } of floor.events ?? []) {
@@ -88,7 +96,8 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
   }
-  const ctx = canvas.getContext("2d"), [a, b, c, d, e, f] = getMinimapTransform(floor, yaw, width, height);
+  const { image, found, bounds } = planFor(floor, explored);
+  const ctx = canvas.getContext("2d"), [a, b, c, d, e, f] = getMinimapTransform(floor, yaw, width, height, bounds);
   const at = (x, y) => [a * x + c * y + e, b * x + d * y + f];
   ctx.setTransform(density, 0, 0, density, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -99,10 +108,9 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
   // A soft dark edge keeps the plan readable over sunlit paving. Drawn twice, as one pass is too faint.
   ctx.shadowColor = "#050506";
   ctx.shadowBlur = 5 * density;
-  const { image, found } = planFor(floor, explored);
   for (let pass = 0; pass < 2; pass++) ctx.drawImage(image, -0.5, -0.5);
   ctx.restore();
-  drawSites(ctx, floor, found, at, hazardTime, eventStates);
+  drawSites(ctx, floor, found, at, Math.hypot(a, b), hazardTime, eventStates);
   const spot = (cell, color, radius) => {
     if (!found.has(cell.y * floor.width + cell.x)) return;
     ctx.beginPath();
