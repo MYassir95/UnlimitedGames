@@ -11,6 +11,7 @@ import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
 import { createArrow, createBolt } from "./props.mjs";
+import { createSky } from "./sky.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
@@ -51,7 +52,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   const surroundings = createSurroundings(renderer);
   scene.environment = surroundings.texture;
   scene.environmentIntensity = 0.62;
-  const moon = new THREE.DirectionalLight("#ffe3c0", 5.0), hero = new THREE.PointLight("#ffd0a8", 5, 8, 1.7), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
+  const moon = new THREE.DirectionalLight("#ffe3c0", 5.0), hero = new THREE.PointLight("#ffc894", 9, 9, 1.6), feature = new THREE.PointLight("#ffffff", 0, 9, 1.8);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
   Object.assign(moon.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 80 });
@@ -59,8 +60,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
   moon.shadow.normalBias = 0.035;
   moon.shadow.radius = 3;
   scene.add(moon, moon.target, hero, feature);
-  const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared);
-  scene.add(batch.object, overlays.object);
+  const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared), sky = createSky(shared);
+  scene.add(batch.object, overlays.object, sky.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
   const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
@@ -113,6 +114,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     eye.copy(target).addScaledVector(forward, -flat);
     eye.y += Math.sin(source.pitch) * source.distance;
     camera.position.copy(eye);
+    sky.object.position.copy(eye);
     camera.lookAt(target);
     if (camera.fov !== source.fov) camera.fov = source.fov;
     camera.updateProjectionMatrix();
@@ -211,7 +213,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
+    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, projectiles = [], enemyAttacks = new Map(), dodge = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -231,8 +233,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
         for (const enemy of [...zone.enemies, zone.boss]) {
-          const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: windupState(attack).progress, swing: attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id), gesture = gestures?.get(enemy.id);
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
@@ -260,6 +262,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       post?.dispose();
       batch.dispose();
       overlays.dispose();
+      sky.dispose();
       surroundings.dispose();
       renderer.dispose();
     },

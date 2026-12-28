@@ -96,6 +96,9 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   float slope = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), toEye));
   float rimAmount = pow(1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
   vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+  // A light of their own from over the viewer's shoulder lifts everyone who fights off the ground they stand on.
+  float lit = clamp(dot(normal, normalize(vec3(-0.5, 0.55, 0.67))) * 0.6 + 0.4, 0.0, 1.0);
+  outgoingLight += diffuseColor.rgb * uKey * lit * lit;
   outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.5"} * ${cloth};
   // Brightest along the outline, so a struck figure keeps its shape and its own colours.
   float edge = 1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0);
@@ -109,9 +112,18 @@ ${NOISE}
 ${MIST}
 vec4 torchAt(vec3 p) { return texture2D(uBake, (p.xz - uBakeRect.xy) * uBakeRect.zw); }
 float flicker(vec2 p) { return 0.93 + 0.05 * sin(uTime * 7.3 + p.x * 0.21) + 0.04 * sin(uTime * 11.7 + p.y * 0.17 + 1.3); }
+/** Clouds let the sun through in slow pools, and it never leaves the fight. That is what draws the eye to it. */
+float sunAt(vec3 p) {
+  vec2 lands = p.xz - uSun.xz / uSun.y * p.y;
+  float cloud = noise2(lands * 0.1 + uTime * vec2(0.016, 0.011)) * 0.68 + noise2(lands * 0.27 - uTime * vec2(0.012, 0.02)) * 0.32;
+  float near = 1.0 - smoothstep(3.5, 13.0, length(p.xz - uFocus.xz));
+  return mix(0.16, 1.0, max(smoothstep(0.4, 0.68, cloud), near));
+}
 `;
 
 const LIGHT = /* glsl */`
+float sunshine = sunAt(vWorld);
+reflectedLight.directDiffuse *= sunshine; reflectedLight.directSpecular *= sunshine;
 vec4 torch = torchAt(vSample);
 #if defined( RE_Direct )
 if (torch.z > 0.002) {
@@ -422,12 +434,12 @@ export function createMaterials(shared, textures, { high }) {
     quality, floor, masonry, grass, wall, rock, wallDepth: terrainDepth("wall"), rockDepth: terrainDepth("rock"), prop,
     /** Skinned figures bring baked maps; this adds the shared torchlight, hit flash, dissolve and rim light. */
     figure(source, { hostile = false, toMetres = new THREE.Matrix4() } = {}) {
-      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") }, uToMetres: { value: toMetres } };
+      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(hostile ? "#b9b4b4" : "#8fb4dc") }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 0.7) }, uToMetres: { value: toMetres } };
       const { map, normalMap, roughnessMap } = source;
       const material = patch(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, metalnessMap: roughnessMap, aoMap: roughnessMap, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
         rich: high, key: `figure-${quality}-${hostile}`, uniforms,
         vertexHead: "uniform mat4 uToMetres; varying vec3 vBody;", vertex: "vBody = (uToMetres * vec4(position, 1.0)).xyz;",
-        fragmentHead: `uniform float uFlash, uDissolve; uniform vec3 uRim; varying vec3 vBody; ${DISSOLVE}`,
+        fragmentHead: `uniform float uFlash, uDissolve; uniform vec3 uRim, uKey; varying vec3 vBody; ${DISSOLVE}`,
         replace: {
           "#include <map_fragment>": `#include <map_fragment>\nfloat emberEdge = dissolve();\ndiffuseColor.rgb *= ${hostile ? "1.75" : "1.45"};`,
           // Polished steel catches the sun without turning into a strip of light.
