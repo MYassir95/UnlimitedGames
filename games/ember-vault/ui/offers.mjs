@@ -1,4 +1,4 @@
-import { button, el, openScreen, resume } from "./elements.mjs";
+import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { buildWith, termsIn, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { prompt } from "./prompts.mjs";
@@ -18,7 +18,7 @@ export function choiceState({ price, affordable, taken }, gold, selected) {
   if (taken) return { state: "taken", text: "Bought" };
   if (!affordable) return { state: "short", text: price > gold ? `${price - gold} more gold needed` : "Out of reach" };
   if (selected) return { state: "selected", text: price ? `Buy for ${price} gold` : "Take it" };
-  return { state: "open", text: price ? `${price} gold` : "Free" };
+  return { state: "open", text: price ? `${price} gold` : "Choose" };
 }
 
 /**
@@ -50,16 +50,17 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     const { name, kind, rarity = "common", lines, synergies } = wordsFor(choice.entry, buildWith(session, { item: choice.id }));
     const { state, text } = choiceState(choice, gold, selected === choice.id), steps = RARITIES[rarity] ?? 1;
     const label = [`${name}, ${rarity}`, ...lines, ...synergies.map((synergy) => `${synergy.active ? "Works with what you have" : "Would work later"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
-    return el("li", {}, button(name, () => press(offerId, choice),
-      { "aria-label": label, "aria-describedby": "terms", class: `card ${state} ${rarity}`, on: { focus: () => explain(lines), pointerenter: () => explain(lines) }, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
+    return el("li", { style: { "--index": index } }, button(name, () => press(offerId, choice),
+      { "aria-label": label, "aria-describedby": "terms", class: `card slab ${state} ${rarity}`, on: { focus: () => explain(lines), pointerenter: () => explain(lines) }, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
         data: { index: index + 1, ...(index === 0 && { start: "" }) } },
-      el("span", { class: "card-top" }, el("span", { class: "tile large", "aria-hidden": "true" }, icon(choice.entry)),
-        el("span", { class: "rarity" }, el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · "))),
+      el("span", { class: "halo" }), el("span", { class: "medal", "aria-hidden": "true" }, icon(choice.entry)),
       el("strong", { class: "card-name" }, name),
-      el("span", { class: "card-change" }, lines[0]),
-      lines.slice(1).map((line) => el("span", { class: "card-more" }, line)),
-      el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, words)))),
-      el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text, el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1)))));
+      el("span", { class: "rarity" }, el("span", { class: "notches", "aria-hidden": "true" }, Array.from({ length: 3 }, (_, step) => el("i", { class: step < steps ? "on" : "" }))), [rarity, kind && !["item", rarity].includes(kind) ? kind : ""].filter(Boolean).join(" · ")),
+      el("span", { class: "rule" }),
+      el("span", { class: "card-change" }, worded(lines[0])),
+      lines.slice(1).map((line) => el("span", { class: "card-more" }, worded(line))),
+      el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(words))))),
+      el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text), el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1))));
   }
 
   function draw(offerId) {
@@ -68,7 +69,7 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
     const { hero } = session.world, pick = offer.mode === "pick" && offer.choices.length > 1;
     const lead = offer.mode === "buy" ? (offer.choices.length > 1 ? "Each is bought on its own." : "For sale.") : pick ? "Take one. The others are lost." : "Yours, if you want it.";
     const root = openScreen("offer", { label: offer.title, back: resume, class: "offer-screen" },
-      el("header", { class: "offer-head" }, el("h2", {}, offer.title), el("p", {}, lead),
+      el("header", { class: "offer-head" }, el("h2", { class: "metal" }, offer.title), el("span", { class: "rule" }), el("p", {}, lead),
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),
       el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, hero.gold))),
       terms,
@@ -81,7 +82,6 @@ export function createOffers({ session, taken, now = () => performance.now() }) 
       wanted.focus();
       wanted.click();
     });
-    if (now() < armed) root.classList.add("arming");
   }
 
   return {

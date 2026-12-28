@@ -48,6 +48,10 @@ Marcellus reserves its name, so the reduced copy is called "Vault Inscription".
 | `assets/fonts/inscription.woff2`, [licence](assets/fonts/inscription-OFL.txt) | [Marcellus](https://github.com/google/fonts/tree/main/ofl/marcellus) | Brian J. Bonislawsky (Astigmatic) |
 | `assets/fonts/commissioner.woff2`, [licence](assets/fonts/commissioner-OFL.txt) | [Commissioner](https://github.com/google/fonts/tree/main/ofl/commissioner), flared, weights 400 to 700 | The Commissioner Project Authors |
 
+## Ornaments
+
+The frames, the rule and the seal in `assets/ornaments/` were drawn for this game.
+
 ## Code
 
 `vendor/three/` is an unmodified subset of

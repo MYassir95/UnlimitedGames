@@ -158,11 +158,19 @@ number of fixed steps. The regular browser loop continues between calls.
 
 ### Interface
 
-The interface is marks cut into dark stone. Bone is what is said, iron what rests, and one
-ember accent goes only to what is chosen, ready or asked for right now. Structure comes from
-space, hairlines and notches rather than boxes. State is never told by colour alone: rarity
-is counted in notches, tree states have their own badge and outline, and low health says so.
-Text over the scene keeps at least the WCAG AA contrast.
+The interface is cast metal on dark slate. `styles/forged.css` holds the materials and every
+screen is put together from them: a `slab` (stone with a frame), a `medal` (the icon of one
+thing), a `tile` (one of many), a `rule` (a line with a stud) and `metal` lettering, one line
+of it to a screen. A thing wears the metal of its worth: iron, verdigris for `uncommon`, gold
+for `rare` and `gilt`. Bone is what is said, and one ember accent goes only to what is chosen,
+ready or asked for right now. State is never told by colour alone: rarity is also counted in
+notches, tree states have their own badge and outline, and low health says so. Text over the
+scene keeps at least the WCAG AA contrast. The numbers in a sentence stand out (`worded`),
+because they are what a choice is weighed by.
+
+Moments have a ceremony, and it never holds the player up: cards are dealt, a learnt node takes
+the light, a level stands on the hero as a shaft of light, and a run's end is written out line
+by line. Reduced motion shows the end of each at once.
 
 It reads the session and calls the functions it is given; it holds no rules. The DOM and CSS
 lie over the canvas, and the title and the preparation stand in the scene itself.
@@ -178,14 +186,17 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
 | `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
 | `stage.mjs` | The camera shots behind the title and the preparation |
-| `director.mjs`, `cinema.mjs` | The camera during play, the staged moments, and the bars, veil and name drawn over them |
+| `director.mjs`, `cinema.mjs` | The camera during play, the staged moments, the bars, veil and name drawn over them, and the way from one place to another (`through`) |
 | `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
-| `styles/` | One stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
+| `styles/` | `forged.css` holds the materials and the rest is one stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
 
 - `icon(entry)` draws an entry by its `icon` or id, then by a word in its name, its family,
   its effect or its kind. A new item therefore always has an icon; add its id to `ICON_OF` for a better one.
 - A screen is opened with `openScreen(name, { label, back }, ...children)`. Escape and the
   controller's back button call `back`. Give each button a `key`, so that focus survives a redraw.
+- Building a floor holds the page up for a second or so. Go there with `through`, which closes the veil first and
+  names the floor on it.
+- Moving focus or the pointer to a button makes a quiet tick. Use `placeFocus` when the interface moves focus by itself, which is silent.
 - `prompt(action)` shows the key or button of an action from `controls.mjs` and
   `PAD_BUTTONS`, and follows whatever the player used last.
 - Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide

@@ -47,24 +47,24 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
     const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} ${abandoned ? "turned back" : "fell"} on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
-    const carried = run.items.map((item) => el("li", {}, el("span", { class: "tile small", "aria-hidden": "true" }, icon(item)), item.name));
-    openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen ${victory ? "won" : "lost"}` },
-      el("div", { class: "outcome-head" }, el("h2", {}, name), el("p", { class: "story" }, story)),
+    const carried = run.items.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
+    openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen veiled ${victory ? "won" : "lost"}` },
+      el("div", { class: "outcome-head" }, el("h2", { class: `metal ${victory || abandoned ? "" : "cold"}` }, name), el("span", { class: "rule" }), el("p", { class: "story" }, story)),
       descent(victory, floor, abandoned),
       el("div", { class: "outcome-body" },
-        el("section", { "aria-label": "The build" },
+        el("section", { class: "slab", "aria-label": "The build" },
           el("h3", {}, "The build"),
-          el("p", { class: "build-line" }, el("span", { class: "tile" }, icon(run.hero.id)), el("span", {}, el("b", {}, `${run.hero.name}, level ${run.level}`),
+          el("p", { class: "build-line" }, el("span", { class: "medal", "aria-hidden": "true" }, icon(run.hero.id)), el("span", {}, el("b", {}, `${run.hero.name}, level ${run.level}`),
             el("small", {}, calling || "No subclass or relic"))),
           run.items.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried."),
           el("p", { class: "aside" }, [`${run.passives.length} passive${run.passives.length === 1 ? "" : "s"} learned`, `${run.gold} gold unspent`, time !== null && duration(time)].filter(Boolean).join(" · "))),
-        el("section", { "aria-label": "What it earned" },
+        el("section", { class: `slab ${earned || gains.length ? "gilt" : ""}`, "aria-label": "What it earned" },
           el("h3", {}, "What it earned"),
           el("p", { class: "earned" }, icon("flame"), el("b", {}, `+${earned}`), el("span", {}, `ember${earned === 1 ? "" : "s"}`, el("small", {}, `${session.meta.getCurrency("embers")} in all`))),
-          gains.length ? el("ul", { class: "gains" }, gains.map(({ entry, line }) => el("li", {}, el("span", { class: "tile" }, icon(entry)), el("span", {}, el("b", {}, entry.name), el("small", {}, line)))))
+          gains.length ? el("ul", { class: "gains" }, gains.map(({ entry, line }) => el("li", {}, el("span", { class: "tile gilt", "aria-hidden": "true" }, icon(entry)), el("span", {}, el("b", {}, entry.name), el("small", {}, line)))))
             : el("p", { class: "aside" }, "Nothing new unlocked."))),
       el("footer", { class: "actions" },
-        button("Prepare the next descent", () => showHome(), { class: "primary", data: { start: "" } }),
+        button("Prepare the next descent", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
         affordable ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${affordable} within reach` }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));
   }
 

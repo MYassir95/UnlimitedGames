@@ -1,6 +1,6 @@
 import { applyEffects } from "../rules.mjs";
 import { createTreeView, stateMark } from "../tree-view.mjs";
-import { button, el, openScreen, resume } from "./elements.mjs";
+import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { buildWith, termsIn, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { prompt, promptText } from "./prompts.mjs";
@@ -14,7 +14,7 @@ const STATS = [["Health", "health"], ["Damage", "damage"], ["Range", "range"], [
 const LEGEND = [["owned", "Learned"], ["available", "Available"], ["expensive", "Too expensive"], ["locked", "Locked"], ["excluded", "Excluded"]];
 
 /** Both trees share one view and differ only in what they spend, what they sum up and whether a choice can be undone. */
-export function createTreeScreens({ session }) {
+export function createTreeScreens({ session, play = () => {} }) {
   /**
    * `read` returns the session's tree as it is now, `balance` what there is to spend and `summary` what it all adds up
    * to. `permanent` asks for a second press, because nothing can be refunded.
@@ -33,6 +33,8 @@ export function createTreeScreens({ session }) {
       pending = null;
       read().buy(node);
       refresh();
+      view.celebrate(node);
+      play(permanent ? "levelup" : "item", { gain: 0.8, rate: 1.12 });
     } });
 
     function drawCard(node, state) {
@@ -52,11 +54,11 @@ export function createTreeScreens({ session }) {
       }[state.state];
       // The most telling first: on a small window only the explanations at the end have to be scrolled to.
       card.replaceChildren(
-        el("header", {}, el("span", { class: "tile large", "aria-hidden": "true" }, icon(node)), el("div", {}, el("small", {}, kind), el("h3", {}, node.name))),
-        ...entry.lines.map((line, index) => el("p", { class: index ? "aside" : "change" }, line)),
+        el("header", {}, el("span", { class: `medal ${state.state === "owned" ? "gilt" : ""}`, "aria-hidden": "true" }, icon(node)), el("div", {}, el("small", {}, kind), el("h3", {}, node.name))),
+        ...entry.lines.map((line, index) => el("p", { class: index ? "aside" : "change" }, worded(line))),
         ...[verdict()].flat(),
         ...rivals.length ? [el("p", { class: "aside" }, state.state === "owned" ? `Shuts out ${rivals.join(" and ")}.` : `Only one of these can be learnt: ${[node.name, ...rivals].join(", ")}.`)] : [],
-        ...entry.synergies.map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), text)),
+        ...entry.synergies.map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(text)))),
         el("dl", { class: "terms" }, termsIn(entry.lines, 1).map(({ word, text }) => el("div", {}, el("dt", {}, word), el("dd", {}, text)))));
       card.scrollTop = 0;
     }
@@ -76,7 +78,7 @@ export function createTreeScreens({ session }) {
       if (zoom) view.zoom(Math.exp(zoom * dt * 1.6));
     } },
     view.root,
-    el("header", { class: "bar" }, el("h2", {}, title), purse, button("Close", back, { class: "quiet" }, prompt("back"), "Close")),
+    el("header", { class: "bar" }, el("h2", { class: "metal" }, title), purse, button("Close", back, { class: "quiet" }, prompt("back"), "Close")),
     el("aside", { class: "tree-side", "aria-label": "Details" }, card, sums),
     el("footer", { class: "tree-foot" },
       el("div", { class: "zoom", role: "group", "aria-label": "View" },
