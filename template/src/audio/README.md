@@ -41,6 +41,7 @@ const voice = audio.playBuffer(buffer, {
   channel: "sfx", gain: 1, rate: 1, pan: 0, // pan runs from -1 to 1
   offset: 0, delay: 0, fadeIn: 0, // seconds
   loop: false, loopStart: 0, loopEnd: 0, // loop points in seconds, for files with padding at either end
+  echo: false, // also send this voice through the echo below
   onEnded: () => {},
 });
 voice.setGain(0.4, 1.5); // glide over about 1.5 seconds
@@ -48,6 +49,10 @@ voice.setPan(-0.5);
 voice.stop(0.02); // fade out, then stop
 voice.startedAt; // AudioContext time
 ```
+
+`setEcho({ seconds, level, tone })` gives the voices that ask for it the ring of a room: how long it lasts, how loud it is against the sound itself (from 0) and the pitch in Hz above which it is dull. Call it again when the place changes, or with nothing to switch it off. Browsers without `ConvolverNode` play the voices without an echo.
+
+`releaseMusic(url)` forgets a decoded track, which takes about ten times the memory of its file. Voices already playing it go on, and the next `loadMusic(url)` decodes it again.
 
 `unlock()` resumes audio and resolves to whether it is running. Call it from a click or key handler when the gesture may land outside the canvas, such as on a menu button. `getTime()` returns the AudioContext time, or 0 before unlock. `limiter: true` adds a compressor after both channels, with its automatic make-up gain removed so quiet sounds keep their level. It softens overlaps but is not a hard ceiling, so leave headroom in the mix.
 
