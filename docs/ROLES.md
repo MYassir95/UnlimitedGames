@@ -9,6 +9,7 @@ documents link here. [`AGENTS.md`](../AGENTS.md) has the rules they all follow.
 | Visuals | Characters, lighting and the overall look |
 | World | Zones, bosses, portals and the minimap |
 | Progression | Passive trees and balance |
+| UI | Start screen, class selection, tree screens, pause and settings, outcome screens and the in-game display (HUD); not what the passives do or the minimap's contents |
 | VFX | Trails, impacts and particles |
 | Audio | Sound and music |
 | DevOps | Pull requests, CI, deployment and versions; `.github/`, `scripts/` and the process documents |

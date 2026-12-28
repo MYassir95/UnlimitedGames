@@ -52,6 +52,11 @@ Marcellus reserves its name, so the reduced copy is called "Vault Inscription".
 
 The frames, the rule and the seal in `assets/ornaments/` were drawn for this game.
 
+## Icon
+
+`assets/icon/` was made for this game. `256.png` is a render of the Gothic Statue
+above by `tools/icon/render.py`; the small sizes are drawn from `tools/icon/small.svg`.
+
 ## Code
 
 `vendor/three/` is an unmodified subset of

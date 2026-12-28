@@ -130,6 +130,7 @@ async function main() {
   const selected = args[0] || games[0]?.name;
   const port = Number(process.env.PORT || 8000);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be an integer from 0 to 65535.');
+  const noOpen = process.env.NO_OPEN === '1';
   const server = createServer(root, games);
   server.on('error', (error) => {
     console.error(`Could not start launcher: ${error.message}. Try PORT=8001 npm run play.`);
@@ -139,8 +140,8 @@ async function main() {
     const base = `http://127.0.0.1:${server.address().port}`;
     const url = selected ? `${base}/games/${encodeURIComponent(selected)}/` : `${base}/`;
     console.log(`Available games:\n${games.map(({ name }) => `  ${name}: ${base}/games/${encodeURIComponent(name)}/`).join('\n') || '  (none)'}`);
-    console.log(`Game index: ${base}/\nOpening: ${url}\nPress Ctrl+C to stop.`);
-    openBrowser(url);
+    console.log(`Game index: ${base}/\n${noOpen ? 'Not opening a browser' : 'Opening'}: ${url}\nPress Ctrl+C to stop.`);
+    if (!noOpen) openBrowser(url);
   });
 }
 
