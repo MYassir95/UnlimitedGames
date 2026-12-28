@@ -65,7 +65,28 @@ export function planAlcoves(zone, seed) {
     }
   };
   spread(5, () => "brazier", (spot) => near(spot, center) < 15);
-  spread(zone.theme === "vault" ? 11 : LIGHT_SPACING, () => "brazier");
+  const spacing = zone.theme === "vault" ? 11 : LIGHT_SPACING;
+  // Give the through route first pick of the available niches. From a fork
+  // the next light on the worn stone is visible beyond the current one.
+  for (const way of zone.metadata.ways ?? []) {
+    let ahead = spacing;
+    for (let i = 1; i < way.length; i++) {
+      const a = worldAt(way[i - 1]), b = worldAt(way[i]), length = near(a, b);
+      for (; ahead < length; ahead += spacing) {
+        const point = { x: a.x + (b.x - a.x) * ahead / length, z: a.z + (b.z - a.z) * ahead / length };
+        let best = -1, reach = 6;
+        open.forEach((spot, j) => {
+          const d = near(spot, point);
+          if (d >= reach || chosen.some((other) => near(spot, other) < spacing)) return;
+          best = j;
+          reach = d;
+        });
+        if (best >= 0) take(best, "brazier");
+      }
+      ahead -= length;
+    }
+  }
+  spread(spacing, () => "brazier");
   if (zone.theme === "court") spread(6, () => rng.pick(["statue", "column"]));
   else if (zone.theme !== "vault") spread(PROP_SPACING, () => rng.pick(["statue", "column", "column", "rubble", "rubble"]));
   return chosen;

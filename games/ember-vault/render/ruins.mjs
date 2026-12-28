@@ -122,10 +122,12 @@ export function planRuins(zone, seed) {
   }
   const line = path.map((cell) => worldAt(cell)).filter((point) => Math.hypot(point.x - center.x, point.z - center.z) < rim + 30);
   const wooded = !zone.theme || zone.theme === "gate";
+  const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
   for (let i = 0; wooded && i < 260 && trees.length < 15; i++) {
     const near = rng.chance(0.6) && line.length ? rng.pick(line) : { x: center.x + Math.sin(i) * rim, z: center.z + Math.cos(i) * rim };
     const angle = rng.next() * TAU, r = 1.6 + rng.next() * 3.6, x = near.x + Math.sin(angle) * r, z = near.z + Math.cos(angle) * r;
     if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || trees.some((other) => Math.hypot(other.x - x, other.z - z) < 5.5)) continue;
+    if (ledges.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
     if ([...bays, ...(site?.columns ?? []), ...(site?.ribs ?? [])].some((other) => Math.hypot(other.x - x, other.z - z) < 2.8)) continue;
     if (site?.throne && Math.hypot(site.throne.x - x, site.throne.z - z) < 10) continue;
     trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.75 + rng.next() * 0.65, variant: rng.int(0, 2) });
@@ -244,6 +246,7 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
   if (!zone.theme || zone.theme === "gate") for (const edge of rng.shuffle([...edges])) {
     const out = 1.4 + rng.next() * 2.2, x = edge.x + edge.dx * out, z = edge.z + edge.dz * out;
     if (!clearOfFloor(zone, x, z, 0.55) || nearGate(x, z, 4) || apart({ x, z }, center) < rim + 3) continue;
+    if (ledges.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
     if (taken.some((other) => apart(other, { x, z }) < 3.6) || trees.some((other) => apart(other, { x, z }) < 10.5)) continue;
     trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.7 + rng.next() * 0.65, variant: rng.int(0, 2) });
   }
