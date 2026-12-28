@@ -33,6 +33,7 @@ const BLOCK = (() => {
 export function createMasonry(seed) {
   const rng = createRng(seed), position = [], normal = [], uv = [], color = [], seat = [], index = [];
   const p = new THREE.Vector3(), n = new THREE.Vector3();
+  const chip = new Float64Array(8 * 3), local = new Float64Array(3);
   return {
     rng,
     get empty() { return index.length === 0; },
@@ -40,18 +41,20 @@ export function createMasonry(seed) {
     block(matrix, [width, height, depth], { tone = 1, wear = 0.045 } = {}) {
       const half = [width / 2, height / 2, depth / 2], bevel = Math.min(wear * (0.7 + rng.next() * 0.9), Math.min(...half) * 0.6);
       const first = position.length / 3, shade = tone * (0.78 + rng.next() * 0.36), warm = (rng.next() - 0.5) * 0.07, u0 = rng.next(), v0 = rng.next();
-      const chip = Array.from({ length: 8 }, () => [0, 1, 2].map(() => (rng.next() - 0.5) * bevel * 1.7));
-      BLOCK.corners.forEach(({ sign, axis }, i) => {
-        const local = sign.map((s, k) => s * (half[k] - (k === axis ? 0 : bevel)) + chip[Math.floor(i / 3)][k]);
+      // Reuse the corner offsets and the local vertex across thousands of blocks.
+      for (let i = 0; i < chip.length; i++) chip[i] = (rng.next() - 0.5) * bevel * 1.7;
+      for (let i = 0; i < BLOCK.corners.length; i++) {
+        const { sign, axis } = BLOCK.corners[i], start = i - i % 3;
+        for (let k = 0; k < 3; k++) local[k] = sign[k] * (half[k] - (k === axis ? 0 : bevel)) + chip[start + k];
         p.fromArray(local).applyMatrix4(matrix);
         n.set(0, 0, 0).setComponent(axis, sign[axis]).transformDirection(matrix);
         position.push(p.x, p.y, p.z);
         seat.push(matrix.elements[12], matrix.elements[13], matrix.elements[14]);
         normal.push(n.x, n.y, n.z);
-        const [a, b] = axis === 0 ? [local[2], local[1]] : axis === 1 ? [local[0], local[2]] : [local[0], local[1]];
+        const a = local[axis === 0 ? 2 : 0], b = local[axis === 1 ? 2 : 1];
         uv.push(a / STONE_REPEAT + u0, b / STONE_REPEAT + v0);
         color.push(shade * (1 + warm), shade, shade * (1 - warm));
-      });
+      }
       for (const i of BLOCK.index) index.push(first + i);
     },
     /** One round stone of a column, fluted if asked. The matrix places its middle and y runs along it. Stones that share `turn` have flutes that line up. */

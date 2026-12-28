@@ -1,5 +1,5 @@
 import { createRng } from "../../../template/src/procgen/index.js";
-import { TILE_SIZE, floorField } from "../zone.mjs";
+import { TILE_SIZE, floorField, worldAt } from "../zone.mjs";
 
 export const WALL_HEIGHT = 2.3;
 const SUBDIVISIONS = 4;
@@ -53,6 +53,27 @@ function createGrid(zone, noise, niches) {
   return { x0, z0, nx, nz, field };
 }
 
+// Bake distance to the travelled line once. At a fork the worn stone continues
+// towards the guardian, while the path to the side room is overgrown or ashy.
+function measureWay(ways, { x0, z0, nx, nz }) {
+  const range = 4;
+  const field = new Float32Array(nx * nz).fill(range);
+  for (const way of ways ?? []) for (let k = 1; k < way.length; k++) {
+    const a = worldAt(way[k - 1]), b = worldAt(way[k]);
+    const dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
+    const left = Math.max(0, Math.ceil((Math.min(a.x, b.x) - range - x0) / STEP));
+    const top = Math.max(0, Math.ceil((Math.min(a.z, b.z) - range - z0) / STEP));
+    const right = Math.min(nx - 1, (Math.max(a.x, b.x) + range - x0) / STEP);
+    const bottom = Math.min(nz - 1, (Math.max(a.z, b.z) + range - z0) / STEP);
+    for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+      const x = x0 + i * STEP - a.x, z = z0 + j * STEP - a.z;
+      const t = Math.max(0, Math.min(1, (x * dx + z * dz) / length2));
+      field[j * nx + i] = Math.min(field[j * nx + i], Math.hypot(x - dx * t, z - dz * t));
+    }
+  }
+  return field;
+}
+
 // Marks solid regions small enough to be a lone pillar instead of a wall.
 function findIslands({ nx, nz, x0, z0, field }) {
   const label = new Int32Array(nx * nz).fill(-1);
@@ -89,18 +110,29 @@ function measureSolid({ nx, nz, field }) {
     if (a < 0 || b < 0 || a >= nx || b >= nz) return;
     const n = b * nx + a;
     if (distance[n] >= 1e6) return;
-    const vx = ox[n] + di, vz = oz[n] + dj, d = Math.hypot(vx, vz);
+    // Compare squared distances during propagation. Only the final vector
+    // at a node needs a square root.
+    const vx = ox[n] + di, vz = oz[n] + dj, d = vx * vx + vz * vz;
     if (d < distance[k]) { distance[k] = d; ox[k] = vx; oz[k] = vz; }
   };
-  const near = [[-1, 0], [0, -1], [-1, -1], [1, -1]];
-  for (let pass = 0; pass < 2; pass++) {
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) for (const [a, b] of near) relax(j * nx + i, i, j, a, b);
-    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) for (const [a, b] of near) relax(j * nx + i, i, j, -a, -b);
-    for (let j = 0; j < nz; j++) for (let i = nx - 1; i >= 0; i--) for (const [a, b] of near) relax(j * nx + i, i, j, -a, b);
-    for (let j = nz - 1; j >= 0; j--) for (let i = 0; i < nx; i++) for (const [a, b] of near) relax(j * nx + i, i, j, a, -b);
-  }
+  const sweep = (u, v) => {
+    for (let j = v > 0 ? 0 : nz - 1; j >= 0 && j < nz; j += v) {
+      for (let i = u > 0 ? 0 : nx - 1; i >= 0 && i < nx; i += u) {
+        const k = j * nx + i;
+        if (!distance[k]) continue;
+        relax(k, i, j, -u, 0);
+        relax(k, i, j, 0, -v);
+        relax(k, i, j, -u, -v);
+        relax(k, i, j, u, -v);
+      }
+    }
+  };
+  sweep(1, 1); sweep(-1, -1); sweep(-1, 1); sweep(1, -1);
   let dx = new Float32Array(nx * nz), dz = new Float32Array(nx * nz);
-  for (let k = 0; k < field.length; k++) if (distance[k] > 0) { dx[k] = ox[k] / distance[k]; dz[k] = oz[k] / distance[k]; }
+  for (let k = 0; k < field.length; k++) if (distance[k] > 0) {
+    distance[k] = Math.sqrt(distance[k]);
+    dx[k] = ox[k] / distance[k]; dz[k] = oz[k] / distance[k];
+  }
   const blur = (source) => {
     const half = new Float32Array(source.length), result = new Float32Array(source.length), r = 2;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -164,31 +196,49 @@ function dressLoop(points) {
  */
 export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
   const noise = createNoise(seed);
+  const vault = zone.theme === "vault", court = zone.theme === "court";
+  const ledges = zone.hazards?.filter((h) => h.kind === "ledge").flatMap((h) => h.cells.map(worldAt)) ?? [];
   const grid = createGrid(zone, noise, niches);
   const { nx, nz, x0, z0, field } = grid;
+  const way = measureWay(zone.metadata.ways, grid);
   const { label, islands } = findIslands(grid);
   const solid = measureSolid(grid);
   const chunks = new Map();
   const chunkAt = (x, z) => {
     const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
-    if (!chunks.has(key)) chunks.set(key, { floor: { position: [] },
+    if (!chunks.has(key)) chunks.set(key, { floor: { position: [], way: [] },
       rock: { position: [], normal: [], top: [], toward: [], depth: [] },
       wall: { position: [], normal: [], along: [], rise: [], top: [], toward: [] } });
     return chunks.get(key);
   };
-  const crest = (x, z) => 1.5 + 1.3 * noise(x * 0.31 + 50, z * 0.31);
+  // The bridges have a narrow coping and a sheer drop. Leave gaps in the ravine wall at loose ledges.
+  const lip = (x, z) => ledges.length && ledges.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 11);
   const fall = (x, z, distance) => {
-    const t = Math.max(0, Math.min(1, (distance - crest(x, z)) / 4.6)), steep = smooth(t);
+    const sheer = vault || lip(x, z);
+    const crest = sheer ? 0.32 : 1.5 + 1.3 * noise(x * 0.31 + 50, z * 0.31);
+    const t = Math.max(0, Math.min(1, (distance - crest) / (sheer ? 2.4 : 4.6))), steep = smooth(t);
     // Ledges break the slope, so it reads as rock and not as a ramp.
     return DROP * (steep * 0.72 + Math.round(steep * 6 + noise(x * 0.7, z * 0.7 + 30) - 0.5) / 6 * 0.28 * Math.min(1, t * 4));
   };
+  // Slope samples used to search every alcove for every point on a cliff.
+  // Limit each search to the few niches intersecting this metre-wide strip.
+  const strips = new Map();
+  for (const n of niches) {
+    const r = n.radius + 1.3;
+    for (let j = Math.floor(n.z - r); j <= n.z + r; j++) {
+      if (!strips.has(j)) strips.set(j, []);
+      strips.get(j).push({ x: n.x, z: n.z, radius2: r * r });
+    }
+  }
   const heights = (x, z, distance, island) => {
     if (island) return [0.06 + 0.2 * noise(x * 1.3, z * 1.3), 0.06 + 0.2 * noise(x * 1.3, z * 1.3)];
     const broken = Math.round(noise(x * 0.35 + 9, z * 0.35) * 5) / 5;
     const rise = Math.min(distance * 0.5, 1.4) * noise(x * 0.5, z * 0.5 + 20);
     // Open to the sky, long stretches of wall have come down to a parapet. Those holding a niche still stand.
-    const held = niches.some((niche) => Math.hypot(niche.x - x, niche.z - z) < niche.radius + 1.3);
-    const standing = held ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3))), down = distance ? fall(x, z, distance) : 0;
+    const held = strips.get(Math.floor(z))?.some((n) => (n.x - x) ** 2 + (n.z - z) ** 2 < n.radius2);
+    const down = distance ? fall(x, z, distance) : 0;
+    if (!held && (vault || lip(x, z))) return [0.09 - down, 0.12 + broken * 0.18 - down];
+    const standing = held || court ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3)));
     return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25 - down, 0.5 + (WALL_HEIGHT - 0.85) * standing + broken * (0.35 + 0.35 * standing) + rise * (0.4 + 0.6 * standing) - down];
   };
   const nodes = new Array(nx * nz);
@@ -197,7 +247,7 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     if (!nodes[k]) {
       const x = x0 + i * STEP, z = z0 + j * STEP;
       nodes[k] = { key: k, x, z, value: field[k], island: label[k] >= 0, distance: solid.distance[k], dx: solid.dx[k], dz: solid.dz[k] };
-      nodes[k].top = heights(x, z, nodes[k].distance, nodes[k].island);
+      if (field[k] < 0) nodes[k].top = heights(x, z, nodes[k].distance, nodes[k].island);
     }
     return nodes[k];
   };
@@ -207,24 +257,33 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     if (!crossings.has(key)) {
       const t = a.value / (a.value - b.value), rock = a.value < 0 ? a : b;
       const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-      crossings.set(key, { key, x, z, value: 0, island: rock.island, distance: 0, dx: rock.dx, dz: rock.dz, top: heights(x, z, 0, rock.island) });
+      const road = way[a.key] + t * (way[b.key] - way[a.key]);
+      crossings.set(key, { key, x, z, road, value: 0, island: rock.island, distance: 0, dx: rock.dx, dz: rock.dz, top: heights(x, z, 0, rock.island) });
     }
     return crossings.get(key);
   };
   const segments = [];
+  // Up to six triangles share the same vertex. Only sample its slope once.
+  const normalAt = (p) => {
+    const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
+    const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
+    const slope = p.distance ? fall(p.x, p.z, p.distance + e) - fall(p.x, p.z, p.distance - e) : 0;
+    const sx = gx * 0.5 + p.dx * slope, sz = gz * 0.5 + p.dz * slope, size = Math.hypot(sx, e * 2, sz);
+    return [-sx / size, e * 2 / size, -sz / size];
+  };
   const emit = (polygon, isFloor) => {
     for (let i = 1; i + 1 < polygon.length; i++) {
       const triangle = [polygon[0], polygon[i], polygon[i + 1]];
       const chunk = chunkAt((triangle[0].x + triangle[1].x + triangle[2].x) / 3, (triangle[0].z + triangle[1].z + triangle[2].z) / 3);
       for (const p of triangle) {
-        if (isFloor) { chunk.floor.position.push(p.x, 0, p.z); continue; }
-        const e = 0.3, gx = heights(p.x + e, p.z, p.distance, p.island)[1] - heights(p.x - e, p.z, p.distance, p.island)[1];
-        const gz = heights(p.x, p.z + e, p.distance, p.island)[1] - heights(p.x, p.z - e, p.distance, p.island)[1];
-        const slope = p.distance ? fall(p.x, p.z, p.distance + e) - fall(p.x, p.z, p.distance - e) : 0;
-        // Away from the floor is downhill.
-        const sx = gx * 0.5 + p.dx * slope, sz = gz * 0.5 + p.dz * slope, size = Math.hypot(sx, e * 2, sz);
+        if (isFloor) {
+          chunk.floor.position.push(p.x, 0, p.z);
+          chunk.floor.way.push(p.road ?? way[p.key]);
+          continue;
+        }
         chunk.rock.position.push(p.x, 0, p.z);
-        chunk.rock.normal.push(-sx / size, e * 2 / size, -sz / size);
+        p.normal ??= normalAt(p);
+        chunk.rock.normal.push(...p.normal);
         chunk.rock.top.push(p.top[0], p.top[1]);
         chunk.rock.toward.push(p.dx, p.dz);
         chunk.rock.depth.push(p.distance);
@@ -232,8 +291,12 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     }
   };
   for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+    const k = j * nx + i, dist = solid.distance;
+    if (dist[k] > ROCK_REACH && dist[k + 1] > ROCK_REACH && dist[k + nx] > ROCK_REACH && dist[k + nx + 1] > ROCK_REACH) continue;
     const a = node(i, j), b = node(i + 1, j), c = node(i + 1, j + 1), d = node(i, j + 1);
-    if (a.distance > ROCK_REACH && b.distance > ROCK_REACH && c.distance > ROCK_REACH && d.distance > ROCK_REACH) continue;
+    // Only cells touching a contour need the polygon clipper.
+    if (a.value > 0 && b.value > 0 && c.value > 0 && d.value > 0) { emit([a, d, c, b], true); continue; }
+    if (a.value < 0 && b.value < 0 && c.value < 0 && d.value < 0) { emit([a, d, c, b], false); continue; }
     // Wound counter-clockwise seen from above.
     for (const triangle of [[a, c, b], [a, d, c]]) {
       const floor = [], rock = [], cut = [];

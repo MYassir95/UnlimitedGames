@@ -93,7 +93,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     materials = createMaterials(shared, assets.textures, { high });
     for (const texture of Object.values(assets.textures)) texture.anisotropy = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy());
     overlays.setPaving(assets.textures.floor_arh, high);
-    environment = buildEnvironment({ ...current, assets, materials, shared, high });
+    environment = buildEnvironment({ ...current, assets, materials, shared, high, moon });
     scene.add(environment.group);
   }
 
@@ -226,7 +226,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (pacer.enterZone()) fit();
       rebuild();
     },
-    render({ source, data = null, time, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, staged = false, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null }) {
+    render({ source, data = null, time, hazardTime, eventStates, alpha = 1, flashes = new Map(), animations = new Map(), gestures = null, staged = false, projectiles = [], enemyAttacks = new Map(), dodge = null, blast = null, drawEffects = null }) {
       if (!environment) { renderer.setRenderTarget(null); renderer.clear(); return; }
       const now = performance.now();
       if (pacer.frame(now - drawnAt)) fit();
@@ -262,7 +262,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       drawProjectiles(projectiles);
       overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
-      const lit = environment.update({ zone, staged, time, yaw: source.yaw, focus: target, pixels });
+      const lit = environment.update({ zone, staged, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
       if (lit) { feature.position.set(lit.position.x, 1.3, lit.position.z); feature.color.set(lit.color); }
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;

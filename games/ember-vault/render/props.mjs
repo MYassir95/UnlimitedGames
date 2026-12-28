@@ -1,5 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { TILE_SIZE, hazardPhase, worldAt } from "../zone.mjs";
 import { MIST, NOISE } from "./materials.mjs";
 import { createNoise } from "./terrain.mjs";
 
@@ -79,8 +80,8 @@ const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlend
 const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
 
 /** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. */
-export function createFlames(points, shared, { high }) {
-  const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+export function createFlames(points, shared, { high, size = 1, power = 1 }) {
+  const quad = new THREE.PlaneGeometry(size, size).translate(0, size / 2, 0);
   const flame = new THREE.InstancedBufferGeometry();
   flame.index = quad.index;
   flame.attributes.position = quad.attributes.position;
@@ -88,7 +89,7 @@ export function createFlames(points, shared, { high }) {
   flame.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p, i) => [p.x, p.y, p.z, i * 1.37])), 4));
   flame.instanceCount = points.length;
   const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
-    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus },
+    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power } },
     vertexShader: /* glsl */`attribute vec4 place; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
         vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(place.xz - uFocus.xz));
@@ -97,7 +98,7 @@ export function createFlames(points, shared, { high }) {
         vec3 at = place.xyz + right * position.x * 0.95 + up * position.y * 1.15;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
-    fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime; ${NOISE}
+    fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime, uPower; ${NOISE}
       void main() {
         vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y); float t = uTime * 1.7 + vSeed * 5.0;
         float sway = (noise2(vec2(p.y * 2.2 - t * 1.4, vSeed)) - 0.5) * 0.62 * p.y;
@@ -110,6 +111,7 @@ export function createFlames(points, shared, { high }) {
         color = mix(color, vec3(1.0, 0.86, 0.5), smoothstep(0.38, 0.8, heat));
         float halo = pow(max(0.0, 1.0 - length(vec2(p.x * 0.95, (p.y - 0.28) * 1.35))), 2.4) * 0.16;
         gl_FragColor = vec4(color * shape * (1.3 + heat * 2.6) + vec3(1.0, 0.36, 0.09) * halo, shape * 0.55) * (1.0 - vFar * 0.75);
+        gl_FragColor.rgb *= uPower;
         ${OUTPUT}
       }`,
   }));
@@ -143,6 +145,105 @@ export function createFlames(points, shared, { high }) {
     group.add(embers);
     group.userData.scale = embers.material.uniforms.uScale;
   }
+  return group;
+}
+
+// Trap markings stay below attack warnings. The broken brass edging fills in
+// from the corners, then the whole mechanism fires on the same clock as damage.
+const TRAP = /* glsl */`
+  {
+    vec2 p = vMapUv * 2.0 - 1.0, q = abs(p);
+    float edge = max(q.x, q.y), along = min(q.x, q.y);
+    float grain = noise2(vWorld.xz * 16.0), wear = 0.65 + 0.5 * grain;
+    float rim = band(edge, 0.93, 0.064), rivet = length(q - 0.8);
+    vec3 face = texture2D(map, vWorld.xz * 0.58).rgb;
+    vec3 iron = vec3(0.056, 0.063, 0.068) * wear + face * 0.08;
+    vec3 brass = vec3(0.32, 0.17, 0.043) * wear;
+    vec3 metal = mix(iron, brass, band(edge, 0.8, 0.022) + band(rivet, 0.055, 0.034));
+    float opening, hot;
+    #ifdef BLADES
+      float slot = abs(mod(p.x + 0.25, 0.5) - 0.25);
+      float inside = 1.0 - smoothstep(0.63, 0.68, q.y);
+      opening = inside * (1.0 - smoothstep(0.045, 0.082, slot));
+      metal += vec3(0.24, 0.27, 0.3) * band(slot, 0.106, 0.027) * inside;
+      hot = opening * (0.25 + 0.75 * band(slot, 0.0, 0.055));
+    #elif defined(VENT)
+      float d = length(p);
+      float slots = abs(mod(p.y + 0.11, 0.22) - 0.11);
+      opening = (1.0 - smoothstep(0.58, 0.61, d)) * smoothstep(0.026, 0.05, slots);
+      metal += brass * (band(d, 0.68, 0.05) + band(d, 0.58, 0.02));
+      hot = opening * (0.44 + 0.56 * noise2(p * 4.0 - uClock * 2.0));
+    #else
+      // Fractures open under the loose flags, leaving a dark hollow with falling fragments.
+      vec2 uv = vWorld.xz * 1.7 + 0.17 * grain;
+      float fault = min(abs(noise2(uv) - 0.5), abs(noise2(uv * 1.3 + 7.0) - 0.5));
+      float collapse = uStrike * (1.0 - smoothstep(0.45, 0.95, edge + 0.16 * grain));
+      float width = 0.022 + 0.028 * uHeat + collapse * (0.13 + 0.2 * uProgress);
+      opening = 1.0 - smoothstep(width, width + 0.03, fault);
+      metal = face * vec3(0.5, 0.43, 0.29) * (0.3 + 0.7 * smoothstep(width, width + 0.12, fault));
+      hot = max(band(fault, width, 0.024), opening * 0.15) * (1.0 - 0.8 * uStrike);
+    #endif
+    vec3 color = mix(metal, vec3(0.005, 0.003, 0.002), opening);
+    float teeth = smoothstep(0.075, 0.14, abs(fract(along * 3.0) - 0.5));
+    float advance = smoothstep(0.96 - uHeat, 1.04 - uHeat, along);
+    float flare = 0.75 + 0.25 * sin(uClock * 18.0);
+    vec3 ember = mix(vec3(0.62, 0.225, 0.042), vec3(1.0, 0.51, 0.075), uHeat);
+    ember = mix(ember, vec3(1.0, 0.136, 0.018), uStrike);
+    vec3 light = hot * ember * (0.13 + uHeat * 0.65 + uStrike * 0.34);
+    light += ember * (0.05 * uHeat + 0.095 * uStrike) * wear;
+    #ifdef LEDGE
+      light *= 1.0 - 0.96 * collapse * opening;
+      light += vec3(0.014, 0.033, 0.035) * collapse * noise2(p * 2.3 + uClock * 0.2);
+      rim *= smoothstep(0.1, 0.7, grain + uHeat);
+    #endif
+    color = mix(color, vec3(0.012), smoothstep(0.85, 0.91, edge));
+    diffuseColor.rgb = color;
+    totalEmissiveRadiance += light + rim * teeth * ember * (0.17 * wear + advance * flare * 0.82 + uStrike * 0.4);
+  }`;
+
+export function createHazard(hazard, textures, shared, materials) {
+  const group = new THREE.Group(), points = hazard.cells.map(worldAt);
+  const uniforms = { uHeat: { value: 0 }, uStrike: { value: 0 }, uProgress: { value: 0 },
+    uClock: { value: 0 } };
+  const plate = materials.prop({ map: textures.stone_color, normalMap: textures.stone_normal,
+    roughness: 0.72, metalness: hazard.kind === "ledge" ? 0 : 0.43 }, hazard.kind, TRAP, {
+    uniforms, fragmentHead: `#define ${hazard.kind.toUpperCase()}
+      uniform float uHeat, uStrike, uProgress, uClock;
+      float band(float a, float b, float w) { return 1.0 - smoothstep(w * 0.5, w, abs(a - b)); }`,
+  });
+  const tiles = points.map(({ x, z }) => new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2).translate(x, 0.025, z));
+  const surface = new THREE.Mesh(mergeGeometries(tiles), plate);
+  surface.receiveShadow = true;
+  group.add(surface);
+  let action;
+  if (hazard.kind === "vent") {
+    const jets = points.flatMap(({ x, z }) => [-1, 0, 1].map((i) => ({ x: x + i * 0.36, y: 0.02, z: z + i * 0.17 })));
+    action = createFlames(jets, { uTime: uniforms.uClock, uFocus: shared.uFocus }, { high: false, size: 1.8, power: 0.32 });
+  } else {
+    const blades = hazard.kind === "blades";
+    const parts = [];
+    for (const { x, z } of points) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      const piece = blades ? new THREE.ConeGeometry(0.22, 1.02, 4).scale(0.36, 1, 1)
+        : new THREE.DodecahedronGeometry(0.11 + 0.035 * (i + j)).scale(1, 0.52, 1);
+      parts.push(place(piece, x + i * 0.5, blades ? 0.51 : 0.42 + i * j * 0.22, z + j * 0.42, blades ? 0 : j));
+    }
+    action = new THREE.Mesh(mergeGeometries(parts), materials.prop({
+      color: blades ? "#dedde4" : "#776b54", emissive: blades ? "#725c3c" : "#302319", flatShading: true, transparent: true, depthWrite: false,
+    }, "trap-action"));
+    action.renderOrder = 8;
+  }
+  group.add(action);
+  group.userData.update = (time) => {
+    const { phase, progress } = hazardPhase(hazard, time);
+    const active = phase === "active";
+    uniforms.uClock.value = time;
+    uniforms.uProgress.value = progress;
+    uniforms.uHeat.value = active ? 1 : phase === "warn" ? 0.25 + 0.75 * progress : 0;
+    uniforms.uStrike.value = Number(active);
+    action.visible = active;
+    if (active && hazard.kind === "blades") action.scale.y = Math.min(1, 0.2 + progress * 10, 0.2 + (1 - progress) * 10);
+    if (active && hazard.kind === "ledge") action.scale.y = 4 * progress * (1 - progress);
+  };
   return group;
 }
 
@@ -263,6 +364,103 @@ export function createRelic(color, shared) {
     gem.rotation.y = time * 0.8;
     cage.rotation.set(time * 0.5, time * 0.9, 0);
     cage2.rotation.set(Math.PI / 2 - time * 0.4, 0, time * 0.7);
+  };
+  return group;
+}
+
+const EVENT_LIGHT = { shrine: "#63dfeb", ambush: "#c198ff", champion: "#ffd27a" };
+
+// These are suspended apparitions, so actors can walk through them. The only
+// permanent part of each site is the flush, weathered seal in the paving.
+function emblem(kind, color) {
+  const gold = "#b98c48", dark = "#302428", silver = "#dfd9bd", parts = [];
+  const add = (geometry, tint, ...pose) => parts.push(painted(place(geometry, ...pose), tint));
+  const bar = (w, h, d, tint, ...pose) => add(new THREE.BoxGeometry(w, h, d), tint, ...pose);
+  if (kind === "shrine") {
+    // A tall reliquary, framed by the halves of a pointed arch.
+    add(new THREE.OctahedronGeometry(0.39).scale(0.72, 1.65, 0.72), color, 0, 0, 0);
+    for (const side of [-1, 1]) {
+      const arc = new THREE.CatmullRomCurve3([[-0.1, -0.83], [0.41, -0.31], [0.42, 0.3], [0, 0.94]]
+        .map(([x, y]) => new THREE.Vector3(x * side, y, 0)));
+      add(new THREE.TubeGeometry(arc, 16, 0.055, 6), gold, 0, 0, 0);
+      add(new THREE.OctahedronGeometry(0.12), silver, side * 0.51, 0.08, 0);
+    }
+    add(new THREE.TorusGeometry(0.62, 0.025, 6, 32), gold, 0, 0, 0, 0.95);
+  } else if (kind === "ambush") {
+    // Iron straps over a barrel lid and a heavy seal on the front.
+    bar(1.38, 0.62, 0.84, dark, 0, -0.16, 0);
+    add(new THREE.CylinderGeometry(0.42, 0.42, 1.36, 16), "#71432d", 0, 0.12, 0, 0, 0, Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const x = side * 0.52;
+      bar(0.105, 0.65, 0.91, gold, x, -0.16, 0);
+      add(new THREE.CylinderGeometry(0.454, 0.454, 0.105, 16), gold, x, 0.12, 0, 0, 0, Math.PI / 2);
+    }
+    for (const y of [-0.44, 0.1]) bar(1.43, 0.08, 0.9, gold, 0, y, 0);
+    bar(0.32, 0.32, 0.08, gold, 0, 0.06, -0.48, 0, 0, Math.PI / 4);
+    add(new THREE.OctahedronGeometry(0.16), color, 0, 0.06, -0.57);
+  } else {
+    // A downturned sword, with a swept guard and a faceted pommel.
+    add(new THREE.CylinderGeometry(0.19, 0.12, 1.2, 4), silver, 0, -0.17, 0);
+    add(new THREE.ConeGeometry(0.12, 0.33, 4), silver, 0, -0.93, 0, Math.PI);
+    bar(0.15, 0.6, 0.14, dark, 0, 0.68, 0);
+    for (const side of [-1, 1]) {
+      bar(0.63, 0.11, 0.17, gold, side * 0.29, 0.44, 0, 0, 0, side * 0.32);
+      add(new THREE.OctahedronGeometry(0.12), color, side * 0.59, 0.55, 0);
+    }
+    for (const y of [0.37, 1.01]) add(new THREE.OctahedronGeometry(0.2), gold, 0, y, 0);
+    add(new THREE.TorusGeometry(0.64, 0.032, 6, 36), gold, 0, 0, 0.12);
+  }
+  return mergeGeometries(parts);
+}
+
+export function createEventSite(event, shared, materials) {
+  const group = new THREE.Group(), color = EVENT_LIGHT[event.kind], point = worldAt(event.cell);
+  group.position.set(point.x, 0, point.z);
+  const metal = materials.prop({ vertexColors: true, roughness: 0.34, metalness: 0.6,
+    emissive: color, transparent: true, depthWrite: false }, "site");
+  const sign = new THREE.Mesh(emblem(event.kind, color), metal);
+  const strength = { value: 1 };
+  const seal = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...GLOW, side: THREE.FrontSide, uniforms: { ...shared, uStrength: strength, uColor: { value: new THREE.Color(color) } },
+    vertexShader: `varying vec2 vUv; varying vec3 vWorld;
+      void main() {
+        vUv = uv * 2.0 - 1.0;
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+      }`,
+    fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vWorld;
+      uniform vec3 uColor, uBlastColor; uniform vec4 uBlast; uniform float uStrength, uTime; ${NOISE}
+      float line(float d, float w) { return 1.0 - smoothstep(w * 0.4, w, abs(d)); }
+      void main() {
+        float r = length(vUv), angle = atan(vUv.y, vUv.x);
+        float wear = 0.32 + noise2(vUv * 17.0) * 0.55 + noise2(vUv * 48.0) * 0.33;
+        float fold = abs(fract(angle * 8.0 / 6.28318 + 0.5) - 0.5);
+        float star = line(abs(r - 0.6) + fold * 0.55 - 0.3, 0.024);
+        float carving = max(star, max(line(r - 0.72, 0.022), line(r - 0.47, 0.016)));
+        float lights = line(r - 0.59, 0.035) * line(fold, 0.065);
+        float spark = 0.7 + 0.3 * sin(uTime * 2.5 - angle * 4.0);
+        float glow = (lights * 1.1 + star * spark * 0.52 + max(0.0, 1.0 - r) * 0.26) * uStrength;
+        float stone = 1.0 - smoothstep(0.73, 0.83, r + 0.045 * wear);
+        vec3 delta = uBlast.xyz - vWorld;
+        vec3 bronze = vec3(0.19, 0.12, 0.051) * (1.0 + uBlastColor * uBlast.w / (1.0 + dot(delta, delta)));
+        gl_FragColor = vec4((uColor * glow + bronze * carving) * wear, stone * 0.52 + carving * 0.4);
+        ${OUTPUT}
+      }`,
+  }));
+  seal.position.y = 0.035;
+  seal.renderOrder = 4;
+  sign.renderOrder = 7;
+  group.add(seal, sign);
+  group.userData.color = color;
+  group.userData.update = (time, state = "untouched") => {
+    const active = state === "active";
+    sign.visible = state !== "used";
+    strength.value = !sign.visible ? 0 : active ? 2 + 0.4 * Math.sin(time * 5) : 0.8;
+    metal.emissiveIntensity = active ? 0.58 : 0.15;
+    const near = Math.hypot(shared.uFocus.value.x - point.x, shared.uFocus.value.z - point.z);
+    metal.opacity = 0.18 + 0.8 * THREE.MathUtils.smoothstep(near, 0.65, 2.1);
+    sign.position.y = (active ? 1.78 : 1.31) + Math.sin(time * 1.7) * 0.1;
+    sign.rotation.set(0.52, active ? time * 1.4 : 0.24 * Math.sin(time), event.kind === "champion" ? 0.38 : 0, "YXZ");
   };
   return group;
 }

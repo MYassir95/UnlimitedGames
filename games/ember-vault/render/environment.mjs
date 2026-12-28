@@ -1,13 +1,36 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { createRng } from "../../../template/src/procgen/index.js";
 import { worldAt } from "../zone.mjs";
 import { createDrift } from "./drift.mjs";
-import { brazierGeometry, columnGeometry, createAbyss, createFlames, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
+import { brazierGeometry, columnGeometry, createAbyss, createEventSite, createFlames, createHazard, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
 import { grassGeometries, planCliffs, planGrass, planRuins, planShafts, ruinGeometries, treeGeometries, wallGeometries } from "./ruins.mjs";
 import { bakeTorchlight, layoutScenery, planAlcoves } from "./scenery.mjs";
 import { DROP, buildTerrain } from "./terrain.mjs";
 
 const CHUNK = 16;
+
+// Linear colours. Reapply the full palette when returning from another floor or an older save.
+const LIGHT = {
+  cave: { moon: "#ffe3c0", power: 5, fog: [0.088, 0.122, 0.146], sky: [0.33, 0.295, 0.23], stone: [1, 1, 1], torch: [9, 4.32, 1.62] },
+  gate: { moon: "#ffe1aa", power: 4.2, fog: [0.04, 0.105, 0.108], sky: [0.26, 0.29, 0.2], stone: [0.84, 0.93, 0.76], torch: [9, 4, 1.45] },
+  court: { moon: "#c5daff", power: 3.8, fog: [0.055, 0.083, 0.17], sky: [0.24, 0.32, 0.48], stone: [1.12, 1.07, 0.97], torch: [11, 5.3, 1.8] },
+  vault: { moon: "#dfd4e4", power: 3.4, fog: [0.052, 0.031, 0.043], sky: [0.13, 0.08, 0.07], stone: [0.67, 0.56, 0.55], torch: [10, 2.8, 0.72] },
+};
+
+function lightZone(floor, shared, moon) {
+  const light = LIGHT[floor.theme ?? "cave"];
+  shared.uTheme.value = floor.theme ? floor.floor : 0;
+  shared.uFog.value.setRGB(...light.fog);
+  shared.uSunlit.value.setRGB(...light.sky);
+  shared.uStone.value.setRGB(...light.stone);
+  shared.uTorch.value.setRGB(...light.torch);
+  shared.uBelow.value.setRGB(...(floor.theme === "vault" ? [0.29, 0.039, 0.006] : [0, 0, 0]));
+  if (moon) {
+    moon.color.set(light.moon);
+    moon.intensity = light.power;
+  }
+}
 
 function meshFrom(arrays, sizes, material) {
   const geometry = new THREE.BufferGeometry();
@@ -25,10 +48,11 @@ function meshFrom(arrays, sizes, material) {
   return mesh;
 }
 
-const SIZES = { top: 2, toward: 2, along: 1, rise: 1, depth: 1 };
+const SIZES = { top: 2, toward: 2, along: 1, rise: 1, depth: 1, way: 1 };
 
 /** Builds everything that stays put in one zone. It is complete before the first frame and never changes as the player moves. */
-export function buildEnvironment({ floor, seed, assets, materials, shared, high }) {
+export function buildEnvironment({ floor, seed, assets, materials, shared, high, moon }) {
+  lightZone(floor, shared, moon);
   const group = new THREE.Group(), owned = [];
   const own = (resource) => { owned.push(resource); return resource; };
   const alcoves = planAlcoves(floor, seed), terrain = buildTerrain(floor, { seed, niches: alcoves });
@@ -115,9 +139,9 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const evenly = (item, out) => out.setScalar(item.scale);
   if (shardMaterial) scatter(ruins.shards, [cliff.geometry], shardMaterial, { shadow: high, scaleOf: evenly });
   scatter(ruins.stacks, [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
-  scatter(planCliffs(terrain, seed), [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
+  if (floor.theme !== "vault") scatter(planCliffs(terrain, seed), [cliff.geometry], cliffMaterial, { shadow: false, scaleOf: evenly });
   scatter(ruins.statues.map((item) => ({ ...item, variant: 0 })), [statue.geometry], colossusMaterial, { shadow: high, scaleOf: (item, out) => out.setScalar(item.height) });
-  scatter(ruins.trees.map((item) => ({ ...item, y: 0 })), treeGeometries().map(own), barkMaterial, { shadow: high, scaleOf: evenly });
+  if (ruins.trees.length) scatter(ruins.trees.map((item) => ({ ...item, y: 0 })), treeGeometries().map(own), barkMaterial, { shadow: high, scaleOf: evenly });
   scatter(planGrass(floor, seed, { density: high ? 1 : 0.4 }), grassGeometries().map(own), materials.grass, { shadow: false, scaleOf: evenly });
 
   const bake = bakeTorchlight(terrain, braziers.map(({ x, z }) => ({ x, z, strength: 1 })));
@@ -135,7 +159,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const flames = createFlames(braziers.map(({ x, z }) => ({ x, y: 1.13, z })), shared, { high });
   group.add(flames);
   let mist = null;
-  const drift = high ? createDrift(shared) : null;
+  const drift = high ? createDrift(shared, createRng(`${seed}:drift`).next) : null;
   if (high) group.add(mist = createMist(shared), drift);
   const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
   group.add(abyss);
@@ -143,24 +167,35 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high 
   const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared), elite: createRelic("#f0a93c", shared) };
   group.add(...Object.values(relics));
   const center = worldAt(floor.arena.center), portal = createPortal(shared);
+  const hazards = (floor.hazards ?? []).map((h) => createHazard(h, textures, shared, materials));
+  const sites = (floor.events ?? []).map((event) => createEventSite(event, shared, materials));
+  for (const site of sites) group.add(site);
+  for (const hazard of hazards) group.add(hazard);
   portal.position.set(center.x, 0, center.z);
   group.add(portal);
   shared.uArena.value.set(center.x, center.z, (floor.arena.radius ?? 4) * 2, 1);
   const aisle = ruins.throne ?? { x: center.x, z: center.z + 1 }, reach = Math.hypot(aisle.x - center.x, aisle.z - center.z);
   shared.uHall.value.set({ throne: 1, dome: 2 }[ruins.hall] ?? 0, (aisle.x - center.x) / reach, (aisle.z - center.z) / reach);
-  for (const item of [flames, ...Object.values(relics), portal, abyss, ...(mist ? [mist, drift] : []), ...(shafts ? [shafts] : [])]) {
+  for (const item of [flames, ...Object.values(relics), portal, abyss, ...hazards, ...sites, ...(mist ? [mist, drift] : []), ...(shafts ? [shafts] : [])]) {
     item.traverse((node) => { if (node.geometry) own(node.geometry); if (node.material) own(node.material); });
   }
 
   let opened = null, begun = false;
   return {
     group, center,
-    update({ zone, staged, time, yaw, focus, pixels }) {
+    update({ zone, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
+      for (const hazard of hazards) hazard.userData.update(hazardTime);
       abyss.position.set(focus.x, 0, focus.z);
       if (mist) mist.position.set(focus.x, 0.55, focus.z);
       if (drift) drift.userData.pixels.value = pixels * 0.5;
       if (flames.userData.scale) flames.userData.scale.value = pixels;
       let lit = null;
+      sites.forEach((site, i) => {
+        const state = eventStates?.[floor.events[i].id];
+        site.userData.update(time, state);
+        const distance = Math.hypot(site.position.x - focus.x, site.position.z - focus.z);
+        if (state !== "used" && distance < (lit?.distance ?? 26)) lit = { distance, position: site.position, color: site.userData.color };
+      });
       const away = ({ x, z }) => Math.hypot(x - focus.x, z - focus.z);
       for (const [kind, relic] of Object.entries(relics)) {
         // An elite's offer lies where it fell. Of several, the nearest is marked.

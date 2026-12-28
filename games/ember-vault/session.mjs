@@ -8,7 +8,7 @@ import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } fro
 import { describe, unlockHint } from "./describe.mjs";
 import { ECONOMY } from "./loot-data.mjs";
 import { applyEffects, canBuyNode, generateFloor, pickItem, runTreeFor, suitsBuild, unlocksFor } from "./rules.mjs";
-import { canUsePortal, generateClassicZone } from "./zone.mjs";
+import { canUsePortal } from "./zone.mjs";
 import { buildFor, metaNodes } from "./sim/build.mjs";
 import { createOffer } from "./sim/offers.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
@@ -24,7 +24,6 @@ const LOOT_VERSION = 2;
 export function floorForRun(options, data) {
   const restoring = data?.zone && data.floorNumber === options.floor;
   const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : undefined;
-  if (layoutVersion === 1) return generateClassicZone(options);
   return generateFloor({ ...options, layoutVersion });
 }
 

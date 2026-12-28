@@ -1,6 +1,9 @@
 import { createBspDungeon, createRng, TILE_IDS, validateConnectivity } from "../../template/src/procgen/index.js";
 import { createFlowField } from "../../template/src/ai/index.js";
 import { sampleSmoothGrid } from "../../template/src/graphics/contours.js";
+import { brokenGate } from "./zone-gate.mjs";
+import { hollowCourt } from "./zone-court.mjs";
+import { vault } from "./zone-vault.mjs";
 
 export const TILE_SIZE = 2;
 
@@ -49,7 +52,27 @@ export function generateClassicZone({ seed, floor }) {
   return zone;
 }
 
-export function generateZone(options) {
+export function generateZone({ seed, floor, layoutVersion = 3 }) {
+  if (layoutVersion === 1) return generateClassicZone({ seed, floor });
+  if (layoutVersion === 2) return generateCaveZone({ seed, floor });
+  if (layoutVersion === 3) {
+    const generate = [brokenGate, hollowCourt, vault][floor - 1];
+    if (!generate) throw new RangeError(`Unknown floor ${floor}`);
+    return generate({ seed, floor });
+  }
+  throw new RangeError(`Unknown zone layout ${layoutVersion}`);
+}
+
+/** Seconds on the simulation clock. Progress runs from zero to one within each phase. */
+export function hazardPhase({ period, warn, active, offset }, time) {
+  const t = ((time + offset) % period + period) % period;
+  const strike = period - active, idle = strike - warn;
+  if (t < idle) return { phase: "idle", progress: t / idle };
+  if (t < strike) return { phase: "warn", progress: (t - idle) / warn };
+  return { phase: "active", progress: (t - strike) / active };
+}
+
+function generateCaveZone(options) {
   const zone = generateClassicZone(options);
   const rng = createRng(`${options.seed}:cave`);
   const terrain = zone.layers[0].data;
