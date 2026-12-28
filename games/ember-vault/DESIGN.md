@@ -221,7 +221,9 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 - Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
   blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
   The affix is part of the name, dyes the cloth (`AFFIX_COLORS`), gives an aura and stands on the bar of the nearest elite.
-- At half its health a guardian stops, roars and goes on with the attacks in `SECOND_PHASE`. `enemy.phase` is saved.
+- At half its health a guardian shakes off whatever holds or burns it, and its stagger with it. The game holds while it
+  strikes the ground, and it goes on with the attacks in `SECOND_PHASE`, so the new pattern is always seen. From then on
+  `FURY` in `materials.mjs` lets its glow through every crack, and `FURIES` in `effects.mjs` what rises off it. `enemy.phase` is saved.
 - Once the arena is sealed, an enemy that did not get in with the hero stands still.
 
 ### Events
@@ -331,9 +333,10 @@ evade if it says `within`.
 helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
-deals 95% of a guardian's health before it falls; a plain character deals 23% to 61%.
-With `--dodge=3` it answers every third blow instead, to show how careless a build lets a player be.
-Wards and heals are sized so that this still costs most of the hero's health on the last floor.
+deals 91% of a guardian's health before it falls; a plain character deals 11% to 50%.
+With `--dodge=3` it answers one blow in three instead, to show how careless a build lets a player be. Which
+one is luck, so a build is tried with each and gets the average. Wards, shells and heals are sized so
+that even the best build then loses more than a third of its health to the last guardian.
 `balance.test.mjs` repeats short searches from the best ones, and checks that a plain character
 who dodges defeats all three guardians. Run the tool after changing items, passives, class
 numbers, skills or guardians, and put stronger finds into that test.

@@ -105,10 +105,16 @@ export function fight(build, floor, { answers = () => false, seconds = 240 } = {
   return { won: boss.hp <= 0, dealt: 1 - Math.max(0, boss.hp) / boss.maxHp, health: hero.hp > 0 ? left / world.stats.health : 0, seconds: world.time };
 }
 
-/** Above 1 is a win by trading blows, the more the healthier. */
+/** One blow in `nth` is dodged. Which one is luck, so a build is tried with each. */
+export const careless = (nth) => Array.from({ length: nth }, (_, first) => (blow) => blow % nth === first);
+
+/** Above 1 is a win by trading blows, the more the healthier. Several ways to answer them give the average. */
 export function tradeScore(build, floor, answers) {
-  const { won, dealt, health } = fight(build, floor, { answers });
-  return won ? 1 + health : dealt;
+  const ways = [answers].flat(), scores = ways.map((way) => {
+    const { won, dealt, health } = fight(build, floor, { answers: way });
+    return won ? 1 + health : dealt;
+  });
+  return sum(scores) / ways.length;
 }
 
 /** A new player's character: nothing found, chosen or bought. */
@@ -159,7 +165,7 @@ export function summary({ score, build }, floor) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [rounds = 600, seed = "builds"] = process.argv.slice(2).filter((word) => !word.startsWith("--")), found = [];
-  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), answers = (blow) => blow % nth === 0;
+  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), answers = nth < Infinity ? careless(nth) : undefined;
   console.log(`Share of the guardian's health dealt before falling, ${nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
   for (const { id } of CLASSES) for (const floor of [1, 2, 3]) {
     const best = search(id, floor, { rounds: Number(rounds), climbs: 3, seed, answers });

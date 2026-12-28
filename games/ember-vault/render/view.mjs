@@ -17,6 +17,8 @@ import { createSky } from "./sky.mjs";
 
 const HIGH_PIXELS = 3.6e6, LOW_PIXELS = 1.4e6;
 const SHADOW_REACH = 21;
+/** Seconds until a guardian that turns glows through every crack. */
+const TURNS = 0.6;
 const restingPose = (actor) => ({ x: actor.x, z: actor.z, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: actor.hp <= 0 ? 1 : 0 });
 
 /** A veiled sky with a low sun, so metal and standing water have something to reflect. */
@@ -102,7 +104,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     if (!actors.has(id)) {
       const model = assets.figures[kind], { glow = "#ff6a2a", molten } = FIGURES[kind], { source, toMetres } = model;
       const affix = AFFIX_COLORS[actor?.affix];
-      const drawnWith = [materials.figure(source, { hostile, toMetres, affix }), materials.glow(affix?.light ?? glow, { molten, toMetres })];
+      const drawnWith = [materials.figure(source, { hostile, toMetres, affix, molten }), materials.glow(affix?.light ?? glow, { molten, toMetres })];
       const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, materials: drawnWith });
       if (hostile) drawnWith.forEach(markEnemy);
       else drawnWith.push(view.silhouette = addSilhouette(view));
@@ -159,10 +161,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
     const seen = pose.death < 1 && frustum.intersectsSphere(sphere);
     if (!seen) { if (known) known.object.visible = false; return false; }
     const view = known ?? actorFor(id, actor, kind, hostile), dissolve = Math.max(0, (pose.death - 0.5) / 0.5);
+    if (actor?.boss && actor.phase === 2) view.turnedAt ??= state.time;
+    const fury = view.turnedAt === undefined ? 0 : Math.min(1, (state.time - view.turnedAt) / TURNS) * (1 - pose.death);
     for (const { material: { userData: { uniforms } } } of view.meshes) {
       // Low has no sparks or slash trails to mark a hit, so there the figure itself lights up more.
       uniforms.uFlash.value = flash * (high ? 0.65 : 1);
       uniforms.uDissolve.value = dissolve;
+      if (fury) uniforms.uFury?.value.set(FIGURES[kind].glow).multiplyScalar(fury);
     }
     view.update(pose, state);
     return true;

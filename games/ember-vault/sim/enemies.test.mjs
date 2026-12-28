@@ -17,8 +17,11 @@ test("each guardian drops the unfinished blow at half health and starts its own 
     play(world, 80);
     assert.ok(world.enemyAttacks.get(boss.id).windup > 0);
     const hit = (amount) => world.hit({ targetId: boss.id, attackerId: "hero", amount });
+    world.statuses.apply(boss.id, { kind: "stagger", power: 60, duration: 1 });
+    world.statuses.apply(boss.id, { kind: "slow", duration: 5, factor: 0.5 });
     hit(boss.maxHp / 2);
     assert.equal(boss.phase, 2);
+    assert.ok(!world.statuses.get(boss.id, "slow") && !world.statuses.buildup.get(boss.id), "nothing keeps it from its new pattern");
     assert.ok(!world.enemyAttacks.has(boss.id));
     hit(1);
     play(world, 54);

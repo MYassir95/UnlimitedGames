@@ -9,8 +9,8 @@ export const CLASSES = [
 
 export const BOSSES = [
   { id: "gatekeeper", name: "The Gatekeeper", health: 1180, damage: 10, speed: 1.15, xp: 30, color: "#d67f53" },
-  { id: "hollow-king", name: "The Hollow King", health: 1400, damage: 13, speed: 1.3, xp: 40, color: "#d25d78" },
-  { id: "vault-heart", name: "The Vault Heart", health: 1700, damage: 16, speed: 1.45, xp: 50, color: "#d99bdb" },
+  { id: "hollow-king", name: "The Hollow King", health: 1600, damage: 13, speed: 1.3, xp: 40, color: "#d25d78" },
+  { id: "vault-heart", name: "The Vault Heart", health: 2000, damage: 16, speed: 1.45, xp: 50, color: "#d99bdb" },
 ];
 
 /**

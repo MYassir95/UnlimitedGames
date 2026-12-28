@@ -41,7 +41,9 @@ export function connectDamage(world) {
       const actor = actors.get(targetId);
       if (actor) actor.hp = health;
       if (actor?.boss && actor.phase !== 2 && health > 0 && health <= actor.maxHp / 2) {
+        // It shakes everything off, so its new pattern is always seen before it can be knocked down.
         actor.phase = 2;
+        world.statuses.clear(targetId);
         enemyAttacks.delete(targetId);
         actor.timer = 0.25;
         bus.emit("vault:guardian:phase", { id: targetId, phase: 2, floor: world.floor.floor });

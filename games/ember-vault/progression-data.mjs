@@ -58,7 +58,7 @@ export const RUN_TREE = [
   { id: "warden-guard", name: "Shield Training", requires: ["force"], x: 0, y: -1, classId: "warden",
     triggers: [{ on: "evade", do: "status", status: stagger(20) }] },
   { id: "warden-bastion", name: "Bastion's Resolve", requires: ["warden-guard"], x: 0, y: -2, classId: "warden", subclass: true, kind: "keystone", exclusive: "oath",
-    triggers: [{ on: "evade", cooldown: 3, do: "ward", share: 0.12, duration: 5 }], effects: { healthShare: 0.15, damageShare: -0.15, speed: -0.3 } },
+    triggers: [{ on: "evade", cooldown: 3, do: "ward", share: 0.08, duration: 5 }], effects: { healthShare: 0.15, damageShare: -0.15, speed: -0.3 } },
   { id: "warden-riposte", name: "Riposte", requires: ["warden-guard"], x: -1, y: -2, classId: "warden", kind: "notable",
     triggers: [{ on: "evade", do: "empower", damage: 0.8, duration: 2.5 }] },
   { id: "warden-reprisal", name: "Ringing Steel", requires: ["warden-riposte"], x: -1, y: -3, classId: "warden", kind: "notable",

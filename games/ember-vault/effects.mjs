@@ -153,6 +153,13 @@ const AFFIXES = {
     streak: { ...motes, count: 2, speed: [0.6, 1.6], spread: 0.25, life: [0.2, 0.4], size: [0.026, 0.006], stretch: 0.16, lift: 0.1, jitter: 0.34, color: "#eef7d4", cool: "#7d8a5e", opacity: 0.9 },
   }),
 };
+/** What rises off a guardian once half its strength is gone, and what bursts from it as it turns. */
+const FURIES = Object.fromEntries(Object.entries({ gatekeeper: ["#ffb060", "#c2370e"], "hollow-king": ["#ff7d92", "#8a1030"], "vault-heart": ["#ffc070", "#d23a0a"] }).map(([kind, [color, cool]]) => [kind, styled({
+  rise: { ...sparks, count: 2, speed: [0.2, 0.9], spread: 0.8, life: [0.5, 1.2], size: [0.05, 0.012], gravity: -1.8, lift: 1.6, jitter: 0.42, color, cool },
+  smoke: { ...dust, count: 1, speed: [0.2, 0.5], spread: 1, size: [0.3, 0.9], life: [0.7, 1.2], lift: 1.5, jitter: 0.3, color: "#2f2a2a", opacity: 0.32 },
+  burst: { ...sparks, count: 70, speed: [4, 12], spread: 3.1, life: [0.35, 0.95], size: [0.055, 0.014], gravity: 5, lift: 3, jitter: 0.5, color, cool },
+  flash: { size: [1.6, 3.4], life: [0.2, 0.2], color, opacity: 0.45 },
+})]));
 const ANSWERS = styled({
   clash: { ...sparks, count: 16, speed: [4, 11], spread: 0.8 },
   glint: { size: [0.3, 0.6], life: [0.09, 0.09], color: "#fff0d2", opacity: 0.8 },
@@ -698,6 +705,13 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     }),
     on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") ascend(ASCEND); }),
     on("vault:oath", () => ascend(SWEAR)),
+    on("vault:guardian:phase", ({ id }) => {
+      const pose = poseOf(id), style = FURIES[actorOf(id)?.kind];
+      if (!pose || !style) return;
+      const at = { x: pose.x, y: 1.3 * sizeOf(id), z: pose.z, direction: UP };
+      particles.emit(style.flash, at);
+      particles.emit(style.burst, at);
+    }),
     on("vault:enemy:join", ({ id, x, z }) => {
       risers.set(id, { x, z, next: 0 });
       particles.emit(EVENT.burst, { x, y: 0.1, z, direction: { x: 0, y: 1, z: 0 } });
@@ -760,7 +774,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     const dx = pose.x - aura.x, dz = pose.z - aura.z, size = actorSize(enemy);
     Object.assign(aura, { x: pose.x, z: pose.z });
     if (enemy.affix === "swift" && Math.hypot(dx, dz) < HASTY * 0.06) return;
-    for (const style of Object.values(AFFIXES[enemy.affix])) {
+    const fury = enemy.boss && FURIES[enemy.kind];
+    for (const style of fury ? [fury.rise, fury.smoke] : Object.values(AFFIXES[enemy.affix])) {
       particles.emit(style, { x: pose.x, y: (0.3 + random() * 1.4) * size, z: pose.z, direction: enemy.affix === "swift" ? { x: -dx, y: 0, z: -dz } : UP });
     }
   }
@@ -840,7 +855,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (ascent && (ascent.age += dt) >= ascent.look.life) ascent = null;
       for (const [id, state] of risers) updateRiser(id, state, dt);
       for (const patch of patches.values()) updatePatch(patch, dt);
-      for (const enemy of world?.enemies ?? []) if (enemy.affix && enemy.hp > 0 && !enemy.asleep && !(enemy.rise > 0)) updateAura(enemy, world.hero, dt);
+      for (const enemy of world?.enemies ?? []) if ((enemy.affix || (enemy.boss && enemy.phase === 2)) && enemy.hp > 0 && !enemy.asleep && !(enemy.rise > 0)) updateAura(enemy, world.hero, dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {

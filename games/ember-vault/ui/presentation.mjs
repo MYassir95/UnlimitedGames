@@ -17,6 +17,8 @@ import { createStage } from "./stage.mjs";
 
 /** How each guardian greets whoever steps into its arena, if not with a blow to the ground from overhead. */
 const ROARS = { "vault-heart": "pound" };
+/** When a guardian draws itself up in a staged moment, and how long that takes. Then it strikes the ground. */
+const DRAWN = { guardian: { from: 0.5, takes: 0.9 }, phase: { from: 0.05, takes: 0.4 } };
 
 export function createPresentation({ session, view }) {
   const { bus, preferences } = session;
@@ -59,11 +61,14 @@ export function createPresentation({ session, view }) {
     animations.set(id, createCharacterMotion({ x, z, yaw: Math.atan2(hero.x - x, hero.z - z) }));
   });
   bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
-  bus.on("vault:guardian:phase", ({ id, floor }) => director.stage("phase", actorOf(id), { guardian: id, floor }));
+  bus.on("vault:guardian:phase", ({ id, floor }) => {
+    director.stage("phase", actorOf(id), { guardian: id, floor });
+    prepareRoar(actorOf(id));
+  });
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
-    roar = director.scene ? { id: boss.id, swing: ROARS[boss.kind] ?? "smash", landed: false } : null;
+    prepareRoar(boss);
   });
   bus.on("vault:hazard:strike", ({ points }) => {
     const { hero } = session.world, near = Math.min(...points.map(({ x, z }) => Math.hypot(x - hero.x, z - hero.z)));
@@ -140,15 +145,17 @@ export function createPresentation({ session, view }) {
     stage.show(shot, point);
   }
 
-  /** The guardian's greeting while the game is held: it draws up and strikes the ground. */
+  function prepareRoar({ id, kind }) { roar = director.scene ? { id, swing: ROARS[kind] ?? "smash", landed: false } : null; }
+
+  /** What a guardian does while the game is held for it, as it is met and as it turns: it draws up and strikes the ground. */
   function greet(dt) {
-    if (!roar || director.scene !== "guardian") return null;
-    const drawn = (director.clock - 0.5) / 0.9;
+    if (!roar || !DRAWN[director.scene]) return null;
+    const { from, takes } = DRAWN[director.scene], drawn = (director.clock - from) / takes;
     if (drawn < 1) return new Map([[roar.id, { swing: roar.swing, progress: Math.max(0, drawn) }]]);
     if (roar.landed === false) {
       roar.landed = 0;
       animations.get(roar.id).trigger("attack");
-      audio.play("bosswindup", { gain: 1.3, rate: 0.8 });
+      if (director.scene === "guardian") audio.play("bosswindup", { gain: 1.3, rate: 0.8 });
     }
     // The blow lands half-way through the swing, as it does in a fight.
     const before = roar.landed;

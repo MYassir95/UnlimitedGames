@@ -109,6 +109,16 @@ const DYE = /* glsl */`
   float strongest = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), weakest = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
   float cloth = uDyed * smoothstep(0.35, 0.7, (strongest - weakest) / max(strongest, 0.001));
   diffuseColor.rgb = mix(diffuseColor.rgb, uCloth * strongest * 1.9, cloth);`;
+/** A guardian at half its strength: what drives it glows through every crack, and the cracks keep moving. */
+const FURY = /* glsl */`
+  if (uFury.r + uFury.g > 0.001) {
+    vec2 crack = vec2(vBody.x + vBody.z * 0.7, vBody.y + vBody.z * 0.5) * 5.0;
+    float near = min(abs(noise2(crack + 3.1) - 0.5), abs(noise2(crack * 2.1 + 11.0) - 0.5) * 1.4);
+    float open = smoothstep(0.42, 0.68, noise2(vBody.xy * 2.3 + vec2(vBody.z, -uTime * 0.35)));
+    // Iron and stone split. Cloth only smoulders here and there.
+    float splits = mix(0.12 * open, 0.35 + open, max(uStony, smoothstep(0.15, 0.6, metalnessFactor)));
+    totalEmissiveRadiance += uFury * (smoothstep(0.04, 0.0, near) * splits * 2.3 + smoothstep(0.16, 0.0, near) * open * splits * 0.22);
+  }`;
 const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   // A stride stretches robes until their smoothed normals turn edge-on; the true surface angle keeps the rim on real outlines.
   vec3 toEye = normalize(vViewPosition);
@@ -490,19 +500,19 @@ export function createMaterials(shared, textures, { high }) {
   return {
     quality, floor, masonry, grass, wall, rock, wallDepth: terrainDepth("wall"), rockDepth: terrainDepth("rock"), prop,
     /** Skinned figures bring baked maps; this adds the shared torchlight, hit flash, dissolve and rim light. */
-    figure(source, { hostile = false, toMetres = new THREE.Matrix4(), affix } = {}) {
-      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(affix?.light ?? (hostile ? "#b9b4b4" : "#8fb4dc")).multiplyScalar(affix ? 2.4 : 1) }, uCloth: { value: new THREE.Color(affix?.cloth ?? "#000000") }, uDyed: { value: affix ? 1 : 0 }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 1) }, uToMetres: { value: toMetres } };
+    figure(source, { hostile = false, toMetres = new THREE.Matrix4(), affix, molten = false } = {}) {
+      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(affix?.light ?? (hostile ? "#b9b4b4" : "#8fb4dc")).multiplyScalar(affix ? 2.4 : 1) }, uCloth: { value: new THREE.Color(affix?.cloth ?? "#000000") }, uDyed: { value: affix ? 1 : 0 }, uFury: { value: new THREE.Color(0, 0, 0) }, uStony: { value: molten ? 1 : 0 }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 1) }, uToMetres: { value: toMetres } };
       const { map, normalMap, roughnessMap } = source;
       const material = patch(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, metalnessMap: roughnessMap, aoMap: roughnessMap, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
         rich: high, key: `figure-${quality}-${hostile}`, uniforms,
         vertexHead: "uniform mat4 uToMetres; varying vec3 vBody;", vertex: "vBody = (uToMetres * vec4(position, 1.0)).xyz;",
-        fragmentHead: `uniform float uFlash, uDissolve, uDyed; uniform vec3 uRim, uKey, uCloth; varying vec3 vBody; ${DISSOLVE}`,
+        fragmentHead: `uniform float uFlash, uDissolve, uDyed, uStony; uniform vec3 uRim, uKey, uCloth, uFury; varying vec3 vBody; ${DISSOLVE}`,
         replace: {
           // Only cloth has a strong colour of its own, so only cloth takes the dye.
           "#include <map_fragment>": `#include <map_fragment>\n${hostile ? DYE : ""}\nfloat emberEdge = dissolve();\ndiffuseColor.rgb *= ${hostile ? "1.75" : "1.45"};`,
           // Polished steel catches the sun without turning into a strip of light.
           "#include <aomap_fragment>": "reflectedLight.directSpecular *= 0.8 / (0.8 + max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g));\n#include <aomap_fragment>",
-          "#include <emissivemap_fragment>": "totalEmissiveRadiance += vec3(1.0, 0.32, 0.07) * emberEdge * 5.0;",
+          "#include <emissivemap_fragment>": `totalEmissiveRadiance += vec3(1.0, 0.32, 0.07) * emberEdge * 5.0;\n${hostile ? FURY : ""}`,
         },
         finish: actorFinish(hostile, "mix(0.3, 1.0, metalnessFactor)"),
       });
