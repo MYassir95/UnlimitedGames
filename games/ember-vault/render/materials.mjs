@@ -324,12 +324,12 @@ export function createMaterials(shared, textures, { high }) {
           float inlay = max(ringLine(x, 2.79, 0.09), ringLine(x, 2.52, 0.045));
           float diamond = abs(x - 2.655) + abs(fract(vWorld.z / 1.5) - 0.5) * 1.5;
           inlay = max(inlay, ringLine(diamond, 0.23, 0.05));
-          ground *= mix(vec3(0.92, 0.98, 1.06), vec3(0.3, 0.42, 0.58), aisle);
-          ground = mix(ground, vec3(0.56, 0.32, 0.105) * macro, inlay * slab * (1.0 - inArena));
+          ground *= mix(vec3(0.74, 0.81, 0.9), vec3(0.36, 0.46, 0.57), aisle);
+          float gilding = smoothstep(0.23, 0.69, noise2(vWorld.xz * 4.0) * 0.6 + patchy * 0.4);
+          ground = mix(ground, vec3(0.34, 0.21, 0.084) * macro, inlay * slab * (1.0 - inArena) * gilding);
         }
         if (uTheme == 3.0) {
           ground *= vec3(0.62, 0.62, 0.67);
-          totalEmissiveRadiance += uBelow * (1.0 - edge) * (0.25 + 0.75 * patchy);
         }
         // Rain has gathered wherever the paving has sunk.
         float hollow = noise2(vWorld.xz * 0.21 + 31.0) * 0.78 + noise2(vWorld.xz * 0.83 + 9.0) * 0.22;
@@ -432,8 +432,8 @@ export function createMaterials(shared, textures, { high }) {
   };
 
   /** Loose props keep their own maps and only gain the shared lighting. */
-  const prop = (parameters, key, tint = "", { veil = false } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
-    rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil,
+  const prop = (parameters, key, tint = "", { veil = false, uniforms, fragmentHead } = {}) => patch(new THREE.MeshStandardMaterial(parameters), shared, {
+    rich: high, key: `prop-${key}-${quality}`, sample: "vSample = vWorld;", veil, uniforms, fragmentHead,
     replace: tint ? { "#include <color_fragment>": `#include <color_fragment>\n${tint}` } : {},
   });
 

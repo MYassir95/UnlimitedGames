@@ -1,5 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
+import { createRng } from "../../../template/src/procgen/index.js";
 import { worldAt } from "../zone.mjs";
 import { createDrift } from "./drift.mjs";
 import { brazierGeometry, columnGeometry, createAbyss, createEventSite, createFlames, createHazard, createMist, createPortal, createRelic, createShafts, pebbleGeometries } from "./props.mjs";
@@ -158,7 +159,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   const flames = createFlames(braziers.map(({ x, z }) => ({ x, y: 1.13, z })), shared, { high });
   group.add(flames);
   let mist = null;
-  const drift = high ? createDrift(shared) : null;
+  const drift = high ? createDrift(shared, createRng(`${seed}:drift`).next) : null;
   if (high) group.add(mist = createMist(shared), drift);
   const abyss = createAbyss(shared, { high }), shafts = high ? createShafts(planShafts(ruins, seed), shared) : null;
   group.add(abyss);
@@ -166,8 +167,8 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   const relics = { treasure: createRelic("#f0a93c", shared), shop: createRelic("#3fc08c", shared), elite: createRelic("#f0a93c", shared) };
   group.add(...Object.values(relics));
   const center = worldAt(floor.arena.center), portal = createPortal(shared);
-  const hazards = (floor.hazards ?? []).map((h) => createHazard(h, textures, shared));
-  const sites = (floor.events ?? []).map((event) => createEventSite(event, shared));
+  const hazards = (floor.hazards ?? []).map((h) => createHazard(h, textures, shared, materials));
+  const sites = (floor.events ?? []).map((event) => createEventSite(event, shared, materials));
   for (const site of sites) group.add(site);
   for (const hazard of hazards) group.add(hazard);
   portal.position.set(center.x, 0, center.z);
