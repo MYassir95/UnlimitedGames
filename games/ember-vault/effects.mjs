@@ -84,6 +84,12 @@ const ASCEND = { life: 1.1, warm: [1, 0.74, 0.36], pale: [1, 0.93, 0.76], up: { 
 const MAX_STRIKE_SPOTS = 22;
 
 const STEEL = [0.55, 0.85, 1];
+const AMETHYST = [0.72, 0.53, 1];
+const PEARL = [0.96, 0.9, 1];
+const UP = { x: 0, y: 1, z: 0 };
+const FIELD_STYLES = {
+  earthsplitter: "warden", reprisal: "warden", cleave: "warden", "rift-step": "arcanist",
+};
 const TAU = Math.PI * 2;
 
 // No fill. The faint rim stays put while the brighter part counts down.
@@ -98,6 +104,40 @@ function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width
     if (i) batch.band(a, b, value, c, d, value, color, 1, true);
     a = c;
     b = d;
+  }
+}
+
+function rift(batch, at, scale) {
+  batch.sprite(at.x, 1.08, at.z, 0.65 * scale, 1.5, AMETHYST, 0.68, 0, UP);
+  for (const sign of [-1, 1]) {
+    const axis = { x: sign * scale * 0.15, y: 1, z: 0 };
+    batch.sprite(at.x, 1.08, at.z, 0.07 * scale, 1.6, PEARL, 0.98, 0, axis);
+  }
+}
+
+function drawArcanist(batch, world, pose, cast, age, release, bursts) {
+  if (cast?.skill === "rift-step") rift(batch, pose, 0.4 + age);
+  if (release?.skill === "rift-step") {
+    const left = release.life / 0.22;
+    rift(batch, pose, left);
+    for (let i = 0; i < 7; i++) {
+      const t = i / 7, y = 0.5 + (i * 3 % 7) * 0.18;
+      const at = (u) => ({ x: release.x + (pose.x - release.x) * u, z: release.z + (pose.z - release.z) * u });
+      const a = at(t * (1 - left)), b = at(1 - t * left);
+      batch.band({ ...a, y }, { ...a, y: y + 0.08 }, 0.1, { ...b, y }, { ...b, y: y + 0.08 }, left, AMETHYST, 1, true);
+    }
+  }
+  for (const area of world.areas) {
+    if (area.kind !== "rift-step") continue;
+    const left = area.remaining / area.duration;
+    arc(batch, area, area.shape.radius, AMETHYST, { left });
+    rift(batch, area, 0.55 + left);
+    arc(batch, area, 0.3 + left * 1.2, PEARL, { width: 0.08, y: 0.22 });
+  }
+  for (const area of bursts) {
+    const left = area.life / 0.32;
+    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
+    batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
   }
 }
 
@@ -250,13 +290,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     }),
     bus.on("vault:dodge:start", () => { release = null; }),
     bus.on("vault:area:burst", (area) => {
-      if (area.team !== "hero" || !["earthsplitter", "reprisal", "cleave"].includes(area.kind)) return;
+      const style = STYLES[FIELD_STYLES[area.kind]];
+      if (area.team !== "hero" || !style) return;
       bursts.push({ ...area, life: 0.32 });
       if (!enabled) return;
       for (const { ahead, side } of strikeSpots(area.shape, 12, random)) {
         const at = { x: area.x + area.dx * ahead + area.dz * side, y: 0.14, z: area.z + area.dz * ahead - area.dx * side };
-        particles.emit(STYLES.warden.dust, { ...at, count: 1 });
-        particles.emit(STYLES.warden.chips, { ...at, count: 2 });
+        particles.emit(style.dust, { ...at, count: 1 });
+        particles.emit(style.chips ?? style.sparks, { ...at, count: 2 });
       }
     }),
     on("vault:attack:start", ({ attackerId, classId }) => {
@@ -309,7 +350,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.flight[kind === "ranger" ? "ranger" : "arcanist"], at);
       if (kind !== "ranger" && random() < 0.4) particles.emit(STYLES.flight.smoke, at);
     }),
-    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind }) => {
+    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, attack, overTime }) => {
       // Knockback has already moved the actor; the pose is where the player sees it being hit.
       const seen = poseOf(targetId) ?? { x, z };
       if (targetId === "hero") {
@@ -320,7 +361,11 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         for (const style of Object.values(STYLES.hero)) particles.emit(style, at);
         return;
       }
-      const style = STYLES[projectileKind] ?? STYLES.warden;
+      const style = STYLES[projectileKind ?? FIELD_STYLES[attack]] ?? STYLES.warden;
+      if (overTime && !killing) {
+        particles.emit(style.sparks, { x: seen.x, y: 1.1, z: seen.z, count: 5 });
+        return;
+      }
       const size = sizeOf(targetId);
       const boss = Boolean(actorOf(targetId)?.boss);
       const scale = (boss ? 1.45 : 1) * (killing ? 1.3 : 1);
@@ -424,6 +469,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const cast = world.skills.casting;
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
+        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;

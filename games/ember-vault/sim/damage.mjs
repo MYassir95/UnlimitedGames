@@ -52,7 +52,7 @@ export function connectDamage(world) {
         zone.arenaLocked = false;
       }
     }),
-    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, direction, projectileKind, basic, overTime = false, depth = 0 }) => {
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, attack, direction, projectileKind, basic, overTime = false, depth = 0 }) => {
       const target = actors.get(targetId);
       if (!target) return;
       const killing = target.hp <= 0;
@@ -67,7 +67,7 @@ export function connectDamage(world) {
       const braced = target.boss && isAttacking(enemyAttacks.get(targetId));
       if (direction && !overTime && targetId !== "hero" && !braced) knockback(target, direction, world.move);
       bus.emit("vault:impact", { targetId, attackerId, amount, x: target.x, z: target.z,
-        killing, direction, projectileKind, overTime, depth });
+        killing, attack, direction, projectileKind, overTime, depth });
       if (targetId !== "hero" && killing) bus.emit("vault:enemy:death", { id: target.id, x: target.x, z: target.z });
     }),
   ];

@@ -4,6 +4,8 @@ import { createSession } from "../session.mjs";
 import { STEP } from "./world.mjs";
 import { play, record, room } from "./fixtures.mjs";
 import { SKILLS } from "./skills.mjs";
+import { insideArena } from "../zone.mjs";
+import { canStandInZone } from "../combat.mjs";
 
 const ahead = { x: 8, z: 12 };
 
@@ -182,6 +184,42 @@ test("Last Bastion reduces damage for six seconds and answers each direct blow, 
   hit(false);
   assert.equal(world.hero.hp, 56.5);
   assert.equal(world.areas.length, 0);
+});
+
+test("Rift Step bursts at departure, not arrival, and stops short of pits", () => {
+  const world = practice("arcanist", 9);
+  const far = another(world, 8, 13);
+  cast(world, "skill1", { x: 8, z: 24 });
+  assert.equal(world.hero.z, 13);
+  play(world, 29);
+  assert.equal(world.enemies[0].hp, 100);
+  play(world, 5);
+  assert.equal(world.enemies[0].hp, 100 - world.stats.damage * 1.8);
+  assert.equal(far.hp, 100);
+  const pit = practice("arcanist");
+  pit.floor.layers[0].data[5 * pit.floor.width + 4] = 0;
+  cast(pit, "skill1");
+  assert.ok(pit.hero.z < 10 && canStandInZone(pit.floor, pit.hero.x, pit.hero.z));
+});
+
+test("Rift Step cannot cut across the edge of an unsealed arena or leave a sealed one", () => {
+  const world = practice("arcanist");
+  const sealed = record(world, "arena:sealed");
+  Object.assign(world.hero, { x: 23.5, z: 22.4 });
+  world.zone.boss.timer = 20;
+  const beyond = { x: 29, z: 22.4 };
+  cast(world, "skill1", beyond);
+  assert.ok(world.hero.x > 26 && insideArena(world.floor, world.hero));
+  assert.equal(world.zone.arenaLocked, true);
+  play(world, 245);
+  cast(world, "skill1", beyond);
+  assert.ok(insideArena(world.floor, world.hero));
+  assert.equal(sealed.length, 1);
+  world.statuses.apply("hero", { kind: "root", duration: 1 });
+  const refused = record(world, "skill:refused");
+  delete world.skills.cooldowns.skill1;
+  world.update(STEP, { skill: "skill1" });
+  assert.equal(refused[0].reason, "root");
 });
 
 test("partial stagger fades after a lull and an elite needs two bashes", () => {

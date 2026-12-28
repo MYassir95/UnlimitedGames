@@ -60,17 +60,17 @@ export function createPresentation({ session, view }) {
   bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
   bus.on("vault:skill:cast", ({ classId }) => {
-    if (classId !== "arcanist") audio.play(classId === "ranger" ? "draw" : "swing", { rate: 0.85 });
+    audio.play({ arcanist: "ward", ranger: "draw", warden: "swing" }[classId], { rate: 0.85, gain: 0.65 });
   });
   bus.on("vault:skill:land", ({ classId, skill, slot, aim }) => {
     const power = { skill1: 1, skill2: 1.35, ultimate: 1.8 }[slot];
     if (preferences.highEffects) director.push(aim, 2.3 * power);
-    if (skill !== "fan-of-arrows") audio.play({ warden: "hit", ranger: "bow", arcanist: "cast" }[classId],
-      { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
-    if (slot === "ultimate") audio.play("seal", { rate: 1.2, gain: 0.6 });
+    const cue = { earthsplitter: "slam", "last-bastion": "laststand" }[skill]
+      ?? { warden: "hit", ranger: "bow", arcanist: "cast" }[classId];
+    if (skill !== "fan-of-arrows") audio.play(cue, { rate: 1.05 - 0.18 * power, gain: 0.8 * power });
   });
   bus.on("vault:area:burst", ({ kind, x, z }) => {
-    const cue = { reprisal: "hit", "hollow-star": "bolthit", "rift-step": "cast", snare: "arrowhit" }[kind];
+    const cue = { reprisal: "hit", "hollow-star": "shatter", "rift-step": "bolthit", snare: "arrowhit" }[kind];
     if (cue) audio.play(cue, { at: { x, z }, rate: 0.76 });
   });
   bus.on("vault:item", () => audio.play("item"));
