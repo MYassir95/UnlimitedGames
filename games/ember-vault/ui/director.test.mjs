@@ -85,6 +85,19 @@ test("a scene can be cut short, but not by the blow that was already on its way"
   assert.equal(director.scene, null);
 });
 
+test("the phase close-up holds both fighters, can be skipped and is absent with reduced motion", () => {
+  for (const still of [false, true]) {
+    const { director, run } = setUp({ still });
+    director.stage("phase", { x: 6, z: 0 }, { guardian: "gatekeeper", floor: 1 });
+    run(0.3);
+    assert.equal(director.pace, still ? 1 : 0);
+    director.skip();
+    run(0.35);
+    assert.equal(director.scene, null);
+    assert.equal(director.pace, 1);
+  }
+});
+
 test("a victory is slow for a moment and the camera glides, never cuts", () => {
   const { camera, director, run } = setUp(), { arrive, stay, leave } = SCENES.triumph;
   director.stage("triumph", { x: 2, z: 0 });

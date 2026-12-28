@@ -2,7 +2,7 @@ import { createAudioSystem } from "../../template/src/audio/index.js";
 import { createAssetLoader } from "../../template/src/core/assets.js";
 import { cameraGroundBasis } from "../../template/src/graphics/camera.js";
 import { FALL_LANDS } from "./effects.mjs";
-import { clipsOf, CUES, filesOf, LOOP_START, LOOPS, PLACES, SHARED_FILES } from "./sound-library.mjs";
+import { AREA_SOUNDS, clipsOf, CUES, filesOf, FOE_SOUNDS, LOOP_START, LOOPS, PLACES, SHARED_FILES, SKILL_SOUNDS } from "./sound-library.mjs";
 
 export const AUDIO_DEFAULTS = Object.freeze({ musicVolume: 0.8, effectsVolume: 0.8, muted: false });
 export const VOICE_LIMIT = 24;
@@ -34,6 +34,8 @@ export function findOnset(buffer) {
 
 /** A trap is heard from this many metres away. */
 const TRAP_RANGE = 15;
+/** Every guardian turns with the same roar, from a body of its own size. */
+const TURN_RATES = { "hollow-king": 1.14, "vault-heart": 0.84 };
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const level = (value, fallback) => Number.isFinite(value) ? clamp(value) : fallback;
 
@@ -191,6 +193,8 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return actor?.boss ? 0.8 : actor?.elite ? 0.9 : 1;
   };
 
+  const playOwn = ([cue, gain, rate], at, id) => play(cue, { at, gain, rate: rate * pitchOf(id) });
+
   /** Several traps may move in one step. Only the nearest is heard, and none from another room. */
   function hearTrap(cue, points) {
     for (const at of points) {
@@ -208,17 +212,21 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (!warned) console.warn("Some sound is unavailable; the game continues without it.", error);
       warned = true;
     }),
-    bus.on("vault:attack:start", ({ attackerId, classId, boss }) => {
+    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, x, z }) => {
       if (attackerId === "hero") {
         if (classId === "warden") play("swing");
         else if (classId === "ranger") play("draw");
         return;
       }
-      play(boss ? "bosswindup" : "windup", { at: seenAt(attackerId), rate: boss ? 1 : pitchOf(attackerId) });
+      // What lies on the ground after its owner has fallen warns from where it lies.
+      const at = seenAt(attackerId, { x, z }), own = boss ? null : FOE_SOUNDS[attack]?.start;
+      if (own) playOwn(own, at, attackerId);
+      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId) });
     }),
-    bus.on("vault:attack:strike", ({ attackerId, boss, area }) => {
-      const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite);
+    bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
+      const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite), own = FOE_SOUNDS[attack];
       if (boss) play("slam", { at });
+      else if (own) { if (own.strike) playOwn(own.strike, at, attackerId); }
       else if (elite) play("slam", { at, gain: 0.5, rate: 1.25 });
       else play("swing", { at, rate: 0.85 });
     }),
@@ -232,7 +240,22 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:last-stand", () => play("laststand")),
     bus.on("vault:skill:refused", () => play("refuse")),
     bus.on("vault:zone:entered", () => play("arrive", { delay: 0.25 })),
-    bus.on("vault:projectile:spawn", ({ kind }) => play(kind === "ranger" ? "bow" : "cast")),
+    bus.on("vault:projectile:spawn", ({ kind, charge, attack, team, x, z }) => {
+      if (team === "enemy") {
+        play(kind === "ranger" ? "bow" : "cast", { at: { x, z }, rate: 0.9 });
+        return;
+      }
+      // The arrows of a skill leave with the sound of the skill.
+      if (!SKILL_SOUNDS[attack]) play(charge === 1 ? "loose" : kind === "ranger" ? "bow" : "cast");
+    }),
+    ...["cast", "land"].map((moment) => bus.on(`vault:skill:${moment}`, ({ skill }) => {
+      const cue = SKILL_SOUNDS[skill]?.[moment];
+      if (cue) play(cue);
+    })),
+    ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z }) => {
+      const cue = AREA_SOUNDS[kind]?.[moment];
+      if (cue) play(cue, { at: { x, z } });
+    })),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind }) => {
       if (targetId === "hero") {
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });
@@ -253,6 +276,9 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") play("levelup", { delay: 0.2 }); }),
     bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" ? "wake" : "unseal", { at: { x, z } })),
     bus.on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
+    bus.on("vault:enemy:block", ({ ward, x, z }) => play(ward ? "shatter" : "clang", { at: { x, z } })),
+    bus.on("vault:enemy:heal", ({ x, z }) => play("leech", { at: { x, z } })),
+    bus.on("vault:guardian:phase", ({ id }) => play("turn", { at: seenAt(id), rate: TURN_RATES[actorOf(id)?.kind] ?? 1 })),
     bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
     bus.on("vault:oath", () => play("oath")),
     bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { VOICE_LIMIT, createGameAudio, findOnset, readAudioSettings } from "./audio.mjs";
-import { CLIP_FILES, CUES, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { AREA_SOUNDS, CLIP_FILES, CUES, FOE_SOUNDS, LOOPS, PLACES, SHARED_FILES, filesOf } from "./sound-library.mjs";
+import { AFTERBURN, ENEMY_ATTACKS } from "./attacks.mjs";
+import { SKILLS } from "./sim/skills.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, stride: 0, death: 0 };
 const settle = async () => { for (let i = 0; i < 400; i += 1) await null; };
@@ -127,6 +129,24 @@ test("repeated sounds never use the same clip twice in a row, and a crowd stays 
   assert.ok(played.filter(({ playing }) => playing).length <= VOICE_LIMIT);
 });
 
+test("every skill and every area has a sound of its own, and a skill's arrows add none", async (t) => {
+  const { bus, start, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const own = [];
+  for (const { skill1, skill2, ultimate } of Object.values(SKILLS)) for (const { id } of [skill1, skill2, ultimate]) {
+    const [cue] = [...heard("vault:skill:land", { skill: id }), ...heard("vault:skill:cast", { skill: id })];
+    assert.ok(cue, id);
+    own.push(cue);
+  }
+  assert.equal(new Set(own).size, own.length);
+  for (const [kind, moments] of Object.entries(AREA_SOUNDS)) {
+    for (const [moment, cue] of Object.entries(moments)) assert.deepEqual(heard(`vault:area:${moment}`, { kind, x: 2, z: 0 }), [cue]);
+  }
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", attack: "fan-of-arrows" }), []);
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", charge: 1 }), ["loose"]);
+});
+
 test("dodging, guards, wards and the ground itself are heard", async (t) => {
   const { bus, start, cues, played, advance } = setup(t);
   await start();
@@ -139,6 +159,26 @@ test("dodging, guards, wards and the ground itself are heard", async (t) => {
   assert.deepEqual(heard("vault:ward:struck", { broken: false }), ["wardhit"]);
   assert.deepEqual(heard("vault:ward:struck", { broken: true }), ["shatter"]);
   assert.deepEqual(heard("vault:skill:refused"), ["refuse"]);
+});
+
+test("each kind of enemy warns in its own way, and an arrow is heard where it is shot", async (t) => {
+  const { bus, start, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const attacks = [...Object.values(ENEMY_ATTACKS).flatMap(({ attacks }) => attacks), AFTERBURN].map(({ id }) => id);
+  for (const [attack, { start: [warning], strike }] of Object.entries(FOE_SOUNDS)) {
+    assert.ok(attacks.includes(attack), attack);
+    assert.deepEqual(heard("vault:attack:start", { attackerId: "foe", attack }), [warning]);
+    assert.deepEqual(heard("vault:attack:strike", { attackerId: "foe", attack, area: { x: 3, z: 0 } }), strike ? [strike[0]] : []);
+  }
+  // The heart's own "burst" is a guardian's blow like any other.
+  assert.deepEqual(heard("vault:attack:strike", { attackerId: "boss", boss: true, attack: "burst", area: { x: 3, z: 0 } }), ["slam"]);
+  assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", team: "enemy", attack: "arrow", x: 6, z: 0 }), ["bow"]);
+  assert.notEqual(played[0].to.pan?.value ?? played[0].to.to.pan.value, 0);
+  assert.deepEqual(heard("vault:enemy:block", { id: "foe", ward: false, x: 3, z: 0 }), ["clang"]);
+  assert.deepEqual(heard("vault:enemy:block", { id: "foe", ward: true, x: 3, z: 0 }), ["shatter"]);
+  assert.deepEqual(heard("vault:enemy:heal", { id: "foe", amount: 4, x: 3, z: 0 }), ["leech"]);
+  assert.deepEqual(heard("vault:guardian:phase", { id: "boss", phase: 2, floor: 1 }), ["turn"]);
 });
 
 test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {

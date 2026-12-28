@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { CLASSES } from "./data.mjs";
 import { createSession } from "./session.mjs";
 import { STEP } from "./sim/world.mjs";
+import { playRun } from "./tools/runs.mjs";
 import { worldAt } from "./zone.mjs";
 
 function intentFor(world) {
@@ -41,4 +43,25 @@ test("a scripted player reaches the arena, defeats the guardian and resumes beyo
   assert.equal(session.world.hero.gold, first.hero.gold);
   assert.ok(session.meta.isUnlocked("item:fang"));
   assert.ok(session.meta.isUnlocked("subclass:arcanist"));
+});
+
+test("a hero who walks along a wall is not held by a corner the straight way only just touches", () => {
+  const goal = { x: 52, z: 64 };
+  for (const intent of [(step) => ({ walkTo: step ? null : goal }), () => ({ follow: true, cursor: goal })]) {
+    const session = createSession();
+    session.start({ classId: "warden", seed: "run-44", floor: 3 });
+    const { hero, enemies } = session.world;
+    for (const enemy of enemies) if (!enemy.boss) enemy.hp = 0;
+    Object.assign(hero, { x: 82.0384438838292, z: 65.59953821578704 });
+    for (let step = 0; step < 12 / STEP; step++) session.update(STEP, intent(step));
+    assert.ok(Math.hypot(hero.x - goal.x, hero.z - goal.z) < 1, `${hero.x}, ${hero.z}`);
+  }
+});
+
+test("a simulated player gets through whole runs, and one who reads the blows gets further", () => {
+  for (const { id } of CLASSES) {
+    const [careless, careful] = [0.3, 1].map((care) => playRun({ classId: id, seed: "check", care }));
+    assert.ok(!careless.stuck && !careful.stuck, id);
+    assert.ok(careful.floor > careless.floor, `${id}: floor ${careless.floor} and ${careful.floor}`);
+  }
 });

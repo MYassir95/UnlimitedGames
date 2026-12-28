@@ -7,7 +7,7 @@ import { smokeVault } from './browser/ember.mjs';
 import { acquireGameLock, gameLock } from './browser/lock.mjs';
 import { options } from './browser/options.mjs';
 import { createPage } from './browser/page.mjs';
-import { capture, shootVault, standIns } from './browser/shot.mjs';
+import { capture, shootVault } from './browser/shot.mjs';
 import { createServer } from './play.mjs';
 import { listGames } from './site.mjs';
 
@@ -15,7 +15,6 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const failures = path.join(root, '_browser', 'failures');
 
 async function visit(page, name, url, config) {
-  if (name === 'ember-vault' && config.game) await standIns(page);
   await page.open(url);
   if (name === 'ember-vault') return config.game ? shootVault(page, url, config) : smokeVault(page, url);
   // These examples only start drawing once the player starts the game.

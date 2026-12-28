@@ -80,6 +80,7 @@ export function createScreens({ session, controls, presentation, title, version 
   });
 
   return {
+    ease: settings.ease,
     showTitle,
     get screen() { return overlay.dataset.screen; },
     /** Escape and the controller's menu button: one step back from any screen, and the pause menu from the game. */

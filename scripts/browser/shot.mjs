@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { checkpoint, continueRun, prepare, quality, startRun, title, tree } from './ember.mjs';
-import { installFixtures } from './fixtures.mjs';
+import { skillSlots } from './options.mjs';
 import { homeMoments, shootHome, shootRun } from './interface.mjs';
 
 // Screens with nothing happening in them are taken at rest: no entrance half done, no camera on its way.
@@ -101,9 +101,49 @@ async function encounter(page, url, saved, moment, config) {
   if (moment === 'combat') await page.mouse('mouseReleased', 'left', 0);
 }
 
-/** Skills and offers the game lacks are stood in for, in its own shapes. See fixtures.mjs. */
-export function standIns(page) {
-  return page.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.endsWith('/ember-vault/')) (${installFixtures})();` });
+// Seconds after release. Include the impact, even for effects that leave the ground immediately.
+const phases = {
+  warden: [[0.08, 0.18], [0.03, 0.24], [1.32, 5.85]],
+  arcanist: [[0.2, 0.62], [0.85, 1.86], [1.4, 3.08]],
+  ranger: [[0.11, 0.3], [0.25, 0.6], [1.9, 4.08]],
+};
+
+async function skillShots(page, url, saved, config) {
+  if (!config.moments.some((m) => skillSlots.includes(m.split('-')[0]))) return;
+  // Keep the normal draw loop but freeze its timestamp. Only vaultTest.advance moves the fight,
+  // so even a slow software renderer catches the same step. Limited to this temporary profile.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => frame(() => draw(0));
+  ` });
+  for (const [index, slot] of skillSlots.entries()) {
+    const moments = config.moments.filter((m) => m.split('-')[0] === slot);
+    if (!moments.length) continue;
+    const staged = stageEncounter(saved, 'guardian');
+    const { player, zone } = staged.data;
+    player.focus = 100;
+    zone.arenaLocked = true;
+    zone.boss.timer = 0.45;
+    player.z = zone.boss.z - (config.classId === 'warden' ? 3 : 4.5);
+    for (const [i, enemy] of zone.enemies.slice(0, 2).entries()) {
+      Object.assign(enemy, { x: player.x + (i ? 1 : -1), z: player.z + 1.5 + i, timer: 0.5 });
+    }
+    await restore(page, url, staged, config);
+    const cast = await page.evaluate((skill, cursor) => {
+      window.vaultTest.advance(1 / 60, { skill, cursor });
+      return window.vaultTest.snapshot().hero.casting;
+    }, slot, { x: zone.boss.x, z: zone.boss.z });
+    if (!cast) throw new Error(`Could not cast ${slot}`);
+    const [middle, end] = phases[config.classId][index];
+    for (const moment of moments) {
+      const offset = moment.endsWith('-cast') ? -cast.duration * 0.36 : moment.endsWith('-end') ? end : middle;
+      await page.evaluate((time) => {
+        const test = window.vaultTest;
+        for (let i = 0; i < 600 && test.snapshot().time < time - 0.001; i++) test.advance(1 / 60);
+      }, 1 / 60 + cast.duration + offset);
+      await capture(page, config, moment);
+    }
+  }
 }
 
 export async function shootVault(page, url, config) {
@@ -135,4 +175,5 @@ export async function shootVault(page, url, config) {
     if (moments.includes(moment)) await encounter(page, url, saved, moment, config);
   }
   await shootRun(page, saved, config, { capture, restore: (staged, options) => restore(page, url, staged, config, options) });
+  await skillShots(page, url, saved, config);
 }

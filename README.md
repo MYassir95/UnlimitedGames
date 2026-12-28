@@ -60,6 +60,7 @@ npm run shot -- title preparation start tree combat guardian --class ranger
 npm run shot -- offer trader cooldown low-health death victory --size 1920x1080
 npm run shot -- combat --class arcanist --quality low --size 960x540 --camera 25,8,3 --frames 30
 npm run shot -- guardian --seed review --floor 3 --out _browser/arena.png
+npm run shot -- skill1-cast skill1 skill1-end skill2 ultimate --class ranger
 npm run shot -- --game arpg-3d-example --out _browser/examples
 ```
 
@@ -100,6 +101,9 @@ or a single PNG path. The command prints absolute paths.
   title and waits for the state it should lead to. Smoke tests only read the
   game's checkpoints.
 - Screens at rest are taken with reduced motion, so their picture is repeatable.
+- `skill1`, `skill2` and `ultimate` stage a full-Focus cast in the arena. Append
+  `-cast` or `-end` for the wind-up or final moments. The shot tool freezes the
+  draw clock for these moments and advances combat in fixed steps.
 - `--camera 25,8,3` turns 25 degrees, tilts up 8 degrees and zooms in three
   wheel steps from the default view. Use `--camera=-20,0,-2` for negative yaw.
 - `--frames N` saves N consecutive animation-frame intervals in milliseconds

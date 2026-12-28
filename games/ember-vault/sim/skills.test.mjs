@@ -24,7 +24,8 @@ test("class basics gain Focus on contact, misses and time grant none, kills and 
     play(world, 25);
     assert.equal(world.hero.focus, 0);
     world.update(STEP, { attackPressed: true, aim: { x: 0, z: 1 } });
-    play(world, 16);
+    // Include the Arcanist's longer recovery from the missed bolt and the enemy's hit stop.
+    play(world, 26);
     assert.equal(world.hero.focus, 6);
     world.hit({ targetId: "one", attackerId: "hero", amount: 100 });
     assert.equal(world.hero.focus, 10);

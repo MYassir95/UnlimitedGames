@@ -1,6 +1,6 @@
 import { createInput } from "../../../template/src/core/input.js";
 import { getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../../template/src/genres/arpg/index.js";
-import { createPointerControls, LAYOUTS } from "../controls.mjs";
+import { createPointerControls, LAYOUTS, SKILL_KEYS } from "../controls.mjs";
 import { createGamepad, withPad } from "./gamepad.mjs";
 import { menuActions, watchMenuKeys } from "./navigation.mjs";
 import { setPromptBindings, useDevice, usingPad, watchKeyboard } from "./prompts.mjs";
@@ -17,7 +17,7 @@ export function createGameInput({ canvas, view, camera, director, session, playi
   function release() {
     pointer.release();
     click = null;
-    if (session.world) session.world.controls.bufferedAttack = false;
+    if (session.world) Object.assign(session.world.controls, { bufferedAttack: false, bufferedSkill: null });
   }
 
   function setLayout(layout) {
@@ -89,7 +89,7 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     }
     // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
     if (event.code === "Space" && playing()) document.activeElement?.blur();
-    if (event.code === "KeyR" && playing()) resetCamera();
+    if (event.code === "KeyC" && playing()) resetCamera();
   });
 
   function read() {
@@ -106,6 +106,7 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     if (holdGround || !(target?.hp > 0)) pointer.dropEnemy();
     const intent = { ...click, move: getPlayerMovement(input, camera.yaw), cursor: cursorGround,
       attackPressed, attack, holdGround, dodge: input.wasActionPressed("dodge"),
+      skill: Object.keys(SKILL_KEYS).find((slot) => input.wasActionPressed(slot)),
       follow: pointer.walking, holdingEnemy: pointer.holdingEnemy };
     click = null;
     return usingPad() ? pad.steer(intent, { yaw: camera.yaw, hero: world.hero, facing: world.aim }) : intent;

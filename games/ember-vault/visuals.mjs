@@ -8,6 +8,14 @@ export function projectileHeight({ kind, range, remaining }) {
   return 1.05 + (kind === "ranger" ? 0.36 : 0.62) * (1 - t * t * (3 - 2 * t));
 }
 
+/** The light and the cloth of an elite, so that what it can do is seen before it is felt. */
+export const AFFIX_COLORS = {
+  swift: { light: "#d8efb0", cloth: "#6f7560" },
+  warded: { light: "#7fcfff", cloth: "#3f5f78" },
+  burning: { light: "#ff7a2c", cloth: "#a8411c" },
+  leeching: { light: "#ff2f52", cloth: "#5c1220" },
+};
+
 /**
  * A wind-up as drawn: `progress` reaches 1 when the blow starts to fall, `fill` when it lands.
  * The moment to dodge is always DODGE_CUE seconds before the blow: `cueIn` is the time left until then and `cued` is true
@@ -19,10 +27,11 @@ export function windupState(state) {
   if (!(state?.windup > 0)) return { active: false, progress: 0, fill: 0, lock: 0, locked: false, snap: 0, cueIn: 0, cued: false, flash: 0 };
   const { windup, attack } = state, locked = isCommitted(state), elapsed = attack.windup - windup;
   const cued = windup <= DODGE_CUE, fade = (since) => Math.min(1, Math.max(0, 1 - since / SNAP));
+  const release = PLAYER_IMPACT_DELAY + (attack.projectile?.flight ?? 0);
   return { active: true, fill: 1 - windup / attack.windup,
     locked, lock: locked ? 1 : elapsed / attack.track, snap: locked ? fade(elapsed - attack.track) : 0,
     cued, cueIn: Math.max(0, windup - DODGE_CUE), flash: cued ? fade(Math.min(DODGE_CUE - windup, elapsed - attack.track)) : 0,
-    progress: Math.min(1, 1 - (windup - PLAYER_IMPACT_DELAY) / (attack.windup - PLAYER_IMPACT_DELAY)) };
+    progress: Math.min(1, 1 - (windup - release) / (attack.windup - release)) };
 }
 
 /** Seconds a struck figure stays lit. */

@@ -46,6 +46,7 @@ test("a sealed chest waits to be opened, and is guarded by waves that rise from 
       step(session);
       const up = guards(session, event).filter((enemy) => enemy.wave === wave);
       assert.ok(up.length >= 3 && up.length <= 5, `${up.length} in wave ${wave + 1}`);
+      if (wave === 1) assert.ok(up.some((enemy) => enemy.kind === ["archer", "acolyte", "bearer"][floor - 1]));
       for (const enemy of up) {
         const cell = cellAt(enemy.x, enemy.z);
         assert.ok(!blocked(session.world.floor, cell.x, cell.y));
@@ -120,6 +121,8 @@ test("a champion sleeps until the hero comes near or strikes it, and guards some
     const { session, event, place } = at("champion", { floor }), log = heard(session, "vault:event:start", "vault:event:end");
     const [champion] = guards(session, event);
     assert.ok(champion.name && champion.champion && champion.asleep);
+    assert.equal(champion.affix, ["swift", "warded", "leeching"][floor - 1]);
+    assert.ok(champion.name.toLowerCase().includes(champion.affix));
     assert.ok(champion.maxHp > session.world.zone.enemies[0].maxHp * 5 && champion.maxHp < session.world.zone.boss.maxHp / 2);
     const [far] = [[10, 0], [-10, 0], [0, 10], [0, -10]].map(([x, z]) => ({ x: place.x + x, z: place.z + z }));
     goTo(session, far);

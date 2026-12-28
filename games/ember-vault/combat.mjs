@@ -14,19 +14,31 @@ export const DODGE = { duration: 0.32, invulnerable: 0.22, cooldown: 0.8, distan
  */
 export const DODGE_CUE = 0.4;
 
-export function advancePlayerAttack(state, dt) {
+export function advancePlayerAttack(state, dt, held = false) {
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.pending <= 0) return false;
+  if (state.draw) {
+    state.elapsed += dt;
+    state.charge = Math.min(1, Math.max(0, (state.elapsed - PLAYER_IMPACT_DELAY) / (state.draw - PLAYER_IMPACT_DELAY)));
+    if (state.charge > 1 - 1e-9) state.charge = 1;
+    if (held && state.charge < 1 && state.pending <= dt + 1e-9) {
+      state.pending = dt;
+      state.cooldown = 0.4 - PLAYER_IMPACT_DELAY + dt;
+      return false;
+    }
+    if (state.pending < dt + 1e-9) state.pending = dt;
+  }
   state.pending -= dt;
   if (state.pending > 0) return false;
   state.pending = 0;
   return true;
 }
 
-export function startPlayerAttack(state) {
+export function startPlayerAttack(state, draw) {
   if (state.cooldown > 0) return false;
   state.cooldown = 0.4;
   state.pending = PLAYER_IMPACT_DELAY;
+  if (draw) Object.assign(state, { draw, elapsed: 0, charge: 0 });
   return true;
 }
 
@@ -50,6 +62,7 @@ export function cancelPlayerAttack(state) {
   if (state.pending <= 0) return false;
   state.pending = 0;
   state.cooldown = 0;
+  if (state.draw) state.charge = state.elapsed = 0;
   return true;
 }
 
@@ -104,8 +117,8 @@ function aimArea(state, enemy, target) {
     if (distance > 0.001) { area.dx = x / distance; area.dz = z / distance; }
     if (atTarget) { area.x = target.x; area.z = target.z; }
   }
-  // The area stays with an enemy that is knocked back, until it leaps.
-  if (!atTarget && state.windup > PLAYER_IMPACT_DELAY) { area.x = enemy.x; area.z = enemy.z; }
+  // Once fixed, knockback cannot slide a warned blow back over a fleeing hero.
+  if (!atTarget && state.windup > PLAYER_IMPACT_DELAY && !isCommitted(state)) { area.x = enemy.x; area.z = enemy.z; }
 }
 
 function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
@@ -124,10 +137,11 @@ function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
 export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.windup > 0) {
-    state.windup = Math.max(0, state.windup - dt);
+    state.windup = state.windup <= dt + 1e-9 ? 0 : state.windup - dt;
+    if (Math.abs(state.windup - DODGE_CUE) < 1e-9) state.windup = DODGE_CUE;
     aimArea(state, enemy, target);
     if (state.windup === 0) { state.recovery = state.attack.recovery; return "impact"; }
-    if (state.windup > PLAYER_IMPACT_DELAY || state.animated) return null;
+    if (state.windup > PLAYER_IMPACT_DELAY + (state.attack.projectile?.flight ?? 0) + 1e-9 || state.animated) return null;
     state.animated = true;
     const { leap } = state.attack;
     state.leap = leap === "target" ? Math.hypot(state.area.x - enemy.x, state.area.z - enemy.z) : leap ?? 0;
@@ -142,16 +156,22 @@ export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, can
     return null;
   }
   if (!canStart || state.cooldown > 0) return null;
+  const index = nextAttackIndex(state, attacks, enemy, target);
+  if (index < 0) return null;
+  state.last = index;
+  beginEnemyAttack(state, attacks[index], enemy, target);
+  return "start";
+}
+
+export function nextAttackIndex(state, attacks, enemy, target) {
   const distance = Math.hypot(target.x - enemy.x, target.z - enemy.z);
   // Attacks come round in a fixed order, skipping those that do not suit the distance, so they can be learnt.
   for (let i = 1; i <= attacks.length; i++) {
     const index = (state.last + i) % attacks.length, attack = attacks[index];
     if (distance < (attack.from ?? 0) || distance > attack.reach) continue;
-    state.last = index;
-    beginEnemyAttack(state, attack, enemy, target);
-    return "start";
+    return index;
   }
-  return null;
+  return -1;
 }
 
 /** How far a leaping enemy moves in this step, so that it arrives as the blow lands. */
@@ -192,6 +212,8 @@ export function canStandInZone(zone, x, z, arenaBound = false) {
 }
 
 export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
+  const sealed = arenaLocked && projectile.team === "hero";
+  if (sealed && !insideArena(zone, projectile)) return { type: "wall" };
   const distance = Math.min(projectile.speed * dt, projectile.remaining);
   const steps = Math.max(1, Math.ceil(distance / 0.08));
   for (let i = 0; i < steps; i++) {
@@ -199,9 +221,10 @@ export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
     projectile.x += projectile.dx * step;
     projectile.z += projectile.dz * step;
     projectile.remaining -= step;
-    if (floorField(zone, projectile.x, projectile.z) < 0.5) return { type: "wall" };
-    const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked)
-      && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7));
+    if (floorField(zone, projectile.x, projectile.z) < 0.5 || (sealed && !insideArena(zone, projectile))) return { type: "wall" };
+    const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked) && !projectile.contacts?.includes(enemy.id)
+      && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7)
+      && (!sealed || insideArena(zone, enemy)) && clearLine(zone, projectile, enemy));
     if (target) return { type: "hit", target };
   }
   return projectile.remaining <= 1e-8 ? { type: "expired" } : null;

@@ -14,6 +14,8 @@
 .cinema-name b { font-family: var(--display); font-weight: 400; font-size: clamp(2.6rem, 8.5vh, 6rem); line-height: 1; color: var(--bone); letter-spacing: .02em; text-shadow: 0 0 2.4rem #000, 0 2px 6px #000; }
 .cinema-name small { font-size: 1rem; letter-spacing: .06em; color: #e2d6c0; text-shadow: 0 0 1rem #000, 0 1px 3px #000; }
 [data-scene="guardian"] .cinema-name { animation: named 2s 1.05s both; }
+[data-scene="phase"] .cinema-name { animation: named 1s both; }
+[data-scene="phase"] .cinema-name b { color: #ffd9a0; font-size: 4.6vh; }
 @keyframes named { from { opacity: 0; letter-spacing: .12em; } 22% { opacity: 1; } 74% { opacity: 1; } to { opacity: 0; letter-spacing: 0; } }
 #hud { transition: opacity .3s; }
 [data-scene="guardian"] #hud, [data-scene="triumph"] #hud, [data-scene="defeat"] #hud { opacity: 0; }

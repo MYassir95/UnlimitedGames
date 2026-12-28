@@ -122,6 +122,24 @@ test("resolution returns to full when fewer pixels do not help, and does not kee
   assert.equal(play(pacer, () => 30, 20), 0);
 });
 
+test("only a machine that keeps crawling is overwhelmed by the picture", () => {
+  const steady = createPacer(), capped = createPacer(), slow = createPacer(), slowest = createPacer(), soft = createPacer();
+  play(steady, () => 1000 / 60, 60);
+  play(capped, () => 1000 / 30, 60);
+  play(soft, (scale) => 45 * scale * scale, 60);
+  for (const pacer of [steady, capped, soft]) assert.equal(pacer.overwhelmed, false);
+  play(slow, () => 50, 5);
+  assert.equal(slow.overwhelmed, false);
+  play(slow, () => 50, 10);
+  play(slowest, () => 1700, 12);
+  for (const pacer of [slow, slowest]) assert.equal(pacer.overwhelmed, true);
+  slow.reset();
+  assert.equal(slow.overwhelmed, false);
+  // A tab left and found again, however often, is not a slow machine.
+  for (let i = 0; i < 20; i++) { steady.frame(60000); play(steady, () => 1000 / 60, 3); }
+  assert.equal(steady.overwhelmed, false);
+});
+
 test("a new zone tries one step sharper, once", () => {
   const pacer = createPacer(), cost = (scale) => Math.max(1000 / 60, 28 * scale * scale);
   play(pacer, cost, 10);

@@ -1,14 +1,16 @@
+import { insideArena, worldAt } from "../zone.mjs";
 import { aimDirection, selectAimedTarget } from "../aim.mjs";
 import { advanceDodge, advancePlayerAttack, cancelPlayerAttack, DODGE, isDodging, moveFar,
   requestDodge, startDodge, startPlayerAttack } from "../combat.mjs";
-import { insideArena } from "../zone.mjs";
+import { sealArena, travelHero } from "./skills/targeting.mjs";
 
 export function createControlState() {
-  return { path: [], targetId: null, routeTimer: 0, bufferedAttack: false };
+  return { path: [], targetId: null, routeTimer: 0, bufferedAttack: false, bufferedSkill: null };
 }
 
 function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies) {
-  return selectAimedTarget(floor, hero, aim, candidates, stats.range, zone.arenaLocked);
+  const targets = zone.arenaLocked ? candidates.filter((enemy) => insideArena(floor, enemy)) : candidates;
+  return selectAimedTarget(floor, hero, aim, targets, stats.range, zone.arenaLocked);
 }
 
 function aimAndRoute(world, dt, intent) {
@@ -37,6 +39,15 @@ function aimAndRoute(world, dt, intent) {
   }
 }
 
+/** A straight way can graze a corner that a single step cannot pass. Back to the middle of the cell, and round it. */
+function goRound({ controls, hero, navigation, velocity }) {
+  const goal = controls.path.at(-1), middle = worldAt(navigation.cellOf(hero)), way = navigation.routeTo(goal);
+  if (!way.length || Math.hypot(middle.x - hero.x, middle.z - hero.z) < 0.05) { controls.path = []; return; }
+  controls.path = [middle, ...way];
+  controls.routeTimer = 0.5;
+  velocity.x = velocity.z = 0;
+}
+
 function moveHero(world, dt, intent, toCursor) {
   const { controls, hero, velocity, dodge, zone, stats, move } = world;
   let { x: dx, z: dz } = intent.move ?? { x: 0, z: 0 };
@@ -44,6 +55,7 @@ function moveHero(world, dt, intent, toCursor) {
   if (intent.dodge && speed > 0) requestDodge(dodge);
   if (speed > 0 && world.skills.canDodge() && startDodge(dodge, dx || dz ? { x: dx, z: dz } : toCursor)) {
     world.skills.cancel("dodge");
+    world.skills.dash = null;
     // An unlanded blow gives back its cooldown. A landed one only loses its follow-through.
     cancelPlayerAttack(world.playerAttack);
     controls.path = [];
@@ -62,8 +74,16 @@ function moveHero(world, dt, intent, toCursor) {
   velocity.x += (dx * speed - velocity.x) * response;
   velocity.z += (dz * speed - velocity.z) * response;
   const rolled = advanceDodge(dodge, dt);
+  const dash = world.skills.dash;
   if (!speed) {
+    world.skills.dash = null;
     velocity.x = velocity.z = 0;
+  } else if (dash) {
+    world.aim = dash.aim;
+    const step = Math.min(dash.remaining, dash.speed * dt);
+    travelHero(world, dash.aim, step);
+    dash.remaining -= step;
+    if (dash.remaining <= 1e-9) dash.remaining = 0;
   } else if (dodging) {
     velocity.x = dodge.dx * speed;
     velocity.z = dodge.dz * speed;
@@ -75,14 +95,11 @@ function moveHero(world, dt, intent, toCursor) {
       const step = Math.hypot(stepX, stepZ);
       if (step > distance && step > 0) { stepX *= distance / step; stepZ *= distance / step; }
     }
+    const { x, z } = hero;
     move(hero, stepX, stepZ, zone.arenaLocked);
+    if (controls.path.length && (stepX || stepZ) && hero.x === x && hero.z === z) goRound(world);
   }
-  if (!zone.bossDefeated && !zone.arenaLocked && insideArena(world.floor, hero)) {
-    zone.arenaLocked = true;
-    controls.path = [];
-    controls.routeTimer = 0;
-    world.bus.emit("vault:arena:sealed", { floor: world.floor.floor });
-  }
+  sealArena(world);
 }
 
 export function updateHero(world, dt, intent) {
@@ -92,16 +109,28 @@ export function updateHero(world, dt, intent) {
   const toCursor = world.aim;
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
-  if (advancePlayerAttack(playerAttack, dt)) world.skills.table.basic.land(world, { target: targetInReach(world) });
+  const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
+  if (advancePlayerAttack(playerAttack, dt, held)) {
+    world.skills.table.basic.land(world, { target: targetInReach(world), charge: playerAttack.charge });
+    if (playerAttack.draw) playerAttack.charge = playerAttack.elapsed = 0;
+  }
   world.skills.advance(dt);
+  if (intent.skill) controls.bufferedSkill = { slot: intent.skill, aim: toCursor,
+    cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z } };
   if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
-  if (world.skills.casting || (intent.skill && world.skills.cast(intent.skill, intent))) return;
-  if (!isDodging(world.dodge) && (intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
+  if (world.skills.casting || world.skills.dash || isDodging(world.dodge)) return;
+  const queued = controls.bufferedSkill;
+  if (queued && (!playerAttack.pending || world.skills.table[queued.slot]?.cancelBasic)) {
+    controls.bufferedSkill = null;
+    if (world.skills.cast(queued.slot, queued)) return;
+  }
+  if ((intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
-      startPlayerAttack(playerAttack);
+      startPlayerAttack(playerAttack, world.skills.table.basic.draw);
       controls.bufferedAttack = false;
-      world.bus.emit("vault:attack:start", { attackerId: "hero", classId: world.data.classId });
+      world.skills.table.basic.start?.(world);
+      world.bus.emit("vault:attack:start", { attackerId: "hero", classId: world.data.classId, chain: playerAttack.chain });
     } else if (!controls.path.length) controls.path = world.navigation.routeTo(world.actors.get(controls.targetId));
   }
 }

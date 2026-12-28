@@ -38,7 +38,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
   const preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
   const scenes = createSceneManager();
-  let run = makeRun(), state = null, world = null, message = "", saveTimer = 0, firstFloor = 1;
+  let run = makeRun(), state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false;
   const active = () => state?.status === "active";
   const maxFloors = () => meta.isUnlocked("floor:3") ? 3 : 2;
   const portal = () => active() && canUsePortal(world.zone, world.hero, world.floor);
@@ -113,6 +113,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       itemPool: itemPool(),
       loot: LOOT_VERSION,
       deeds: { evades: 0 },
+      elapsed: 0,
       floorNumber: 0,
       player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], oaths: [], gold: 0 },
       zone: null,
@@ -326,8 +327,30 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     } };
   }
 
+  /** A run that cannot be opened must not keep the player out of the game. It moves to a slot of its own. */
+  function restore() {
+    firstFloor = 1;
+    setAside = false;
+    // Read on its own, so that a fault in the permanent progress is never blamed on the run.
+    const progress = store.load("roguelike:meta");
+    if (progress) meta.restore(progress);
+    try {
+      return run.restore();
+    } catch (cause) {
+      console.warn("The unfinished run could not be opened.", cause);
+      store.save("roguelike:set-aside", store.load("roguelike:run"));
+      store.remove("roguelike:run");
+      run = makeRun();
+      state = world = null;
+      setAside = true;
+      return null;
+    }
+  }
+
   function update(dt, intent = {}) {
     if (!active()) return;
+    // Runs saved before their time was kept have none, rather than a wrong one.
+    if (world.data.elapsed !== undefined) world.data.elapsed += dt;
     const result = world.update(dt, intent);
     if (result === "dead") finish(false);
     if (result === "played") {
@@ -340,7 +363,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   return {
     bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
-    restore() { firstFloor = 1; return run.restore(); },
+    restore,
+    /** Whether the last restore found a run it could not open. */
+    get setAside() { return setAside; },
     get state() { return state; },
     get active() { return active(); },
     get world() { return world; },

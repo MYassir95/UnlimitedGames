@@ -194,7 +194,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
   let opened = null, begun = false;
   return {
     group, center,
-    update({ zone, hero, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
+    update({ zone, hero = null, staged, time, yaw, focus, pixels, hazardTime = time, eventStates = zone?.eventStates }) {
       if (zone?.offers) merchant.update(time, hero);
       for (const hazard of hazards) hazard.userData.update(hazardTime);
       abyss.position.set(focus.x, 0, focus.z);
@@ -226,7 +226,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
       if (portal.visible) {
         const grown = 1 - (1 - Math.min(1, (time - opened) / 0.9)) ** 3;
         portal.scale.set(0.3 + 0.7 * grown, Math.max(0.01, grown), 0.3 + 0.7 * grown);
-        portal.userData.update(time, yaw);
+        portal.userData.update(yaw, hero ?? focus);
         if (Math.hypot(center.x - focus.x, center.z - focus.z) < 26) lit = { position: portal.position, color: "#8db4bd" };
       }
       return lit;

@@ -19,7 +19,9 @@ function createEntry(shape, kind) {
 export function createStanding({ session, lesson }) {
   const { bus } = session;
   const silent = createEntry("crack", "silent"), next = createEntry("blade", "next"), shell = createEntry("shield", "good");
-  const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root);
+  const draw = createEntry("bow", "good");
+  draw.words("Piercing shot");
+  const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root, draw.root);
   let span = 1, clock = 0, brokenUntil = 0, statusesSeen = "";
 
   bus.on("vault:prepared", ({ duration }) => { span = duration; });
@@ -32,8 +34,15 @@ export function createStanding({ session, lesson }) {
     update(world, dt = 0) {
       clock += dt;
       const now = standingState(world, span);
-      silent.hidden(!now.silent);
-      if (now.silent) { silent.words("Extra damage silenced"); silent.left(String(now.silentLeft)); }
+      const charge = world.playerAttack.charge;
+      draw.hidden(!charge);
+      if (charge) draw.left(String(Math.round(charge * 100) / 100));
+      const shaken = world.zone.arenaLocked && world.bonuses.shaken;
+      silent.hidden(!now.silent && !shaken);
+      if (shaken || now.silent) {
+        silent.words(shaken ? "Shaken · −60% against guardian" : "Extra damage silenced");
+        silent.left(String(now.silentLeft));
+      }
       next.hidden(!now.next);
       if (now.next) { next.words(`Next hit +${now.next}%`); next.left(String(now.nextLeft)); next.state(now.silent ? "waiting" : null); }
       const broken = clock < brokenUntil;
@@ -47,7 +56,7 @@ export function createStanding({ session, lesson }) {
       const active = [...(statuses.active.get("hero")?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]);
       if (active.join() === statusesSeen) return;
       statusesSeen = active.join();
-      list.replaceChildren(silent.root, next.root, shell.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
+      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
     },
   };
 }
