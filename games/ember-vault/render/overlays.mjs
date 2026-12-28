@@ -76,7 +76,7 @@ export function warningGeometry(shape) {
 }
 
 /** Black-body heat from 0 (cold) through dull red and orange to 1 (yellow-hot). */
-const HEAT = /* glsl */`vec3 heatOf(float t) { t = clamp(t, 0.0, 1.25); return vec3(2.1 * t, 0.95 * pow(t, 2.7), 0.26 * pow(t, 5.0)); }`;
+export const HEAT = /* glsl */`vec3 heatOf(float t) { t = clamp(t, 0.0, 1.25); return vec3(2.1 * t, 0.95 * pow(t, 2.7), 0.26 * pow(t, 5.0)); }`;
 
 /**
  * The glow in post.mjs starts at a luminance of 1.1 and spreads over the figures standing in a warning, which turns
@@ -90,7 +90,7 @@ const DIM = /* glsl */`vec3 dimmed(vec3 light, float most) { return light * min(
  * conversion for the screen, where faint light would come out far too bright, so there the weight is applied last.
  * Strong light also covers more of the stone there, or it would bleach to the colour of pale paving.
  */
-const WEIGHTED = /* glsl */`
+export const WEIGHTED = /* glsl */`
     #ifdef TONE_MAPPING
       gl_FragColor.a = max(gl_FragColor.a, min(0.95, gl_FragColor.a + 0.55 * dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
     #endif
@@ -124,7 +124,7 @@ vec2 gapsAt(vec2 p) {
   return max(gaps, vec2(0.8 * (1.0 - smoothstep(0.008, 0.034, split)), 0.7 * (1.0 - smoothstep(0.0, 0.12, split))));
 }`;
 
-const GROUND = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
+export const GROUND = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
   // Heat adds light, alpha only takes light away, so the stone's own detail stays visible in the scorched part.
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 

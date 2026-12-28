@@ -10,7 +10,8 @@ import { FIGURES } from "./figures.mjs";
 import { createOverlays } from "./overlays.mjs";
 import { createPacer, screenInterval } from "./pacing.mjs";
 import { createPost } from "./post.mjs";
-import { createArrow, createBolt } from "./props.mjs";
+import { createArrow, createBolt, createFlames } from "./props.mjs";
+import { createScars } from "./scars.mjs";
 import { addSilhouette, markEnemy } from "./silhouette.mjs";
 import { createSky } from "./sky.mjs";
 
@@ -61,8 +62,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
   moon.shadow.normalBias = 0.035;
   moon.shadow.radius = 3;
   scene.add(moon, moon.target, hero, feature);
-  const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared), sky = createSky(shared);
-  scene.add(batch.object, overlays.object, sky.object);
+  const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared), scars = createScars({ shared, createArrow, createFlames }), sky = createSky(shared);
+  scene.add(scars.object, batch.object, overlays.object, sky.object);
   const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
   const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
@@ -196,7 +197,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
   });
 
   return {
-    ready, renderer,
+    ready, renderer, scars,
     get size() { return size; },
     /** The hero as last drawn: `steps` taken, and the held weapon through `reach`, `at` and `bow`. Null until it is on screen. */
     get hero() { return actors.get("hero") ?? null; },
@@ -223,6 +224,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     },
     enterZone(floor, seed) {
       current = { floor, seed };
+      scars.clear();
       if (pacer.enterZone()) fit();
       rebuild();
     },
@@ -260,6 +262,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
+      scars.update(time);
       overlays.update(seen, camera, zone ? [...enemyAttacks].map(([id, state]) => ({ ...state, boss: id === zone.boss.id })) : [], time, heroPose);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, staged, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
@@ -280,6 +283,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       post?.dispose();
       batch.dispose();
       overlays.dispose();
+      scars.dispose();
       sky.dispose();
       surroundings.dispose();
       renderer.dispose();

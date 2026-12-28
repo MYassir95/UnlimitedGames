@@ -56,6 +56,18 @@ test("what the player already does by themselves is not explained", () => {
   assert.equal(setUp(all("ultimate")).run(1, { ultimate: true, cast: new Set(["ultimate"]) }), null);
 });
 
+test("words that are no longer true go at once and come again another time", () => {
+  const { run, learnt } = setUp(all("ultimate"));
+  assert.equal(run(1, { ultimate: true }), "ultimate");
+  assert.equal(run(STEP, { ultimate: false }), null, "the Focus went into a smaller skill");
+  assert.deepEqual(learnt, []);
+  assert.equal(run(BREAK + 0.1, { ultimate: true }), "ultimate");
+});
+
+test("a guardian's first blow explains why it then shrugs off the hero's", () => {
+  assert.equal(setUp(all("shaken")).run(1, { shaken: true, guardian: true }), "shaken");
+});
+
 test("points wait for quiet", () => {
   const { run } = setUp(all("points"));
   assert.equal(run(5, { points: 1, fighting: true }), null);

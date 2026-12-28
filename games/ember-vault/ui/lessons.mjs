@@ -15,6 +15,7 @@ const WORDS = {
   },
   dodge: () => [el("b", {}, "The ground shows where a blow will land."), "Press ", prompt("dodge"), " as it falls to roll through unhurt and gain Focus."],
   silence: () => [el("b", {}, "That blow silenced your extra damage."), `Go ${SHAKEN} seconds without being hit and it returns.`],
+  shaken: () => [el("b", {}, "That blow left you shaken."), `For ${SHAKEN} seconds a guardian shrugs off most of what you do to it. Dodge first, then strike.`],
   hurt: () => [el("b", {}, "Health does not come back by itself."), "Some items restore it, and a fallen guardian gives a quarter."],
   ledge: () => [el("b", {}, "This ledge is giving way."), "It cracks before it drops. Stand clear, or leave an enemy on it."],
   blades: () => [el("b", {}, "Blades wait under these plates."), "They glow before they rise, for you and your enemies alike."],

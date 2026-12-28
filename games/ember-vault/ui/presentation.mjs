@@ -9,7 +9,7 @@ import { ROLL } from "../render/figures.mjs";
 import { planAlcoves } from "../render/scenery.mjs";
 import { createSmoothing } from "../render/smoothing.mjs";
 import { generateFloor } from "../rules.mjs";
-import { HIT_FLASH } from "../visuals.mjs";
+import { actorSize, HIT_FLASH } from "../visuals.mjs";
 import { worldAt } from "../zone.mjs";
 import { showDamageNumber } from "./damage-numbers.mjs";
 import { createDirector, inTheFight, PLAY_VIEW } from "./director.mjs";
@@ -91,6 +91,21 @@ export function createPresentation({ session, view }) {
     if (kind === "starfall") audio.play("cast", { at: { x, z }, rate: 1.25, gain: 0.55 });
     if (kind === "arrow-rain") audio.play("bow", { at: { x, z }, rate: 1.16, gain: 0.55 });
   });
+  // What the blows leave behind on the floor.
+  bus.on("vault:area:burst", (area) => view.scars.mark(area.kind, area, visualTime));
+  bus.on("vault:area:created", (area) => {
+    if (area.kind !== "burning-ground") return;
+    view.scars.mark(area.kind, area, visualTime);
+    view.scars.burn(area, visualTime);
+  });
+  bus.on("vault:area:tick", ({ kind, x, z, shape: { radius } }) => {
+    if (kind === "arrow-rain") view.scars.plant({ x, z, radius }, 7, visualTime);
+    if (kind !== "starfall") return;
+    const turn = Math.random() * Math.PI * 2, far = Math.random() * radius * 0.7;
+    view.scars.mark(kind, { x: x + Math.sin(turn) * far, z: z + Math.cos(turn) * far, shape: { type: "circle", radius: 1.1 } }, visualTime);
+  });
+  bus.on("vault:attack:strike", ({ attackerId, boss, area }) => { if (boss) view.scars.mark(attackerId, area, visualTime); });
+  bus.on("vault:enemy:death", ({ id, x, z }) => view.scars.mark("fallen", { x, z, shape: { type: "circle", radius: 0.85 * actorSize(actorOf(id)) } }, visualTime + 0.7));
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
   bus.on("vault:attack:start", ({ attackerId }) => {

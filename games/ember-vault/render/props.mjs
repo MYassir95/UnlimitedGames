@@ -82,7 +82,7 @@ export const OUTPUT = "#include <tonemapping_fragment>\n#include <colorspace_fra
 /** The colours of fire turned over: the same light, but blue where it was red. */
 const COLD = "vec3 cold(vec3 c) { return vec3(c.b * 0.55 + c.r * 0.06, c.g * 0.62 + c.r * 0.34, c.r); }";
 
-/** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. */
+/** Fires for every brazier in two draw calls: the flames themselves and the sparks they throw. A point may have a `scale` of its own. */
 export function createFlames(points, shared, { high, size = 1, power = 1, cold = false }) {
   const tint = cold ? "gl_FragColor.rgb = cold(gl_FragColor.rgb);" : "";
   const quad = new THREE.PlaneGeometry(size, size).translate(0, size / 2, 0);
@@ -91,16 +91,17 @@ export function createFlames(points, shared, { high, size = 1, power = 1, cold =
   flame.attributes.position = quad.attributes.position;
   flame.attributes.uv = quad.attributes.uv;
   flame.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p, i) => [p.x, p.y, p.z, i * 1.37])), 4));
+  flame.setAttribute("scale", new THREE.InstancedBufferAttribute(new Float32Array(points.map(({ scale = 1 }) => scale)), 1));
   flame.instanceCount = points.length;
   const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
     ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power } },
-    vertexShader: /* glsl */`attribute vec4 place; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
+    vertexShader: /* glsl */`attribute vec4 place; attribute float scale; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
         vec3 stands = (modelMatrix * vec4(place.xyz, 1.0)).xyz;
         vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(stands.xz - uFocus.xz));
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         up = normalize(mix(up, vec3(0.0, 1.0, 0.0), 0.55));
-        vec3 at = stands + right * position.x * 0.95 + up * position.y * 1.15;
+        vec3 at = stands + (right * position.x * 0.95 + up * position.y * 1.15) * scale;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
     fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime, uPower; ${NOISE}

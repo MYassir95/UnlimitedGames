@@ -77,6 +77,34 @@ const STYLES = {
     vent: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.2], spread: 0.6, size: [0.35, 1.1], life: [0.6, 1.2], lift: 2.2, jitter: 0.4, color: "#4a3f3a", opacity: 0.6 },
       bits: { ...sparks, count: 16, speed: [2, 7], spread: 0.7, life: [0.5, 1.1], size: [0.05, 0.016], gravity: 4, lift: 6, jitter: 0.6, color: "#ffc27a", cool: "#c2370e" } }),
   },
+  // What items and upgrades set off, whoever carries them.
+  fire: styled({
+    flash: { size: [0.34, 0.66], life: [0.12, 0.12], color: "#ffb066", opacity: 0.7 },
+    sparks: { ...sparks, count: 12, speed: [2, 8], lift: 3, gravity: 7 },
+    dust: { ...dust, speed: [0.8, 2.4], spread: 0.8, size: [0.35, 1.1], life: [0.5, 1.1], lift: 2, color: "#4a3f3a", opacity: 0.55 },
+    chips: { ...sparks, speed: [2, 7], spread: 0.9, life: [0.4, 0.95], size: [0.05, 0.014], gravity: 4, lift: 5, color: "#ffd08a", cool: "#c2370e" },
+    lick: { ...sparks, count: 1, speed: [0.2, 0.9], spread: 0.6, life: [0.35, 0.8], size: [0.034, 0.01], gravity: -1.5, lift: 1.6, jitter: 0.1, color: "#ffc27a", cool: "#c2370e" },
+    smoke: { ...dust, count: 1, speed: [0.2, 0.6], spread: 1, size: [0.2, 0.75], life: [0.7, 1.2], lift: 1.6, jitter: 0.3, color: "#3c3430", opacity: 0.38 },
+  }),
+  stone: styled({
+    flash: { size: [0.3, 0.55], life: [0.09, 0.09], color: "#e8dcc4", opacity: 0.5 },
+    sparks: { ...sparks, count: 7, speed: [3, 8] },
+    dust: { ...dust, speed: [1.4, 3.4], spread: 0.6, size: [0.34, 0.95], life: [0.45, 0.85], opacity: 0.7 },
+    chips: { ...chips, speed: [1.8, 4.6], size: [0.075, 0.06], lift: 3 },
+  }),
+  shade: styled({
+    flash: { size: [0.34, 0.62], life: [0.1, 0.1], color: "#b9aede", opacity: 0.6 },
+    sparks: { ...motes, count: 12, color: "#cfc6e8", cool: "#3f3560" },
+    dust: { ...dust, speed: [1, 3], spread: 1, size: [0.3, 0.95], life: [0.5, 0.95], lift: 0.6, color: "#2d2838", opacity: 0.75 },
+    chips: { ...motes, speed: [1.5, 5], life: [0.35, 0.8], size: [0.04, 0.01], lift: 1.4, color: "#cfc6e8", cool: "#3f3560" },
+    wisp: { ...dust, count: 1, speed: [0.1, 0.5], spread: 1.2, size: [0.24, 0.6], life: [0.35, 0.6], lift: 1.2, jitter: 0.22, color: "#2d2838", opacity: 0.6 },
+  }),
+  ash: styled({
+    flash: { size: [0.3, 0.6], life: [0.1, 0.1], color: "#c9bfb4", opacity: 0.5 },
+    sparks: { ...sparks, count: 6, speed: [2, 6], color: "#e8b98a" },
+    dust: { ...dust, speed: [1.8, 4.4], spread: 0.7, size: [0.45, 1.4], life: [0.7, 1.3], lift: 0.5, color: "#77716b", opacity: 0.8 },
+    chips: { form: "chip", solid: 1, speed: [1, 3.5], spread: 1.1, life: [0.8, 1.6], size: [0.045, 0.026], lift: 2, drag: 1.6, jitter: 0.3, color: "#3f3b38", opacity: 0.9 },
+  }),
   ...styled({
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
     fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
@@ -108,6 +136,12 @@ const EVENT = styled({
   wake: { ...sparks, count: 40, speed: [2, 6], spread: 3.2, life: [0.5, 1.1], size: [0.045, 0.014], gravity: 3, lift: 4, jitter: 0.5, color: "#ffe2a0", cool: "#a8641c" },
   ring: { ...dust, count: 18, speed: [3, 5.5], spread: 3.2, size: [0.35, 1.1], life: [0.5, 1], jitter: 0.4, color: "#a59a88", opacity: 0.7 },
 });
+/** Areas that give off something for as long as they are there. */
+const LINGERING = {
+  "burning-ground": { styles: [STYLES.fire.lick, STYLES.fire.smoke], spread: 0.95, high: 0.2 },
+  shade: { styles: [STYLES.shade.wisp], spread: 0.15, high: 1.4 },
+};
+const spotOf = ({ kind, x, z }) => `${kind} ${x} ${z}`;
 const MAX_STRIKE_SPOTS = 22;
 /** Traps farther from the hero than this are off the screen. */
 const TRAP_SEEN = 16;
@@ -121,8 +155,19 @@ const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
   "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
   snare: "ranger", "arrow-rain": "ranger",
+  "burning-ground": "fire", "fire-burst": "fire", shockwave: "stone", shade: "shade", "ash-burst": "ash",
 };
+/** The front an item's burst sends out: its colour, how wide it is drawn and how strong. */
+const FRONTS = {
+  "fire-burst": { color: [1, 0.62, 0.24], width: 0.42, opacity: 0.95 },
+  shockwave: { color: [0.86, 0.82, 0.72], width: 0.34, opacity: 0.7 },
+  shade: { color: [0.78, 0.72, 0.95], width: 0.2, opacity: 0.8 },
+  "ash-burst": { color: [0.62, 0.58, 0.54], width: 0.6, opacity: 0.75 },
+};
+const FLAME = [[1, 0.42, 0.1], [1, 0.74, 0.34]], SHADOW = [0.05, 0.04, 0.08];
 const TAU = Math.PI * 2;
+/** Seconds that a burst is seen for. */
+const BURST = 0.32;
 
 // No fill. The faint rim stays put while the brighter part counts down.
 function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width = 0.13, left = 1, opacity = 0.82 } = {}) {
@@ -229,7 +274,7 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
     arc(batch, area, 0.3 + left * 1.2, PEARL, { width: 0.08, y: 0.22 });
   }
   for (const area of bursts) {
-    const left = area.life / 0.32;
+    const left = area.life / BURST;
     if (area.kind === "starfall") {
       for (let i = 0; i < 8; i++) {
         const x = Math.sin(i * TAU / 8), z = Math.cos(i * TAU / 8);
@@ -305,10 +350,10 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
     trap(batch, at, 0.42 + (1 - left) ** 4, 0.14 + left + 6 * left * (1 - left), left * TAU, 1);
   }
   for (const area of bursts) {
-    const left = area.life / 0.32;
+    const left = area.life / BURST;
     if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
     if (area.kind === "arrow-rain") {
-      arrowRain(batch, { ...area, interval: 0.5 }, area.duration + 0.32 - area.life, left);
+      arrowRain(batch, { ...area, interval: 0.5 }, area.duration + BURST - area.life, left);
       arc(batch, area, area.shape.radius * (1 - left ** 3), SILVER, { opacity: left, width: 0.22 });
     }
   }
@@ -371,19 +416,11 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
       { yaw, span: cast?.skill === "last-bastion" ? TAU : 2.2, y: 0.9, width: dash ? 0.32 : 0.18 });
   }
   for (const area of bursts) {
-    const t = 1 - area.life / 0.32;
+    const t = 1 - area.life / BURST;
     if (area.kind === "earthsplitter") {
-      const point = (i, offset) => {
-        const along = area.shape.length * i / 22, side = 0.19 * Math.sin(i * 2) + offset;
-        return { x: area.x + along * area.dx + side * area.dz, y: 0.13, z: area.z + along * area.dz - side * area.dx };
-      };
       for (let i = 0; i < 22; i++) {
         const along = area.shape.length * (i + 0.5) / 22, side = 0.14 * Math.sin(i * 2);
         const x = area.x + along * area.dx + side * area.dz, z = area.z + along * area.dz - side * area.dx;
-        const opacity = 1 - t * t;
-        batch.band(point(i, -0.22), point(i, 0.22), opacity, point(i + 1, -0.22), point(i + 1, 0.22), opacity, STEEL, 1, true);
-        const branch = (i % 2 ? 1 : -1) * (0.8 + 0.22 * Math.sin(i * 5));
-        batch.band(point(i, 0), point(i + 0.6, 0), opacity, point(i + 0.9, branch), point(i + 1, branch), 0.2 * opacity, STEEL, 1, true);
         for (const s of [-1, 1]) batch.sprite(x + s * area.dz * t, 0.18 + Math.sin(t * Math.PI) * 0.48,
           z - s * area.dx * t, 0.11, 0.32, STEEL, 1 - t, 1, { x: s * area.dz, y: 1, z: -s * area.dx }, 2, i / 22, t);
       }
@@ -391,6 +428,30 @@ function drawWarden(batch, world, pose, cast, age, bursts) {
       const { shape, dx, dz } = area;
       arc(batch, area, shape.radius * (0.25 + 0.75 * (1 - (1 - t) ** 3)), STEEL, { yaw: Math.atan2(dx, dz),
         y: shape.angle ? 1 : 0.27, span: shape.angle, width: 0.22, opacity: 1 - t });
+    }
+  }
+}
+
+/** What items and upgrades leave in the world, drawn alike for every class. */
+function drawEffectsOfItems(batch, areas, bursts) {
+  for (const area of areas) {
+    if (area.kind !== "shade") continue;
+    // Whoever stood here a moment ago, thinning out until it bursts.
+    const left = area.remaining / area.duration, sway = Math.sin(area.remaining * 21) * 0.05;
+    batch.sprite(area.x + sway, 0.75, area.z, 0.34, 0.8, SHADOW, 0.35 + 0.4 * left, 1, UP);
+    batch.sprite(area.x + sway, 1.55, area.z, 0.17, 0.2, SHADOW, 0.5 + 0.4 * left, 1, UP);
+    arc(batch, area, 0.55 + left * (area.shape.radius - 0.55), FRONTS.shade.color, { width: 0.07, opacity: 0.55 });
+  }
+  for (const { kind, x, z, shape, life } of bursts) {
+    const front = FRONTS[kind];
+    if (!front) continue;
+    const left = life / BURST, reach = 1 - left ** 3;
+    arc(batch, { x, z }, shape.radius * (0.15 + 0.85 * reach), front.color, { width: front.width * (0.4 + 0.6 * left), opacity: front.opacity * left, y: 0.16 });
+    if (kind !== "fire-burst") continue;
+    batch.sprite(x, 0.7, z, shape.radius * 0.7 * (0.5 + 0.5 * reach), 1.7, FLAME[0], left * 0.8, 0, UP);
+    for (let i = 0; i < 9; i++) {
+      const turn = i * TAU / 9 + shape.radius, sin = Math.sin(turn), cos = Math.cos(turn), far = shape.radius * 0.72 * reach;
+      batch.sprite(x + sin * far, 0.3 + 0.7 * left, z + cos * far, 0.26 * left, 1.5 * left, FLAME[1], left, 0, { x: sin * 0.7, y: 1, z: cos * 0.7 });
     }
   }
 }
@@ -433,7 +494,7 @@ export function strikeSpots(shape, count, random = Math.random) {
 export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = Math.random }) {
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
-  const deaths = new Map(), risers = new Map();
+  const deaths = new Map(), risers = new Map(), patches = new Map();
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -488,10 +549,12 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       }
     }),
     bus.on("vault:dodge:start", () => { release = null; }),
+    on("vault:area:created", (area) => { if (LINGERING[area.kind]) patches.set(spotOf(area), { ...LINGERING[area.kind], x: area.x, z: area.z, radius: area.shape.radius, next: 0 }); }),
+    bus.on("vault:area:ended", (area) => patches.delete(spotOf(area))),
     bus.on("vault:area:burst", (area) => {
       const style = STYLES[FIELD_STYLES[area.kind]];
       if (area.team !== "hero" || !style) return;
-      bursts.push({ ...area, life: 0.32 });
+      bursts.push({ ...area, life: BURST });
       if (!enabled) return;
       for (const { ahead, side } of strikeSpots(area.shape, 12, random)) {
         const at = { x: area.x + area.dx * ahead + area.dz * side, y: 0.14, z: area.z + area.dz * ahead - area.dx * side };
@@ -623,6 +686,15 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     particles.emit(EVENT.haze, at);
   }
 
+  /** Sparks and smoke off what burns, and wisps off a shade. */
+  function updatePatch(patch, dt) {
+    patch.next -= dt;
+    if (patch.next > 0) return;
+    patch.next = 0.05;
+    const turn = random() * TAU, far = patch.radius * patch.spread * Math.sqrt(random());
+    for (const style of patch.styles) particles.emit(style, { x: patch.x + Math.sin(turn) * far, y: 0.2 + random() * patch.high, z: patch.z + Math.cos(turn) * far, direction: UP });
+  }
+
   function updateDeath(id, state) {
     const pose = poseOf(id);
     if (!pose || pose.death >= 1) { deaths.delete(id); return; }
@@ -697,6 +769,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (roll) updateRoll(dt);
       if (ascent && (ascent.age += dt) >= ascent.look.life) ascent = null;
       for (const [id, state] of risers) updateRiser(id, state, dt);
+      for (const patch of patches.values()) updatePatch(patch, dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
     render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {
@@ -704,11 +777,12 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       batch.begin(viewProjection);
       if (world?.hero.hp > 0) {
         const hero = poseOf("hero", alpha) ?? world.hero;
-        const cast = world.skills.casting;
+        const cast = world.skills.casting, own = bursts.filter(({ kind }) => !FRONTS[kind]);
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
-        if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
-        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
-        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, bursts, release);
+        if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, own);
+        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, own, alpha);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, own, release);
+        drawEffectsOfItems(batch, world.areas, bursts);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
@@ -719,8 +793,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const risen = ascent && poseOf("hero", alpha);
       if (risen) {
         const { warm, pale, up, life } = ascent.look, part = ascent.age / life, light = Math.min(1, part * 14) * (1 - part) ** 2;
-        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, warm, 0.5 * light, 0, up);
-        batch.sprite(risen.x, 2.8, risen.z, 0.2 - part * 0.12, 4.6, pale, 0.9 * light, 0, up);
+        // It often comes in the middle of a fight, so it stays thin enough to see an attack through it.
+        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, warm, 0.3 * light, 0, up);
+        batch.sprite(risen.x, 2.8, risen.z, 0.12 - part * 0.08, 4.6, pale, 0.6 * light, 0, up);
       }
       for (const projectile of projectiles) {
         const { kind, x, z, dx, dz } = projectile, y = projectileHeight(projectile);
@@ -740,6 +815,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       swing.clear();
       deaths.clear();
       risers.clear();
+      patches.clear();
       swinging = false;
       roll = ascent = null;
     },
