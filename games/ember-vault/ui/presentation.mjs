@@ -9,7 +9,7 @@ import { ROLL } from "../render/figures.mjs";
 import { planAlcoves } from "../render/scenery.mjs";
 import { createSmoothing } from "../render/smoothing.mjs";
 import { generateFloor } from "../rules.mjs";
-import { HIT_FLASH } from "../visuals.mjs";
+import { actorSize, HIT_FLASH } from "../visuals.mjs";
 import { worldAt } from "../zone.mjs";
 import { showDamageNumber } from "./damage-numbers.mjs";
 import { createDirector, inTheFight, PLAY_VIEW } from "./director.mjs";
@@ -17,6 +17,8 @@ import { createStage } from "./stage.mjs";
 
 /** How each guardian greets whoever steps into its arena, if not with a blow to the ground from overhead. */
 const ROARS = { "vault-heart": "pound" };
+/** When a guardian draws itself up in a staged moment, and how long that takes. Then it strikes the ground. */
+const DRAWN = { guardian: { from: 0.5, takes: 0.9 }, phase: { from: 0.05, takes: 0.4 } };
 
 export function createPresentation({ session, view }) {
   const { bus, preferences } = session;
@@ -61,12 +63,12 @@ export function createPresentation({ session, view }) {
   bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
   bus.on("vault:guardian:phase", ({ id, floor }) => {
     director.stage("phase", actorOf(id), { guardian: id, floor });
-    audio.play("bosswindup", { rate: 0.72 });
+    prepareRoar(actorOf(id));
   });
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
-    roar = director.scene ? { id: boss.id, swing: ROARS[boss.kind] ?? "smash", landed: false } : null;
+    prepareRoar(boss);
   });
   bus.on("vault:hazard:strike", ({ points }) => {
     const { hero } = session.world, near = Math.min(...points.map(({ x, z }) => Math.hypot(x - hero.x, z - hero.z)));
@@ -74,6 +76,27 @@ export function createPresentation({ session, view }) {
   });
   bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
+  bus.on("vault:projectile:spawn", ({ charge, dx, dz }) => {
+    if (charge === 1 && preferences.highEffects) director.push({ x: dx, z: dz }, 1.8);
+  });
+  bus.on("vault:skill:land", ({ slot, aim }) => {
+    if (preferences.highEffects) director.push(aim, { skill1: 2.3, skill2: 3.1, ultimate: 4.1 }[slot]);
+  });
+  // What the blows leave behind on the floor.
+  bus.on("vault:area:burst", (area) => view.scars.mark(area.kind, area, visualTime));
+  bus.on("vault:area:created", (area) => {
+    if (area.kind !== "burning-ground") return;
+    view.scars.mark(area.kind, area, visualTime);
+    view.scars.burn(area, visualTime);
+  });
+  bus.on("vault:area:tick", ({ kind, x, z, shape: { radius } }) => {
+    if (kind === "arrow-rain") view.scars.plant({ x, z, radius }, 7, visualTime);
+    if (kind !== "starfall") return;
+    const turn = Math.random() * Math.PI * 2, far = Math.random() * radius * 0.7;
+    view.scars.mark(kind, { x: x + Math.sin(turn) * far, z: z + Math.cos(turn) * far, shape: { type: "circle", radius: 1.1 } }, visualTime);
+  });
+  bus.on("vault:attack:strike", ({ attackerId, boss, attack, area }) => view.scars.mark(boss ? attackerId : attack, area, visualTime));
+  bus.on("vault:enemy:death", ({ id, x, z }) => view.scars.mark("fallen", { x, z, shape: { type: "circle", radius: 0.85 * actorSize(actorOf(id)) } }, visualTime + 0.7));
   bus.on("vault:item", () => audio.play("item"));
   bus.on("vault:outcome", ({ victory }) => { if (victory) audio.play("victory"); });
   bus.on("vault:attack:start", ({ attackerId }) => {
@@ -89,9 +112,18 @@ export function createPresentation({ session, view }) {
     }
     animations.get(targetId)?.trigger("hit");
     flashes.set(targetId, visualTime + HIT_FLASH);
-    if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
+    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? 0.2
       : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
-    showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? "taken" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
+  });
+
+  bus.on("vault:enemy:block", ({ id, ward }) => {
+    animations.get(id)?.trigger("hit");
+    if (preferences.highEffects) director.push({ x: -session.world.aim.x, z: -session.world.aim.z }, 1.2);
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf(id), kind: "blocked", text: ward ? "Warded" : "Blocked" });
+  });
+  bus.on("vault:enemy:heal", ({ id, amount }) => {
+    if (preferences.numbers !== false) showDamageNumber({ camera, view, target: actorOf(id), kind: "healed", text: `+${Math.ceil(amount)}` });
   });
 
   /**
@@ -113,15 +145,17 @@ export function createPresentation({ session, view }) {
     stage.show(shot, point);
   }
 
-  /** The guardian's greeting while the game is held: it draws up and strikes the ground. */
+  function prepareRoar({ id, kind }) { roar = director.scene ? { id, swing: ROARS[kind] ?? "smash", landed: false } : null; }
+
+  /** What a guardian does while the game is held for it, as it is met and as it turns: it draws up and strikes the ground. */
   function greet(dt) {
-    if (!roar || director.scene !== "guardian") return null;
-    const drawn = (director.clock - 0.5) / 0.9;
+    if (!roar || !DRAWN[director.scene]) return null;
+    const { from, takes } = DRAWN[director.scene], drawn = (director.clock - from) / takes;
     if (drawn < 1) return new Map([[roar.id, { swing: roar.swing, progress: Math.max(0, drawn) }]]);
     if (roar.landed === false) {
       roar.landed = 0;
       animations.get(roar.id).trigger("attack");
-      audio.play("bosswindup", { gain: 1.3, rate: 0.8 });
+      if (director.scene === "guardian") audio.play("bosswindup", { gain: 1.3, rate: 0.8 });
     }
     // The blow lands half-way through the swing, as it does in a fight.
     const before = roar.landed;
@@ -140,7 +174,7 @@ export function createPresentation({ session, view }) {
     smoothing.begin(camera.target, visualTime);
     framed = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     visualTime += paced || dt;
-    effects.update(paced || dt);
+    effects.update(paced || dt, threshold ? null : session.world);
     blast.update(paced || dt);
     shake.update(dt);
     for (const [id, until] of flashes) if (until <= visualTime) flashes.delete(id);
@@ -161,7 +195,7 @@ export function createPresentation({ session, view }) {
       animations.get(enemy.id).update({ x: enemy.x, z: enemy.z, yaw, dead: enemy.hp <= 0 }, step);
     }
     const met = director.scene === "guardian" && actorOf(roar.id);
-    const facing = met ? { x: met.x - hero.x, z: met.z - hero.z } : !dying && isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : aim;
+    const facing = met ? { x: met.x - hero.x, z: met.z - hero.z } : !dying && isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : session.world.skills.casting?.aim ?? aim;
     animations.get("hero").update({ x: hero.x, z: hero.z, yaw: Math.atan2(facing.x, facing.z), dead: dying }, step);
     const dx = hero.x - previous.x, dz = hero.z - previous.z, moved = Math.hypot(dx, dz) || 1;
     const cut = director.update(dt, { hero, aim: dying ? { x: 0, z: 0 } : aim, moved: { x: dx / moved, z: dz / moved }, foes: dying ? [] : inTheFight(session.world) });
@@ -181,8 +215,9 @@ export function createPresentation({ session, view }) {
     audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
       foes: world ? inTheFight(world) : [], health: world ? world.hero.hp / world.stats.health : 1,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
-    const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
-    const kick = threshold ? { x: 0, z: 0 } : director.offset, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
+    // Every tremble and push of the picture passes here, so this is where the player's choice counts.
+    const moved = director.still ? 0 : preferences.shake ?? 1, sway = preferences.highEffects && shake.trauma > 0 ? 0.15 * moved : 0;
+    const push = threshold ? 0 : moved, kick = { x: director.offset.x * push, z: director.offset.z * push }, now = { distance: camera.distance, pitch: camera.pitch, yaw: camera.yaw };
     camera.setTarget({ x: drawn.target.x + shake.offset.x * sway + kick.x, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway + kick.z });
     if (framed && !threshold) for (const key of ["distance", "pitch", "yaw"]) camera[key] = framed[key] + (now[key] - framed[key]) * drawn.alpha;
     const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
@@ -191,7 +226,9 @@ export function createPresentation({ session, view }) {
     view.render({ source: camera, data, time: drawn.time, hazardTime, alpha: drawn.alpha, flashes, animations, gestures, staged: !threshold && director.scene !== null, projectiles: shots, enemyAttacks: smoothing.attacks(enemyAttacks, drawn.alpha),
       dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
       blast: threshold ? null : blast,
-      drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
+      actionOf: (id, pose) => !threshold && !director.scene && effects.actionOf(session.world, id, pose, drawn.alpha),
+      drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height),
+        { world: threshold || director.scene ? null : session.world, alpha: drawn.alpha, projectiles: shots }) });
     camera.setTarget(target);
     Object.assign(camera, now);
   }
@@ -200,6 +237,8 @@ export function createPresentation({ session, view }) {
     camera, director, audio, begin, hold: smoothing.hold, pose, render,
     showHero,
     setQuality(high) { effects.setEnabled(high); view.setQuality(high); },
+    /** Whether high quality is too much for this machine. Never during a fight, because the change takes a moment. */
+    get overwhelmed() { return view.overwhelmed && (Boolean(threshold) || !session.active || !inTheFight(session.world).length); },
     dispose() { effects.dispose(); blast.dispose(); audio.dispose(); shake.dispose(); },
   };
 }

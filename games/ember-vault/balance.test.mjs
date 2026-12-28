@@ -1,67 +1,79 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CLASSES } from "./data.mjs";
-import { fight, isLegal, plain, search, tradeScore, veteran } from "./tools/builds.mjs";
+import { careless, fight, isLegal, plain, search, tradeScore, veteran } from "./tools/builds.mjs";
 
 const FLOORS = [1, 2, 3];
 
 /** The strongest builds that long searches found, which the short search below starts from. Renew them with tools/builds.mjs. */
 const STRONGEST = [
-  { floor: 1, classId: "warden", relic: "relic:primer",
-    nodes: ["force", "reach", "precision", "pursuit", "glass-cannon", "vigor"],
-    items: ["gallows", "cinder", "surcoat", "heart", "cord"] },
-  { floor: 2, classId: "warden", relic: "relic:feather",
-    nodes: ["force", "fury", "barbs", "cull", "vigor", "warden-guard"],
-    items: ["gallows", "cord", "hammer", "cinder", "heart", "tollknife", "bell", "hood", "fang", "dagger"] },
-  { floor: 3, classId: "warden", relic: "relic:feather",
-    nodes: ["force", "fury", "kindling", "reach", "precision", "haste", "warden-guard", "warden-weight", "vigor"],
-    items: ["tollknife", "surcoat", "cord", "mantle", "bramble", "gallows", "boots", "heart", "leech", "spurs", "bell", "stride"] },
+  { floor: 1, classId: "ranger", relic: "relic:nail", oaths: ["oath:glass"],
+    nodes: ["glass-cannon", "precision", "reach", "pursuit", "force"],
+    items: ["tollknife", "censer", "psalter", "surcoat"] },
+  { floor: 2, classId: "warden", relic: "relic:primer",
+    nodes: ["barbs", "warden-guard", "warden-weight", "cull", "warden-riposte", "vigor", "force", "bulwark", "fury"],
+    items: ["psalter", "cord", "gallows", "heart", "tollknife", "cinder", "censer", "hood", "dagger", "bowl", "fang", "pitch"] },
+  { floor: 2, classId: "warden", relic: "relic:primer", oaths: ["oath:hoard"],
+    nodes: ["fury", "barbs", "reach", "cull", "force", "vigor", "warden-guard", "precision", "warden-riposte"],
+    items: ["psalter", "tollknife", "censer", "heart", "cord", "fang", "surcoat", "gallows", "boots", "hood", "aegis"] },
+  { floor: 2, classId: "ranger", relic: "relic:primer",
+    nodes: ["precision", "barbs", "ranger-stalker", "reach", "ranger-trail", "cull", "vigor", "force", "fury"],
+    items: ["gallows", "cinder", "tollknife", "cord", "hood", "hammer", "bell", "heart", "stride", "ward", "censer"] },
+  { floor: 1, classId: "warden", relic: "relic:feather",
+    nodes: ["warden-bastion", "force", "warden-guard", "kindling", "fury"],
+    items: ["psalter", "bell", "fang", "censer", "tollknife"] },
+  { floor: 2, classId: "ranger", relic: "relic:ember", oaths: ["oath:hoard"],
+    nodes: ["reach", "precision", "ranger-trail", "vigor", "ranger-volley", "force", "ranger-longshot"],
+    items: ["surcoat", "psalter", "cinder", "bell", "hammer", "hood", "tollknife", "censer", "lens", "candle", "gallows", "brand", "rosary"] },
+  { floor: 1, classId: "ranger", relic: "relic:feather",
+    nodes: ["fury", "ranger-stalker", "ranger-trail", "barbs", "force"],
+    items: ["cinder", "censer", "tollknife", "heart", "psalter", "gallows", "surcoat"] },
+  { floor: 1, classId: "warden", relic: "relic:nail", oaths: ["oath:glass"],
+    nodes: ["fury", "kindling", "warden-guard", "force", "warden-riposte"],
+    items: ["cord", "tollknife", "coal", "hook", "censer"] },
+  { floor: 1, classId: "arcanist", relic: "relic:feather", oaths: ["oath:glass"],
+    nodes: ["force", "glass-cannon", "pursuit", "precision", "reach"],
+    items: ["cord", "psalter", "censer", "cinder", "gallows", "heart"] },
   { floor: 1, classId: "arcanist", relic: "relic:nail",
     nodes: ["force", "reach", "precision", "vigor"],
     items: ["surcoat", "cord", "cinder", "heart", "hood"] },
-  { floor: 1, classId: "arcanist", relic: "relic:primer",
-    nodes: ["force", "fury", "barbs", "vigor", "bulwark", "fortitude", "iron-oath"],
-    items: ["bell", "surcoat", "cinder", "hammer", "cord", "gallows"] },
-  { floor: 1, classId: "arcanist", relic: "relic:nail", oaths: ["oath:glass"],
-    nodes: ["force", "sunder", "reach", "precision", "vigor"],
-    items: ["cord", "coal", "cinder", "surcoat", "leech", "heart"] },
-  { floor: 1, classId: "arcanist", relic: "relic:primer", oaths: ["oath:flesh"],
-    nodes: ["force", "sunder", "aftershock", "reach", "precision", "vigor", "bulwark", "fortitude", "iron-oath"],
-    items: ["heart", "hammer", "cinder", "bell", "hood"] },
-  { floor: 1, classId: "warden", relic: "relic:nail", oaths: ["oath:flesh"],
-    nodes: ["force", "fury", "vigor", "bulwark", "fortitude", "iron-oath"],
-    items: ["hammer", "cinder", "heart", "bell", "coal", "leech"] },
   { floor: 2, classId: "arcanist", relic: "relic:primer",
     nodes: ["force", "vigor", "bulwark", "fortitude", "iron-oath", "fury", "kindling", "reach"],
     items: ["surcoat", "hood", "gallows", "hammer", "fang", "tollknife", "cord", "bell"] },
+  { floor: 2, classId: "arcanist", relic: "relic:ember",
+    nodes: ["force", "cull", "arcanist-spark", "arcanist-pyre", "fury", "vigor", "barbs"],
+    items: ["cinder", "cord", "censer", "hammer", "gallows", "bell", "tollknife", "mantle", "bramble", "coin", "longbow", "ward"] },
   { floor: 3, classId: "arcanist", relic: "relic:nail",
     nodes: ["force", "reach", "precision", "pursuit", "glass-cannon", "fury", "barbs", "vigor", "bulwark"],
     items: ["surcoat", "cord", "gallows", "cinder", "bramble", "heart", "mantle", "bowl", "coin", "hood", "net", "fang", "tollknife", "hammer", "aegis"] },
-  { floor: 1, classId: "ranger", relic: "relic:feather",
-    nodes: ["force", "fury", "kindling", "reach"],
-    items: ["heart", "tollknife", "cord", "surcoat"] },
-  { floor: 2, classId: "ranger", relic: "relic:feather",
-    nodes: ["force", "reach", "precision", "pursuit", "glass-cannon", "vigor"],
-    items: ["gallows", "cinder", "heart", "surcoat", "tollknife", "cord", "bramble", "mantle", "mirror"] },
   { floor: 3, classId: "ranger", relic: "relic:nail",
     nodes: ["force", "reach", "precision", "pursuit", "glass-cannon", "fury", "barbs", "ranger-trail", "ranger-volley"],
     items: ["cinder", "heart", "gallows", "bramble", "mantle", "cord", "tollknife", "boots", "brand", "bell", "leech", "rosary", "bowl", "net", "surcoat"] },
+  { floor: 3, classId: "warden", relic: "relic:feather",
+    nodes: ["force", "fury", "kindling", "reach", "precision", "haste", "warden-guard", "warden-weight", "vigor"],
+    items: ["tollknife", "surcoat", "cord", "mantle", "bramble", "gallows", "boots", "heart", "leech", "spurs", "bell", "stride"] },
 ];
 
 /** The builds that forgive a careless player most, found with `--dodge=3`. */
 const FORGIVING = [
+  { classId: "warden", relic: "relic:primer", oaths: ["oath:hoard"],
+    nodes: ["vigor", "bulwark", "fortitude", "reach", "warden-riposte", "warden-guard", "iron-oath", "precision", "force", "warden-reprisal", "pursuit", "warden-weight"],
+    items: ["aegis", "rosary", "ward", "psalter", "mirror", "censer", "gallows", "hood", "stride", "mantle", "boots", "coin", "cord", "net", "leech", "pitch", "heart"] },
   { classId: "warden", relic: "relic:primer",
-    nodes: ["force", "warden-guard", "warden-bastion", "warden-riposte", "warden-weight", "reach", "precision", "pursuit", "vigor", "bulwark", "sunder"],
-    items: ["rosary", "mantle", "ward", "leech", "aegis", "cinder", "cord", "bramble", "net"] },
-  { classId: "warden", relic: "relic:primer",
-    nodes: ["force", "fury", "kindling", "sunder", "aftershock", "vigor", "bulwark", "fortitude", "warden-guard", "warden-bastion", "warden-riposte", "warden-weight"],
-    items: ["hammer", "aegis", "dagger", "fang", "bell", "bramble", "heart", "leech", "hook"] },
+    nodes: ["force", "iron-oath", "kindling", "warden-riposte", "aftershock", "fury", "vigor", "sunder", "fortitude", "warden-weight", "warden-guard", "bulwark"],
+    items: ["ward", "aegis", "hood", "brand", "censer", "phial", "mirror", "mantle", "surcoat", "rosary", "coin", "candle", "stride", "cinder"] },
+  { classId: "ranger", relic: "relic:jaw",
+    nodes: ["ranger-trail", "precision", "pursuit", "force", "ranger-volley", "vigor", "reach", "ranger-longshot", "ranger-stalker", "fury"],
+    items: ["coin", "cinder", "censer", "psalter", "dagger", "mirror", "candle", "cord", "hood", "aegis", "ward", "mantle", "tollknife", "heart", "rosary", "longbow"] },
+  { classId: "warden", relic: "relic:nail", oaths: ["oath:glass", "oath:hoard"],
+    nodes: ["vigor", "warden-riposte", "glass-cannon", "reach", "fortitude", "warden-guard", "force", "bulwark", "pursuit", "precision"],
+    items: ["rosary", "coin", "fang", "phial", "tollknife", "surcoat", "hood", "candle", "aegis", "gallows", "cinder", "stride", "pitch", "net"] },
+  { classId: "ranger", relic: "relic:primer", oaths: ["oath:glass"],
+    nodes: ["ranger-trail", "fury", "ranger-volley", "bulwark", "fortitude", "barbs", "vigor", "ranger-stalker", "precision", "force", "ranger-quarry", "reach"],
+    items: ["coin", "aegis", "surcoat", "cinder", "ward", "brand", "bell"] },
   { classId: "arcanist", relic: "relic:nail",
     nodes: ["force", "fury", "barbs", "cull", "vigor", "bulwark", "fortitude", "reach", "precision"],
     items: ["aegis", "hood", "bloodstone", "heart", "coal", "brand", "hammer", "mirror", "bell", "leech", "fang", "dagger", "mantle", "rosary"] },
-  { classId: "ranger", relic: "relic:primer",
-    nodes: ["force", "reach", "precision", "fury", "kindling", "vigor", "bulwark", "fortitude", "ranger-trail", "ranger-quarry", "ranger-stalker"],
-    items: ["mirror", "tollknife", "surcoat", "aegis", "longbow", "hammer", "bell", "bowl", "heart", "ward", "boots", "dagger", "coal", "spurs"] },
 ];
 
 /** One build of dodging per class. */
@@ -88,7 +100,7 @@ test("neither the strongest known builds nor any found near them win by trading 
 });
 
 test("no build lets a hero who dodges only every third blow leave the last guardian barely hurt", () => {
-  const answers = (blow) => blow % 3 === 0;
+  const answers = careless(3);
   for (const known of FORGIVING) {
     const from = { ...veteran(known.classId), ...known };
     assert.ok(isLegal(from, 3), `${known.classId} is no longer a legal build`);

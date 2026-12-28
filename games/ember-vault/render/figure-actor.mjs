@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { actorSize } from "../visuals.mjs";
-import { FIGURES, ROLL, SWINGS } from "./figures.mjs";
+import { FIGURES, ROLL, SWINGS, SKILL_CLIPS } from "./figures.mjs";
 import { createPuppet, FRAME_RATE, strideOf } from "./motion.mjs";
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -280,7 +280,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0, swing = null, dodge = null, sunk = 0 } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null, action = null, sunk = 0 } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
       object.position.set(pose.x, -sunk, pose.z);
@@ -292,6 +292,14 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       before = { attack: pose.attack, death: pose.death };
       const moving = locomotion(pose, time, dt, first);
       strike(pose, windup, swing, moving, dt, first);
+      if (action && SKILL_CLIPS[action.skill] && !dodge && !pose.death) {
+        const [clip, from, hit, end] = SKILL_CLIPS[action.skill], t = action.progress;
+        const weight = action.loop ? 1 : smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
+        const keys = clip === "stagger" ? [[0, from], [0.15, 5], [0.42, hit], [0.78, 21], [1, end]]
+          : [[0, from], [0.5, hit], [1, end]];
+        puppet.lay(clip, action.loop ? end * t : frameAt(keys, t), [weight * (1 - moving), weight, weight], false);
+        if (figure.arrow) named.weapon.scale.setScalar(clip === "snare" || (t >= 0.5 && (clip === "fan" || clip === "rain" || clip === "bow")) ? 1e-3 : 1);
+      }
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);
         puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);

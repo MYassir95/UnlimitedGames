@@ -82,7 +82,7 @@ export const ITEMS = [
     triggers: [{ on: "kill", do: "refresh" }],
     synergies: [{ with: "boots", triggers: [{ on: "kill", do: "empower", damage: 0.4, duration: 3 }] }] },
   { id: "ward", name: "Guardian Ward", rarity: "rare", family: "riposte", unlock: "item:ward",
-    triggers: [{ on: "evade", cooldown: 4, do: "ward", share: 0.12, duration: 4 }],
+    triggers: [{ on: "evade", cooldown: 4, do: "ward", share: 0.08, duration: 4 }],
     synergies: [{ with: "warden", triggers: [{ on: "evade", cooldown: 3, do: "area", kind: "shockwave", radius: 3, share: 0.6 }] }] },
   { id: "mirror", name: "Tarnished Mirror", rarity: "rare", family: "riposte",
     triggers: [{ on: "evade", do: "area", kind: "shade", radius: 3, share: 1.4, delay: 0.5 }] },
@@ -108,7 +108,7 @@ export const ITEMS = [
   { id: "coin", name: "Ferryman's Coin", rarity: "uncommon", family: "gold", unlock: "meta:tollhouse",
     lastStand: { gold: 35, health: 0.05, perZone: 1, within: 10 } },
   { id: "aegis", name: "Gilded Shell", rarity: "rare", family: "gold", unlock: "meta:tollhouse",
-    triggers: [{ on: "evade", cooldown: 10, do: "shell", gold: 15 }] },
+    triggers: [{ on: "evade", cooldown: 20, do: "shell", gold: 15 }] },
 
   // Blood: strong now, paid for later.
   { id: "heart", name: "Ashen Heart", rarity: "common", family: "blood",

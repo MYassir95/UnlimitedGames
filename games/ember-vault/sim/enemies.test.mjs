@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DODGE, DODGE_CUE, canStandInZone } from "../combat.mjs";
-import { SECOND_PHASE } from "../attacks.mjs";
+import { createEnemyAttack, DODGE, DODGE_CUE, canStandInZone, updateEnemyAttack } from "../combat.mjs";
+import { ENEMY_ATTACKS, SECOND_PHASE } from "../attacks.mjs";
 import { arena, plain } from "../tools/builds.mjs";
 import { windupState } from "../visuals.mjs";
 import { createEnemy } from "./enemies.mjs";
@@ -10,6 +10,22 @@ import { STEP } from "./world.mjs";
 
 const distances = { archer: 8, acolyte: 7, bulwark: 2, stalker: 6, bearer: 2.5 };
 
+test("an enemy whose turn has come loses it if a shove carries the hero out of its reach in the same step", () => {
+  const world = room(), { hero, enemies: [bearer] } = world;
+  Object.assign(hero, { hp: 80 });
+  Object.assign(bearer, { kind: "bearer", x: hero.x, z: hero.z - 2.6, timer: 0 });
+  const bulwark = createEnemy({ id: "wall", kind: "bulwark", point: { x: hero.x, z: hero.z - 1.8 }, level: 2, multiplier: 1 }), state = createEnemyAttack(0);
+  world.join(bulwark);
+  updateEnemyAttack(state, 0, { ...ENEMY_ATTACKS.bulwark, enemy: bulwark, target: hero, canStart: true });
+  state.windup = STEP / 2;
+  world.enemyAttacks.set(bulwark.id, state);
+  const { z } = hero, events = record(world, "attack:start");
+  play(world, 1);
+  assert.ok(hero.z > z + 1, "the shove landed");
+  assert.deepEqual(events, []);
+  play(world, 120);
+});
+
 test("each guardian drops the unfinished blow at half health and starts its own new pattern once", () => {
   for (const floor of [1, 2, 3]) {
     const world = arena(plain("warden"), floor), { boss } = world.zone;
@@ -17,8 +33,11 @@ test("each guardian drops the unfinished blow at half health and starts its own 
     play(world, 80);
     assert.ok(world.enemyAttacks.get(boss.id).windup > 0);
     const hit = (amount) => world.hit({ targetId: boss.id, attackerId: "hero", amount });
+    world.statuses.apply(boss.id, { kind: "stagger", power: 60, duration: 1 });
+    world.statuses.apply(boss.id, { kind: "slow", duration: 5, factor: 0.5 });
     hit(boss.maxHp / 2);
     assert.equal(boss.phase, 2);
+    assert.ok(!world.statuses.get(boss.id, "slow") && !world.statuses.buildup.get(boss.id), "nothing keeps it from its new pattern");
     assert.ok(!world.enemyAttacks.has(boss.id));
     hit(1);
     play(world, 54);
@@ -116,6 +135,38 @@ test("the bulwark shoves on contact, guards through recovery and exposes its bac
   assert.equal(strike(), true);
   assert.equal(enemy.hp, 80);
   assert.equal(blocks.length, 2);
+});
+
+test("a bash into a shield wounds nobody but opens it, and nothing from above or behind meets it", () => {
+  const { world, enemy } = duel("bulwark", 3);
+  enemy.timer = 9;
+  world.hero.focus = 100;
+  const blocks = record(world, "enemy:block");
+  world.update(STEP, { skill: "skill1", aim: { x: 0, z: 1 } });
+  play(world, 40);
+  assert.equal(blocks.length, 1);
+  assert.equal(enemy.hp, 100);
+  assert.ok(world.statuses.get(enemy.id, "stagger"));
+  world.statuses.clear(enemy.id);
+  Object.assign(world.hero, { x: 8, z: 8 });
+  const strike = (area) => world.hit({ targetId: enemy.id, attackerId: "hero", amount: 10, ...area });
+  const { x, z } = enemy;
+  assert.equal(strike({ from: { x, z: z - 2 } }), false);
+  assert.equal(strike({ from: { x, z } }), true);
+  assert.equal(strike({ from: { x, z: z + 2 } }), true);
+  assert.equal(strike({ overTime: true }), true);
+  assert.equal(strike({ depth: 1 }), true);
+  assert.equal(enemy.hp, 60);
+});
+
+test("whoever got into the arena with the hero fights on, and the seal holds the rest", () => {
+  const world = room(), [enemy] = world.enemies;
+  world.zone.arenaLocked = true;
+  Object.assign(world.hero, { x: 24, z: 26 });
+  Object.assign(enemy, { x: 24, z: 24.2 });
+  const outside = join(world, "husk", 14, 26);
+  play(world, 120);
+  assert.ok(world.enemyAttacks.has(enemy.id) && !world.enemyAttacks.has(outside.id));
 });
 
 test("a stalker runs round to the back, lands on its committed mark and springs away", () => {

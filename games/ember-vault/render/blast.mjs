@@ -13,6 +13,13 @@ const BLASTS = {
   seal: { strength: 11, life: 0.9, y: 1, color: "#b98aff" },
   wake: { strength: 11, life: 0.9, y: 1.4, color: "#ffc766" },
   guardian: { strength: 13, life: 0.4, y: 0.9, color: "#ffc48e" },
+  steel: { strength: 7, life: 0.25, y: 1.1, color: "#c2e6ff" },
+  bastion: { strength: 14, life: 0.48, y: 1.4, color: "#c2e6ff" },
+  star: { strength: 14, life: 0.42, y: 1.7, color: "#bc9aff" },
+  silver: { strength: 7, life: 0.23, y: 1, color: "#a6f4d0" },
+  ember: { strength: 4, life: 0.5, y: 0.5, color: "#ff9a4a" },
+  flare: { strength: 10, life: 0.4, y: 0.9, color: "#ffb066" },
+  rain: { strength: 11, life: 0.38, y: 1.4, color: "#a6f4d0" },
 };
 const COLORS = Object.fromEntries(Object.entries(BLASTS).map(([name, { color }]) => [name, new THREE.Color(color)]));
 
@@ -29,6 +36,21 @@ export function createBlast({ bus, poseOf, actorOf }) {
     lit = { name, x, z, age: 0 };
   }
   const unsubscribe = [
+    bus.on("vault:projectile:spawn", (shot) => { if (shot.charge === 1) flash("silver", shot); }),
+    bus.on("vault:skill:land", (cast) => {
+      const lights = { warden: ["steel", "bastion"], arcanist: ["arcane", "star"], ranger: ["silver", "rain"] };
+      flash(lights[cast.classId][Number(cast.slot === "ultimate")], cast);
+    }),
+    bus.on("vault:area:burst", (area) => {
+      const light = { reprisal: "bastion", "rift-step": "arcane", "hollow-star": "star", starfall: "star", snare: "silver", "arrow-rain": "rain",
+        "fire-burst": "flare", shade: "arcane" }[area.kind];
+      if (light) flash(light, area);
+    }),
+    bus.on("vault:area:tick", (area) => {
+      if (area.kind === "starfall") flash("arcane", area);
+      if (area.kind === "arrow-rain") flash("silver", area);
+      if (area.kind === "burning-ground") flash("ember", area);
+    }),
     bus.on("vault:impact", ({ targetId, x, z, killing, projectileKind, overTime }) => {
       if (overTime && !killing) return;
       flash(targetId === "hero" ? "wound" : killing ? "kill" : projectileKind && projectileKind !== "ranger" ? "arcane" : "blow", poseOf(targetId) ?? { x, z });

@@ -182,7 +182,7 @@ const ACTIONS = {
   async refused(page) {
     await cast(page, 'skill1', 0.9);
     await cast(page, 'skill1', 0.1);
-    await page.evaluate(() => { window.vaultFixtures?.refuse('skill1', 'cooldown'); window.vaultTest.advance(0.05); });
+    await page.evaluate(() => window.vaultTest.advance(0.05));
   },
   warded: (page) => fight(page, 'ward'),
   silenced: (page) => fight(page, 'shaken'),

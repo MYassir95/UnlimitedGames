@@ -15,27 +15,31 @@ export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
 /**
  * What a new player is told, each thing once and when it first matters. When several apply, the first here is shown.
  * `when` and `until` read the facts of `createObserver`. A lesson ends when the player has done what it asks (`until`),
- * after `stay` seconds, or when it is put away. `yields` gives its place to any other.
+ * after `stay` seconds, or when it is put away. One whose words stop being true (`holds`) goes at once and comes again
+ * another time. `yields` gives its place to any other.
  */
 export const LESSONS = [
   { id: "silence", stay: 8, when: ({ silent }) => silent },
+  { id: "shaken", stay: 8, when: ({ shaken }) => shaken },
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
   { id: "hurt", stay: 8, when: ({ health }) => health < HURT },
   ...["ledge", "blades", "vent"].map((kind) => ({ id: kind, stay: 10, when: ({ trap }) => trap === kind })),
+  { id: "shield", stay: 9, when: ({ blocked }) => blocked },
   { id: "champion", stay: 9, when: ({ champion }) => champion },
   { id: "stagger", stay: 9, when: ({ stagger }) => stagger > 0 },
-  { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
-  { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), until: ({ cast }) => cast.has("skill1") || cast.has("skill2") },
+  { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, holds: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
+  { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), holds: ({ skill }) => Boolean(skill), until: ({ cast }) => cast.has("skill1") || cast.has("skill2") },
   { id: "points", stay: 14, when: ({ points, fighting, guardian }) => points > 0 && !fighting && !guardian, until: ({ spent }) => spent },
   { id: "basics", stay: Infinity, yields: true, when: () => true, until: ({ walked, struck }) => walked > WALKED && struck },
 ];
 
 /** Keeps the facts that lessons turn on: some hold right now, others are whether the player has ever done something. */
 export function createObserver(bus) {
-  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0 };
+  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false };
   let at = null, points = 0;
   bus.on("vault:evaded", () => { done.evades++; });
   bus.on("vault:skill:land", ({ slot }) => { done.cast.add(slot); });
+  bus.on("vault:enemy:block", ({ ward }) => { done.blocked ||= !ward; });
   bus.on("vault:attack:start", ({ attackerId }) => { if (attackerId === "hero") done.struck = true; });
   bus.on("vault:zone:entered", () => { at = null; points = 0; });
   return (world) => {
@@ -49,7 +53,7 @@ export function createObserver(bus) {
     return {
       ...done, points, guardian, trap: world.hazards.glowing(hero, TRAP),
       champion: zone.enemies.some((enemy) => enemy.asleep && Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < CHAMPION), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
-      stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent,
+      stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent, shaken: guardian && world.bonuses.shaken,
       skill: ["skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
     };
   };
@@ -81,6 +85,7 @@ export function createLessonPlan({ seen, learnt = () => {} }) {
         const over = followed === null ? shown >= current.stay : shown >= Math.max(LEAST, followed + LEARNT);
         const urgent = current.yields && next(facts, LESSONS.filter((lesson) => lesson !== current));
         if (urgent) { end(); rest = 0; } else if (over) end();
+        else if (followed === null && current.holds?.(facts) === false) end({ keep: false });
       } else rest = Math.max(0, rest - dt);
       if (!current && !rest) {
         current = next(facts) ?? null;

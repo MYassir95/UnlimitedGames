@@ -34,6 +34,14 @@ export const split = (text) => text.split(/([+\u2212-]?\d+(?:\.\d+)?(?:%|\u00a0(
 
 export const STATUS_WORDS = { root: "Rooted", slow: "Slowed", burn: "Burning", mark: "Marked", stagger: "Staggered", guard: "Guarded", haste: "Hastened" };
 
+/** What an elite's affix does, for whoever has to fight it. */
+export const AFFIX_WORDS = {
+  swift: "Breaks sideways before it strikes",
+  warded: "Its ward stops the first blow of each attack",
+  burning: "Sets fire to the ground where you stood",
+  leeching: "Heals from the wounds it deals",
+};
+
 export const KIND_WORDS = { notable: "Notable", keystone: "Keystone", hardship: "Hardship", skill: "Skill variant", passive: "Passive" };
 
 export const RARITIES = { common: 1, uncommon: 2, rare: 3 };

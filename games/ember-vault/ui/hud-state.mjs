@@ -9,7 +9,7 @@ const running = (left, whole) => Math.round(Math.max(0, Math.min(1, left / whole
  * What holds for or against the hero's next blow. The silence after being struck counts only for a build with extra damage
  * to lose. `span` is how long the prepared hit had when it was given.
  */
-export function standingState({ bonuses, build, hero, time }, span) {
+export function standingState({ bonuses, build, hero, time, zone }, span) {
   const { ward, prepared, shell } = bonuses;
   const next = prepared && prepared.usedAt === undefined && prepared.until > time ? prepared : null;
   const silent = bonuses.shaken && Boolean(next || build.entries.some(({ bonuses: own = [] }) => own.some(({ damage }) => damage > 0)));
@@ -17,7 +17,7 @@ export function standingState({ bonuses, build, hero, time }, span) {
     ward: ward && ward.until > time ? Math.ceil(ward.amount) : 0,
     next: next ? Math.round(next.damage * 100) : 0, nextLeft: next ? running(next.until - time, span) : 0,
     shell: shell?.gold ?? 0, shellHolds: Boolean(shell) && hero.gold >= shell.gold,
-    silent, silentLeft: silent ? running(bonuses.struckAt + SHAKEN - time, SHAKEN) : 0,
+    silent, silentLeft: silent || zone?.arenaLocked ? running(bonuses.struckAt + SHAKEN - time, SHAKEN) : 0,
   };
 }
 

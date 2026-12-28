@@ -3,8 +3,10 @@ import { parseArgs } from 'node:util';
 import { classes } from './ember.mjs';
 import { homeMoments, runMoments } from './interface.mjs';
 
+export const skillSlots = ['skill1', 'skill2', 'ultimate'];
 const before = ['title', ...homeMoments, 'preparation'];
-export const moments = [...before, 'start', 'tree', 'combat', 'guardian', ...runMoments];
+export const moments = [...before, 'start', 'tree', 'combat', 'guardian', ...runMoments,
+  ...skillSlots.flatMap((slot) => [slot + '-cast', slot, slot + '-end'])];
 
 export function options([command, ...args]) {
   const shot = command === 'shot';

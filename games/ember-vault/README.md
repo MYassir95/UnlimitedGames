@@ -12,8 +12,9 @@ with your other preferences:
 | | WASD to move | Click to move |
 | --- | --- | --- |
 | Move | WASD or arrows | Left click, or hold to follow the cursor |
-| Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
-| Attack without moving | The same | Shift + left click or E, or hold either |
+| Attack | Left click or F, or hold either | Click an enemy to walk into range and attack it. Keep holding to walk on once it is dead |
+| Attack without moving | The same | Shift + left click or F, or hold either |
+| Skills and ultimate | Q, E and R | Q, E and R |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 
 In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
@@ -56,7 +57,22 @@ until they settle. Strike while the enemy recovers. Each guardian has its own at
 which come round in a set order, and trading blows with one loses. The game waits while a
 guardian shows itself; dodge, attack or interact to cut that short.
 
-Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
+Build Focus by hitting with a basic attack (+6), killing (+4) or dodging through a blow (+20).
+Aim skills at the cursor or with the right stick. Roll during a cast to cancel it for free.
+The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
+scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
+and return blows for six seconds. The Arcanist can blink away with Rift Step and
+leave a delayed burst, draw enemies together with Hollow Star or drop Starfall
+on the pack. The Ranger can tap to shoot or hold for a piercing shot. Get close
+for Fan of Arrows, mark a group with Snare, then keep shooting through Arrow Rain.
+The bright part of a skill's circle shows how much time is left.
+
+Heavy attacks fill the stagger bar and interrupt a
+guardian when full. After you take a direct hit, guardians resist 60% of your damage and
+80% of your stagger for two seconds. Each interruption makes a guardian or
+champion 25% harder to stagger next time.
+
+Drag right or middle mouse to rotate the camera, scroll to zoom, and press C to
 reset it. Explore the continuous zone to find a treasure, which offers items to choose
 from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
 offer where it falls. Gold you keep carries over to the next merchant. The cards say what each
@@ -96,7 +112,8 @@ from the start of a run, one at a time, and each is earned in its own way.
 
 The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
 lists the controls and holds the layout, hints, sound and quality. The game explains
-each thing once, when it first matters; switch **Hints** off and on to hear it all again. **High quality** adds shadows, bloom, mist, swing
+each thing once, when it first matters; switch **Hints** off and on to hear it all again. **Camera** softens or stops the shake of heavy blows, which also stops when the
+system asks for less motion, and **Damage** hides the numbers. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by

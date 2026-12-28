@@ -1,4 +1,6 @@
-import { areaHits } from "../combat.mjs";
+import { areaHits, moveFar } from "../combat.mjs";
+import { insideArena } from "../zone.mjs";
+import { aimDirection } from "../aim.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
 
 export function createArea(world, spec) {
@@ -9,14 +11,53 @@ export function createArea(world, spec) {
   return area;
 }
 
-function burst(world, area) {
+function affect(world, area) {
   const hostile = area.team === "enemy";
-  world.bus.emit(area.interval ? "vault:area:tick" : "vault:area:burst", { ...area });
+  const sealed = !hostile && world.zone.arenaLocked;
+  if (sealed && !insideArena(world.floor, area)) return;
+  let basic = area.basic;
   for (const actor of hostile ? [world.hero] : world.enemies) {
+    if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
-    world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
-      amount: area.damage ?? 0, statuses: area.statuses, overTime: Boolean(area.interval), depth: area.depth });
+    const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
+      amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,
+      overTime: Boolean(area.interval), basic, depth: area.depth, from: { x: area.x, z: area.z } });
+    if (!hit && hostile) continue;
+    if (hit) basic = false; // One Focus reward per attack, even for a cleave.
+    // A raised shield takes the wound out of a blow, but it was still struck.
+    area.contacts?.push(actor.id);
+    if (actor.boss && area.contacts) world.skills.dash.remaining = 0;
+    if (area.shove && !actor.boss && actor.hp > 0) {
+      const side = (actor.x - area.x) * area.dz - (actor.z - area.z) * area.dx < 0 ? -1 : 1;
+      moveFar(actor, { x: side * area.dz, z: -side * area.dx }, area.shove * (actor.elite ? 0.6 : 1), world.move, sealed);
+    }
   }
+}
+
+function advanceField(world, area, dt) {
+  const { destination, pull } = area;
+  if (destination) {
+    const distance = Math.hypot(destination.x - area.x, destination.z - area.z);
+    const part = distance ? Math.min(1, area.speed * dt / distance) : 0;
+    area.previous = { x: area.x, z: area.z };
+    area.x += (destination.x - area.x) * part;
+    area.z += (destination.z - area.z) * part;
+  }
+  if (!pull) return;
+  const sealed = world.zone.arenaLocked;
+  if (sealed && !insideArena(world.floor, area)) return;
+  for (const foe of world.enemies) {
+    if (foe.boss || foe.asleep || foe.rise > 0 || foe.hp <= 0 || (sealed && !insideArena(world.floor, foe)) || !areaHits(world.floor, area, foe)) continue;
+    const distance = Math.hypot(area.x - foe.x, area.z - foe.z);
+    if (distance > 0.45) moveFar(foe, aimDirection(foe, area), Math.min(distance - 0.45, pull * (foe.elite ? 0.6 : 1) * dt), world.move, sealed);
+  }
+}
+
+function burst(world, area) {
+  // A finishing blow replaces the last tick, so it gets one impact and one set of triggers.
+  if (area.finale && area.remaining <= 1e-9) area = { ...area, ...area.finale, interval: undefined };
+  world.bus.emit(area.interval ? "vault:area:tick" : "vault:area:burst", { ...area });
+  affect(world, area);
 }
 
 export function updateAreas(world, dt) {
@@ -24,8 +65,18 @@ export function updateAreas(world, dt) {
   const areas = world.areas;
   world.areas = [];
   for (const area of areas) {
+    if (area.destination || area.pull) advanceField(world, area, Math.min(dt, area.remaining));
+    if (area.contacts) {
+      if (!world.skills.dash) area.remaining = 0;
+      area.x = world.hero.x;
+      area.z = world.hero.z;
+      if (world.skills.dash) {
+        affect(world, area);
+        if (!world.skills.dash.remaining) { world.skills.dash = null; area.remaining = 0; }
+      }
+    }
     if (advanceTimer(area, dt, () => burst(world, area))) {
-      if (!area.interval) burst(world, area);
+      if (!area.interval && !area.contacts) burst(world, area);
       world.bus.emit("vault:area:ended", { ...area });
     } else world.areas.push(area);
   }

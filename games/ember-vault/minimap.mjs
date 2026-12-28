@@ -16,28 +16,81 @@ export function getMinimapTransform(floor, yaw, width, height, bounds = floor) {
 
 const plans = new WeakMap();
 
-/** One pixel per cell; scaling it up with smoothing gives rounded walls instead of blocks. */
+/** The four sides of a cell, walked with the cell on the right, and the neighbour behind each. */
+const SIDES = [[0, 0, 1, 0, 0, -1], [1, 0, 1, 1, 1, 0], [1, 1, 0, 1, 0, 1], [0, 1, 0, 0, -1, 0]];
+const between = (a, b, share) => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
+
+/**
+ * The edge of the ground the player has found, as closed rounded loops in cells. `walls[i]` says whether the line from
+ * `points[i]` to the next point is a wall. Elsewhere the ground goes on and is not found yet.
+ */
+export function outlineOf(floor, found) {
+  const { width, layers: [{ data }] } = floor, ground = (x, y) => x >= 0 && y >= 0 && x < width && y < floor.height && data[y * width + x] === 1;
+  const from = new Map();
+  for (const index of found) {
+    const x = index % width, y = Math.floor(index / width);
+    if (!ground(x, y)) continue;
+    SIDES.forEach(([ax, ay, bx, by, nx, ny], turn) => {
+      const beyond = ground(x + nx, y + ny);
+      if (beyond && found.has((y + ny) * width + x + nx)) return;
+      const key = (y + ay) * (width + 1) + x + ax;
+      if (!from.has(key)) from.set(key, []);
+      from.get(key).push({ point: [x + ax - 0.5, y + ay - 0.5], end: (y + by) * (width + 1) + x + bx, turn, wall: !beyond });
+    });
+  }
+  const loops = [];
+  for (const [start, starts] of from) {
+    while (starts.length) {
+      const sides = [];
+      let side = starts.pop();
+      while (side) {
+        sides.push(side);
+        const next = from.get(side.end), around = next.findIndex(({ turn }) => turn === (side.turn + 1) % 4);
+        // Two cells that only touch at a corner stay two shapes.
+        side = around < 0 && side.end === start ? null : next.splice(Math.max(0, around), 1)[0];
+      }
+      loops.push(rounded(sides));
+    }
+  }
+  return loops;
+}
+
+/** Joining the middles of the sides turns steps into slopes. Cutting the corners once more rounds them. */
+function rounded(sides) {
+  const after = (list, i) => list[(i + 1) % list.length];
+  const middles = sides.map(({ point }, i) => between(point, after(sides, i).point, 0.5));
+  const slopes = sides.map(({ wall }, i) => wall && after(sides, i).wall);
+  return {
+    points: middles.flatMap((point, i) => [between(point, after(middles, i), 0.25), between(point, after(middles, i), 0.75)]),
+    walls: slopes.flatMap((wall, i) => [wall, wall || after(slopes, i)]),
+  };
+}
+
 function planFor(floor, explored) {
   let plan = plans.get(floor);
-  if (!plan) {
-    const image = document.createElement("canvas");
-    image.width = floor.width;
-    image.height = floor.height;
-    plans.set(floor, plan = { image, drawn: -1 });
-  }
+  if (!plan) plans.set(floor, plan = { drawn: -1 });
   if (plan.drawn === explored.length) return plan;
   plan.drawn = explored.length;
   plan.found = new Set(explored);
-  const ctx = plan.image.getContext("2d");
-  ctx.clearRect(0, 0, floor.width, floor.height);
+  plan.ground = new Path2D();
+  plan.walls = new Path2D();
+  plan.unknown = new Path2D();
+  for (const { points, walls } of outlineOf(floor, plan.found)) {
+    points.forEach((point, i) => {
+      if (i) plan.ground.lineTo(...point);
+      else plan.ground.moveTo(...point);
+      const line = walls[i] ? plan.walls : plan.unknown;
+      if (i === 0 || walls[i - 1] !== walls[i]) line.moveTo(...point);
+      line.lineTo(...points[(i + 1) % points.length]);
+    });
+    plan.ground.closePath();
+  }
   let left = floor.width, top = floor.height, right = -1, bottom = -1;
   for (const index of explored) {
     if (floor.layers[0].data[index] !== 1) continue;
     const x = index % floor.width, y = Math.floor(index / floor.width);
     left = Math.min(left, x); right = Math.max(right, x);
     top = Math.min(top, y); bottom = Math.max(bottom, y);
-    ctx.fillStyle = "#b8a78d";
-    ctx.fillRect(x, y, 1, 1);
   }
   plan.bounds = right < 0 ? floor : { cx: (left + right) / 2, cy: (top + bottom) / 2,
     width: Math.max(17, right - left + 1), height: Math.max(17, bottom - top + 1) };
@@ -96,19 +149,37 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
   }
-  const { image, found, bounds } = planFor(floor, explored);
+  const { ground, walls, unknown, found, bounds } = planFor(floor, explored);
   const ctx = canvas.getContext("2d"), [a, b, c, d, e, f] = getMinimapTransform(floor, yaw, width, height, bounds);
   const at = (x, y) => [a * x + c * y + e, b * x + d * y + f];
   ctx.setTransform(density, 0, 0, density, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.transform(a, b, c, d, e, f);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  // A soft dark edge keeps the plan readable over sunlit paving. Drawn twice, as one pass is too faint.
+  // A soft dark ground keeps the plan readable over sunlit paving.
+  const cell = Math.hypot(a, b);
   ctx.shadowColor = "#050506";
-  ctx.shadowBlur = 5 * density;
-  for (let pass = 0; pass < 2; pass++) ctx.drawImage(image, -0.5, -0.5);
+  ctx.shadowBlur = 7 * density;
+  ctx.fillStyle = "#0b0a09c8";
+  ctx.fill(ground, "evenodd");
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#c9b48c38";
+  ctx.fill(ground, "evenodd");
+  ctx.lineJoin = ctx.lineCap = "round";
+  // Where the ground goes on, it fades into the dark.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.strokeStyle = "#0005";
+  for (const reach of [0.6, 1.3, 2.1, 3]) {
+    ctx.lineWidth = reach;
+    ctx.stroke(unknown);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = "#0b0a09";
+  ctx.lineWidth = 3.4 / cell;
+  ctx.stroke(walls);
+  ctx.strokeStyle = "#d8c59c";
+  ctx.lineWidth = 1.4 / cell;
+  ctx.stroke(walls);
   ctx.restore();
   drawSites(ctx, floor, found, at, Math.hypot(a, b), hazardTime, eventStates);
   const spot = (cell, color, radius) => {

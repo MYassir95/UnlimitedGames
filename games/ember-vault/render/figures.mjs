@@ -26,15 +26,23 @@ export const SWINGS = {
 /** The dodge roll: 0 to 1 covers the ground, and the rest is getting back up while already free to act. */
 export const ROLL = { clip: "roll", keys: [[0, 3], [0.55, 14], [1, 21], [1.5, 25]], fade: [0.12, 1, 1.5] };
 
-// Skill clips from skill_motion.py use the same zero-based frames.
-// Warden: bash leads with the left arm on 11, earthsplitter grounds the blade
-// on 16, bastion loops 0–40 while guarded.
-// Arcanist: blink catches the landing on 4, channel opens at 12 and loops
-// 12–24 for a sustained cast.
-// Ranger: fan and rain release on 10 (spread and upward respectively).
-// Hide the held arrow after release, and throughout snare, a low throw at 11.
-// Shared stagger interrupts a swing. Reel back on 5, hold the exposed slump
-// between 16 and 21 for a long opening, then blend back to the stance by 30.
+// Start, release and recovery frames. Skill progress reaches 0.5 on the paid step.
+export const SKILL_CLIPS = {
+  "shield-bash": ["bash", 0, 11, 25],
+  earthsplitter: ["earthsplitter", 0, 16, 30],
+  "last-bastion": ["bastion", 0, 12, 40],
+  "rift-step": ["blink", 0, 4, 15],
+  "hollow-star": ["channel", 0, 12, 32],
+  // The staff goes up to the sky and comes down with the first of them.
+  starfall: ["earthsplitter", 0, 16, 30],
+  "draw-shot": ["bow", 3, 15, 30],
+  "fan-of-arrows": ["fan", 0, 10, 23],
+  snare: ["snare", 0, 11, 23],
+  "arrow-rain": ["rain", 0, 10, 23],
+  cleave: ["cleave", 3, 15, 30],
+  stagger: ["stagger", 0, 16, 30],
+};
+
 export const FIGURES = {
   warden: { idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, carry: [0, 0.6], reach: 0.99, attack: { clip: "slash", keys: [[0, 3], [0.33, 8], [0.5, 10.5], [0.6, 12], [0.75, 19], [1, 33]], fade: [0.14, 0.78] } },
   ranger: { idle: "bow_idle", carry: [0.85, 0.9], reach: 0.3, arrow: true, attack: { clip: "bow", keys: [[0, 3], [0.3, 11], [0.5, 15], [0.68, 19], [1, 30]], fade: [0.16, 0.8] } },

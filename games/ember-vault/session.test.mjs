@@ -98,6 +98,21 @@ test("treasure, passive purchases, reset and death use the same headless session
   assert.equal(session.meta.getCurrency("embers"), 3);
 });
 
+test("a run keeps the time it was played, over saves and floors, and an older save without one stays without", () => {
+  const store = createSaveStore({ storage: null }), session = createSession({ store });
+  session.start({ classId: "warden", seed: "time" });
+  for (let i = 0; i < 90; i++) session.update(STEP);
+  const near = (seconds) => assert.ok(Math.abs(session.state.data.elapsed - seconds) < 0.02, `${session.state.data.elapsed}`);
+  near(1.5);
+  session.checkpoint();
+  session.restore();
+  for (let i = 0; i < 30; i++) session.update(STEP);
+  near(2);
+  delete session.world.data.elapsed;
+  session.update(STEP);
+  assert.equal(session.state.data.elapsed, undefined);
+});
+
 test("an abandoned run pays only for the floors behind it, and counts toward nothing", () => {
   for (const [floor, embers] of [[1, 0], [2, 3]]) {
     const { session, store } = setup();

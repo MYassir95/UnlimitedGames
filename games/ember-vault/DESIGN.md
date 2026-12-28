@@ -10,10 +10,11 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
 - Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
-  enemy it was held on is dead. Space dodges and E attacks on the spot in both layouts.
-  Drag right or middle mouse to orbit, use the wheel to zoom, and press R to reset.
+  enemy it was held on is dead. Space dodges, F attacks on the spot, Q and E use skills
+  and R uses the ultimate. Drag right or middle mouse to orbit, scroll to zoom and press C to reset.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
-  leaves an opening, so nearly all damage can be avoided.
+  leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
+  answers, elites carry one of four traits, and a guardian changes its pattern at half its health.
 - Three seeded floors, each with its own layout, light, sound and trap, contain enemy packs,
   treasure, a shop, and a guardian arena. The minimap reveals explored terrain. The arena locks during
   the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
@@ -31,6 +32,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
+  A run that cannot be opened moves to the slot `roguelike:set-aside`, so it never keeps
+  the player out of the game. Permanent progress is read apart from it.
   Death and victory end the run permanently.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
 
@@ -112,6 +115,9 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   amount are required. Optional `direction` applies knockback to enemies.
 - `world.shoot({ team, attackerId, kind, x, z, dx, dz, speed, range, damage })`
   in `sim/projectiles.mjs` accepts optional `attack`, `basic` and `statuses`.
+  `pierce` counts additional enemies the shot can pass through. The shot remembers
+  their ids in `contacts` and pays Focus only once. `knockback: false` keeps the
+  direction for effects without moving the target.
   Use unit directions and team `"hero"` or `"enemy"`. An enemy attack may set
   `projectile: { kind, speed, range }` to launch along its committed direction on strike.
   Account for travel time when authoring warnings for a new ranged attack.
@@ -120,27 +126,43 @@ per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with 
   default to 0, 1. A burst hits once at expiry. With `interval`, it ticks every
   interval instead, including a tick at exact expiry. Both accept `statuses`
   as an array applied on contact. All timers are in seconds of unfrozen play.
+  `bossStatuses` replaces that list on a guardian. `finale: { damage, statuses }`
+  replaces the tick at expiry with a direct blow. A field can move toward
+  `destination: { x, z }` at `speed` and pull enemies at `pull` metres per second.
+  A line with `shove` pushes enemies sideways that many metres. A dash uses
+  `contacts: []` to follow the hero and hit each enemy once.
 - `world.statuses.apply(targetId, { kind, duration, attackerId })` refreshes one
   effect per kind. The attacker defaults to the opposing side. `root` stops movement,
   `slow` multiplies speed by `factor` (default 0.5), `mark` multiplies incoming
   damage by `factor` (1.25), and `burn` deals `damage` every `interval` (1 s).
-  `stagger` adds `power` (1) until `actor.staggerLimit` (100 for guardians, 1 otherwise),
-  then interrupts and disables actions for the duration. A guardian or champion hardens:
-  its limit grows by a quarter with every stagger, so no build can hold it down. Extend `STATUSES` in
+  `stagger` adds `power` (30) until `actor.staggerLimit` (100 for guardians, 60 for elites,
+  30 for ordinary enemies, 1 for the hero). After 2.5 seconds it fades by 12 per second.
+  A full meter interrupts and disables actions for the duration. Guardians and champions harden,
+  increasing the limit by a quarter each time. Extend `STATUSES` in
   `sim/statuses.mjs` with optional `apply`, `tick` and `end` callbacks taking
   `(world, status)`, `interval`, and `speed(status)` or `incoming(status)` multipliers.
 - Put `triggers`, `bonuses` or `lastStand` on an item, synergy, passive, upgrade or relic:
   see [Loot and builds](#loot-and-builds). Add a trigger action as a function
   `TRIGGER_ACTIONS[name](world, entry, event, source)` in `sim/trigger-actions.mjs`, and its
   words in `describe.mjs`. Tests fail for an entry without words or a number missing from them.
-- `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target })`
-  resolves the existing attack. Other slots take `{ id, cost, cooldown, cast, land }`
-  with `land(world, cast)` and optional `cast` time (default zero).
+- `sim/skills/<class>.mjs` exports each class table. `basic.land(world, { target, charge })`
+  resolves an attack. Optional `basic.draw` sets the seconds to full draw. A held
+  attack releases at full draw or when let go. The HUD reads `world.playerAttack.charge`
+  from 0 to 1. Other slots take `{ id, cost, cooldown, cast, land }`
+  with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
+  `{ skill: "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
+  definition fields including `land`. The table follows the live build. A cast keeps its
+  original definition even through a tree reset. The last tap waits through rolls and casts.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
   on landing. A pending basic blocks casting unless `cancelBasic: true`.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge. Runs start empty.
+  `vault:skill:cast`, `vault:skill:land` and `vault:skill:cancel` carry the slot, skill id,
+  class id, aim, cursor, hero position, cost, cooldown, duration and remaining time.
+  Cancellation adds a reason. `vault:skill:refused` carries `slot, skill, cost, focus, cooldown`
+  and a reason of `focus`, `cooldown`, `root` or `busy`. The HUD reads seconds left from
+  `world.skills.cooldowns[slot]` and the active cast from `world.skills.casting`.
 - Damage marked `overTime` (burns, and areas with an `interval`) causes no hit stop or
   knockback and fires no `hit` trigger, so an effect applied on hit cannot renew itself.
   A dodge avoids an area's ticks but not a burn already caught. Anything with a `depth`,
@@ -175,6 +197,34 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   first. `under(point)` and `glowing(point, range)` tell what is there.
 - `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
 - There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
+
+### Enemies
+
+`attacks.mjs` says how a kind attacks, `STRENGTH` in `sim/enemies.mjs` what it can take, `BEHAVIOURS` in
+`sim/behaviours.mjs` how it moves and `FIGURES` in `render/figures.mjs` how it looks.
+
+| Kind | From floor | What it asks of the player |
+| --- | --- | --- |
+| `husk`, `cultist` | 1 | Step out of a swipe, or aside from a lunge |
+| `archer` | 1 | Leave a line. It backs away, but only once per shot |
+| `bulwark` | 2 | Get behind it. Its shield stops every direct blow from the front, and it turns slowly |
+| `acolyte` | 2 | Leave the circle under your feet. It stays behind the others |
+| `stalker` | 3 | Turn round: it circles and pounces from behind, or after 2.4 seconds from anywhere |
+| `bearer` | 3 | Keep away, or kill it among its friends. Its fire hurts them twice as much |
+
+- `sim/packs.mjs` lists the packs and waves of each floor by the place they guard. The front of a rank stands before those
+  who shoot. The first pack of a run is three husks, so the first fight teaches one thing.
+- `takeTurns` hands out blows by when they land, not by when they begin. At most two warnings run at once on the first
+  floor and three below, and there is always time to roll between two of them. Whoever waited longest goes first.
+- A shield (`guardBlow`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
+  burns or bursts under or behind it gets past, and so does what an item adds to a blow. A Shield Bash opens it at once.
+- Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
+  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
+  The affix is part of the name, dyes the cloth (`AFFIX_COLORS`), gives an aura and stands on the bar of the nearest elite.
+- At half its health a guardian shakes off whatever holds or burns it, and its stagger with it. The game holds while it
+  strikes the ground, and it goes on with the attacks in `SECOND_PHASE`, so the new pattern is always seen. From then on
+  `FURY` in `materials.mjs` lets its glow through every crack, and `FURIES` in `effects.mjs` what rises off it. `enemy.phase` is saved.
+- Once the arena is sealed, an enemy that did not get in with the hero stands still.
 
 ### Events
 
@@ -283,9 +333,10 @@ evade if it says `within`.
 helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
-deals 95% of a guardian's health before it falls; a plain character deals 23% to 61%.
-With `--dodge=3` it answers every third blow instead, to show how careless a build lets a player be.
-Wards and heals are sized so that this still costs most of the hero's health on the last floor.
+deals 91% of a guardian's health before it falls; a plain character deals 11% to 50%.
+With `--dodge=3` it answers one blow in three instead, to show how careless a build lets a player be. Which
+one is luck, so a build is tried with each and gets the average. Wards, shells and heals are sized so
+that even the best build then loses more than a third of its health to the last guardian.
 `balance.test.mjs` repeats short searches from the best ones, and checks that a plain character
 who dodges defeats all three guardians. Run the tool after changing items, passives, class
 numbers, skills or guardians, and put stronger finds into that test.
@@ -314,13 +365,18 @@ it uses, and `unlockHint(id)` says how something locked is earned.
 **Unlocks.** `UNLOCK_RULES` with `event: "deed"` count what the player does; `deed()` in `session.mjs` keeps the
 counts, in the run for deeds of one run and in the permanent progress for falls.
 
+`node games/ember-vault/tools/runs.mjs` plays whole descents without a screen, for players who read a warned blow
+in time with a given chance (`--care=0.5,0.7,0.9`). It shows who falls where and to what, and finds dead ends and crashes. With
+nothing bought, about 3% win at 0.7, two in five at 0.85 and nine in ten at 0.95. With every upgrade it is one in ten at 0.7
+and seven in ten at 0.85, so upgrades help but reading the blows decides.
+
 ### Combat and presentation events
 
 `attacks.mjs` holds every enemy attack as data: timing, reach, damage and shape.
 The rule that hits the player and the warning on the ground both read that shape,
 and a test compares them. Every attack shows one cue, "dodge now", `DODGE_CUE` (0.4) seconds before it lands. That
 is a separate moment from the lock, when the area stops following the player, which comes
-0.25 to 0.95 seconds before the blow depending on the attack. The cue cannot follow the
+0.25 to 1.4 seconds before the blow depending on the attack. The cue cannot follow the
 lock: a dodge protects for only 0.22 seconds, so the same signal would mean "now" for one
 attack and "wait" for another. `windupState()` in `visuals.mjs` gives both: `cueIn`,
 `cued` and `flash` for the cue, `lock`, `locked` and `snap` for the lock. Anything that
@@ -350,7 +406,8 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
-| `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining }` and on cancel `reason`. Land precedes the skill effect |
+| `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
+| `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
 | `vault:scene`, `vault:veil` | `{ name, guardian, floor }` as a staged moment begins and `{ name: null }` as it ends; `{ shut }` when the picture goes dark for a cut and opens again |
 | `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |
@@ -363,6 +420,9 @@ enemy melee impacts. These transient events are not saved.
 | `vault:event:start`, `vault:event:end` | `{ id, kind, x, z }` when a seal breaks or a champion wakes, and when the event is over |
 | `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |
 | `vault:enemy:join` | `{ id, kind, x, z }` for an enemy that arrives while the zone is played |
+| `vault:enemy:block` | `{ id, ward, x, z, dx, dz }` when a shield, or with `ward` an elite's ward, stops a blow. No `vault:impact` is sent for it |
+| `vault:enemy:heal` | `{ id, amount, x, z }` when a leeching elite takes health back |
+| `vault:guardian:phase` | `{ id, phase, floor }` when a guardian falls to half its health |
 | `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |
 | `vault:saved` | No payload. Check the store for a persistence warning after a save |
 
@@ -432,6 +492,9 @@ numbers match the picture.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
   flames, portal and scenery meshes, and `overlays.mjs` the health bars and
   ground warnings, which draw after everything else on both quality settings.
+- `scars.mjs` holds what a fight leaves on the floor: broken stone, soot, ash, spent arrows and burning ground.
+  `SCARS` says how each blow marks it, by area kind, guardian id or enemy attack. A mark only darkens the stone and its glow is gone
+  within a second, so it never passes for a warning. The oldest go first, so the cost stays the same however long a fight lasts.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
@@ -463,7 +526,8 @@ numbers match the picture.
   Extra full-screen passes over the multisampled scene are expensive, so avoid them.
 - `pacing.mjs` lowers the resolution, never below 62%, when frames arrive slower than the
   screen shows them. It goes back to full if that does not help, and tries one step
-  sharper in each new zone.
+  sharper in each new zone. A machine that still crawls is `overwhelmed`: outside a fight the
+  game then takes Low quality and says so, unless the player has chosen a quality.
 - `tools/figures/README.md` explains how to rebuild or add a figure.
 
 ## Sound
@@ -474,6 +538,8 @@ the combat events above, so sound does not depend on the quality setting;
 and the moments without an event (portal, item, victory). `sound-library.mjs` lists
 every sound and its place in the mix.
 
+- `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments, `FOE_SOUNDS` how an
+  enemy's attack warns and lands, so a pack can be read with the eyes elsewhere.
 - `CUES` sets each effect's level, number of variants, pitch range and how many
   copies may overlap. At most 24 effects play at once; the oldest gives way.
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
@@ -493,6 +559,6 @@ every sound and its place in the mix.
 
 ## Deferred
 
-Open-world streaming, additional biomes and enemy archetypes, complex skills,
+Open-world streaming, additional biomes, complex skills,
 large production trees, advanced loot affixes, cloud saves, and balancing for a full release are outside this slice.
 The floor cap is three; later wins do not unlock an unimplemented fourth floor.

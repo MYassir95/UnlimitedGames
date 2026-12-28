@@ -1,4 +1,6 @@
 const LEVELS = [1, 0.86, 0.74, 0.62], WINDOW = 800, SLOW = 1.12, SIXTY = 1000 / 60;
+/** With frames longer than `CRAWL` for `TOO_LONG`, both in milliseconds, the picture is too rich for the machine. A screen held at 30 frames a second is fine. */
+const CRAWL = 36, TOO_LONG = 6400;
 
 /** The screen's own frame time in milliseconds, from intervals measured while nothing was being drawn. */
 export function screenInterval(intervals) {
@@ -11,21 +13,24 @@ export function screenInterval(intervals) {
  * than slightly softer ones. The last level is kept for machines that cannot reach 60 frames a second.
  */
 export function createPacer({ interval = SIXTY } = {}) {
-  let level = 0, best = 0, sum = 0, count = 0, strikes = 0, settle = 1200, started = null, trial = false, goal = interval;
+  let level = 0, best = 0, sum = 0, count = 0, strikes = 0, settle = 1200, started = null, trial = false, goal = interval, crawled = 0;
   const listen = (wait) => { sum = count = strikes = 0; settle = wait; };
   const canDrop = (mean) => level < LEVELS.length - 1 && (level + 1 < LEVELS.length - 1 || mean > SIXTY * SLOW);
   return {
     get scale() { return LEVELS[level]; },
+    /** Whether the game has crawled for so long that a lower resolution is clearly not enough. */
+    get overwhelmed() { return crawled >= TOO_LONG; },
     /** Takes the time since the last frame; returns true when `scale` has changed. */
     frame(ms) {
-      // A hidden tab or a loading hitch says nothing about drawing speed.
-      if (ms > 100) { listen(300); return false; }
+      // A hidden tab or a loading hitch says nothing about drawing speed. Only many of them in a row do.
+      if (ms > 100) { crawled += Math.min(ms, 1500); listen(300); return false; }
       if (settle > 0) { settle -= ms; return false; }
       sum += ms;
       count += 1;
       if (sum < WINDOW) return false;
       const mean = sum / count;
       sum = count = 0;
+      crawled = mean > CRAWL ? crawled + WINDOW : 0;
       if (mean <= goal * SLOW) { strikes = 0; started = null; return false; }
       if (++strikes < 2) return false;
       if (canDrop(mean)) {
@@ -55,7 +60,7 @@ export function createPacer({ interval = SIXTY } = {}) {
       return trial;
     },
     reset() {
-      level = best = 0;
+      level = best = crawled = 0;
       trial = false;
       goal = interval;
       started = null;

@@ -65,9 +65,17 @@ test("a guardian keeps winding up until the full stagger threshold is met", () =
 
 test("each stagger makes a guardian harder to stagger, and never a common enemy", () => {
   const world = room(), { boss } = world.zone;
-  const blowsFor = (id, power) => { let count = 1; while (!world.statuses.apply(id, { kind: "stagger", duration: 1, power })) count++; return count; };
+  const blowsFor = (id, power) => {
+    for (let count = 1; count <= 10; count++) {
+      if (!world.statuses.apply(id, { kind: "stagger", duration: 1, power })) continue;
+      assert.equal(world.statuses.apply(id, { kind: "stagger", duration: 1, power: 1000 }), false);
+      world.statuses.update(1, world.statuses.current());
+      return count;
+    }
+    assert.fail("stagger did not build up");
+  };
   assert.deepEqual([1, 2, 3].map(() => blowsFor(boss.id, 25)), [4, 5, 7]);
-  assert.deepEqual([1, 2, 3].map(() => blowsFor("one", 1)), [1, 1, 1]);
+  assert.deepEqual([1, 2, 3].map(() => blowsFor("one", 10)), [3, 3, 3]);
 });
 
 test("a fixture status can use apply, tick and end hooks without changing the step", () => {

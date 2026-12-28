@@ -1,6 +1,7 @@
 import { aimDirection } from "../aim.mjs";
 import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
 import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
+import { insideArena } from "../zone.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
 
 const STRENGTH = {
@@ -16,10 +17,12 @@ const STRENGTH = {
 export const AFFIXES = ["swift", "warded", "burning", "leeching"];
 const CHAMPION_AFFIX = ["swift", "warded", "leeching"];
 
+const ELITES = ["Gate Sergeant", "Court Knight", "Vault Keeper"];
+
 export function nameElite(enemy, level, rolled) {
   enemy.affix ??= enemy.champion ? CHAMPION_AFFIX[level - 1] : rolled;
   const title = enemy.affix[0].toUpperCase() + enemy.affix.slice(1);
-  if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} Elite`;
+  if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} ${ELITES[level - 1]}`;
 }
 
 /** The one place an enemy's strength comes from, wherever it appears. */
@@ -31,15 +34,20 @@ export function createEnemy({ id, elite = false, kind = packKind(id, elite), poi
     xp: scale.xp ?? 12, timer: 0.8, elite, ...(champion && { champion, staggerLimit: 45 }) };
 }
 
-/** The shield is tied to the same facing as the figure. Heavy blows still build stagger through a block. */
-export function guardBlow(world, enemy, { direction, statuses, status }) {
-  if (status || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger")) return false;
+/**
+ * The shield is tied to the same facing as the figure. Heavy blows still build stagger through a block. What rains
+ * down, burns or bursts under or behind it gets past, and so does what an item adds to a blow.
+ */
+export function guardBlow(world, enemy, { direction, statuses, status, overTime, depth, from = world.hero }) {
+  if (status || overTime || depth || enemy.rise > 0 || world.statuses.get(enemy.id, "stagger")) return false;
   const state = world.enemyAttacks.get(enemy.id), face = state?.area;
   const ward = enemy.affix === "warded" && state?.windup > 0 && !state.broken;
   if (!ward && enemy.kind !== "bulwark") return false;
   const yaw = face ? Math.atan2(face.dx, face.dz) : state?.yaw ?? Math.atan2(world.hero.x - enemy.x, world.hero.z - enemy.z);
   const x = Math.sin(yaw), z = Math.cos(yaw);
-  const incoming = direction ?? aimDirection(world.hero, enemy, { x: -x, z: -z });
+  const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 0.9;
+  if (!ward && !direction && !near(from, world.hero) && near(from, enemy)) return false;
+  const incoming = direction ?? aimDirection(from, enemy, { x: -x, z: -z });
   if (!ward && x * incoming.x + z * incoming.z > -0.5) return false;
   if (ward) state.broken = true;
   for (const effect of statuses ?? []) if (effect.kind === "stagger") world.statuses.apply(enemy.id, effect);
@@ -86,7 +94,9 @@ function strike(world, enemy, state) {
     const before = world.hero.hp;
     const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount });
     if (enemy.affix === "leeching" && enemy.hp > 0 && world.hero.hp < before) {
-      const { amount: healed } = world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
+      const weak = enemy.hp;
+      world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
+      const healed = enemy.hp - weak;
       if (healed > 0) world.bus.emit("vault:enemy:heal", { id: enemy.id, amount: healed, x: enemy.x, z: enemy.z });
     }
     if (hit && attack.shove) moveFar(world.hero, { x: area.dx, z: area.dz }, attack.shove, world.move, world.zone.arenaLocked);
@@ -152,7 +162,8 @@ function takeTurns(world, ready) {
   for (const { enemy, state, kind, attack } of ready) {
     if (enemy.hp <= 0 || !enemyAttacks.has(enemy.id)) continue;
     if (!fits(attack) || fuses.length) break;
-    updateEnemyAttack(state, 0, { ...kind, enemy, target: hero, canStart: true });
+    // A blow that landed in this step may have carried the hero out of reach.
+    if (updateEnemyAttack(state, 0, { ...kind, enemy, target: hero, canStart: true }) !== "start") continue;
     announce(world, enemy, state);
     next = time + state.windup;
     slots--;
@@ -173,7 +184,9 @@ export function updateEnemies(world, dt) {
     if (enemy.rise > 0) { enemy.rise = Math.max(0, enemy.rise - dt); continue; }
     const distance = Math.hypot(hero.x - enemy.x, hero.z - enemy.z);
     let state = enemyAttacks.get(enemy.id);
-    if (!enemy.boss && (distance > 16 || world.zone.arenaLocked) && !isAttacking(state)) continue;
+    // The seal shuts out whoever did not get into the arena with the hero.
+    const shutOut = world.zone.arenaLocked && !insideArena(world.floor, enemy);
+    if (!enemy.boss && (distance > 16 || shutOut) && !isAttacking(state)) continue;
     if (!state) {
       state = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, state);

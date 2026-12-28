@@ -1,6 +1,7 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
 import { RISE } from "./combat.mjs";
 import { actorSize, projectileHeight } from "./visuals.mjs";
+import { STEP } from "./sim/world.mjs";
 
 export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 900 });
 
@@ -76,6 +77,34 @@ const STYLES = {
     vent: styled({ dust: { ...dust, count: 3, speed: [0.8, 2.2], spread: 0.6, size: [0.35, 1.1], life: [0.6, 1.2], lift: 2.2, jitter: 0.4, color: "#4a3f3a", opacity: 0.6 },
       bits: { ...sparks, count: 16, speed: [2, 7], spread: 0.7, life: [0.5, 1.1], size: [0.05, 0.016], gravity: 4, lift: 6, jitter: 0.6, color: "#ffc27a", cool: "#c2370e" } }),
   },
+  // What items and upgrades set off, whoever carries them.
+  fire: styled({
+    flash: { size: [0.34, 0.66], life: [0.12, 0.12], color: "#ffb066", opacity: 0.7 },
+    sparks: { ...sparks, count: 12, speed: [2, 8], lift: 3, gravity: 7 },
+    dust: { ...dust, speed: [0.8, 2.4], spread: 0.8, size: [0.35, 1.1], life: [0.5, 1.1], lift: 2, color: "#4a3f3a", opacity: 0.55 },
+    chips: { ...sparks, speed: [2, 7], spread: 0.9, life: [0.4, 0.95], size: [0.05, 0.014], gravity: 4, lift: 5, color: "#ffd08a", cool: "#c2370e" },
+    lick: { ...sparks, count: 1, speed: [0.2, 0.9], spread: 0.6, life: [0.35, 0.8], size: [0.034, 0.01], gravity: -1.5, lift: 1.6, jitter: 0.1, color: "#ffc27a", cool: "#c2370e" },
+    smoke: { ...dust, count: 1, speed: [0.2, 0.6], spread: 1, size: [0.2, 0.75], life: [0.7, 1.2], lift: 1.6, jitter: 0.3, color: "#3c3430", opacity: 0.38 },
+  }),
+  stone: styled({
+    flash: { size: [0.3, 0.55], life: [0.09, 0.09], color: "#e8dcc4", opacity: 0.5 },
+    sparks: { ...sparks, count: 7, speed: [3, 8] },
+    dust: { ...dust, speed: [1.4, 3.4], spread: 0.6, size: [0.34, 0.95], life: [0.45, 0.85], opacity: 0.7 },
+    chips: { ...chips, speed: [1.8, 4.6], size: [0.075, 0.06], lift: 3 },
+  }),
+  shade: styled({
+    flash: { size: [0.34, 0.62], life: [0.1, 0.1], color: "#b9aede", opacity: 0.6 },
+    sparks: { ...motes, count: 12, color: "#cfc6e8", cool: "#3f3560" },
+    dust: { ...dust, speed: [1, 3], spread: 1, size: [0.3, 0.95], life: [0.5, 0.95], lift: 0.6, color: "#2d2838", opacity: 0.75 },
+    chips: { ...motes, speed: [1.5, 5], life: [0.35, 0.8], size: [0.04, 0.01], lift: 1.4, color: "#cfc6e8", cool: "#3f3560" },
+    wisp: { ...dust, count: 1, speed: [0.1, 0.5], spread: 1.2, size: [0.24, 0.6], life: [0.35, 0.6], lift: 1.2, jitter: 0.22, color: "#2d2838", opacity: 0.6 },
+  }),
+  ash: styled({
+    flash: { size: [0.3, 0.6], life: [0.1, 0.1], color: "#c9bfb4", opacity: 0.5 },
+    sparks: { ...sparks, count: 6, speed: [2, 6], color: "#e8b98a" },
+    dust: { ...dust, speed: [1.8, 4.4], spread: 0.7, size: [0.45, 1.4], life: [0.7, 1.3], lift: 0.5, color: "#77716b", opacity: 0.8 },
+    chips: { form: "chip", solid: 1, speed: [1, 3.5], spread: 1.1, life: [0.8, 1.6], size: [0.045, 0.026], lift: 2, drag: 1.6, jitter: 0.3, color: "#3f3b38", opacity: 0.9 },
+  }),
   ...styled({
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
     fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
@@ -107,9 +136,377 @@ const EVENT = styled({
   wake: { ...sparks, count: 40, speed: [2, 6], spread: 3.2, life: [0.5, 1.1], size: [0.045, 0.014], gravity: 3, lift: 4, jitter: 0.5, color: "#ffe2a0", cool: "#a8641c" },
   ring: { ...dust, count: 18, speed: [3, 5.5], spread: 3.2, size: [0.35, 1.1], life: [0.5, 1], jitter: 0.4, color: "#a59a88", opacity: 0.7 },
 });
+/** What an elite gives off while it lives, and what its shield, ward and hunger look like when they work. */
+const AFFIXES = {
+  burning: styled({
+    lick: { ...sparks, count: 2, speed: [0.2, 0.8], spread: 0.7, life: [0.4, 0.9], size: [0.045, 0.012], gravity: -1.5, lift: 1.8, jitter: 0.24, color: "#ffc27a", cool: "#c2370e" },
+    smoke: { ...dust, count: 1, speed: [0.2, 0.5], spread: 1, size: [0.2, 0.6], life: [0.6, 1.1], lift: 1.6, jitter: 0.2, color: "#3c3430", opacity: 0.3 },
+  }),
+  leeching: styled({
+    wisp: { ...motes, count: 1, speed: [0.1, 0.4], spread: 1.2, life: [0.6, 1.1], size: [0.045, 0.012], gravity: 1.2, lift: 0.2, jitter: 0.3, color: "#ff5570", cool: "#5a0a1a", opacity: 1 },
+    haze: { ...dust, count: 1, speed: [0.1, 0.3], spread: 1.2, size: [0.24, 0.6], life: [0.5, 0.9], lift: 0.2, jitter: 0.24, color: "#3a0d16", opacity: 0.42 },
+  }),
+  warded: styled({
+    mote: { ...motes, count: 1, speed: [0.05, 0.3], spread: 1.4, life: [0.6, 1.2], size: [0.036, 0.01], lift: 0.8, jitter: 0.42, color: "#d2efff", cool: "#2f6f9a", opacity: 1 },
+  }),
+  swift: styled({
+    streak: { ...motes, count: 2, speed: [0.6, 1.6], spread: 0.25, life: [0.2, 0.4], size: [0.026, 0.006], stretch: 0.16, lift: 0.1, jitter: 0.34, color: "#eef7d4", cool: "#7d8a5e", opacity: 0.9 },
+  }),
+};
+/** What rises off a guardian once half its strength is gone, and what bursts from it as it turns. */
+const FURIES = Object.fromEntries(Object.entries({ gatekeeper: ["#ffb060", "#c2370e"], "hollow-king": ["#ff7d92", "#8a1030"], "vault-heart": ["#ffc070", "#d23a0a"] }).map(([kind, [color, cool]]) => [kind, styled({
+  rise: { ...sparks, count: 2, speed: [0.2, 0.9], spread: 0.8, life: [0.5, 1.2], size: [0.05, 0.012], gravity: -1.8, lift: 1.6, jitter: 0.42, color, cool },
+  smoke: { ...dust, count: 1, speed: [0.2, 0.5], spread: 1, size: [0.3, 0.9], life: [0.7, 1.2], lift: 1.5, jitter: 0.3, color: "#2f2a2a", opacity: 0.32 },
+  burst: { ...sparks, count: 70, speed: [4, 12], spread: 3.1, life: [0.35, 0.95], size: [0.055, 0.014], gravity: 5, lift: 3, jitter: 0.5, color, cool },
+  flash: { size: [1.6, 3.4], life: [0.2, 0.2], color, opacity: 0.45 },
+})]));
+const ANSWERS = styled({
+  clash: { ...sparks, count: 16, speed: [4, 11], spread: 0.8 },
+  glint: { size: [0.3, 0.6], life: [0.09, 0.09], color: "#fff0d2", opacity: 0.8 },
+  shards: { ...motes, count: 26, speed: [2.5, 7], spread: 1.6, life: [0.3, 0.75], size: [0.055, 0.014], gravity: 7, lift: 2, jitter: 0.3, color: "#e2f5ff", cool: "#2f7fb4", opacity: 1 },
+  flare: { size: [0.9, 1.7], life: [0.16, 0.16], color: "#8fd4ff", opacity: 0.6 },
+  drain: { ...motes, count: 14, speed: [5, 9], spread: 0.22, life: [0.22, 0.42], size: [0.06, 0.016], drag: 1.6, lift: 0.4, jitter: 0.2, color: "#ff6a80", cool: "#7d1024", opacity: 1 },
+});
+const WARD = [0.5, 0.82, 1];
+/** Metres an actor moves in a second before it leaves a streak behind. */
+const HASTY = 2.2;
+
+/** Areas that give off something for as long as they are there. */
+const LINGERING = {
+  "burning-ground": { styles: [STYLES.fire.lick, STYLES.fire.smoke], spread: 0.95, high: 0.2 },
+  shade: { styles: [STYLES.shade.wisp], spread: 0.15, high: 1.4 },
+};
+const spotOf = ({ kind, x, z }) => `${kind} ${x} ${z}`;
 const MAX_STRIKE_SPOTS = 22;
 /** Traps farther from the hero than this are off the screen. */
 const TRAP_SEEN = 16;
+
+const STEEL = [0.55, 0.85, 1];
+const AMETHYST = [0.72, 0.53, 1];
+const SILVER = [0.58, 1, 0.83];
+const PEARL = [0.96, 0.9, 1];
+const VOID = [0.012, 0.004, 0.03];
+const UP = { x: 0, y: 1, z: 0 };
+const FIELD_STYLES = {
+  earthsplitter: "warden", reprisal: "warden", cleave: "warden",
+  "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
+  snare: "ranger", "arrow-rain": "ranger",
+  "burning-ground": "fire", "fire-burst": "fire", shockwave: "stone", shade: "shade", "ash-burst": "ash",
+};
+/** The front an item's burst sends out: its colour, how wide it is drawn and how strong. */
+const FRONTS = {
+  "fire-burst": { color: [1, 0.62, 0.24], width: 0.42, opacity: 0.95 },
+  shockwave: { color: [0.86, 0.82, 0.72], width: 0.34, opacity: 0.7 },
+  shade: { color: [0.78, 0.72, 0.95], width: 0.2, opacity: 0.8 },
+  "ash-burst": { color: [0.62, 0.58, 0.54], width: 0.6, opacity: 0.75 },
+};
+const FLAME = [[1, 0.42, 0.1], [1, 0.74, 0.34]], SHADOW = [0.05, 0.04, 0.08];
+const TAU = Math.PI * 2;
+/** Seconds that a burst is seen for. */
+const BURST = 0.32;
+
+// No fill. The faint rim stays put while the brighter part counts down.
+function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width = 0.13, left = 1, opacity = 0.82 } = {}) {
+  const steps = Math.ceil(44 * span / TAU);
+  let a, b;
+  for (let i = 0; i <= steps; i++) {
+    const angle = yaw + (i / steps - 0.5) * span;
+    const at = (r) => ({ x: center.x + Math.sin(angle) * r, y, z: center.z + Math.cos(angle) * r });
+    const c = at(radius), d = at(radius - width);
+    const value = opacity * (i > left * steps ? 0.22 : 1);
+    if (i) batch.band(a, b, value, c, d, value, color, 1, true);
+    a = c;
+    b = d;
+  }
+}
+
+function rift(batch, at, scale) {
+  batch.sprite(at.x, 1.08, at.z, 0.65 * scale, 1.5, AMETHYST, 0.68, 0, UP);
+  for (const sign of [-1, 1]) {
+    const axis = { x: sign * scale * 0.15, y: 1, z: 0 };
+    batch.sprite(at.x, 1.08, at.z, 0.07 * scale, 1.6, PEARL, 0.98, 0, axis);
+  }
+}
+
+/** Bands of light close round a warded elite as it raises its weapon. One blow breaks them. */
+function drawWards(batch, world, poseOf, alpha) {
+  for (const { id, affix, hp } of world.enemies) {
+    const state = affix === "warded" && hp > 0 && world.enemyAttacks.get(id);
+    if (!(state?.windup > 0) || state.broken) continue;
+    const pose = poseOf(id, alpha), size = actorSize(world.actors.get(id));
+    if (!pose) continue;
+    const closed = Math.min(1, (state.attack.windup - state.windup) / 0.18), radius = (1.5 - 0.65 * closed) * size;
+    for (const [i, height] of [0.35, 1.05, 1.75].entries()) {
+      arc(batch, pose, radius * (i === 1 ? 1.08 : 1), WARD, { yaw: world.time * (i === 1 ? -2.4 : 2) + i * 2, span: TAU * 0.8, y: height * size, width: 0.09, opacity: 0.85 * closed });
+    }
+    batch.sprite(pose.x, 1.05 * size, pose.z, 1.5 * size, 1.7 * size, WARD, 0.16 * closed);
+  }
+}
+
+// Three ribbons of ash fall inwards. Their tips meet the star just before the collapse.
+function hollow(batch, at, radius, time, size) {
+  const y = 1.15 + 0.1 * Math.sin(time * 7);
+  for (let arm = 0; arm < 3; arm++) {
+    let a, b;
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20, angle = arm * TAU / 3 + time * 4 + t * 3.8;
+      const r = (1 - t) * radius + 0.24 * t;
+      const x = at.x + Math.sin(angle) * r, z = at.z + Math.cos(angle) * r;
+      const c = { x, y: 0.18 + (y - 0.18) * t * t, z }, d = { x, y: c.y + 0.06 + t * 0.18, z };
+      if (i) batch.band(a, b, t * 0.7, c, d, t * 0.7, AMETHYST, 1, true);
+      if (i % 3 === 0) batch.sprite(x, c.y, z, 0.06, 0.12, PEARL, 0.9, 1, null, 2, t, t);
+      a = c;
+      b = d;
+    }
+  }
+  batch.sprite(at.x, y, at.z, size * 2.4, size * 2.4, AMETHYST, 0.84);
+  // Nothing at all in the middle, with the light bent round it.
+  for (const share of [1, 0.8]) batch.sprite(at.x, y, at.z, size * share, size * share, VOID, 1, 1);
+  arc(batch, at, size * 1.15, PEARL, { width: 0.07 + size * 0.06, y, opacity: 0.9 });
+}
+
+const BOLT_AXIS = { x: 0.32, y: 1, z: -0.15 };
+
+// Each volley has a leader that lands on the damage beat. Smaller bolts fall in its wake.
+function starfall(batch, area) {
+  const { remaining, duration, interval, shape: { radius } } = area;
+  const time = duration - remaining;
+  arc(batch, area, radius, AMETHYST, { left: remaining / duration, width: 0.18 });
+  for (let i = 0; i < 13; i++) {
+    const beat = time / interval - i / 14, wave = Math.floor(beat);
+    if (wave < 0) continue;
+    const part = beat - wave, angle = i * 2.4 + wave * 1.94;
+    const r = i ? radius * Math.sqrt(i / 14) : 0;
+    const x = area.x + Math.cos(angle) * r, z = area.z + Math.sin(angle) * r;
+    const y = 10 * (1 - part * part);
+    const scale = i ? 0.65 : remaining < interval ? 2 : 1.2;
+    const px = x + y * BOLT_AXIS.x, pz = z + y * BOLT_AXIS.z;
+    const bolt = (height, width, length, color, opacity) => batch.sprite(
+      px + height * BOLT_AXIS.x, y + height, pz + height * BOLT_AXIS.z, width * scale, length, color, opacity, 0, BOLT_AXIS);
+    bolt(1.6, 0.26, 2.8, AMETHYST, 0.74);
+    bolt(1.25, 0.078, 2.1, PEARL, 1);
+    bolt(0.48, 0.24, 0.44, PEARL, 0.94);
+    if (part > 0.78) batch.sprite(x, 0.2, z, 0.55 * scale, 0.42, AMETHYST, (part - 0.78) * 3);
+  }
+}
+
+function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
+  if (cast?.skill === "starfall") {
+    for (let i = 0; i < 6; i++) {
+      const angle = TAU * i / 6 + age * 1.5;
+      const x = pose.x + Math.sin(angle) * 1.05, z = pose.z + Math.cos(angle) * 1.05;
+      batch.sprite(x, 0.65 + age * 1.45, z, 0.16, 0.55 + age, AMETHYST, 0.88, 0, UP);
+      batch.sprite(x, 0.95 + age * 1.6, z, 0.08, 0.48, PEARL, 1, 0, UP);
+    }
+  }
+  if (cast?.skill === "hollow-star") hollow(batch, pose, 1.5 - age * 0.5, age, 0.15 + age * 0.35);
+  if (cast?.skill === "rift-step") rift(batch, pose, 0.4 + age);
+  if (release?.skill === "rift-step") {
+    const left = release.life / 0.22;
+    rift(batch, pose, left);
+    for (let i = 0; i < 7; i++) {
+      const t = i / 7, y = 0.5 + (i * 3 % 7) * 0.18;
+      const at = (u) => ({ x: release.x + (pose.x - release.x) * u, z: release.z + (pose.z - release.z) * u });
+      const a = at(t * (1 - left)), b = at(1 - t * left);
+      batch.band({ ...a, y }, { ...a, y: y + 0.08 }, 0.1, { ...b, y }, { ...b, y: y + 0.08 }, left, AMETHYST, 1, true);
+    }
+  }
+  for (const area of world.areas) {
+    if (area.kind === "starfall") starfall(batch, area);
+    if (area.kind === "hollow-star") {
+      const { previous, remaining, duration, shape } = area;
+      const at = { x: area.x + (previous.x - area.x) * (1 - alpha), z: area.z + (previous.z - area.z) * (1 - alpha) };
+      arc(batch, at, shape.radius, AMETHYST, { left: remaining / duration });
+      hollow(batch, at, shape.radius * Math.min(1, remaining * 4), duration - remaining, 0.54 + 0.26 * Math.exp(-8 * remaining));
+    }
+    if (area.kind !== "rift-step") continue;
+    const left = area.remaining / area.duration;
+    arc(batch, area, area.shape.radius, AMETHYST, { left });
+    rift(batch, area, 0.55 + left);
+    arc(batch, area, 0.3 + left * 1.2, PEARL, { width: 0.08, y: 0.22 });
+  }
+  for (const area of bursts) {
+    const left = area.life / BURST;
+    if (area.kind === "starfall") {
+      for (let i = 0; i < 8; i++) {
+        const x = Math.sin(i * TAU / 8), z = Math.cos(i * TAU / 8);
+        batch.sprite(area.x + x, 1.2, area.z + z, 0.15 * left, 2.6, AMETHYST, left, 0, { x, y: 1.6, z });
+      }
+    }
+    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
+    batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
+  }
+}
+
+function trap(batch, at, radius, height, twist, opacity) {
+  arc(batch, at, radius, SILVER, { y: height, width: 0.1, opacity });
+  for (let i = 0; i < 10; i++) {
+    const yaw = i * TAU / 10 + twist;
+    const point = (angle, distance, y) => ({ x: at.x + Math.sin(angle) * distance, y, z: at.z + Math.cos(angle) * distance });
+    const tip = point(yaw, radius * 0.76, height + 0.28);
+    batch.band(point(yaw - 0.17, radius, height), point(yaw + 0.17, radius, height), opacity,
+      tip, { ...tip, y: tip.y + 0.045 }, opacity, SILVER, 1, true);
+  }
+}
+
+const SHAFT = [0.47, 0.32, 0.2];
+const RAIN_AXIS = { x: -0.5, y: 1, z: 0.22 };
+
+// Keep each arrow embedded for a fraction of a beat before it fades. The same
+// points on the shaft place its fletching and trail throughout the fall.
+function arrowRain(batch, area, time, fade = 1) {
+  const radius = area.shape.radius;
+  for (let i = 0; i < 32; i++) {
+    const beat = time / area.interval - i / 32, wave = Math.floor(beat);
+    if (wave < 0) continue;
+    const part = beat - wave, y = Math.max(0, 7 - 12 * part);
+    const angle = 2.4 * i + wave * 1.24, distance = radius * Math.sqrt((i + 0.5) / 32);
+    const x = area.x + Math.cos(angle) * distance, z = area.z + Math.sin(angle) * distance;
+    const alpha = Math.min(1, (1 - part) * 5) * fade;
+    const along = (height, width, length, color, solid, opacity) => {
+      const h = y + height;
+      batch.sprite(x + h * RAIN_AXIS.x, h, z + h * RAIN_AXIS.z, width, length, color, opacity * alpha, solid, RAIN_AXIS);
+    };
+    along(0.54, 0.047, 0.85, SHAFT, 1, 1);
+    along(0.96, 0.076, 0.25, SILVER, 1, 1);
+    if (y > 0) along(1.3, 0.058, 1.6, SILVER, 0, 0.82);
+    else batch.sprite(x, 0.1, z, 0.3, 0.17, PEARL, alpha * (1 - part));
+  }
+}
+
+function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, release) {
+  const rain = cast ?? release;
+  if (rain?.skill === "arrow-rain") {
+    const loft = cast ? age * 0.7 : 0.7 + 4 * (1 - release.life / 0.22);
+    for (let i = -2; i <= 2; i++) {
+      const side = i * (0.08 + loft * 0.09);
+      const x = rain.aim.x + side * rain.aim.z, z = rain.aim.z - side * rain.aim.x;
+      const axis = { x: x * 0.45, y: 1, z: z * 0.45 };
+      batch.sprite(pose.x + x, 1.65 + loft - Math.abs(i) * 0.16, pose.z + z,
+        0.055, 0.45 + loft * 0.28, SILVER, 0.95 - Math.abs(i) * 0.14, 0, axis);
+    }
+  }
+  if (cast?.skill === "snare") {
+    const at = { x: pose.x + cast.aim.x * 0.8, z: pose.z + cast.aim.z * 0.8 };
+    trap(batch, at, 0.4, 0.65 + age * 0.5, age, 1);
+  }
+  for (const area of world.areas) {
+    if (area.kind === "arrow-rain") {
+      arc(batch, area, area.shape.radius, SILVER, { left: area.remaining / area.duration, width: 0.18 });
+      arrowRain(batch, area, area.duration - area.remaining);
+    }
+    if (area.kind !== "snare") continue;
+    const left = area.remaining / area.duration, { origin } = area;
+    arc(batch, area, area.shape.radius, SILVER, { left });
+    const at = { x: area.x + (origin.x - area.x) * left, z: area.z + (origin.z - area.z) * left };
+    trap(batch, at, 0.42 + (1 - left) ** 4, 0.14 + left + 6 * left * (1 - left), left * TAU, 1);
+  }
+  for (const area of bursts) {
+    const left = area.life / BURST;
+    if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
+    if (area.kind === "arrow-rain") {
+      arrowRain(batch, { ...area, interval: 0.5 }, area.duration + BURST - area.life, left);
+      arc(batch, area, area.shape.radius * (1 - left ** 3), SILVER, { opacity: left, width: 0.22 });
+    }
+  }
+  for (const foe of world.enemies) {
+    const mark = world.statuses.get(foe.id, "mark");
+    if (!mark) continue;
+    const y = world.statuses.get(foe.id, "root") ? 0.38 : 0.16;
+    for (let i = 0; i < 4; i++) arc(batch, foe, foe.boss ? 1.15 : 0.66, SILVER,
+      { y, yaw: i * TAU / 4, span: 0.68, opacity: Math.min(1, mark.remaining * 3) });
+  }
+  if (cast?.skill === "fan-of-arrows") {
+    const yaw = Math.atan2(cast.aim.x, cast.aim.z);
+    for (let i = -2; i <= 2; i++) {
+      const angle = yaw + i * world.skills.table.skill1.spread / 4;
+      const x = Math.sin(angle), z = Math.cos(angle), distance = 1.4 - age * 0.48;
+      batch.sprite(pose.x + distance * x, 1.25, pose.z + distance * z, 0.065, 0.62, SILVER, 0.96, 0, { x, y: 0, z });
+    }
+  }
+  const { charge } = world.playerAttack;
+  if (charge > 0) {
+    const yaw = Math.atan2(world.aim.x, world.aim.z);
+    arc(batch, pose, 1.1, SILVER, { yaw, span: 1.65, left: charge, width: 0.14 });
+    if (bow) batch.sprite(bow.x, bow.y, bow.z, 0.11 + charge * 0.25, 0.11 + charge * 0.25, SILVER, charge);
+  }
+  for (const shot of projectiles) {
+    if (shot.charge !== 1 && shot.attack !== "fan-of-arrows") continue;
+    batch.sprite(shot.x - shot.dx * 0.8, projectileHeight(shot), shot.z - shot.dz * 0.8,
+      0.085, 1.2, SILVER, 0.98, 0, { x: shot.dx, y: 0, z: shot.dz });
+  }
+}
+
+function drawWarden(batch, world, pose, cast, age, bursts) {
+  const dash = world.skills.dash;
+  const guard = world.statuses.get("hero", "guard");
+  if (guard) {
+    const left = guard.remaining / guard.duration;
+    arc(batch, pose, 1.05, STEEL, { left, width: 0.16 });
+    // Six steel plates rise into place and fold down as the guard breaks.
+    const raised = Math.min(1, (guard.duration - guard.remaining) * 5, guard.remaining * 3);
+    for (let i = 0; i < 6; i++) {
+      const yaw = i * TAU / 6, x = Math.sin(yaw), z = Math.cos(yaw);
+      const at = (u, y) => ({ x: pose.x + x + z * u, z: pose.z + z - x * u, y: 0.12 + y * raised });
+      for (const sign of [-1, 1]) {
+        batch.band(at(0, 0), at(0, 1.25), 0.52, at(sign * 0.38, 0.38), at(sign * 0.38, 1.12), 0.22, STEEL, 1, true);
+        batch.band(at(0, 1.21), at(0, 1.32), 0.92, at(sign * 0.38, 1.08), at(sign * 0.38, 1.19), 0.7, STEEL, 1, true);
+        batch.band(at(0, 0), at(0, 0.13), 0.93, at(sign * 0.38, 0.38), at(sign * 0.38, 0.49), 0.62, STEEL, 1, true);
+      }
+    }
+  }
+  if (cast || dash) {
+    const { x, z } = dash?.aim ?? cast.aim;
+    const yaw = Math.atan2(x, z);
+    if (cast?.skill === "earthsplitter") {
+      for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const along = i * 0.35 + 0.5;
+        batch.sprite(pose.x + x * along + side * z * 0.35, 0.14, pose.z + z * along - side * x * 0.35,
+          0.065, 0.28, STEEL, 0.75, 0, { x, y: 0, z });
+      }
+    } else arc(batch, pose, 0.95 + age * 0.25, STEEL,
+      { yaw, span: cast?.skill === "last-bastion" ? TAU : 2.2, y: 0.9, width: dash ? 0.32 : 0.18 });
+  }
+  for (const area of bursts) {
+    const t = 1 - area.life / BURST;
+    if (area.kind === "earthsplitter") {
+      for (let i = 0; i < 22; i++) {
+        const along = area.shape.length * (i + 0.5) / 22, side = 0.14 * Math.sin(i * 2);
+        const x = area.x + along * area.dx + side * area.dz, z = area.z + along * area.dz - side * area.dx;
+        for (const s of [-1, 1]) batch.sprite(x + s * area.dz * t, 0.18 + Math.sin(t * Math.PI) * 0.48,
+          z - s * area.dx * t, 0.11, 0.32, STEEL, 1 - t, 1, { x: s * area.dz, y: 1, z: -s * area.dx }, 2, i / 22, t);
+      }
+    } else {
+      const { shape, dx, dz } = area;
+      arc(batch, area, shape.radius * (0.25 + 0.75 * (1 - (1 - t) ** 3)), STEEL, { yaw: Math.atan2(dx, dz),
+        y: shape.angle ? 1 : 0.27, span: shape.angle, width: 0.22, opacity: 1 - t });
+    }
+  }
+}
+
+/** What items and upgrades leave in the world, drawn alike for every class. */
+function drawEffectsOfItems(batch, areas, bursts) {
+  for (const area of areas) {
+    if (area.kind !== "shade") continue;
+    // Whoever stood here a moment ago, thinning out until it bursts.
+    const left = area.remaining / area.duration, sway = Math.sin(area.remaining * 21) * 0.05;
+    batch.sprite(area.x + sway, 0.75, area.z, 0.34, 0.8, SHADOW, 0.35 + 0.4 * left, 1, UP);
+    batch.sprite(area.x + sway, 1.55, area.z, 0.17, 0.2, SHADOW, 0.5 + 0.4 * left, 1, UP);
+    arc(batch, area, 0.55 + left * (area.shape.radius - 0.55), FRONTS.shade.color, { width: 0.07, opacity: 0.55 });
+  }
+  for (const { kind, x, z, shape, life } of bursts) {
+    const front = FRONTS[kind];
+    if (!front) continue;
+    const left = life / BURST, reach = 1 - left ** 3;
+    arc(batch, { x, z }, shape.radius * (0.15 + 0.85 * reach), front.color, { width: front.width * (0.4 + 0.6 * left), opacity: front.opacity * left, y: 0.16 });
+    if (kind !== "fire-burst") continue;
+    batch.sprite(x, 0.7, z, shape.radius * 0.7 * (0.5 + 0.5 * reach), 1.7, FLAME[0], left * 0.8, 0, UP);
+    for (let i = 0; i < 9; i++) {
+      const turn = i * TAU / 9 + shape.radius, sin = Math.sin(turn), cos = Math.cos(turn), far = shape.radius * 0.72 * reach;
+      batch.sprite(x + sin * far, 0.3 + 0.7 * left, z + cos * far, 0.26 * left, 1.5 * left, FLAME[1], left, 0, { x: sin * 0.7, y: 1, z: cos * 0.7 });
+    }
+  }
+}
 
 const SWING = { color: "#c9d2da", opacity: 0.36, tipColor: "#fff6e6", tipOpacity: 1, tipWidth: 0.075 };
 /** Death progress at which a falling body reaches the ground. */
@@ -149,7 +546,8 @@ export function strikeSpots(shape, count, random = Math.random) {
 export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = Math.random }) {
   const particles = createSoftParticles({ capacity: EFFECT_LIMITS.particles, random });
   const swing = createSweepTrail({ capacity: 32, life: 0.2, minStep: 0.04 });
-  const deaths = new Map(), risers = new Map();
+  const deaths = new Map(), risers = new Map(), patches = new Map(), auras = new Map();
+  let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
   let blade = null;
@@ -183,6 +581,39 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
+    bus.on("vault:projectile:spawn", (shot) => {
+      if (shot.kind === "ranger" && shot.basic && shot.team === "hero") release = { skill: "draw-shot", life: 0.22 };
+    }),
+    bus.on("vault:skill:land", (cast) => {
+      release = { ...cast, life: 0.22 };
+      if (!enabled) return;
+      const { x, z, aim, classId, slot } = cast;
+      const count = { skill1: 8, skill2: 14, ultimate: 28 }[slot];
+      const at = { x, y: 0.28, z, direction: { x: aim.x, y: 0.85, z: aim.z }, count };
+      particles.emit(STYLES[classId].sparks, { ...at, y: 1.2 });
+      particles.emit(STYLES[classId].dust, { ...at, count: count / 2 });
+      if (slot === "ultimate") {
+        for (let i = 0; i < 16; i++) {
+          const dx = Math.sin(i * TAU / 16), dz = Math.cos(i * TAU / 16);
+          particles.emit(STYLES[classId].chips ?? STYLES.arcanist.sparks,
+            { x: x + dx, y: 0.16, z: z + dz, direction: { x: dx, y: 1.6, z: dz }, count: 3 });
+        }
+      }
+    }),
+    bus.on("vault:dodge:start", () => { release = null; }),
+    on("vault:area:created", (area) => { if (LINGERING[area.kind]) patches.set(spotOf(area), { ...LINGERING[area.kind], x: area.x, z: area.z, radius: area.shape.radius, next: 0 }); }),
+    bus.on("vault:area:ended", (area) => patches.delete(spotOf(area))),
+    bus.on("vault:area:burst", (area) => {
+      const style = STYLES[FIELD_STYLES[area.kind]];
+      if (area.team !== "hero" || !style) return;
+      bursts.push({ ...area, life: BURST });
+      if (!enabled) return;
+      for (const { ahead, side } of strikeSpots(area.shape, 12, random)) {
+        const at = { x: area.x + area.dx * ahead + area.dz * side, y: 0.14, z: area.z + area.dz * ahead - area.dx * side };
+        particles.emit(style.dust, { ...at, count: 1 });
+        particles.emit(style.chips ?? style.sparks, { ...at, count: 2 });
+      }
+    }),
     on("vault:attack:start", ({ attackerId, classId }) => {
       if (attackerId !== "hero" || classId !== "warden") return;
       swing.clear();
@@ -233,7 +664,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.flight[kind === "ranger" ? "ranger" : "arcanist"], at);
       if (kind !== "ranger" && random() < 0.4) particles.emit(STYLES.flight.smoke, at);
     }),
-    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind }) => {
+    on("vault:impact", ({ targetId, attackerId, x, z, killing, direction, projectileKind, attack, overTime }) => {
       // Knockback has already moved the actor; the pose is where the player sees it being hit.
       const seen = poseOf(targetId) ?? { x, z };
       if (targetId === "hero") {
@@ -244,7 +675,11 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         for (const style of Object.values(STYLES.hero)) particles.emit(style, at);
         return;
       }
-      const style = STYLES[projectileKind] ?? STYLES.warden;
+      const style = STYLES[projectileKind ?? FIELD_STYLES[attack]] ?? STYLES.warden;
+      if (overTime && !killing) {
+        particles.emit(style.sparks, { x: seen.x, y: 1.1, z: seen.z, count: 5 });
+        return;
+      }
       const size = sizeOf(targetId);
       const boss = Boolean(actorOf(targetId)?.boss);
       const scale = (boss ? 1.45 : 1) * (killing ? 1.3 : 1);
@@ -260,8 +695,23 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
     }),
+    on("vault:enemy:block", ({ id, ward, x, z, dx, dz }) => {
+      const size = sizeOf(id), at = { x, y: 1.15 * size, z, direction: { x: dx, y: 0.35, z: dz } };
+      for (const style of ward ? [ANSWERS.shards, ANSWERS.flare] : [ANSWERS.clash, ANSWERS.glint, STYLES.stone.dust]) particles.emit(style, at);
+    }),
+    on("vault:enemy:heal", ({ id }) => {
+      const hero = poseOf("hero"), foe = poseOf(id);
+      if (hero && foe) particles.emit(ANSWERS.drain, { x: hero.x, y: 1.1, z: hero.z, direction: { x: foe.x - hero.x, y: 0.1, z: foe.z - hero.z } });
+    }),
     on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") ascend(ASCEND); }),
     on("vault:oath", () => ascend(SWEAR)),
+    on("vault:guardian:phase", ({ id }) => {
+      const pose = poseOf(id), style = FURIES[actorOf(id)?.kind];
+      if (!pose || !style) return;
+      const at = { x: pose.x, y: 1.3 * sizeOf(id), z: pose.z, direction: UP };
+      particles.emit(style.flash, at);
+      particles.emit(style.burst, at);
+    }),
     on("vault:enemy:join", ({ id, x, z }) => {
       risers.set(id, { x, z, next: 0 });
       particles.emit(EVENT.burst, { x, y: 0.1, z, direction: { x: 0, y: 1, z: 0 } });
@@ -301,6 +751,33 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     const at = { x: state.x, y: 0.1, z: state.z, direction: { x: 0, y: 1, z: 0 } };
     particles.emit(EVENT.crumbs, at);
     particles.emit(EVENT.haze, at);
+  }
+
+  /** Sparks and smoke off what burns, and wisps off a shade. */
+  function updatePatch(patch, dt) {
+    patch.next -= dt;
+    if (patch.next > 0) return;
+    patch.next = 0.05;
+    const turn = random() * TAU, far = patch.radius * patch.spread * Math.sqrt(random());
+    for (const style of patch.styles) particles.emit(style, { x: patch.x + Math.sin(turn) * far, y: 0.2 + random() * patch.high, z: patch.z + Math.cos(turn) * far, direction: UP });
+  }
+
+  /** An elite carries its affix with it, so it is known from afar. */
+  function updateAura(enemy, hero, dt) {
+    const pose = poseOf(enemy.id);
+    if (!pose || Math.hypot(pose.x - hero.x, pose.z - hero.z) > TRAP_SEEN) return;
+    const aura = auras.get(enemy.id) ?? { x: pose.x, z: pose.z, next: 0 };
+    auras.set(enemy.id, aura);
+    aura.next -= dt;
+    if (aura.next > 0) return;
+    aura.next = 0.06;
+    const dx = pose.x - aura.x, dz = pose.z - aura.z, size = actorSize(enemy);
+    Object.assign(aura, { x: pose.x, z: pose.z });
+    if (enemy.affix === "swift" && Math.hypot(dx, dz) < HASTY * 0.06) return;
+    const fury = enemy.boss && FURIES[enemy.kind];
+    for (const style of fury ? [fury.rise, fury.smoke] : Object.values(AFFIXES[enemy.affix])) {
+      particles.emit(style, { x: pose.x, y: (0.3 + random() * 1.4) * size, z: pose.z, direction: enemy.affix === "swift" ? { x: -dx, y: 0, z: -dz } : UP });
+    }
   }
 
   function updateDeath(id, state) {
@@ -346,7 +823,26 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   }
 
   return {
-    update(dt) {
+    actionOf(world, id, pose, alpha) {
+      const stagger = world.statuses.get(id, "stagger");
+      if (stagger) return { skill: "stagger", progress: 1 - stagger.remaining / stagger.duration };
+      if (id !== "hero") return null;
+      const cast = world.skills.casting;
+      const lag = (1 - alpha) * STEP;
+      const { draw, pending, elapsed } = world.playerAttack;
+      if (draw && pending) return { skill: "draw-shot", progress: Math.max(0, (elapsed - lag) / draw) ** 0.55 * 0.5 };
+      if (cast) return { skill: cast.skill, progress: Math.max(0, 1 - (cast.remaining + lag) / cast.duration) / 2 };
+      const guard = world.statuses.get("hero", "guard");
+      if (guard && !pose.attack && (!release || release.skill === "last-bastion")) {
+        return { skill: "last-bastion", loop: true, progress: ((guard.duration - guard.remaining) * 24 + 12) % 40 / 40 };
+      }
+      if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
+      if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
+      return null;
+    },
+    update(dt, world = null) {
+      if (release && (release.life -= dt) <= 0) release = null;
+      if (bursts.length) bursts = bursts.filter((area) => (area.life -= dt) > 0);
       if (!enabled) return;
       particles.update(dt);
       // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
@@ -358,11 +854,24 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (roll) updateRoll(dt);
       if (ascent && (ascent.age += dt) >= ascent.look.life) ascent = null;
       for (const [id, state] of risers) updateRiser(id, state, dt);
+      for (const patch of patches.values()) updatePatch(patch, dt);
+      for (const enemy of world?.enemies ?? []) if ((enemy.affix || (enemy.boss && enemy.phase === 2)) && enemy.hp > 0 && !enemy.asleep && !(enemy.rise > 0)) updateAura(enemy, world.hero, dt);
       for (const [id, state] of deaths) updateDeath(id, state);
     },
-    render(batch, viewProjection, { alpha = 1, projectiles = [] } = {}) {
-      if (!enabled) return;
+    render(batch, viewProjection, { world, alpha = 1, projectiles = [] } = {}) {
+      if (!enabled && !world) return;
       batch.begin(viewProjection);
+      if (world?.hero.hp > 0) {
+        const hero = poseOf("hero", alpha) ?? world.hero;
+        const cast = world.skills.casting, own = bursts.filter(({ kind }) => !FRONTS[kind]);
+        const age = cast ? 1 - cast.remaining / cast.duration : 0;
+        if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, own);
+        if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, own, alpha);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, own, release);
+        drawEffectsOfItems(batch, world.areas, bursts);
+        drawWards(batch, world, poseOf, alpha);
+      }
+      if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;
       // Sampled here because the figure has just been posed for this frame, so the trail ends on the drawn blade.
       const next = pose && pose.attack >= CUT.to && pose.attack <= CUT.from ? bladeNow() : null;
@@ -371,8 +880,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const risen = ascent && poseOf("hero", alpha);
       if (risen) {
         const { warm, pale, up, life } = ascent.look, part = ascent.age / life, light = Math.min(1, part * 14) * (1 - part) ** 2;
-        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, warm, 0.5 * light, 0, up);
-        batch.sprite(risen.x, 2.8, risen.z, 0.2 - part * 0.12, 4.6, pale, 0.9 * light, 0, up);
+        // It often comes in the middle of a fight, so it stays thin enough to see an attack through it.
+        batch.sprite(risen.x, 2.6, risen.z, 0.75 - part * 0.35, 4.2, warm, 0.3 * light, 0, up);
+        batch.sprite(risen.x, 2.8, risen.z, 0.12 - part * 0.08, 4.6, pale, 0.6 * light, 0, up);
       }
       for (const projectile of projectiles) {
         const { kind, x, z, dx, dz } = projectile, y = projectileHeight(projectile);
@@ -386,10 +896,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       batch.flush();
     },
     reset() {
+      release = null;
+      bursts = [];
       particles.clear();
       swing.clear();
       deaths.clear();
       risers.clear();
+      patches.clear();
+      auras.clear();
       swinging = false;
       roll = ascent = null;
     },
