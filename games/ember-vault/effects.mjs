@@ -88,7 +88,8 @@ const AMETHYST = [0.72, 0.53, 1];
 const PEARL = [0.96, 0.9, 1];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
-  earthsplitter: "warden", reprisal: "warden", cleave: "warden", "rift-step": "arcanist", "hollow-star": "arcanist",
+  earthsplitter: "warden", reprisal: "warden", cleave: "warden",
+  "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
 };
 const TAU = Math.PI * 2;
 
@@ -136,7 +137,38 @@ function hollow(batch, at, radius, time, size) {
   arc(batch, at, size * 0.9, PEARL, { width: 0.12, y, opacity: 1 });
 }
 
+const BOLT_AXIS = { x: 0.32, y: 1, z: -0.15 };
+
+// Each volley has a leader that lands on the damage beat. Smaller bolts fall in its wake.
+function starfall(batch, area) {
+  const { remaining, duration, interval, shape: { radius } } = area;
+  const time = duration - remaining;
+  arc(batch, area, radius, AMETHYST, { left: remaining / duration, width: 0.18 });
+  for (let i = 0; i < 13; i++) {
+    const beat = time / interval - i / 14, wave = Math.floor(beat);
+    if (wave < 0) continue;
+    const part = beat - wave, angle = i * 2.4 + wave * 1.94;
+    const r = i ? radius * Math.sqrt(i / 14) : 0;
+    const x = area.x + Math.cos(angle) * r, z = area.z + Math.sin(angle) * r;
+    const y = 10 * (1 - part * part);
+    const scale = i ? 0.65 : remaining < interval ? 2 : 1.2;
+    const px = x + y * BOLT_AXIS.x, pz = z + y * BOLT_AXIS.z;
+    batch.sprite(px, y + 1.6, pz, 0.26 * scale, 2.8, AMETHYST, 0.74, 0, BOLT_AXIS);
+    batch.sprite(px, y + 1.25, pz, 0.078 * scale, 2.1, PEARL, 1, 0, BOLT_AXIS);
+    batch.sprite(px, y + 0.48, pz, 0.28 * scale, 0.44, PEARL, 0.94, 0, BOLT_AXIS);
+    if (part > 0.78) batch.sprite(x, 0.2, z, 0.55 * scale, 0.42, AMETHYST, (part - 0.78) * 3);
+  }
+}
+
 function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
+  if (cast?.skill === "starfall") {
+    for (let i = 0; i < 6; i++) {
+      const angle = TAU * i / 6 + age * 1.5;
+      const x = pose.x + Math.sin(angle) * 1.05, z = pose.z + Math.cos(angle) * 1.05;
+      batch.sprite(x, 0.65 + age * 1.45, z, 0.16, 0.55 + age, AMETHYST, 0.88, 0, UP);
+      batch.sprite(x, 0.95 + age * 1.6, z, 0.08, 0.48, PEARL, 1, 0, UP);
+    }
+  }
   if (cast?.skill === "hollow-star") hollow(batch, pose, 1.5 - age * 0.5, age, 0.15 + age * 0.35);
   if (cast?.skill === "rift-step") rift(batch, pose, 0.4 + age);
   if (release?.skill === "rift-step") {
@@ -150,6 +182,7 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
     }
   }
   for (const area of world.areas) {
+    if (area.kind === "starfall") starfall(batch, area);
     if (area.kind === "hollow-star") {
       const { previous, remaining, duration, shape } = area;
       const at = { x: area.x + (previous.x - area.x) * (1 - alpha), z: area.z + (previous.z - area.z) * (1 - alpha) };
@@ -164,6 +197,12 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
   }
   for (const area of bursts) {
     const left = area.life / 0.32;
+    if (area.kind === "starfall") {
+      for (let i = 0; i < 8; i++) {
+        const x = Math.sin(i * TAU / 8), z = Math.cos(i * TAU / 8);
+        batch.sprite(area.x + x, 1.2, area.z + z, 0.15 * left, 2.6, AMETHYST, left, 0, { x, y: 1.6, z });
+      }
+    }
     arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
     batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
   }

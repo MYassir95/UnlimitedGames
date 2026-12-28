@@ -257,6 +257,27 @@ test("Hollow Star follows the cursor to the seal without dragging the guardian",
   assert.equal(world.statuses.buildup.get(boss.id), 38);
 });
 
+test("Starfall lets the caster leave, hits five times over time, then bursts and staggers", () => {
+  const world = practice("arcanist", 16);
+  const target = world.enemies[0], outside = another(world, 12, 16);
+  world.runtime.health.register({ id: target.id, health: 500, maxHealth: 500 });
+  const impacts = record(world, "impact");
+  cast(world, "ultimate", { x: 8, z: 24 });
+  assert.equal(world.areas[0].z, 16);
+  play(world, 170, { move: { x: 1, z: 0 } });
+  assert.ok(world.hero.x > 14);
+  assert.equal(impacts.length, 5);
+  assert.ok(impacts.every((hit) => hit.overTime && hit.amount === world.stats.damage * 1.1));
+  assert.equal(world.statuses.buildup.size, 0);
+  play(world, 13);
+  assert.equal(impacts.length, 6);
+  assert.equal(impacts.at(-1).overTime, false);
+  assert.equal(impacts.at(-1).amount, world.stats.damage * 2.3);
+  assert.ok(world.statuses.get(target.id, "stagger"));
+  assert.equal(outside.hp, 100);
+  assert.equal(world.areas.length, 0);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;
