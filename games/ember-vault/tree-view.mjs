@@ -65,7 +65,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   const legend = el("ul", { class: "tree-legend" }, ...["ready", "owned"].map((state) => swatch({ kind: "small", state, icon: "other" }, state === "owned" ? "Owned" : "Can take now")),
     ...["notable", "keystone", "hardship"].filter((kind) => tree.some((node) => node.kind === kind)).map((kind) => swatch({ kind, state: "near", icon: kind === "hardship" ? "enemyMultiplier" : "other" }, KINDS[kind])),
     ...[...new Set(tree.map((node) => classNames[node.classId]).filter(Boolean))].map((name) => swatch({ kind: "small", state: "near", icon: "other", bound: true }, `${name} only`)));
-  const element = el("section", { class: "tree-screen", "aria-label": title }, stage,
+  const element = el("section", { class: many ? "tree-screen" : "tree-screen small-tree", "aria-label": title }, stage,
     el("header", { class: "tree-head" }, el("div", {}, el("h2", {}, title), note && el("p", { class: "tree-note" }, note)), purse),
     many && el("div", { class: "tree-search" }, search, found),
     el("div", { class: "tree-side" }, regionButtons.length > 0 && el("nav", { "aria-label": "Regions" }, ...regionButtons.map((entry) => entry.element)),
@@ -200,7 +200,7 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   function frameOf(ids = null, most = (many ? 1.1 : 1.25) * ui) {
     const points = ids?.length ? ids.map((id) => layout.nodes.get(id)) : null;
     const { left, right, top, bottom } = points ? { left: Math.min(...points.map((p) => p.x)), right: Math.max(...points.map((p) => p.x)), top: Math.min(...points.map((p) => p.y)), bottom: Math.max(...points.map((p) => p.y)) } : layout.bounds;
-    const inset = { left: (many && size.width > 900 ? 230 : 70) * ui, right: 70 * ui, top: (regions.length ? 142 : 100) * ui, bottom: (regions.length ? 128 : 112) * ui }, width = Math.max(120, size.width - inset.left - inset.right), height = Math.max(120, size.height - inset.top - inset.bottom);
+    const inset = { left: (size.width > 900 ? (many ? 230 : 310) : 70) * ui, right: 70 * ui, top: (regions.length ? 142 : 100) * ui, bottom: (regions.length ? 128 : 112) * ui }, width = Math.max(120, size.width - inset.left - inset.right), height = Math.max(120, size.height - inset.top - inset.bottom);
     const zoom = Math.min(most, width / (right - left + 90), height / (bottom - top + 60));
     return { zoom, x: (left + right) / 2 - (inset.left - inset.right) / 2 / zoom, y: (top + bottom) / 2 - (inset.top - inset.bottom) / 2 / zoom };
   }
@@ -325,13 +325,22 @@ export function createTreeView({ title, note, tree, regions = [], unit, units, o
   }
 
   function paintRings(ctx, zoom) {
-    ctx.strokeStyle = "#d9c08a14";
-    ctx.lineWidth = 1 / zoom;
-    for (const r of layout.rings) for (const extra of [0, 5]) {
+    // Cut into the stone: a dark groove with a lit lower lip, and short strokes between each pair of lines.
+    for (const r of layout.rings) for (const [offset, color, width] of [[0, "#000000a0", 2.4], [1.6, "#e2c48a3d", 1], [15, "#00000090", 1.8], [16.4, "#e2c48a2b", 1]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width / zoom ** 0.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, (r + extra) * layout.stretch, r + extra, 0, Math.PI, Math.PI * 2);
+      ctx.ellipse(0, 0, (r + offset) * layout.stretch, r + offset, 0, Math.PI, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.strokeStyle = "#e2c48a26";
+    ctx.beginPath();
+    for (const r of layout.rings) for (let i = 1, count = Math.round(r / 9); i < count; i++) {
+      const angle = Math.PI * (1 + i / count), x = Math.cos(angle) * layout.stretch, y = Math.sin(angle), long = i % 6 ? 4.5 : 0;
+      ctx.moveTo(x * (r + 1.6 + long), y * (r + 1.6 + long));
+      ctx.lineTo(x * (r + 15 - long), y * (r + 15 - long));
+    }
+    ctx.stroke();
   }
 
   function paintLinks(ctx, zoom) {
