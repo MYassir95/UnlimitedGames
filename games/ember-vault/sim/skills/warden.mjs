@@ -35,12 +35,12 @@ export const WARDEN = {
     },
   },
   ultimate: {
-    description: "Take 55% less damage for 6 s. Each blow you take sends out a shock ring.",
+    description: "Take 50% less damage for 6 s. Each blow you take sends out a shock ring.",
     id: "last-bastion", name: "Last Bastion", cost: 100, cooldown: 28, cast: 0.25,
     land(world) {
-      world.statuses.apply("hero", { kind: "guard", attackerId: "hero", duration: 6, factor: 0.45,
+      world.statuses.apply("hero", { kind: "guard", attackerId: "hero", duration: 6, factor: 0.5,
         counter: { kind: "reprisal", shape: { type: "circle", radius: 4.5 }, duration: 0,
-          damage: world.stats.damage * 1.6, statuses: [stagger(8)] } });
+          damage: world.stats.damage * 1.25, statuses: [stagger(8)] } });
     },
   },
 };

@@ -176,13 +176,13 @@ test("Last Bastion reduces damage for six seconds and answers each direct blow, 
   hit(true);
   hit(false);
   hit(false);
-  assert.equal(world.hero.hp, 66.5);
+  assert.equal(world.hero.hp, 65);
   assert.equal(world.areas.length, 2);
   play(world, 380);
-  assert.ok(Math.abs(world.enemies[0].hp - 42.4) < 1e-8);
+  assert.equal(world.enemies[0].hp, 55);
   assert.equal(far.hp, 100);
   hit(false);
-  assert.equal(world.hero.hp, 56.5);
+  assert.equal(world.hero.hp, 55);
   assert.equal(world.areas.length, 0);
 });
 
@@ -194,7 +194,7 @@ test("Rift Step bursts at departure, not arrival, and stops short of pits", () =
   play(world, 29);
   assert.equal(world.enemies[0].hp, 100);
   play(world, 5);
-  assert.equal(world.enemies[0].hp, 100 - world.stats.damage * 1.8);
+  assert.equal(world.enemies[0].hp, 100 - world.stats.damage * 1.65);
   assert.equal(far.hp, 100);
   const pit = practice("arcanist");
   pit.floor.layers[0].data[5 * pit.floor.width + 4] = 0;
@@ -238,7 +238,7 @@ test("Hollow Star gathers a pack along its path, stops at seven metres and strik
   play(world, 12);
   assert.equal(log.length, 3);
   assert.equal(log[0].kind, "hollow-star");
-  assert.equal(near.hp, 100 - world.stats.damage * 2.8);
+  assert.equal(near.hp, 100 - world.stats.damage * 2.4);
   assert.ok(world.statuses.get(near.id, "stagger"));
   assert.equal(far.hp, 100);
 });
@@ -254,7 +254,7 @@ test("Hollow Star follows the cursor to the seal without dragging the guardian",
   play(world, 112);
   assert.equal(boss.z, 28);
   assert.ok(boss.hp < 100);
-  assert.equal(world.statuses.buildup.get(boss.id), 38);
+  assert.equal(world.statuses.buildup.get(boss.id), 32);
 });
 
 test("Starfall lets the caster leave, hits five times over time, then bursts and staggers", () => {
@@ -267,12 +267,12 @@ test("Starfall lets the caster leave, hits five times over time, then bursts and
   play(world, 170, { move: { x: 1, z: 0 } });
   assert.ok(world.hero.x > 14);
   assert.equal(impacts.length, 5);
-  assert.ok(impacts.every((hit) => hit.overTime && hit.amount === world.stats.damage * 1.1));
+  assert.ok(impacts.every((hit) => hit.overTime && hit.amount === world.stats.damage * 0.9));
   assert.equal(world.statuses.buildup.size, 0);
   play(world, 13);
   assert.equal(impacts.length, 6);
   assert.equal(impacts.at(-1).overTime, false);
-  assert.equal(impacts.at(-1).amount, world.stats.damage * 2.3);
+  assert.equal(impacts.at(-1).amount, world.stats.damage * 1.9);
   assert.ok(world.statuses.get(target.id, "stagger"));
   assert.equal(outside.hp, 100);
   assert.equal(world.areas.length, 0);
@@ -418,8 +418,8 @@ test("a sleeping champion stays put until Hollow Star strikes, and hardens after
   assert.equal(foe.z, 16);
   play(world, 10);
   assert.equal(world.events.champion, foe);
-  assert.equal(world.statuses.buildup.get(foe.id), 38);
-  world.statuses.apply(foe.id, { kind: "stagger", power: 7, duration: 1 });
+  assert.equal(world.statuses.buildup.get(foe.id), 32);
+  world.statuses.apply(foe.id, { kind: "stagger", power: 13, duration: 1 });
   assert.equal(foe.staggerLimit, 56.25);
 });
 

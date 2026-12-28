@@ -7,6 +7,9 @@ const FLOORS = [1, 2, 3];
 
 /** The strongest builds that long searches found, which the short search below starts from. Renew them with tools/builds.mjs. */
 const STRONGEST = [
+  { floor: 2, classId: "arcanist", relic: "relic:ember",
+    nodes: ["force", "cull", "arcanist-spark", "arcanist-pyre", "fury", "vigor", "barbs"],
+    items: ["cinder", "cord", "censer", "hammer", "gallows", "bell", "tollknife", "mantle", "bramble", "coin", "longbow", "ward"] },
   { floor: 1, classId: "warden", relic: "relic:primer",
     nodes: ["force", "reach", "precision", "pursuit", "glass-cannon", "vigor"],
     items: ["gallows", "cinder", "surcoat", "heart", "cord"] },
