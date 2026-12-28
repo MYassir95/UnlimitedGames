@@ -93,7 +93,7 @@ export function insideArena(zone, position) {
 }
 
 export function canUsePortal(zoneState, player, zone) {
-  return zoneState.bossDefeated && Math.hypot(player.x - zone.arena.center.x * TILE_SIZE, player.z - zone.arena.center.y * TILE_SIZE) < 3;
+  return zoneState.bossDefeated && !(player.hp <= 0) && Math.hypot(player.x - zone.arena.center.x * TILE_SIZE, player.z - zone.arena.center.y * TILE_SIZE) < 3;
 }
 
 export function migrateLegacyZone(data, zoneState, zone, legacyFloor) {

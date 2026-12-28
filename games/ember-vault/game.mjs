@@ -67,7 +67,9 @@ const screens = createScreens({ overlay, title: GAME_TITLE, version: GAME_VERSIO
   metaTree, runTree, leaveTree: () => updateHud(),
 } });
 const view = openView();
-const camera = createArpgCamera({ yaw: 0, pitch: 0.9, distance: 18, far: 300, smoothing: 8 });
+/** One fixed angle, in radians, so every fight reads the same way. Only the distance changes, with the wheel. */
+const VIEW = { yaw: 0, pitch: 1.05, distance: 20, nearest: 16, farthest: 24, step: 1 };
+const camera = createArpgCamera({ yaw: VIEW.yaw, pitch: VIEW.pitch, distance: VIEW.distance, far: 300, smoothing: 8 });
 const smoothing = createSmoothing();
 const input = createInput(canvas, { getSize: () => view.size });
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
@@ -79,7 +81,6 @@ let path = [];
 let flow;
 let flowKey = "";
 let mouseTarget = null;
-let dragging = false;
 let cursor = null;
 let aim = { x: 0, z: 1 };
 let velocity = { x: 0, z: 0 };
@@ -350,7 +351,7 @@ function startRun() {
   const hero = CLASSES.find((entry) => entry.id === preferences.classId);
   const initial = {
     classId: hero.id,
-    subclass: preferences.subclass && meta.isUnlocked(`subclass:${hero.id}`),
+    subclass: Boolean(preferences.subclass) && meta.isUnlocked(`subclass:${hero.id}`),
     relic: meta.isUnlocked(preferences.relic) ? preferences.relic : "",
     itemPool: ITEMS.filter((item) => !item.unlock || meta.isUnlocked(item.unlock)).map((item) => item.id),
     floorNumber: 0,
@@ -618,7 +619,7 @@ function updateHud() {
 function updateMinimap() {
   if (!data?.zone || run.state.status !== "active") return;
   const p = data.player;
-  const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, camera.yaw, data.zone.explored.length, data.zone.bossDefeated]);
+  const mapKey = JSON.stringify([p.x, p.z, aim.x, aim.z, globalThis.devicePixelRatio, data.zone.explored.length, data.zone.bossDefeated]);
   if (mapKey === lastMapKey) return;
   lastMapKey = mapKey;
   let image = map.firstElementChild;
@@ -699,7 +700,7 @@ function walkToward(point) {
   }
 }
 
-canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("contextmenu", (event) => event.preventDefault());
 function pressPointer(event) {
   if (!pointer.press(event)) return;
   const rect = canvas.getBoundingClientRect();
@@ -720,43 +721,36 @@ function pressPointer(event) {
     routeTo(point);
   } else walkToward(point);
 }
-canvas.addEventListener("pointerdown", (event) => {
+function pressButton(event) {
   if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
+  if (event.button === 0) pressPointer(event);
+  else if (event.button === 2) pointer.pressBlock();
+}
+canvas.addEventListener("pointerdown", (event) => {
   const rect = canvas.getBoundingClientRect();
   cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  if (event.button === 1 || event.button === 2) {
-    dragging = true;
-    canvas.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  } else if (event.button === 0) pressPointer(event);
+  if (event.button > 0) event.preventDefault();
+  // A button let go outside the window is then still noticed.
+  if (event.button === 2) canvas.setPointerCapture(event.pointerId);
+  pressButton(event);
 });
 window.addEventListener("pointermove", (event) => {
   const rect = canvas.getBoundingClientRect();
   cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  // Pressing a second mouse button arrives as a move, not as a pointerdown.
-  if (event.button === 0 && event.buttons & 1 && dragging && !overlay.children.length) pressPointer(event);
-  if (event.button > 0 && event.buttons & 6 && event.buttons & 1) dragging = true;
-  if (!(event.buttons & 6)) dragging = false;
+  // While one mouse button is down, pressing or releasing another arrives as a move, not as a pointerdown or pointerup.
+  if (event.target === canvas && (event.button === 0 && event.buttons & 1 || event.button === 2 && event.buttons & 2)) pressButton(event);
   pointer.sync(event);
-  if (!dragging) return;
-  camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
-  camera.pitch = Math.max(0.45, Math.min(1.35, camera.pitch));
 });
-for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  canvas.addEventListener(name, () => {
-    dragging = false;
-    pointer.sync({ buttons: 0 });
-  });
-}
+for (const name of ["pointerup", "pointercancel"]) window.addEventListener(name, () => pointer.sync({ buttons: 0 }));
+canvas.addEventListener("lostpointercapture", () => pointer.sync({ buttons: 0 }));
 window.addEventListener("blur", () => {
-  dragging = false;
   bufferedAttack = false;
   pointer.release();
 });
 for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
-  camera.distance = Math.max(10, Math.min(26, camera.distance + Math.sign(event.deltaY) * 1.5));
+  camera.distance = Math.max(VIEW.nearest, Math.min(VIEW.farthest, camera.distance + Math.sign(event.deltaY) * VIEW.step));
 }, { passive: false });
 window.addEventListener("keydown", (event) => {
   if (event.code === "Escape" && !event.repeat) {
@@ -764,11 +758,6 @@ window.addEventListener("keydown", (event) => {
   }
   // Space also presses a focused button, so a dodge must not reopen the menu that was just closed.
   if (event.code === "Space" && !overlay.children.length) document.activeElement?.blur();
-  if (event.code === "KeyR" && !overlay.children.length) {
-    camera.yaw = 0;
-    camera.pitch = 0.9;
-    camera.distance = 18;
-  }
 });
 
 const GUARD_LESSONS = {
@@ -861,10 +850,10 @@ function update(dt) {
     if (!pointer.holdingEnemy) mouseTarget = null;
     bus.emit("vault:dodge:start", { x: p.x, z: p.z, dx: dodge.dx, dz: dodge.dz, duration: DODGE.duration });
   }
-  const dodging = isDodging(dodge), shielded = hasShield(), blockHeld = shielded && input.isActionDown("block");
+  const dodging = isDodging(dodge), shielded = hasShield(), block = pointer.block({ pressed: input.wasActionPressed("block"), held: input.isActionDown("block") }), blockHeld = shielded && block.held;
   let raisedNow = false;
   if (shielded) {
-    raisedNow = updateGuard(guard, dt, { pressed: input.wasActionPressed("block"), held: blockHeld, busy: dodging, swinging: playerAttack.cooldown > 0 }, attributes);
+    raisedNow = updateGuard(guard, dt, { pressed: block.pressed, held: blockHeld, busy: dodging, swinging: playerAttack.cooldown > 0 }, attributes);
     if (raisedNow) {
       cancelPlayerAttack(playerAttack);
       bufferedAttack = false;

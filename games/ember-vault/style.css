@@ -110,6 +110,13 @@ progress::-moz-progress-bar { background: #d9b36c; }
 .extras { display: flex; flex-wrap: wrap; gap: .6rem; }
 .extras p { width: 100%; font-size: .9rem; }
 .side-screen .warning { color: #efb08a; }
+@media (max-height: 820px) {
+  .side-screen { gap: 1rem; padding-top: 1rem; padding-bottom: 1rem; }
+  .side-screen h2 { font-size: 1.8rem; }
+  #overlay .side-screen .entries button { padding-top: .35rem; padding-bottom: .35rem; font-size: 1.3rem; }
+  .settings { gap: .6rem; }
+  .controls { gap: .25rem 1.2rem; margin-top: 0; padding-top: .8rem; font-size: .86rem; }
+}
 
 .returned { max-width: 24rem; margin: 1.6rem 0 0; padding-left: 1rem; border-left: 2px solid #eab066; line-height: 1.45; color: #f0dcb8; text-shadow: 0 1px 6px #000; }
 

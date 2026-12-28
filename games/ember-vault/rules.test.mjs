@@ -109,6 +109,7 @@ test("portal requires a defeated boss and proximity", () => {
   assert.equal(canUsePortal({ bossDefeated: false }, player, floor), false);
   assert.equal(canUsePortal({ bossDefeated: true }, { x: player.x + 4, z: player.z }, floor), false);
   assert.equal(canUsePortal({ bossDefeated: true }, player, floor), true);
+  assert.equal(canUsePortal({ bossDefeated: true }, { ...player, hp: 0 }, floor), false, "a dying hero cannot leave his death behind");
 });
 
 test("rotated camera movement agrees with ground picking", () => {

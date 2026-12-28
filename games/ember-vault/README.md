@@ -15,7 +15,7 @@ preferences:
 | Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
-| Block (Warden) | Hold F | Hold F |
+| Block (Warden) | Hold right click or F | Hold right click or F |
 
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
@@ -34,7 +34,7 @@ usually too early. Some attacks turn with you for a last moment after it, stayin
 until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
 which come round in a set order, and trading blows with one loses.
 
-The Warden can also hold F to raise a shield toward the cursor. It takes blows from
+The Warden can also hold right click or F to raise a shield toward the cursor. It takes blows from
 the front: 40% of the damage still gets through, the rest wears down the Block meter,
 and you walk at under half speed. Extra health does not soften those blows: they cost
 the same share of it. Being hurt also stops all damage from passives for 4 seconds, for
@@ -43,16 +43,17 @@ seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles 
 rings, have to be dodged. Raise the shield at the same moment you would dodge and the
 block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a
 broken mark over it. Your first hit on it then does triple damage. The shield has to
-be down for 0.6 seconds before it can be timed again, so tapping F quickly gains
+be down for 0.6 seconds before it can be timed again, so tapping quickly gains
 nothing. Attacking lowers the shield, and dodging always works from behind it.
 
-Drag right or middle mouse to rotate the camera, scroll to zoom, and press R to
-reset it. Explore the continuous zone to find free treasure and a shop (items
+The camera looks down from one fixed angle; scroll to zoom. Explore the
+continuous zone to find free treasure and a shop (items
 cost gold earned from kills). Open the passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
 descend. The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. It rotates with the camera so
-the white player marker follows the same screen directions as your movement.
+shop, red the arena and blue the open portal. The top of the
+map is always the top of the screen, and the white marker is you.
+
 **Menu** also lets you leave. **Save and leave** keeps the descent exactly as it is, down to an
 attack already on its way, for **Continue descent** on the title screen. **End this descent** asks
 first, then ends it for good: you lose the hero but bring home the embers for floors and
