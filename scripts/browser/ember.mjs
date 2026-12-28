@@ -1,0 +1,160 @@
+export const classes = ['warden', 'arcanist', 'ranger'];
+
+// Keep the interface-dependent steps here. Match the names Chrome exposes to assistive technology.
+const enter = /\b(enter|new (game|run)|play)\b/i;
+const resume = /\b(continue|resume)\b/i;
+const start = /\b(start|begin|descend)\b/i;
+const passives = /\b(passives?|skill tree)\b/i;
+const settings = /\bsettings\b/i;
+const close = /\b(close|back|return)\b/i;
+const selected = (button) => button?.properties.some(({ name, value }) =>
+  ['pressed', 'checked', 'selected', 'disabled'].includes(name) && String(value.value) === 'true');
+
+export async function title(page, continuing = false) {
+  await page.button(continuing ? resume : enter);
+  await page.wait('the title and vaultTest.ready', () => page.evaluate(() => !window.vaultTest || window.vaultTest.ready));
+  return page.evaluate(() => Boolean(window.vaultTest));
+}
+
+/** Quality lives in the settings, which the title and the pause menu both open and which lead back to either. */
+export async function quality(page, value) {
+  const name = new RegExp(`\\b${value} quality\\b`, 'i');
+  await page.click(settings);
+  if (!selected(await page.button(name))) await page.click(name);
+  await page.wait(`${value} quality to be selected`, async () => selected(await page.control(name)));
+  await page.click(close);
+  await page.button(settings);
+}
+
+export async function prepare(page, classId) {
+  await page.click(enter);
+  const name = new RegExp(`\\b${classId}\\b`, 'i');
+  if (!selected(await page.button(name))) await page.click(name);
+  await page.button(start);
+}
+
+export async function startRun(page, hook, options) {
+  if (hook) await page.evaluate((config) => window.vaultTest.start(config), options);
+  else await page.click(start);
+  await page.button(passives);
+  if (await page.control(/got it|dismiss hint/i)) await page.click(/got it|dismiss hint/i);
+}
+
+export async function continueRun(page) {
+  await title(page, true);
+  await page.click(resume);
+  await page.button(passives);
+}
+
+export async function tree(page) {
+  await page.click(passives);
+  await page.button(close);
+}
+
+async function menus(page, high) {
+  await page.press('Escape');
+  await page.button(resume);
+  if (high) await quality(page, 'high');
+  await page.click(resume);
+  await page.wait('menu to close', async () => !await page.control(resume));
+  await tree(page);
+  await page.click(close);
+  await page.wait('passive tree to close', async () => !await page.control(close));
+}
+
+/** Gives the run up from the title, which asks twice, and goes on to the next one. */
+async function abandon(page) {
+  await page.open();
+  await title(page, true);
+  await page.click(/^abandon descent/i);
+  if ((await page.evaluate(checkpoint)).status !== 'active') throw new Error('One press must not abandon a run');
+  await page.click(/abandon it for good/i);
+  await page.click(/next descent/i);
+  await page.button(start);
+  if ((await page.evaluate(checkpoint)).status === 'active') throw new Error('The abandoned run is still active');
+}
+
+export function checkpoint() {
+  const save = JSON.parse(localStorage.getItem('unlimitedgames:ember-vault'));
+  return save?.slots['roguelike:run'];
+}
+
+async function inspect(page, hook, classId) {
+  const saved = await page.evaluate(checkpoint);
+  if (saved?.status !== 'active' || saved.data.classId !== classId) {
+    throw new Error(`Expected an active ${classId} checkpoint, got ${saved?.status} ${saved?.data?.classId}`);
+  }
+  if (hook) {
+    const snapshot = await page.evaluate(() => window.vaultTest.snapshot());
+    if (!snapshot.hero || snapshot.hero.hp <= 0 || (snapshot.hero.classId && snapshot.hero.classId !== classId)) {
+      throw new Error(`Expected a live ${classId} on ${snapshot.screen}: ${JSON.stringify(snapshot.hero)}`);
+    }
+    return { ...saved, hero: snapshot.hero };
+  }
+  return { ...saved, hero: saved.data.player };
+}
+
+async function exercise(page, hook, classId) {
+  const initial = await inspect(page, hook, classId);
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  await page.key('KeyW', true);
+  await page.mouse('mousePressed', 'left', 1);
+  if (hook) await page.wait('basic attack', () => page.evaluate(() => window.vaultTest.snapshot().hero.attack.cooldown > 0));
+  // Two distinct moving checkpoints exercise a few seconds of actual simulation, even on a slow GPU.
+  const moved = (previous) => page.wait(`${classId} movement to be saved`, async () => {
+    const { data } = await page.evaluate(checkpoint);
+    return distance(data.player, previous) > 0.1 && data.player;
+  });
+  const first = await moved(initial.data.player);
+  if (hook && !(distance(initial.hero, (await inspect(page, hook, classId)).hero) > 0.1)) {
+    throw new Error(`${classId} did not move`);
+  }
+  await page.key('KeyW', false);
+  // Roll back along the ground we just covered, regardless of the generated room shape.
+  await page.key('KeyS', true);
+  await page.press('Space');
+  await page.wait('dodge cooldown', () => page.evaluate(() => window.vaultTest
+    ? window.vaultTest.snapshot().hero.dodge.cooldown > 0
+    : Boolean(document.querySelector('#dodge.waiting'))));
+  await moved(first);
+  await page.mouse('mouseReleased', 'left', 0);
+  await page.key('KeyS', false);
+  const after = await inspect(page, hook, classId);
+  await page.canvas();
+  return after;
+}
+
+export async function smokeVault(page, url) {
+  for (const [index, classId] of classes.entries()) {
+    if (index) {
+      // Let pagehide finish its checkpoint before clearing this temporary profile's progress.
+      await page.open(new URL(url).origin);
+      await page.evaluate(() => localStorage.clear());
+      await page.open(url);
+    }
+    const hook = await title(page);
+    const report = (step) => console.log(`  ${classId} ${step} (${(performance.now() / 1000).toFixed(1)}s)`);
+    report(`via ${hook ? 'vaultTest' : 'controls'}`);
+    await quality(page, 'low');
+    await prepare(page, classId);
+    await startRun(page, hook, { classId, seed: 'smoke', floor: 1 });
+    report('moving, attacking and dodging');
+    const run = await exercise(page, hook, classId);
+    report('menu and passive tree');
+    await menus(page, index === classes.length - 1);
+    if (index === classes.length - 1) await page.canvas();
+    report('reloading and continuing');
+    await page.open();
+    await continueRun(page);
+    const restored = await inspect(page, hook, classId);
+    if (restored.seed !== run.seed || restored.floor !== run.floor) throw new Error(`Wrong ${classId} run after reload`);
+    if (Math.hypot(restored.hero.x - run.hero.x, restored.hero.z - run.hero.z) > 1.5) {
+      throw new Error(`Wrong ${classId} position after reload`);
+    }
+    await page.canvas();
+    if (index === classes.length - 1) {
+      report('abandoning the run');
+      await abandon(page);
+    }
+  }
+}

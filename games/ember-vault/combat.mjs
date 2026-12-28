@@ -30,6 +30,7 @@ export function startPlayerAttack(state) {
 export function createHitStop() {
   let remaining = 0;
   return {
+    get active() { return remaining > 0; },
     impact({ killing = false, heavy = false } = {}) {
       remaining = Math.max(remaining, killing ? 0.085 : heavy ? 0.06 : 0.035);
     },
@@ -63,7 +64,7 @@ export function requestDodge(state) {
 /** Starts a requested dodge as soon as the cooldown allows. */
 export function startDodge(state, direction) {
   if (state.wanted <= 0 || state.cooldown > 0 || isDodging(state)) return false;
-  Object.assign(state, { elapsed: 0, cooldown: DODGE.cooldown, wanted: 0, dx: direction.x, dz: direction.z });
+  Object.assign(state, { elapsed: 0, cooldown: DODGE.cooldown, wanted: 0, rewarded: false, dx: direction.x, dz: direction.z });
   return true;
 }
 

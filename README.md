@@ -38,12 +38,70 @@ is in the ignored `_site/` folder.
 npm test                      # scripts in this repository
 npm test --prefix template    # shared modules
 npm run test:games            # every game
+npm run smoke                 # real browser, Node.js 22+
 ```
 
 `test:games` runs each file in `games/` whose name ends in `.test.js` or
 `.test.mjs`, so a new game's tests need no setup. It fails if it finds none.
-GitHub runs all three on every push and pull request, and again before each
-deployment: if one fails, nothing is published, tagged or released.
+GitHub runs all four checks on every push and pull request, and again before each
+deployment. A failure blocks publishing, tagging and release.
+
+### Browser checks and screenshots
+
+Use Node.js 22 or newer for its built-in WebSocket and an installed Chrome,
+Chromium or Edge. No npm install is needed. Set `CHROME_PATH` to the browser
+executable if it is in a nonstandard location. These commands work from the
+repository root in PowerShell, Git Bash, macOS and Linux shells.
+
+```sh
+npm run smoke
+npm run smoke -- --software
+npm run shot -- title preparation start tree combat guardian --class ranger
+npm run shot -- offer trader cooldown low-health death victory --size 1920x1080
+npm run shot -- combat --class arcanist --quality low --size 960x540 --camera 25,8,3 --frames 30
+npm run shot -- guardian --seed review --floor 3 --out _browser/arena.png
+npm run shot -- --game arpg-3d-example --out _browser/examples
+```
+
+Both commands wait for the [shared game lock](AGENTS.md), serve the checkout on
+a free loopback port and run one headless browser with a disposable profile.
+Ctrl+C stops the command. Add `--software` to use SwiftShader as CI does.
+
+`smoke` loads each game and checks for JavaScript errors, unhandled rejections,
+console errors, failed requests and a missing or blank game canvas. It starts
+the rhythm and roguelike examples so they draw. For each Ember Vault class it
+enters through the title and preparation screens, starts a run, moves, attacks,
+dodges, opens and closes the menu and passive tree, then reloads and continues
+the saved run. It also switches between High and Low quality in the settings. Failures produce a
+report and, when possible, a screenshot in `_browser/failures/`.
+
+`shot` defaults to Ember Vault, Warden, High quality, 1280×720 and `start`.
+Pass one or more moment names as above or use `--moment tree`. PNGs go to a new
+directory under the ignored `_browser/shots/` unless `--out` gives a directory
+or a single PNG path. The command prints absolute paths.
+
+- Use `--class warden|arcanist|ranger`, `--quality high|low` and `--size WIDTHxHEIGHT`.
+- Both tools use `window.vaultTest` on `?test` when available. Without it, runs
+  start through the game's buttons on floor 1 with a random seed. Choosing a
+  seed or a higher floor requires the hook. With the hook, the default shot
+  seed is `shot`.
+- Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
+  In a run: `start`, `tree`, `combat`, `guardian`, `pause`, `offer`, `trader`,
+  `cooldown`, `refused`, `ready` (the ultimate can be used), `warded` (after a
+  dodge, with a ward, a shell and a strengthened hit), `silenced` (just struck,
+  with damage bonuses to lose), `low-health`, `death` and `victory`.
+- For moments after `tree`, the tool changes a copy of the temporary profile's
+  checkpoint, for example the player's place or health, continues through the
+  title and waits for the state it should lead to. Smoke tests only read the
+  game's checkpoints.
+- Screens at rest are taken with reduced motion, so their picture is repeatable.
+- `--camera 25,8,3` turns 25 degrees, tilts up 8 degrees and zooms in three
+  wheel steps from the default view. Use `--camera=-20,0,-2` for negative yaw.
+- `--frames N` saves N consecutive animation-frame intervals in milliseconds
+  beside each PNG as `.frames.json`. Software rendering can be much slower
+  than playing with a GPU.
+- For other games use `--game folder-name` with `start`, `--size`, `--frames`,
+  `--software` or `--out`.
 
 ## Game versions
 

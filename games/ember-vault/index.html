@@ -5,32 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="game-version" content="dev">
   <title>Game</title>
+  <link rel="preload" href="./assets/fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/inscription.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./ui/styles/screens.css">
+  <link rel="stylesheet" href="./ui/styles/hud.css">
+  <link rel="stylesheet" href="./ui/styles/cards.css">
+  <link rel="stylesheet" href="./ui/styles/tree.css">
+  <link rel="stylesheet" href="./ui/styles/cinema.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
   <link rel="modulepreload" href="./vendor/three/three.module.js">
   <link rel="modulepreload" href="./vendor/three/three.core.js">
 </head>
-<body>
+<body data-device="keys">
   <main>
     <h1 id="title" class="visually-hidden"></h1>
     <canvas id="game" aria-label="Three dimensional zone"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     <div id="numbers" aria-hidden="true"></div>
     <div id="hud" hidden>
-      <div id="vitals">
-        <div id="status"></div>
-        <div id="dodge"><b>Space</b> Dodge</div>
-      </div>
-      <div id="corner">
-        <div id="map" aria-label="Floor minimap"></div>
-        <button id="menu" type="button">Menu</button>
-      </div>
-      <p id="message" aria-live="polite"></p>
       <div id="hint" hidden>
         <p></p>
         <button type="button">Got it</button>
       </div>
-      <div id="actions"></div>
     </div>
     <div id="overlay"></div>
     <div id="error" role="alert"></div>
