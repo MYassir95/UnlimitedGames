@@ -1,7 +1,7 @@
 /**
  * Plays whole descents without a screen, to see how hard they are for players of different skill.
  *
- *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran]
+ *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened]
  *
  * The player clears each floor, takes a random offer and a random passive, and reads a warned blow in time as often as
  * `care` says. It never plans ahead, holds its attack four fifths of the time and forgets its skills now and then, so
@@ -24,10 +24,11 @@ const BRAVE = 0.5;
 const SLOTS = ["ultimate", "skill2", "skill1"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function playRun({ classId, seed, care, veteran = false }) {
+export function playRun({ classId, seed, care, veteran = false, softened = false }) {
   const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map();
   session.meta.unlock("floor:3");
   if (veteran) for (const { id, kind } of META_TREE) if (kind !== "hardship") session.meta.unlock(`meta:${id}`);
+  session.soften(softened);
   let last = null;
   bus.on("vault:zone:entered", () => floors.push({ lost: {}, seconds: 0 }));
   bus.on("vault:attack:start", ({ attackerId, attack }) => { if (attackerId !== "hero") read.set(`${attackerId} ${attack}`, rng.chance(care)); });
@@ -112,8 +113,8 @@ function report(results, care) {
 
 if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [count = 30] = process.argv.slice(2).filter((word) => !word.startsWith("--")).map(Number);
-  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran");
-  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran })))), results = [];
+  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened");
+  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened })))), results = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: "play" }), give = () => jobs.length ? worker.postMessage(jobs.shift()) : resolve(worker.terminate());
     worker.on("message", (result) => { results.push(result); give(); });

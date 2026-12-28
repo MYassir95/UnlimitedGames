@@ -1,5 +1,5 @@
 import { BOSSES } from "../data.mjs";
-import { button, el, openScreen } from "./elements.mjs";
+import { button, el, focusScreen, openScreen } from "./elements.mjs";
 import { oathsOf, subclassOf, unlocked as unlockedThing } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { duration, placeName } from "./words.mjs";
@@ -21,6 +21,11 @@ export function buildOf({ world }) {
     subclass: data.subclass ? subclassOf(hero.id) : null, relic: sources.relic?.[0] ?? null, oaths: oathsOf(data.player) };
 }
 
+/** Falls before the first victory at which softer blows are offered, once. After that the setting speaks for itself. */
+const OFFERED_AFTER = 3;
+export const offersMercy = ({ preferences, meta, state }) => !preferences.softened && !preferences.mercyOffered
+  && meta.getCurrency("falls") >= OFFERED_AFTER && state.maxFloors < BOSSES.length;
+
 /** Listens for what the end of a run brings, which the session announces but does not keep. */
 export function createOutcome({ session, showHome, showTree, unspent }) {
   const { bus } = session;
@@ -38,6 +43,20 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
       return el("li", { class: state }, el("span", { class: "tile", "aria-hidden": "true" }, icon({ cleared: "check", fallen: abandoned ? "portal" : "skull", unseen: "lock" }[state])),
         el("span", {}, el("b", {}, state === "unseen" ? `Floor ${number}` : placeName(number)), el("small", {}, words)));
     }));
+  }
+
+  /** One press, said once, and never in the way of the next descent. */
+  function mercy() {
+    session.preferences.mercyOffered = true;
+    session.saveMeta();
+    const words = el("span", {}, "Too harsh? Enemies can hurt you half as much, and you earn just as much.");
+    const accept = button("Soften the blows", () => {
+      session.soften(true);
+      words.textContent = "Blows now cost you half the health. Settings can undo it.";
+      accept.remove();
+      focusScreen();
+    }, { class: "option" });
+    return el("p", { class: "mercy", role: "status" }, words, accept);
   }
 
   function show(victory, floor, abandoned = false) {
@@ -63,6 +82,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
           el("p", { class: "earned" }, icon("flame"), el("b", {}, `+${earned}`), el("span", {}, `ember${earned === 1 ? "" : "s"}`, el("small", {}, `${session.meta.getCurrency("embers")} in all`))),
           gains.length ? el("ul", { class: "gains" }, gains.map(({ entry, line }) => el("li", {}, el("span", { class: "tile gilt", "aria-hidden": "true" }, icon(entry)), el("span", {}, el("b", {}, entry.name), el("small", {}, line)))))
             : el("p", { class: "aside" }, "Nothing new unlocked."))),
+      !victory && !abandoned && offersMercy(session) ? mercy() : null,
       el("footer", { class: "actions" },
         button("Prepare the next descent", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
         affordable ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${affordable} within reach` }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));

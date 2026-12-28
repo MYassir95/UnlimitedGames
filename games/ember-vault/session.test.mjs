@@ -13,6 +13,29 @@ function setup() {
   return { session, store };
 }
 
+test("softened blows cost half the health, at once and in every later run, and change nothing that is earned", () => {
+  const { session, store } = setup(), blow = () => {
+    const { world } = session, before = world.hero.hp;
+    world.hit({ targetId: "hero", attackerId: "enemy-1", attack: "slash", amount: 20 });
+    world.update(STEP, {});
+    return Math.round((before - world.hero.hp) * 10) / 10;
+  };
+  const { rewardMultiplier, enemyMultiplier } = session.world.stats;
+  assert.equal(blow(), 20);
+  session.soften(true);
+  assert.equal(blow(), 10);
+  assert.deepEqual([session.world.stats.rewardMultiplier, session.world.stats.enemyMultiplier], [rewardMultiplier, enemyMultiplier]);
+  const later = createSession({ store });
+  later.restore();
+  assert.equal(later.world.data.softened, true);
+  later.dispose();
+  session.start({ seed: "again", classId: "ranger" });
+  assert.equal(blow(), 10);
+  session.soften(false);
+  assert.equal(blow(), 20);
+  session.dispose();
+});
+
 test("an explicit saved kind wins, missing kinds migrate once and only durable state resumes", () => {
   const { session, store } = setup();
   const save = store.load("roguelike:run");

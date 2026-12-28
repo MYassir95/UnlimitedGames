@@ -2,6 +2,8 @@ import { CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE } from "../data.mjs"
 import { activeSynergies, applyEffects } from "../rules.mjs";
 
 export const metaNodes = (meta) => META_TREE.filter((node) => meta.isUnlocked(`meta:${node.id}`));
+/** What a player who asks for softer blows is spared. It is a setting, not a reward, so nothing else changes with it. */
+export const SOFTENED = { id: "softened", taken: -0.5 };
 const tenth = (value) => Math.round(value * 10) / 10;
 
 /** Keep stats, triggered effects and the tree's breakdown on the same set of sources. */
@@ -19,6 +21,7 @@ export function buildFor(data, meta) {
     relic,
     // Swearing one takes both halves.
     oaths: OATHS.filter(({ id }) => data.player.oaths?.includes(id)).flatMap(({ id, boon, price }) => [{ id, ...boon }, { id: `${id}:price`, ...price }]),
+    softened: data.softened ? [SOFTENED] : [],
   };
   const entries = Object.values(sources).flat();
   const stats = applyEffects({ health: hero.health, damage: hero.damage, range: hero.range, speed: hero.speed,

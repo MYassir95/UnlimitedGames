@@ -224,6 +224,8 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 - At half its health a guardian shakes off whatever holds or burns it, and its stagger with it. The game holds while it
   strikes the ground, and it goes on with the attacks in `SECOND_PHASE`, so the new pattern is always seen. From then on
   `FURY` in `materials.mjs` lets its glow through every crack, and `FURIES` in `effects.mjs` what rises off it. `enemy.phase` is saved.
+- `SOFTENED` in `sim/build.mjs` is the one easier setting: blows cost half the health, and nothing else changes. It can be
+  switched at any time (`session.soften`), and the outcome screen offers it once, after three falls without a victory.
 - Once the arena is sealed, an enemy that did not get in with the hero stands still.
 
 ### Events

@@ -105,7 +105,7 @@
 .settings-screen > .bar { padding: 0 var(--edge); }
 .settings-screen > .bar .quiet { margin-right: -.7rem; }
 .settings-body { position: absolute; inset: 5rem 0 0; display: grid; grid-template-columns: minmax(0, 28rem) minmax(0, 34rem); justify-content: center; align-content: start; gap: 2rem; padding: 0 1.6rem 1.6rem; overflow: auto; }
-.settings-group { display: grid; align-content: start; gap: 1rem; padding: 1.7rem 2rem 1.8rem; }
+.settings-group { display: grid; align-content: start; gap: .8rem; padding: 1.5rem 2rem; }
 .settings-group h3 { font-family: var(--display); font-size: 1.4rem; margin-top: .7rem; color: #f0d6a8; }
 .settings-group h3:first-child { margin-top: 0; }
 .setting { display: grid; grid-template-columns: 6rem 1fr; align-items: center; }
@@ -121,8 +121,10 @@ input[type="range"]::-moz-range-thumb { width: 1rem; height: 1rem; border: 0; bo
 input[type="range"]:focus-visible { outline: 2px solid transparent; }
 input[type="range"]:focus-visible::-webkit-slider-thumb { background: linear-gradient(135deg, #fff3d6, var(--ember)); box-shadow: 0 0 0 1.5px #000, 0 0 0 3px #ffb877, 0 0 1rem .2rem #f39143; }
 input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradient(135deg, #fff3d6, var(--ember)); box-shadow: 0 0 0 1.5px #000, 0 0 0 3px #ffb877, 0 0 1rem .2rem #f39143; }
-.controls { display: grid; margin-top: .3rem; }
-.controls div { display: grid; grid-template-columns: 11.5rem 1fr; align-items: center; gap: 1rem; padding: .36rem 0; border-top: 1px solid #ece4d41a; line-height: 1.35; }
+/* Short entries share a line. */
+.controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.6rem; margin-top: .3rem; }
+.controls div { grid-column: 1 / -1; display: grid; grid-template-columns: 11.5rem 1fr; align-items: center; gap: 1rem; padding: .36rem 0; border-top: 1px solid #ece4d41a; line-height: 1.35; }
+.controls .short { grid-column: auto; grid-template-columns: 3.4rem 1fr; }
 .controls dt { font-weight: 600; }
 .controls dd { color: #d8cfbe; }
 
@@ -200,6 +202,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .earned > span { display: grid; }
 .gains { display: grid; gap: .7rem; }
 .gains .tile { color: #ffd9a0; }
+.mercy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.2rem; min-height: 2.6rem; color: #d8cfbe; animation: risen .6s .85s cubic-bezier(.2, .7, .2, 1) both; }
 
 @media (max-width: 1150px) {
   .settings-body { gap: 1.2rem; }

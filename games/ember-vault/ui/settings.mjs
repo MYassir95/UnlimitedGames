@@ -58,7 +58,9 @@ export function createSettings({ session, controls, presentation, lessons, versi
   function controlsList() {
     const rows = usingPad() ? PAD_LIST.map(([action, text]) => [prompt(action), text])
       : LAYOUTS[preferences.controls].list.map(([keys, text]) => [keys, text]);
-    return el("dl", { class: "controls" }, rows.map(([keys, text]) => el("div", {}, el("dt", {}, keys), el("dd", {}, text))));
+    // The short ones at the end share lines, so the list fits a small window.
+    const last = rows.findLastIndex(([keys, text]) => (keys.length ?? 4) + text.length > 24);
+    return el("dl", { class: "controls" }, rows.map(([keys, text], index) => el("div", { class: index > last ? "short" : "" }, el("dt", {}, keys), el("dd", {}, text))));
   }
 
   /** `back` returns to wherever the screen was opened from. */
@@ -67,17 +69,19 @@ export function createSettings({ session, controls, presentation, lessons, versi
     const redraw = () => { const next = controlsList(); list.replaceWith(next); list = next; };
     refreshList = () => { if (list.isConnected) redraw(); };
     openScreen("settings", { label: "Settings", back, class: "settings-screen veiled" },
-      el("header", { class: "bar" }, el("h2", { class: "metal" }, "Settings"), button("Back", back, { class: "quiet", data: { start: "" } }, prompt("back"), "Back")),
+      el("header", { class: "bar" }, el("h2", { class: "metal" }, "Settings"), el("small", { class: "version" }, `Version ${version}`), button("Back", back, { class: "quiet", data: { start: "" } }, prompt("back"), "Back")),
       el("div", { class: "settings-body" },
         el("div", { class: "settings-group slab" },
           el("h3", {}, "Sound"), volume("Music", "musicVolume"), volume("Effects", "effectsVolume"),
           choice("Sound", [[false, "On"], [true, "Mute all sound"]], () => preferences.muted, (muted) => { preferences.muted = muted; audio.apply(preferences); }),
           el("h3", {}, "Picture"),
           choice("Quality", [[true, "High quality"], [false, "Low quality"]], () => preferences.highEffects, (high) => { preferences.qualityChosen = true; setQuality(high); }),
-          el("p", { class: "aside" }, "Low quality turns off shadows, bloom and debris, for modest laptops."),
+          el("p", { class: "aside" }, "Low quality is for modest laptops."),
           choice("Camera", [[1, "Full shake"], [0.4, "Soft shake"], [0, "Still"]], () => preferences.shake ?? 1, (shake) => { preferences.shake = shake; }),
           choice("Damage", [[true, "Show numbers"], [false, "Hide"]], () => preferences.numbers !== false, (numbers) => { preferences.numbers = numbers; }),
-          el("p", { class: "version" }, `Version ${version}`)),
+          el("h3", {}, "Challenge"),
+          choice("Blows", [[false, "As intended"], [true, "Softened"]], () => Boolean(preferences.softened), session.soften),
+          el("p", { class: "aside" }, "Softened blows cost half the health.")),
         el("div", { class: "settings-group slab" },
           el("h3", {}, "Controls"),
           choice("Movement", Object.entries(LAYOUTS).map(([id, { label }]) => [id, label]), () => preferences.controls, (id) => { setControls(id); redraw(); }),

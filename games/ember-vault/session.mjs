@@ -112,6 +112,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       relic: meta.isUnlocked(preferences.relic) ? preferences.relic : "",
       itemPool: itemPool(),
       loot: LOOT_VERSION,
+      softened: Boolean(preferences.softened),
       deeds: { evades: 0 },
       elapsed: 0,
       floorNumber: 0,
@@ -287,6 +288,15 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     checkpoint();
   }
 
+  /** Softer blows are the player's to choose at any time, also in the middle of a run. */
+  function soften(on) {
+    preferences.softened = on;
+    saveMeta();
+    if (!active()) return;
+    world.data.softened = on;
+    refreshBuild();
+  }
+
   function relics() {
     return RELICS.map((entry) => ({ id: entry.id, entry, unlocked: meta.isUnlocked(entry.id), equipped: preferences.relic === entry.id,
       hint: unlockHint(entry.id) }));
@@ -362,7 +372,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   return {
-    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
+    bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, soften, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
     restore,
     /** Whether the last restore found a run it could not open. */
     get setAside() { return setAside; },
