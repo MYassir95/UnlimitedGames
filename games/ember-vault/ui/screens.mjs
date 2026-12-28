@@ -13,9 +13,9 @@ import { createTreeScreens } from "./trees.mjs";
 import { placeName } from "./words.mjs";
 
 /** Connects the screens to each other and to the session. Each one lives in its own file and knows only where "back" leads. */
-export function createScreens({ session, controls, presentation, title, version }) {
+export function createScreens({ session, controls, presentation, title, version, prepareFloor }) {
   const { bus, preferences } = session;
-  const { through } = createCinema({ bus }), { audio } = presentation;
+  const { through } = createCinema({ bus, prepareFloor }), { audio } = presentation;
   const lessons = createLessons({ session });
   const settings = createSettings({ session, controls, presentation, lessons, version });
   const trees = createTreeScreens({ session, play: audio.play });

@@ -1,7 +1,8 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.module.js";
-import { FIGURES } from "./figures.mjs";
+import { BOSSES, CLASSES } from "../data.mjs";
+import { packModels } from "../sim/packs.mjs";
 import { parseMotion } from "./motion.mjs";
 
 const ROOT = new URL("../assets/", import.meta.url).href;
@@ -14,7 +15,10 @@ export function createAssetLoader({ root = ROOT, onProgress = () => {} } = {}) {
   const textures = new THREE.TextureLoader(manager), models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), files = new THREE.FileLoader(manager).setResponseType("arraybuffer"), cache = new Map();
   const once = (path, load) => {
     if (!cache.has(path)) {
-      cache.set(path, load().catch((cause) => { throw new Error(`Could not load ${path}`, { cause }); }));
+      cache.set(path, load().catch((cause) => {
+        cache.delete(path); // A failed prefetch can be retried on entry.
+        throw new Error(`Could not load ${path}`, { cause });
+      }));
     }
     return cache.get(path);
   };
@@ -64,17 +68,38 @@ function figureFrom(gltf) {
   return { toMetres, parts, joints: bones.map((bone) => bone.name), inverses: boneInverses, source: parts.find(({ glow }) => !glow).source };
 }
 
+/** Include reinforcements, and any extra kinds in the actual checkpoint (notably the two classic layouts). */
+export function floorModels(level, enemies = []) {
+  const kinds = packModels(level);
+  kinds.add(BOSSES[level - 1].id);
+  for (const { kind } of enemies) kinds.add(kind);
+  return [...kinds];
+}
+
+export function figureLibrary(load) {
+  const figures = {}, pending = new Map();
+  function prepare(kinds) {
+    const needed = kinds.filter((kind) => !figures[kind]);
+    if (!needed.length) return;
+    return Promise.all(needed.map((kind) => {
+      if (!pending.has(kind)) pending.set(kind, load(kind).then((model) => { figures[kind] = model; }).finally(() => pending.delete(kind)));
+      return pending.get(kind);
+    }));
+  }
+  return { figures, prepare };
+}
+
 export async function loadVaultAssets(loader) {
   const textures = {};
   const jobs = SURFACES.flatMap((name) => ["color", "normal", "arh"].map(async (map) => {
     textures[`${name}_${map}`] = await loader.texture(`textures/${name}_${map}.webp`, { color: map === "color" });
   }));
-  const figures = {};
-  jobs.push(...Object.keys(FIGURES).map(async (kind) => { figures[kind] = figureFrom(await loader.model(`models/${kind}.glb`)); }));
+  const library = figureLibrary(async (kind) => figureFrom(await loader.model(`models/${kind}.glb`)));
+  jobs.push(library.prepare(CLASSES.map(({ id }) => id)));
   const [rocks, statue, cliff, motion] = await Promise.all([loader.model("models/rocks.glb"), loader.model("models/statue.glb"), loader.model("models/cliff.glb"), loader.file("models/motion.glb"), ...jobs]);
   const rockMeshes = meshesIn(rocks), [statueMesh] = meshesIn(statue), [cliffMesh] = meshesIn(cliff);
   return {
-    textures, figures, motion: parseMotion(motion),
+    textures, ...library, motion: parseMotion(motion),
     rocks: { geometries: rockMeshes.map((mesh) => normalized(mesh, { by: "size" })), material: rockMeshes[0].material },
     cliff: { geometry: normalized(cliffMesh, { by: "size" }), material: cliffMesh.material },
     statue: { geometry: normalized(statueMesh, { by: "height" }), material: statueMesh.material },

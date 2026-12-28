@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
 import { actorSize, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
-import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
+import { createAssetLoader, floorModels, loadVaultAssets } from "./assets.mjs";
 import { createSoftBatch } from "./batch.mjs";
 import { buildEnvironment } from "./environment.mjs";
 import { createMaterials, createSharedUniforms, SHADOW_ACTORS } from "./materials.mjs";
@@ -95,6 +95,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     overlays.setPaving(assets.textures.floor_arh, high);
     environment = buildEnvironment({ ...current, assets, materials, shared, high, moon });
     scene.add(environment.group);
+    current.warm = true;
   }
 
   function actorFor(id, actor, kind, hostile) {
@@ -118,6 +119,33 @@ export function createVaultView(canvas, { onProgress } = {}) {
   function keepPrograms() {
     const { programs } = renderer.info;
     for (; kept < programs.length; kept += 1) programs[kept].usedTimes += 1;
+  }
+
+  /** Upload geometry and maps under the veil. One of each kind suffices, including later waves.
+   * Draw into a tiny target with the real lights, so even the first enemy uses an existing shader. */
+  function warmFigures(zone) {
+    const heroes = [zone.boss, ...zone.enemies];
+    const needed = new Set(floorModels(current.floor.floor, heroes));
+    const hidden = [];
+    for (const actor of heroes) {
+      const view = actorFor(actor.id, actor, actor.kind, true);
+      view.object.visible = needed.delete(actor.kind);
+      hidden.push(view);
+    }
+    for (const kind of needed) hidden.push(actorFor(`warm:${kind}`, { id: kind }, kind, true));
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    environment.group.visible = false;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    keepPrograms();
+    renderer.setRenderTarget(null);
+    target.dispose();
+    environment.group.visible = true;
+    renderer.shadowMap.autoUpdate = shadows;
+    for (const view of hidden) view.object.visible = false;
+    current.warm = false;
   }
 
   function placeCamera(source) {
@@ -197,6 +225,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
 
   return {
     ready, renderer,
+    prepareFloor(level, enemies) { return assets.prepare(floorModels(level, enemies)); },
     get size() { return size; },
     /** The hero as last drawn: `steps` taken, and the held weapon through `reach`, `at` and `bow`. Null until it is on screen. */
     get hero() { return actors.get("hero") ?? null; },
@@ -237,6 +266,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       if (blast) blast.write(shared);
       else shared.uBlast.value.w = 0;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
+      if (current.warm && zone && zone.boss.id !== "nobody") warmFigures(zone);
       let blocked = 0, heroPose = null;
       const block = (pose, actor) => {
         if (blocked < SHADOW_ACTORS) blockers[blocked++].set(pose.x, pose.z, actorSize(actor), 1 - Math.min(1, pose.death * 1.4));

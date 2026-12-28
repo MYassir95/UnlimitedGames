@@ -20,12 +20,16 @@ function snapshot(session, screen) {
   }));
 }
 
-export function installTestHook(target, { session, screens, update }) {
+export function installTestHook(target, { session, screens, update, prepareFloor }) {
   if (!new URLSearchParams(target.location.search).has("test")) return;
   let ready = false;
   target.vaultTest = {
     get ready() { return ready; },
-    start({ classId, seed, floor = 1 }) { session.start({ classId, seed, floor }); },
+    start({ classId, seed, floor = 1 }) {
+      const start = () => session.start({ classId, seed, floor });
+      const pending = prepareFloor?.(floor);
+      return pending ? pending.then(start) : start();
+    },
     snapshot() { return snapshot(session, screens.screen); },
     advance(seconds, intent = {}) {
       if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Expected finite, non-negative seconds");

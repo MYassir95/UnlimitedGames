@@ -26,8 +26,8 @@ const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(siz
 const presentation = createPresentation({ session, view });
 const playing = () => session.active && !overlay.children.length;
 const controls = createGameInput({ canvas, view, camera: presentation.camera, director: presentation.director, session, playing, toggleMenu: () => screens.toggleMenu() });
-const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION });
-const markReady = installTestHook(window, { session, screens, update });
+const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION, prepareFloor: view.prepareFloor });
+const markReady = installTestHook(window, { session, screens, update, prepareFloor: view.prepareFloor });
 
 function openView() {
   try {
@@ -45,6 +45,11 @@ function warnStorage() {
   if (!store.persistent) error.textContent = `Saving is unavailable; progress lasts only until this page closes. ${store.lastError?.message ?? ""}`;
 }
 session.bus.on("vault:saved", warnStorage);
+session.bus.on("vault:zone:entered", ({ floor }) => {
+  if (floor.floor >= session.state.maxFloors) return;
+  // The next floor is optional. If the connection drops, retry behind the veil when the hero descends.
+  requestAnimationFrame(() => view.prepareFloor(floor.floor + 1)?.catch(() => {}));
+});
 
 function update(dt, intent) {
   const { world } = session;
@@ -76,11 +81,12 @@ function update(dt, intent) {
 showLoading(GAME_TITLE);
 try {
   await view.ready;
+  session.restore();
+  await view.prepareFloor(session.world?.floor.floor ?? 1, session.world?.enemies);
 } catch (cause) {
   showFailure("Some of the game's files did not load. Check your connection and reload the page.");
   throw cause;
 }
-session.restore();
 screens.showTitle();
 warnStorage();
 markReady?.();
