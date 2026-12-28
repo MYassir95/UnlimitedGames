@@ -296,6 +296,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
         const [clip, from, hit, end] = SKILL_CLIPS[action.skill], t = action.progress;
         const weight = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
         puppet.lay(clip, frameAt([[0, from], [0.5, hit], [1, end]], t), [weight * (1 - moving), weight, weight], false);
+        if (figure.arrow && clip === "bow") named.weapon.scale.setScalar(t >= 0.5 && t < 0.92 ? 1e-3 : 1);
       }
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);

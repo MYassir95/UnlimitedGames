@@ -98,7 +98,11 @@ export function updateHero(world, dt, intent) {
   const toCursor = world.aim;
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
-  if (advancePlayerAttack(playerAttack, dt)) world.skills.table.basic.land(world, { target: targetInReach(world) });
+  const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
+  if (advancePlayerAttack(playerAttack, dt, held)) {
+    world.skills.table.basic.land(world, { target: targetInReach(world), charge: playerAttack.charge });
+    if (playerAttack.draw) playerAttack.charge = playerAttack.elapsed = 0;
+  }
   world.skills.advance(dt);
   if (intent.skill) controls.bufferedSkill = { slot: intent.skill, aim: toCursor,
     cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z } };
@@ -112,7 +116,7 @@ export function updateHero(world, dt, intent) {
   }
   if ((intent.attack || controls.bufferedAttack || controls.targetId) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
-      startPlayerAttack(playerAttack);
+      startPlayerAttack(playerAttack, world.skills.table.basic.draw);
       controls.bufferedAttack = false;
       world.skills.table.basic.start?.(world);
       world.bus.emit("vault:attack:start", { attackerId: "hero", classId: world.data.classId, chain: playerAttack.chain });

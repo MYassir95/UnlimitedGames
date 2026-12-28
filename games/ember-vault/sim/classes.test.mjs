@@ -278,6 +278,53 @@ test("Starfall lets the caster leave, hits five times over time, then bursts and
   assert.equal(world.areas.length, 0);
 });
 
+test("the Ranger can tap, release a partial draw, or roll out of a held shot", () => {
+  const world = practice("ranger");
+  const shots = record(world, "projectile:spawn");
+  world.update(STEP, { attackPressed: true, cursor: ahead });
+  play(world, 26);
+  assert.equal(shots[0].damage, world.stats.damage);
+  play(world, 29, { attack: true, cursor: ahead });
+  world.update(STEP);
+  assert.ok(shots[1].charge > 0 && shots[1].charge < 1);
+  assert.equal(shots[1].pierce, undefined);
+  play(world, 38, { attack: true, cursor: ahead });
+  assert.ok(world.playerAttack.charge > 0);
+  world.update(STEP, { dodge: true });
+  play(world, 45);
+  assert.equal(world.playerAttack.charge, 0);
+  assert.equal(shots.length, 2);
+});
+
+test("a full draw pierces three more bodies once each, out to eight metres, for one Focus reward", () => {
+  const world = practice("ranger", 9);
+  world.addFocus(-100);
+  const line = [world.enemies[0], ...[10, 11, 15.8, 16].map((z) => another(world, 8, z))];
+  const log = record(world, "projectile:spawn", "impact");
+  play(world, 39, { attack: true, cursor: ahead });
+  assert.equal(log.length, 0);
+  world.update(STEP, { attack: true, cursor: ahead });
+  play(world, 60);
+  assert.equal(log[0].range, 8);
+  assert.equal(log[0].charge, 1);
+  assert.equal(log.length, 5);
+  assert.equal(world.hero.focus, 6);
+  for (const foe of line.slice(0, 4)) assert.equal(foe.hp, 100 - world.stats.damage * 2.3);
+  assert.equal(line[4].hp, 100);
+});
+
+test("piercing shots trace the whole step even after contact and cannot pass through a wall", () => {
+  const world = practice("ranger", 8.5);
+  const beyond = another(world, 8, 12);
+  wall(world);
+  world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", dx: 0, dz: 1, x: 8, z: 8, range: 8,
+    damage: 5, speed: 500, pierce: 2 });
+  world.update(STEP);
+  assert.equal(world.enemies[0].hp, 95);
+  assert.equal(beyond.hp, 100);
+  assert.equal(world.projectiles.length, 0);
+});
+
 test("partial stagger fades after a lull and an elite needs two bashes", () => {
   const world = practice();
   world.enemies[0].elite = true;

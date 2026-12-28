@@ -11,19 +11,31 @@ export const DODGE = { duration: 0.32, invulnerable: 0.22, cooldown: 0.8, distan
  */
 export const DODGE_CUE = 0.4;
 
-export function advancePlayerAttack(state, dt) {
+export function advancePlayerAttack(state, dt, held = false) {
   state.cooldown = Math.max(0, state.cooldown - dt);
   if (state.pending <= 0) return false;
+  if (state.draw) {
+    state.elapsed += dt;
+    state.charge = Math.min(1, Math.max(0, (state.elapsed - PLAYER_IMPACT_DELAY) / (state.draw - PLAYER_IMPACT_DELAY)));
+    if (state.charge > 1 - 1e-9) state.charge = 1;
+    if (held && state.charge < 1 && state.pending <= dt + 1e-9) {
+      state.pending = dt;
+      state.cooldown = 0.4 - PLAYER_IMPACT_DELAY + dt;
+      return false;
+    }
+    if (state.pending < dt + 1e-9) state.pending = dt;
+  }
   state.pending -= dt;
   if (state.pending > 0) return false;
   state.pending = 0;
   return true;
 }
 
-export function startPlayerAttack(state) {
+export function startPlayerAttack(state, draw) {
   if (state.cooldown > 0) return false;
   state.cooldown = 0.4;
   state.pending = PLAYER_IMPACT_DELAY;
+  if (draw) Object.assign(state, { draw, elapsed: 0, charge: 0 });
   return true;
 }
 
@@ -47,6 +59,7 @@ export function cancelPlayerAttack(state) {
   if (state.pending <= 0) return false;
   state.pending = 0;
   state.cooldown = 0;
+  if (state.draw) state.charge = state.elapsed = 0;
   return true;
 }
 
@@ -199,7 +212,7 @@ export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
     projectile.z += projectile.dz * step;
     projectile.remaining -= step;
     if (floorField(zone, projectile.x, projectile.z) < 0.5 || (sealed && !insideArena(zone, projectile))) return { type: "wall" };
-    const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked)
+    const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked) && !projectile.contacts?.includes(enemy.id)
       && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7)
       && (!sealed || insideArena(zone, enemy)) && clearLine(zone, projectile, enemy));
     if (target) return { type: "hit", target };

@@ -19,7 +19,9 @@ function createEntry(shape, kind) {
 export function createStanding({ session }) {
   const { bus, preferences, saveMeta } = session;
   const silent = createEntry("crack", "silent"), next = createEntry("blade", "next"), shell = createEntry("shield", "good");
-  const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root);
+  const draw = createEntry("ranger", "good");
+  draw.words("Piercing shot");
+  const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root, draw.root);
   // Not a list item: it is read once, when the rule first bites, and then never again.
   const lesson = el("p", { class: "lesson", "aria-live": "polite", hidden: true });
   let span = 1, clock = 0, lessonUntil = 0, brokenUntil = 0, statusesSeen = "";
@@ -43,6 +45,9 @@ export function createStanding({ session }) {
     update(world, dt = 0) {
       clock += dt;
       const now = standingState(world, span);
+      const charge = world.playerAttack.charge;
+      draw.hidden(!charge);
+      if (charge) draw.left(String(Math.round(charge * 100) / 100));
       const shaken = world.zone.arenaLocked && world.bonuses.shaken;
       silent.hidden(!now.silent && !shaken);
       if (shaken || now.silent) {
@@ -64,7 +69,7 @@ export function createStanding({ session }) {
       const active = [...(statuses.active.get("hero")?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]);
       if (active.join() === statusesSeen) return;
       statusesSeen = active.join();
-      list.replaceChildren(silent.root, next.root, shell.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
+      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
     },
   };
 }

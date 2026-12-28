@@ -85,6 +85,7 @@ const MAX_STRIKE_SPOTS = 22;
 
 const STEEL = [0.55, 0.85, 1];
 const AMETHYST = [0.72, 0.53, 1];
+const SILVER = [0.58, 1, 0.83];
 const PEARL = [0.96, 0.9, 1];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
@@ -205,6 +206,20 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
     }
     arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
     batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
+  }
+}
+
+function drawRanger(batch, world, pose, bow, projectiles) {
+  const { charge } = world.playerAttack;
+  if (charge > 0) {
+    const yaw = Math.atan2(world.aim.x, world.aim.z);
+    arc(batch, pose, 1.1, SILVER, { yaw, span: 1.65, left: charge, width: 0.14 });
+    if (bow) batch.sprite(bow.x, bow.y, bow.z, 0.11 + charge * 0.25, 0.11 + charge * 0.25, SILVER, charge);
+  }
+  for (const shot of projectiles) {
+    if (shot.charge !== 1) continue;
+    batch.sprite(shot.x - shot.dx * 0.8, projectileHeight(shot), shot.z - shot.dz * 0.8,
+      0.085, 1.2, SILVER, 0.98, 0, { x: shot.dx, y: 0, z: shot.dz });
   }
 }
 
@@ -339,6 +354,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   const on = (type, handle) => bus.on(type, (payload) => { if (enabled) handle(payload); });
 
   const unsubscribe = [
+    bus.on("vault:projectile:spawn", (shot) => {
+      if (shot.kind === "ranger" && shot.basic && shot.team === "hero") release = { skill: "draw-shot", life: 0.22 };
+    }),
     bus.on("vault:skill:land", (cast) => {
       release = { ...cast, life: 0.22 };
       if (!enabled) return;
@@ -508,6 +526,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (id !== "hero") return null;
       const cast = world.skills.casting;
       const lag = (1 - alpha) * STEP;
+      const { draw, pending, elapsed } = world.playerAttack;
+      if (draw && pending) return { skill: "draw-shot", progress: Math.max(0, (elapsed - lag) / draw) ** 0.55 * 0.5 };
       if (cast) return { skill: cast.skill, progress: Math.max(0, 1 - (cast.remaining + lag) / cast.duration) / 2 };
       if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
       if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
@@ -537,6 +557,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") drawWarden(batch, world, hero, cast, age, bursts);
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, bursts, alpha);
+        if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles);
       }
       if (!enabled) { batch.flush(); return; }
       const pose = swinging ? poseOf("hero", alpha) : null;

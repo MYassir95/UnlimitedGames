@@ -30,6 +30,7 @@ export function createBlast({ bus, poseOf, actorOf }) {
     lit = { name, x, z, age: 0 };
   }
   const unsubscribe = [
+    bus.on("vault:projectile:spawn", (shot) => { if (shot.charge === 1) flash("silver", shot); }),
     bus.on("vault:skill:land", (cast) => {
       const lights = { warden: ["steel", "bastion"], arcanist: ["arcane", "star"], ranger: ["silver", "rain"] };
       flash(lights[cast.classId][Number(cast.slot === "ultimate")], cast);

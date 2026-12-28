@@ -59,6 +59,9 @@ export function createPresentation({ session, view }) {
   });
   bus.on("vault:enemy:death", ({ id, x, z }) => { if (actorOf(id)?.boss) director.stage("triumph", { x, z }, { from: session.world.hero, guardian: id, floor: session.world.floor.floor }); });
   bus.on("vault:portal", () => audio.play("portal"));
+  bus.on("vault:projectile:spawn", ({ charge, dx, dz }) => {
+    if (charge === 1 && preferences.highEffects) director.push({ x: dx, z: dz }, 1.8);
+  });
   bus.on("vault:skill:cast", ({ classId }) => {
     audio.play({ arcanist: "ward", ranger: "draw", warden: "swing" }[classId], { rate: 0.85, gain: 0.65 });
   });
