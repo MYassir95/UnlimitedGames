@@ -7,7 +7,7 @@ import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } 
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
-import { parseMotion } from "./render/motion.mjs";
+import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
@@ -16,7 +16,7 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
-const ENEMIES = ["husk", "cultist", "elite", "gatekeeper", "hollow-king", "vault-heart"];
+const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "stalker", "bearer", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 const file = readFileSync(new URL("./assets/models/motion.glb", import.meta.url));
@@ -51,6 +51,85 @@ test("melee weapons are drawn back in the wind-up and reach forward when damage 
     assert.ok(strike("tip").z > back.z + 0.4, `${kind} swings forward`);
     assert.ok(strike("tip").z > strike("head").z + 0.15, `${kind} reaches past its body`);
   }
+});
+
+test("the archer holds the string to the drawing hand until the arrow leaves the bow", () => {
+  const actor = figure("archer"), point = (name) => actor.bones[name].getWorldPosition(new Vector3());
+  actor.update({ ...still, attack: 0.5 }, { swing: "shoot" });
+  assert.ok(point("nock").distanceTo(point("weapon")) < 0.02);
+  assert.ok(point("bow").z - point("nock").z > 0.6);
+  assert.ok(point("bow").distanceTo(point("hand_l")) < 0.13);
+  actor.update({ ...still, attack: 0.42 }, { time: 0.05 });
+  assert.ok(point("bow").distanceTo(point("nock")) < 0.2);
+});
+
+test("the acolyte raises the censer overhead and points it at the mark", () => {
+  const high = pose("acolyte", {}, { swing: "ritual", windup: 1 }).local;
+  const seal = pose("acolyte", { attack: 0.5 }, { swing: "ritual" }).local;
+  assert.ok(high("tip").y > high("head").y + 0.35);
+  assert.ok(seal("tip").z > 0.9 && seal("tip").y < high("tip").y - 0.5);
+});
+
+test("the bulwark shoves with the left shield while keeping the sword back", () => {
+  const brace = pose("bulwark", {}, { swing: "shove", windup: 1 }).local;
+  const impact = pose("bulwark", { attack: 0.5 }, { swing: "shove" }).local;
+  assert.ok(brace("head").y < pose("bulwark").local("head").y - 0.12);
+  assert.ok(impact("handL").z > brace("handL").z + 0.35);
+  assert.ok(impact("handL").z > impact("tip").z);
+});
+
+test("the stalker coils, clears the ground and lands with both knives forward", () => {
+  const coil = pose("stalker", {}, { swing: "leap", windup: 1 }).local;
+  const apex = pose("stalker", { attack: 0.76 }, { swing: "leap" }).local;
+  const land = pose("stalker", { attack: 0.5 }, { swing: "leap" }).local;
+  assert.ok(coil("head").y < pose("stalker").local("head").y - 0.15);
+  assert.ok(Math.min(apex("footL").y, apex("footR").y) > 0.23);
+  for (const hand of ["handL", "handR"]) assert.ok(land(hand).z > land("head").z + 0.2);
+});
+
+test("the bearer folds low and throws both arms out at the burst", () => {
+  const braced = pose("bearer", {}, { swing: "burst", windup: 1 }).local;
+  const burst = pose("bearer", { attack: 0.5 }, { swing: "burst" }).local;
+  assert.ok(braced("head").y < pose("bearer").local("head").y - 0.2);
+  assert.ok(burst("handL").x - burst("handR").x > 1.1);
+  assert.ok(burst("head").y > braced("head").y + 0.5);
+});
+
+function clipPose(clip, frame) {
+  const puppet = createPuppet(motion);
+  puppet.lay(clip, frame, [1, 1, 1], false);
+  return (name) => puppet.place(puppet.named[name], new Vector3());
+}
+
+test("stagger reels back, buckles at the knees and recovers on planted feet", () => {
+  const ready = clipPose("stagger", 0), reel = clipPose("stagger", 5), open = clipPose("stagger", 16);
+  assert.ok(reel("Head").z < ready("Head").z - 0.25);
+  assert.ok(open("Head").y < ready("Head").y - 0.15);
+  for (const foot of ["foot_l", "foot_r"]) {
+    assert.ok(ready(foot).distanceTo(open(foot)) < 0.015);
+    assert.ok(ready(foot).distanceTo(reel(foot)) < 0.015);
+  }
+  assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
+});
+
+test("the Warden charges behind the left arm and strikes the ground with both hands on the hilt", () => {
+  const guard = clipPose("bastion", 12), charge = clipPose("bash", 11);
+  assert.ok(charge("hand_l").z > guard("hand_l").z + 0.25);
+  const puppet = createPuppet(motion);
+  puppet.lay("earthsplitter", 16, [1, 1, 1], false);
+  const tip = puppet.named.weapon.localToWorld(new Vector3(0, FIGURES.warden.reach, 0));
+  assert.ok(Math.abs(tip.y) < 0.08 && tip.z > 1.1);
+  assert.ok(puppet.named.weapon.getWorldPosition(new Vector3()).distanceTo(puppet.named.bow.getWorldPosition(new Vector3())) < 0.15);
+});
+
+test("blink catches low, channel raises both arms, and the Ranger has three distinct releases", () => {
+  assert.ok(clipPose("blink", 4)("Head").y < clipPose("blink", 15)("Head").y - 0.18);
+  const raised = clipPose("channel", 12);
+  for (const hand of ["hand_l", "hand_r"]) assert.ok(raised(hand).y > raised("Head").y);
+  const fan = clipPose("fan", 10), rain = clipPose("rain", 10);
+  assert.ok(fan("bow").z > fan("nock").z + 0.55);
+  assert.ok(rain("bow").y > rain("nock").y + 0.3);
+  assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {
