@@ -4,6 +4,7 @@ import { ENEMY_ATTACKS } from "./attacks.mjs";
 import { advanceDodge, createDodge, createEnemyAttack, isInvulnerable, requestDodge, startDodge, updateEnemyAttack } from "./combat.mjs";
 import { BOSSES } from "./data.mjs";
 import { counterTargets, createGuard, GUARD, guardBlow, guardState, inTimedWindow, isBlockable, isOpen, lowerGuard, mayStrike, openEnemy, SHIELD, takeCounter, updateGuard } from "./guard.mjs";
+import { guardLook } from "./hud.mjs";
 import { applyEffects } from "./rules.mjs";
 
 const dt = 1 / 60, hero = { x: 0, z: 0 }, facing = { x: 0, z: 1 }, front = { x: 0, z: 2 };
@@ -159,4 +160,12 @@ test("standing behind the shield loses to every boss, and answering each cue doe
     assert.ok(lost(false) > 120, `${id}: holding loses ${lost(false)}`);
     assert.equal(lost(true), 0, id);
   }
+});
+
+test("the block meter shows a break before anything else, and a low guard even behind a raised shield", () => {
+  const state = (guard) => guardLook({ share: 1, raised: false, broken: false, ...guard }).state;
+  assert.equal(state({}), "");
+  assert.equal(state({ raised: true }), "raised");
+  assert.equal(state({ share: .2, raised: true }), "low");
+  assert.equal(state({ share: 0, broken: true }), "broken");
 });

@@ -29,6 +29,7 @@ import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
 import { createCombatEffects } from "./effects.mjs";
 import { createGameAudio, readAudioSettings } from "./audio.mjs";
+import { createHud } from "./hud.mjs";
 import { drawMinimap } from "./minimap.mjs";
 import { planAlcoves } from "./render/scenery.mjs";
 import { ROLL } from "./render/figures.mjs";
@@ -44,17 +45,13 @@ const GAME_VERSION = document.querySelector('meta[name="game-version"]')?.conten
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#overlay");
 const hud = document.querySelector("#hud");
-const status = document.querySelector("#status");
+const display = createHud(hud);
 const map = document.querySelector("#map");
-const actions = document.querySelector("#actions");
-const message = document.querySelector("#message");
 const error = document.querySelector("#error");
 const numbers = document.querySelector("#numbers");
 const menuButton = document.querySelector("#menu");
 const hint = document.querySelector("#hint");
 const prompt = document.querySelector("#prompt");
-const dodgeMeter = document.querySelector("#dodge");
-const blockMeter = document.querySelector("#block");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
 const bus = createEventBus();
@@ -101,7 +98,6 @@ let guardStrike = false;
 let hitStop = createHitStop();
 let saveTimer = 0;
 let hudTimer = 0;
-let lastHudKey = "";
 let lastMapKey = "";
 let lastMessage = "";
 /** The hall behind the menus while no descent is on screen; null during a descent. */
@@ -222,20 +218,12 @@ function unlock(event, context) {
   saveMeta();
 }
 
-function button(parent, label, action, disabled = false) {
-  const element = document.createElement("button");
-  element.type = "button";
-  element.textContent = label;
-  element.disabled = disabled;
-  element.addEventListener("click", action);
-  parent.append(element);
-  return element;
-}
-
 function showMenu() {
   if (data?.zone && !titleScene && run.state?.status === "active" && !screens.open) screens.pause();
 }
 menuButton.addEventListener("click", showMenu);
+document.querySelector("#passives").addEventListener("click", () => screens.runTree());
+prompt.addEventListener("click", usePrompted);
 
 function showHint() {
   fillHint();
@@ -287,7 +275,8 @@ function showTitleScene() {
 
 function showOutcome(victory, { floor: floorNumber, details }) {
   hud.hidden = true;
-  screens.outcome(victory, floorNumber, details);
+  const { classId, player } = data;
+  screens.outcome(victory, floorNumber, { embers: embersFor({ floor: floorNumber, data }), ...details, classId, level: player.level });
 }
 
 /** The permanent passives, as the tree screen needs them. Embers are spent between descents only. */
@@ -448,12 +437,10 @@ scenes.add("run", {
     bufferedAttack = false;
     ({ guard, dodge, playerAttack, passives, projectiles, enemyAttacks } = loadFight(isNewFloor ? null : data.fight, [...data.zone.enemies, data.zone.boss], stats().guardPoints));
     guardStrike = false;
-    blockMeter.hidden = !hasShield();
     pointer.release();
     hitStop = createHitStop();
     effects.reset();
     aim = { x: 0, z: 1 };
-    lastHudKey = "";
     lastMapKey = "";
     runtime?.dispose();
     runtime = createArpgRuntime({ bus, ownerId: "hero", progression: {
@@ -554,6 +541,17 @@ const inReach = () => thingsInReach({ player: data.player, state: data.zone, flo
 const canUse = (kind) => inReach().some((thing) => thing.kind === kind && thing.allowed);
 const use = ({ kind }) => (kind === "portal" ? nextFloor() : takeItem(kind));
 
+/** Uses the thing the prompt stands on, for a click on it. */
+function usePrompted() {
+  const [thing] = prompt.hidden ? [] : inReach();
+  if (thing?.allowed) use(thing);
+}
+function overPrompt() {
+  if (prompt.hidden || !cursor) return false;
+  const box = prompt.getBoundingClientRect(), frame = canvas.getBoundingClientRect(), x = cursor.x + frame.left, y = cursor.y + frame.top;
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
 /** Names the one thing the interact key would use, standing on it. Called for every picture, so it follows the camera. */
 function drawPrompt() {
   const [thing] = data?.zone && run.state?.status === "active" && !overlay.children.length ? inReach() : [];
@@ -562,7 +560,7 @@ function drawPrompt() {
   const below = hero && foot && hero.y < foot.y + 4;
   const at = below ? foot : thing && onScreen(thing.x, thing.kind === "portal" ? 2.6 : 1.7, thing.z);
   prompt.hidden = !at;
-  if (!at) return;
+  if (!at) { canvas.style.cursor = ""; return; }
   prompt.style.left = `${at.x}%`;
   prompt.style.top = `${at.y}%`;
   const text = thing.price ? `${thing.action} · ${thing.price} gold` : thing.action, detail = thing.allowed ? thing.detail : `You have ${data.player.gold} gold`;
@@ -571,6 +569,7 @@ function drawPrompt() {
   if (small.textContent !== detail) small.textContent = detail;
   prompt.classList.toggle("refused", !thing.allowed);
   prompt.classList.toggle("below", below);
+  canvas.style.cursor = overPrompt() ? "pointer" : "";
 }
 
 /** Ends the descent for good. `early` when the player chose to: it pays less and counts for no unlock. */
@@ -585,7 +584,7 @@ function finishRun(victory, early = false) {
   // Saved by the run itself, after its end, so closing the page in between cannot pay twice.
   meta.grant("embers", embers, victory ? "victory" : early ? "ended" : "death");
   if (victory) run.advanceFloor();
-  else run.die(early ? { reason: "ended", embers } : { reason: "defeated" });
+  else run.die({ reason: early ? "ended" : "defeated", embers });
 }
 
 function nextFloor() {
@@ -626,16 +625,8 @@ function updateHud() {
   const p = data.player;
   updateStatus();
   updateMinimap();
-  const cell = cellAt(p.x, p.z);
   // Out of the way of a fight and its warnings, and back once it is quiet.
   hint.classList.toggle("away", data.zone.arenaLocked || [...data.zone.enemies, data.zone.boss].some((enemy) => enemy.hp > 0 && Math.hypot(enemy.x - p.x, enemy.z - p.z) < 10));
-  const things = inReach().sort((a, b) => (a.kind < b.kind ? 1 : -1));
-  const hudKey = JSON.stringify([run.state.floor, cell.x, cell.y, p.points, p.gold, things.map(({ action, price, allowed }) => [action, price, allowed])]);
-  if (hudKey === lastHudKey) return;
-  lastHudKey = hudKey;
-  actions.replaceChildren();
-  button(actions, `Passives (${p.points})`, screens.runTree);
-  for (const thing of things) button(actions, `${thing.action}${thing.detail && `: ${thing.detail}`}${thing.price ? ` (${thing.price} gold)` : ""}`, () => use(thing), !thing.allowed);
 }
 
 function updateMinimap() {
@@ -654,32 +645,12 @@ function updateMinimap() {
     player: p, aim });
 }
 
-function updateStatus() {
-  const p = data.player;
-  const maxHealth = stats().health;
-  status.replaceChildren();
-  const orb = document.createElement("span");
-  orb.className = "orb";
-  orb.style.setProperty("--fill", `${Math.max(0, p.hp / maxHealth) * 100}%`);
-  orb.textContent = Math.ceil(p.hp);
-  orb.title = `${Math.ceil(p.hp)} of ${maxHealth} health`;
-  const details = document.createElement("div");
-  details.className = "stats";
-  const line = (tag, text) => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    details.append(element);
-  };
-  line("b", `Level ${p.level}`);
-  const bar = document.createElement("div"), fill = document.createElement("i");
-  bar.className = "xp";
-  bar.title = `${p.xp}/${runtime.progression.nextLevelXp} XP`;
-  bar.style.setProperty("--fill", `${Math.min(1, p.xp / runtime.progression.nextLevelXp) * 100}%`);
-  bar.append(fill);
-  details.append(bar);
-  line("span", `Zone ${run.state.floor} of ${run.state.maxFloors} · ${p.gold} gold`);
-  status.append(orb, details);
-  message.textContent = lastMessage;
+function updateStatus(attributes = stats()) {
+  const p = data.player, { boss } = data.zone, fighting = data.zone.arenaLocked && boss.hp > 0;
+  display.status({ hp: p.hp, maxHealth: attributes.health, level: p.level, xp: p.xp, nextXp: runtime.progression.nextLevelXp,
+    floor: run.state.floor, floors: run.state.maxFloors, gold: p.gold, points: p.points });
+  display.boss(fighting ? { name: BOSSES.find(({ id }) => id === boss.id).name, share: boss.hp / boss.maxHp } : null);
+  display.message(lastMessage);
 }
 
 function revealMap(cell = cellAt(data.player.x, data.player.z)) {
@@ -745,7 +716,7 @@ function pressPointer(event) {
 }
 function pressButton(event) {
   if (!data?.zone || run.state?.status !== "active" || overlay.children.length) return;
-  if (event.button === 0) pressPointer(event);
+  if (event.button === 0) overPrompt() ? usePrompted() : pressPointer(event);
   else if (event.button === 2) pointer.pressBlock();
 }
 canvas.addEventListener("pointerdown", (event) => {
@@ -1035,13 +1006,8 @@ function update(dt) {
   }
   const facing = isDodging(dodge) ? { x: dodge.dx, z: dodge.dz } : aim;
   heroMotion.update({ x: p.x, z: p.z, yaw: Math.atan2(facing.x, facing.z) }, dt);
-  dodgeMeter.style.setProperty("--fill", `${(1 - dodge.cooldown / DODGE.cooldown) * 100}%`);
-  dodgeMeter.classList.toggle("waiting", dodge.cooldown > 0);
-  if (shielded) {
-    const { share, broken, raised } = guardState(guard, attributes);
-    blockMeter.style.setProperty("--fill", `${share * 100}%`);
-    blockMeter.style.color = broken ? "#8d867b" : raised ? "#fff1d8" : "#cfc5b6";
-  }
+  display.meters({ dodge: 1 - dodge.cooldown / DODGE.cooldown, guard: shielded ? guardState(guard, attributes) : null });
+  updateStatus(attributes);
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
   camera.follow({
@@ -1079,6 +1045,7 @@ function render(alpha) {
     dodge: rolled < DODGE.duration * ROLL.fade[2] ? { progress: rolled / DODGE.duration, yaw: Math.atan2(dodge.dx, dodge.dz) } : null,
     drawEffects: (batch) => effects.render(batch, camera.getViewProjection(view.size.width / view.size.height), { alpha: drawn.alpha, projectiles: shots }) });
   drawPrompt();
+  display.guardAt(data?.zone && data.player.hp > 0 && hasShield() && !overlay.children.length ? onScreen(data.player.x, 0, data.player.z) : null);
   camera.setTarget(target);
 }
 

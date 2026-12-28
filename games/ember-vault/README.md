@@ -6,7 +6,7 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
-**Settings** on the title screen and **Menu** in a descent offer two control layouts, saved with your other
+**Settings**, on the title screen and under **Menu** in a descent, offers two control layouts, saved with your other
 preferences:
 
 | | WASD to move | Click to move |
@@ -16,7 +16,7 @@ preferences:
 | Attack without moving | The same | Shift + left click or E, or hold either |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
 | Block (Warden) | Hold right click or F | Hold right click or F |
-| Take, buy or enter | G, or its button at the bottom right | The same |
+| Take, buy or enter | G, or click its label | The same |
 
 G uses the nearest treasure, shop item or portal within three metres. A label on that
 object says what G will do and what it costs. Each press does one thing.
@@ -27,7 +27,7 @@ travel to their targets and stop at walls. Impacts briefly pause the action
 and push enemies back; guardians resist knockback, and ignore it while attacking.
 
 A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
-seconds, and the Dodge meter beside your health refills 0.8 seconds after it
+seconds, and the line under **Dodge**, below your health, refills 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
 Every enemy attack first marks the ground it will hit. The cracks only smoulder at
@@ -42,8 +42,9 @@ The Warden can also hold right click or F to raise a shield toward the cursor. I
 the front: 40% of the damage still gets through, the rest wears down the Block meter,
 and you walk at under half speed. Extra health does not soften those blows: they cost
 the same share of it. Being hurt also stops all damage from passives for 4 seconds, for
-every class. Hiding behind the shield is no way to win. An empty meter breaks the shield for 1.6
-seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
+every class. Hiding behind the shield is no way to win. The meter is under your
+health, and at your feet while it matters: steel when sound, orange when low, red and
+empty when broken. An empty meter breaks the shield for 1.6 seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
 rings, have to be dodged. Raise the shield at the same moment you would dodge and the
 block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a
 broken mark over it. Your first hit on it then does triple damage. The shield has to
@@ -85,13 +86,13 @@ Treasure and shop items have weighted rarities; some gain bonuses when paired
 with another item. Their effects and synergies are shown on the item.
 
 The game fills the browser window. Controls are listed under **Menu**, which
-also holds the control layout and quality settings. **High quality** adds shadows, bloom, mist, swing
+also opens the settings. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by
 itself to stay smooth. Nothing is loaded from other sites.
 
-The title screen and **Menu** also hold separate **Music** and **Effects** volumes
+**Settings** also holds separate **Music** and **Effects** volumes
 and **Mute all sound**, saved the same way. Sound starts with the first click or
 key, gets quieter while a menu is open and stops while the tab is hidden.
 

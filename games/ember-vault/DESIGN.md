@@ -51,7 +51,8 @@ provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
 Serve the repository root over HTTP because the game imports template modules.
 
-`screens.mjs` holds every full-screen menu and knows nothing of the rules: `game.mjs` gives it
+`hud.mjs` writes the in-game display from values `game.mjs` hands it, touching the page only
+when one changes. `screens.mjs` holds every full-screen menu and knows nothing of the rules: `game.mjs` gives it
 the functions it needs. `GAME_TITLE` in `game.mjs` is the only place the name is set.
 `title-scene.mjs` composes the view behind the start screens with the game's own renderer: the
 selected hero in the first guardian's hall. `render/sky.mjs` holds the low sun, sky and mist used
@@ -126,7 +127,8 @@ the round attacks. The leak decides most of this: the guard refills between a gu
 blows, so changing its size does little. The `GUARD` table is part of `stats()`, so an
 `effects` entry named `timedWindow`, `counterArea` or any other key there adds to it;
 `SHIELD` is fixed. `guardState()` gives the HUD the guard left and whether the shield is
-up, broken or ready to be timed. The Block meter is a stand-in.
+up, broken or ready to be timed. The Block meter
+shows it under the health bar and at the hero's feet; `guardLook()` in `hud.mjs` picks its state.
 `shield()` in `render/figure-actor.mjs` only reads this state to pick the Warden's
 poses, and `sway()` makes an open enemy reel; neither changes a rule or a time.
 
@@ -183,7 +185,7 @@ numbers match the picture.
   and trees and statues are cut along one clean edge. Neither uses a dotted fade.
   Light shafts thin out where they would cross the view of the hero.
 - `materials.mjs` holds the shaders, `environment.mjs` and `props.mjs` the lights,
-  flames, portal and scenery meshes, and `overlays.mjs` the health bars and
+  flames, portal and scenery meshes, and `overlays.mjs` the health bars of ordinary enemies and
   ground warnings, which draw after everything else on both quality settings.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps

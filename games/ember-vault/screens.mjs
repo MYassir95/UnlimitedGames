@@ -1,4 +1,5 @@
-import { el } from "./dom.mjs";
+import { el, fill } from "./dom.mjs";
+import { describeEffects } from "./meta-tree.mjs";
 import { createTreeView } from "./tree-view.mjs";
 
 /** How each class fights, in a few words. */
@@ -33,15 +34,27 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
   function entries(list) {
     const items = list.filter(Boolean).map(([label, action, detail]) => button("", action, {}));
     list.filter(Boolean).forEach(([label, , detail], i) => items[i].append(el("span", {}, label), detail ? el("small", {}, detail) : ""));
-    return el("nav", { class: "entries", onkeydown: (event) => {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key], at = items.indexOf(document.activeElement);
-      if (!step || at < 0) return;
-      event.preventDefault();
-      items[(at + step + items.length) % items.length].focus();
-    } }, ...items);
+    // Only the focused entry is marked, and the mouse moves the focus. A screen that opens under a still mouse keeps its own choice.
+    for (const item of items) item.addEventListener("pointermove", () => { if (document.activeElement !== item) item.focus({ preventScroll: true }); });
+    return el("nav", { class: "entries", onkeydown: walk(items) }, ...items);
   }
+  /** Lets the up and down arrows go through a list of buttons. */
+  const walk = (items) => (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key], at = items.indexOf(document.activeElement);
+    if (!step || at < 0) return;
+    event.preventDefault();
+    items[(at + step + items.length) % items.length].focus();
+  };
+  /** A few facts, one to a line. A row is a name, what it is and how it is meant. */
+  const ledger = (rows) => el("dl", { class: "ledger" }, ...rows.flatMap(([name, value, look = ""]) => [el("dt", {}, name), el("dd", { class: look }, value)]));
+  /** How a class compares with the others, as bars. */
+  const strengths = (hero) => el("dl", { class: "strengths" }, ...[["Health", "health"], ["Damage", "damage"], ["Reach", "range"], ["Speed", "speed"]].flatMap(([name, key]) => {
+    const bar = el("i");
+    bar.style.setProperty("--fill", hero[key] / Math.max(...classes.map((entry) => entry[key])));
+    return [el("dt", {}, name), el("dd", {}, bar, el("span", {}, String(hero[key])))];
+  }));
 
-  const side = (name, heading, ...children) => el("section", { class: `side-screen ${name}` }, el("h2", {}, heading), ...children);
+  const side = (name, heading, ...children) => fill(el("section", { class: `side-screen ${name}` }), el("h2", {}, heading), ...children);
 
   function choice(label, options, current, choose) {
     const buttons = options.map(([value, text]) => button(text, () => { choose(value); mark(); }));
@@ -62,9 +75,9 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
 
   function controlsList() {
     const list = el("dl", { class: "controls" });
-    const fill = () => list.replaceChildren(...layouts[preferences.controls].list.flatMap(([keys, action]) => [el("dt", {}, keys), el("dd", {}, action)]));
-    fill();
-    return { list, fill };
+    const refill = () => list.replaceChildren(...layouts[preferences.controls].list.flatMap(([keys, action]) => [el("dt", {}, keys), el("dd", {}, action)]));
+    refill();
+    return { list, fill: refill };
   }
 
   function settings() {
@@ -120,38 +133,49 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
         ["Settings", () => screens.settings()],
       ]), el("p", { class: "version" }, version)));
     },
-    settings() {
-      open(side("", "Settings", settings(), entries([["Back", () => screens.title()]])), { onBack: () => screens.title() });
+    settings(leave = () => screens.title()) {
+      open(side("", "Settings", settings(), entries([["Back", leave]])), { onBack: leave });
     },
     pause() {
-      open(side("", "Paused", entries([["Resume", close], ["Save and leave", game.leaveRun, "Continue from here later"], ["End this descent", () => screens.confirmEnd()]]), settings(), el("p", { class: "version" }, version)), { onBack: close });
+      const { classId, level, floor } = game.currentRun() ?? {};
+      open(side("", "Paused", classId && el("p", { class: "standing" }, `${className(classId)}, level ${level}, on floor ${floor}`),
+        entries([["Resume", close], ["Settings", () => screens.settings(() => screens.pause())], ["Save and leave", game.leaveRun, "Continue from here later"], ["End this descent", () => screens.confirmEnd()]]),
+        controlsList().list, el("p", { class: "version" }, version)), { onBack: close });
     },
     confirmEnd() {
       const { classId, level, floor, items, gold, embers } = game.currentRun(), leave = () => screens.pause();
-      const lost = [`your level ${level} ${className(classId)}`, items && (items === 1 ? "1 item" : `${items} items`), gold && `${gold} gold`].filter(Boolean);
-      open(side("", "End this descent?", el("p", { class: "warning" }, `You will lose ${lost.length > 1 ? `${lost.slice(0, -1).join(", ")} and ${lost.at(-1)}` : lost[0]}. Floor ${floor} cannot be continued.`),
-        el("p", {}, earlyPay({ embers })), entries([["Go back", leave], ["End it for good", game.endRun]])), { onBack: leave });
+      open(side("confirm", "End this descent?", el("p", { class: "warning" }, `Floor ${floor} cannot be continued afterwards.`),
+        ledger([["You lose", [`Your level ${level} ${className(classId)}`, items && (items === 1 ? "1 item" : `${items} items`), gold && `${gold} gold`].filter(Boolean).join(", ")],
+          ["You keep", embers ? emberCount(embers) : "No embers: you have not defeated a guardian", embers ? "good" : ""]]),
+        entries([["Go back", leave], ["End it for good", game.endRun]])), { onBack: leave });
     },
     home() {
-      const saved = game.savedRun(), hero = classes.find(({ id }) => id === preferences.classId), again = (index) => { game.save(); screens.home(); overlay.querySelectorAll("button")[index]?.focus(); };
+      const saved = game.savedRun(), hero = classes.find(({ id }) => id === preferences.classId);
       game.showScene();
-      const list = classes.map((entry, index) => button("", () => { Object.assign(preferences, { classId: entry.id, subclass: entry.id === preferences.classId && preferences.subclass }); again(index); }, { class: "class", "aria-pressed": String(entry === hero) }));
-      classes.forEach((entry, i) => list[i].append(el("b", {}, entry.name), el("span", {}, CLASS_LINES[entry.id] ?? ""), el("small", {}, `${entry.health} health · ${entry.damage} damage · ${entry.range} reach · ${entry.speed} speed`)));
-      const extras = [
-        game.isUnlocked(`subclass:${hero.id}`) ? button(`Subclass: ${preferences.subclass ? hero.subclass : "None"}`, () => { preferences.subclass = !preferences.subclass; again(classes.length); }, { "aria-pressed": String(Boolean(preferences.subclass)) }) : el("p", {}, "Defeat the guardian of floor 1 with this class to unlock its subclass."),
-        game.isUnlocked("relic:ember") ? button(`Relic: ${preferences.relic ? "Ember Sigil" : "None"}`, () => { preferences.relic = preferences.relic ? "" : "relic:ember"; again(classes.length + (game.isUnlocked(`subclass:${hero.id}`) ? 1 : 0)); }, { "aria-pressed": String(Boolean(preferences.relic)) }) : el("p", {}, "Finishing a descent may unlock a relic to start with."),
-      ];
-      open(side("home", "Who goes down?", el("div", { class: "classes" }, ...list), el("div", { class: "extras" }, ...extras),
+      const list = classes.map((entry, index) => button("", () => {
+        Object.assign(preferences, { classId: entry.id, subclass: entry.id === preferences.classId && preferences.subclass });
+        game.save();
+        screens.home();
+        overlay.querySelectorAll(".class")[index].focus();
+      }, { class: "class", "aria-pressed": String(entry === hero) }));
+      classes.forEach((entry, i) => list[i].append(el("b", {}, entry.name), el("span", {}, CLASS_LINES[entry.id] ?? "")));
+      const kept = (key, label, options) => choice(label, options, () => preferences[key] || options[0][0], (value) => { preferences[key] = value; game.save(); });
+      const locked = (label, text) => el("div", { class: "setting locked" }, el("span", {}, label), el("p", {}, text));
+      open(side("home", "Who goes down?", el("div", { class: "classes", onkeydown: walk(list) }, ...list), strengths(hero),
+        el("div", { class: "extras" },
+          game.isUnlocked(`subclass:${hero.id}`) ? kept("subclass", "Subclass", [[false, "None"], [true, `${hero.subclass}, ${describeEffects(hero.subclassBonus)}`]]) : locked("Subclass", `Defeat the first guardian as ${hero.name}.`),
+          game.isUnlocked("relic:ember") ? kept("relic", "Relic", [["", "None"], ["relic:ember", "Ember Sigil, +8 damage"]]) : locked("Relic", "May be found by finishing a descent.")),
         saved && el("p", { class: "warning" }, `Your ${className(saved.classId)}'s descent on floor ${saved.floor} will be lost. ${earlyPay(saved)}`),
         entries([[saved ? "Abandon it and begin" : "Begin the descent", game.startRun, `${game.floors()} floors open`],
           ["Lasting passives", () => screens.metaTree(() => screens.home()), emberCount(game.metaTree().points())], ["Back", () => screens.title()]])),
       { onBack: () => screens.title(), focus: saved ? ".class[aria-pressed=true]" : ".entries button" });
     },
-    outcome(victory, floorNumber, { reason, embers } = {}) {
-      const [heading, text] = victory ? ["The vault is conquered", `You cleared ${floorNumber} floors and carried the embers home.`]
-        : reason === "ended" ? ["You turned back", `You left the vault from floor ${floorNumber} ${embers ? `with ${emberCount(embers)}` : "without new embers"}.`]
-          : ["You have fallen", `Your descent ended on floor ${floorNumber}. Your embers remain.`];
-      open(side("outcome", heading, el("p", {}, text),
+    outcome(victory, floorNumber, { reason, embers = 0, classId, level } = {}) {
+      const [look, heading, text] = victory ? ["victory", "The last guardian has fallen", "You climb back into the light."]
+        : reason === "ended" ? ["ended", "You turned back", "The way down stays open."]
+          : ["death", "You have fallen", "The deep keeps what you carried."];
+      open(el("section", { class: `outcome-screen ${look}` }, el("h2", {}, heading), el("p", { class: "outcome-line" }, text),
+        ledger([["Hero", `${className(classId)}, level ${level}`], [victory ? "Floors cleared" : "Floor reached", String(floorNumber)], ["Brought home", embers ? emberCount(embers) : "No embers", embers ? "good" : ""]]),
         returned(),
         entries([["Continue", () => screens.home()], ["Lasting passives", () => { game.showScene(); screens.metaTree(() => screens.home()); }]])));
     },
@@ -162,7 +186,7 @@ export function createScreens({ overlay, title, version, layouts, classes, prefe
     },
     runTree() {
       const leave = () => { close(); game.leaveTree(); };
-      const view = createTreeView({ ...game.runTree(), title: "Passives", unit: "point", units: "points", close: leave });
+      const view = createTreeView({ ...game.runTree(), title: "Passives of this descent", unit: "point", units: "points", close: leave });
       open(view.element, { onBack: leave, scene: false, focus: null });
       view.focus();
     },
