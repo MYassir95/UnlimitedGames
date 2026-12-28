@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { figureLibrary, floorModels } from "./library.mjs";
+import { waitForFiles } from "../ui/elements.mjs";
 
 test("each floor loads only its ranks, reinforcements, guardian and extra saved figures", () => {
   const floors = [
@@ -31,4 +32,22 @@ test("entry waits for an unfinished prefetch, shares models, and retries a faile
   await prepare(floorModels(3));
   assert.equal(figures.stalker.kind, "stalker");
   assert.equal(requests.filter((kind) => kind === "stalker").length, 2);
+});
+
+test("a missing guardian or restored figure shows the load error and prevents entry until retry", async () => {
+  for (const missing of ["hollow-king", "cultist"]) {
+    let offline = true;
+    const errors = [], { figures, prepare } = figureLibrary(async (kind) => {
+      if (offline && kind === missing) throw new Error("offline");
+      return { kind };
+    });
+    const enter = () => waitForFiles(prepare(floorModels(2, [{ kind: "cultist" }])), (error) => errors.push(error));
+    assert.equal(await enter(), false);
+    assert.match(errors[0], /check your connection and reload/i);
+    assert.equal(figures[missing], undefined);
+    offline = false;
+    assert.equal(await enter(), true);
+    assert.equal(figures[missing].kind, missing);
+    assert.equal(errors.length, 1);
+  }
 });

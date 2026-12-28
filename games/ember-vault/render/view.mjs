@@ -129,10 +129,10 @@ export function createVaultView(canvas, { onProgress } = {}) {
   /** Upload geometry and maps under the veil. One of each kind suffices, including later waves.
    * Draw into a tiny target with the real lights, so even the first enemy uses an existing shader. */
   function warmFigures(zone) {
-    const heroes = [zone.boss, ...zone.enemies];
-    const needed = new Set(floorModels(current.floor.floor, heroes));
+    const enemies = [zone.boss, ...zone.enemies];
+    const needed = new Set(floorModels(current.floor.floor, enemies));
     const hidden = [];
-    for (const actor of heroes) {
+    for (const actor of enemies) {
       const view = actorFor(actor.id, actor, actor.kind, true);
       view.object.visible = needed.delete(actor.kind);
       hidden.push(view);

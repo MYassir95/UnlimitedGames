@@ -15,7 +15,7 @@ import { placeName } from "./words.mjs";
 /** Connects the screens to each other and to the session. Each one lives in its own file and knows only where "back" leads. */
 export function createScreens({ session, controls, presentation, title, version, prepareFloor }) {
   const { bus, preferences } = session;
-  const { through } = createCinema({ bus, prepareFloor }), { audio } = presentation;
+  const cinema = createCinema({ bus, prepareFloor }), { through } = cinema, { audio } = presentation;
   const lessons = createLessons({ session });
   const settings = createSettings({ session, controls, presentation, lessons, version });
   const trees = createTreeScreens({ session, play: audio.play });
@@ -81,6 +81,7 @@ export function createScreens({ session, controls, presentation, title, version,
 
   return {
     ease: settings.ease,
+    get passing() { return cinema.passing; },
     showTitle,
     get screen() { return overlay.dataset.screen; },
     /** Escape and the controller's menu button: one step back from any screen, and the pause menu from the game. */

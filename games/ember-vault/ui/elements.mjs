@@ -107,6 +107,17 @@ export function showFailure(text) {
   openScreen("error", { label: "The vault cannot open", class: "notice-screen" }, el("h2", { class: "metal cold" }, "The vault cannot open"), el("p", { role: "alert" }, text));
 }
 
+/** Leave the current checkpoint in place on failure, both at startup and when crossing a portal. */
+export async function waitForFiles(pending, fail = showFailure) {
+  try {
+    await pending;
+    return true;
+  } catch {
+    fail("Some of the game's files did not load. Check your connection and reload the page.");
+    return false;
+  }
+}
+
 export function showLoading(title) {
   openScreen("loading", { label: title, class: "title-screen" }, el("h2", { class: "wordmark metal" }, title), el("span", { class: "rule left" }),
     el("div", { class: "loading" }, el("progress", { max: 1, value: 0, "aria-label": "Loading the vault" }), el("p", {}, "Loading the vault…")));

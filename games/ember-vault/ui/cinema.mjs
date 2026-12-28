@@ -1,5 +1,5 @@
 import { BOSSES } from "../data.mjs";
-import { el, hud, showFailure } from "./elements.mjs";
+import { el, hud, waitForFiles } from "./elements.mjs";
 import { placeName } from "./words.mjs";
 
 /** Milliseconds the veil takes to close where nothing is at stake, as in a menu. */
@@ -24,6 +24,7 @@ export function createCinema({ bus, prepareFloor }) {
   });
 
   return {
+    get passing() { return passing; },
     /**
      * Goes to another place behind the closed veil, so nobody sees it being built, and opens on it slowly. `swift` closes
      * at once, for a step out of the running game. `floor` is named on it, just where the new floor's own title appears.
@@ -34,13 +35,10 @@ export function createCinema({ bus, prepareFloor }) {
       passing = true;
       const go = async () => {
         try {
-          if (floor) {
-            try { await prepareFloor(floor); }
-            catch { showFailure("The next floor could not load. Check your connection and reload to continue."); return; }
-          }
-          action();
+          if (!floor || await waitForFiles(prepareFloor(floor))) action();
+        } finally {
+          afterFrames(3, () => { passing = false; veil.classList.add("passing"); veil.classList.remove("shut", "swift"); });
         }
-        finally { afterFrames(3, () => { passing = false; veil.classList.add("passing"); veil.classList.remove("shut", "swift"); }); }
       };
       ahead.textContent = floor ? placeName(floor) : "";
       veil.classList.toggle("nameless", !floor);
