@@ -220,6 +220,8 @@ export function createPresentation({ session, view }) {
     camera, director, audio, begin, hold: smoothing.hold, pose, render,
     showHero,
     setQuality(high) { effects.setEnabled(high); view.setQuality(high); },
+    /** Whether high quality is too much for this machine. Never during a fight, because the change takes a moment. */
+    get overwhelmed() { return view.overwhelmed && (Boolean(threshold) || !session.active || !inTheFight(session.world).length); },
     dispose() { effects.dispose(); blast.dispose(); audio.dispose(); shake.dispose(); },
   };
 }

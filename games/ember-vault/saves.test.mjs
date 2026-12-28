@@ -93,6 +93,25 @@ test("a finished run and its permanent progress load without starting anything",
   assert.equal(session.active, true);
 });
 
+test("a run that cannot be opened is set aside, and the permanent progress still counts", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const broken = structuredClone(SAVES.claimed);
+  broken["roguelike:run"].data.player.hp = -5;
+  broken["roguelike:run"].data.zone.boss.hp = "many";
+  const { session, store } = open(broken);
+  assert.equal(session.setAside, true);
+  assert.equal(session.active, false);
+  assert.equal(store.load("roguelike:run"), null);
+  assert.deepEqual(store.load("roguelike:set-aside"), broken["roguelike:run"]);
+  assert.equal(session.meta.getCurrency("embers"), broken["roguelike:meta"].currencies.embers);
+  session.start({ classId: "ranger", seed: "after" });
+  assert.equal(session.active, true);
+  session.update(STEP, {});
+  session.restore();
+  assert.equal(session.setAside, false);
+  assert.equal(session.state.seed, "after");
+});
+
 test("a room-based run turns its claimed and unclaimed rewards into offers", () => {
   const slots = structuredClone(SAVES.untouched), run = slots["roguelike:run"], { data } = run;
   const { rooms } = generateLegacyFloor({ seed: `${run.seed}:floor:1`, floor: 1 });

@@ -199,6 +199,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
   return {
     ready, renderer, scars,
     get size() { return size; },
+    /** Whether high quality is too much for this machine. */
+    get overwhelmed() { return high && pacer.overwhelmed; },
     /** The hero as last drawn: `steps` taken, and the held weapon through `reach`, `at` and `bow`. Null until it is on screen. */
     get hero() { return actors.get("hero") ?? null; },
     resize({ width, height, dpr }) {

@@ -19,6 +19,13 @@ export function createSettings({ session, controls, presentation, lessons, versi
     preferences.controls = layoutOf(layout);
     controls.setLayout(preferences.controls);
   }
+  /** Takes low quality for a machine that crawls, unless the player has chosen one. Returns whether it did. */
+  function ease() {
+    if (preferences.qualityChosen || !presentation.overwhelmed) return false;
+    setQuality(false);
+    saveMeta();
+    return true;
+  }
   setQuality(preferences.highEffects !== false);
   setControls(preferences.controls);
   audio.apply(preferences);
@@ -66,7 +73,7 @@ export function createSettings({ session, controls, presentation, lessons, versi
           el("h3", {}, "Sound"), volume("Music", "musicVolume"), volume("Effects", "effectsVolume"),
           choice("Sound", [[false, "On"], [true, "Mute all sound"]], () => preferences.muted, (muted) => { preferences.muted = muted; audio.apply(preferences); }),
           el("h3", {}, "Picture"),
-          choice("Quality", [[true, "High quality"], [false, "Low quality"]], () => preferences.highEffects, setQuality),
+          choice("Quality", [[true, "High quality"], [false, "Low quality"]], () => preferences.highEffects, (high) => { preferences.qualityChosen = true; setQuality(high); }),
           el("p", { class: "aside" }, "Low quality turns off shadows, bloom and debris, for modest laptops."),
           choice("Camera", [[1, "Full shake"], [0.4, "Soft shake"], [0, "Still"]], () => preferences.shake ?? 1, (shake) => { preferences.shake = shake; }),
           choice("Damage", [[true, "Show numbers"], [false, "Hide"]], () => preferences.numbers !== false, (numbers) => { preferences.numbers = numbers; }),
@@ -80,5 +87,5 @@ export function createSettings({ session, controls, presentation, lessons, versi
   let refreshList = () => {};
   onDevice(() => refreshList());
 
-  return { show };
+  return { show, ease };
 }

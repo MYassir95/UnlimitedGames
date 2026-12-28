@@ -31,6 +31,8 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
+  A run that cannot be opened moves to the slot `roguelike:set-aside`, so it never keeps
+  the player out of the game. Permanent progress is read apart from it.
   Death and victory end the run permanently.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
 
@@ -486,7 +488,8 @@ numbers match the picture.
   Extra full-screen passes over the multisampled scene are expensive, so avoid them.
 - `pacing.mjs` lowers the resolution, never below 62%, when frames arrive slower than the
   screen shows them. It goes back to full if that does not help, and tries one step
-  sharper in each new zone.
+  sharper in each new zone. A machine that still crawls is `overwhelmed`: outside a fight the
+  game then takes Low quality and says so, unless the player has chosen a quality.
 - `tools/figures/README.md` explains how to rebuild or add a figure.
 
 ## Sound

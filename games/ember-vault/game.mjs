@@ -20,7 +20,7 @@ const error = document.querySelector("#error");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
 const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
-const session = createSession({ store });
+const session = readSaves(() => createSession({ store }));
 const view = openView();
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 const presentation = createPresentation({ session, view });
@@ -28,6 +28,16 @@ const playing = () => session.active && !overlay.children.length;
 const controls = createGameInput({ canvas, view, camera: presentation.camera, director: presentation.director, session, playing, toggleMenu: () => screens.toggleMenu() });
 const screens = createScreens({ session, controls, presentation, title: GAME_TITLE, version: GAME_VERSION });
 const markReady = installTestHook(window, { session, screens, update });
+
+/** Progress that cannot be read is left alone, and the player is told instead of facing an empty page. */
+function readSaves(read) {
+  try {
+    return read();
+  } catch (cause) {
+    showFailure("Your saved progress could not be read. It may come from a newer version of the game. Nothing was deleted. Reload the page to try again.");
+    throw cause;
+  }
+}
 
 function openView() {
   try {
@@ -39,6 +49,11 @@ function openView() {
     showFailure("This game needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.");
     throw cause;
   }
+}
+
+function notice(text) {
+  error.textContent = text;
+  setTimeout(() => { if (error.textContent === text) error.textContent = ""; }, 12000);
 }
 
 function warnStorage() {
@@ -80,12 +95,19 @@ try {
   showFailure("Some of the game's files did not load. Check your connection and reload the page.");
   throw cause;
 }
-session.restore();
+readSaves(session.restore);
 screens.showTitle();
+if (session.setAside) {
+  error.textContent = "Your unfinished run could not be opened. Your embers and unlocks are safe.";
+  const stop = session.bus.on("vault:zone:entered", () => { error.textContent = ""; stop(); });
+}
 warnStorage();
 markReady?.();
 const loop = createGameLoop({ fixedStep: STEP, update,
-  render: (alpha) => presentation.render(alpha, !hud.hidden && overlay.children.length > 0) });
+  render(alpha) {
+    presentation.render(alpha, !hud.hidden && overlay.children.length > 0);
+    if (screens.ease()) notice("The game ran slowly, so it now uses low quality. You can change this in Settings.");
+  } });
 loop.start();
 presentation.audio.load();
 window.addEventListener("pagehide", () => {
