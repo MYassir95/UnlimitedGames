@@ -66,6 +66,7 @@ export function prepareZone(data, floor, build, rng, seed) {
   adoptOffers(zone, floor, data.player.items);
   if (!zone.eventStates) prepareEvents({ data, floor, build, rng });
   refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * build.stats.enemyMultiplier);
+  zone.boss.phase ??= zone.boss.hp <= zone.boss.maxHp / 2 ? 2 : 1;
   for (const enemy of [...zone.enemies, zone.boss]) {
     enemy.kind ??= enemyKind(enemy);
     if (enemy.elite) nameElite(enemy, floor.floor, rng.fork(enemy.id).pick(AFFIXES));

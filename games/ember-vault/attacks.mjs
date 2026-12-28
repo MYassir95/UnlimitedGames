@@ -73,6 +73,38 @@ export const ENEMY_ATTACKS = {
   ] },
 };
 
+/** The second half opens with a new pattern at any distance, with a full warning even after a skip. */
+export const SECOND_PHASE = {
+  gatekeeper: { behaviour: "chase", rest: 0.3, attacks: [
+    { id: "split", swing: "smash", windup: 0.9, track: 0.45, recovery: 0.85, reach: 24, damage: 2,
+      shape: { type: "line", length: 14, width: 2.4, turns: [-25 * DEGREE, 0, 25 * DEGREE] } },
+    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 1.05, from: 4, reach: 24, damage: 1.9,
+      leap: 7, shape: { type: "line", length: 9.5, width: 2.8 } },
+    { id: "backswing", swing: "cleave", windup: 0.75, track: 0.3, recovery: 0.9, reach: 4, damage: 1.8,
+      shape: { type: "cone", radius: 4.7, angle: 240 * DEGREE } },
+  ] },
+  "hollow-king": { behaviour: "chase", rest: 0.35, attacks: [
+    { id: "descent", swing: "smash", windup: 0.95, track: 0.4, recovery: 0.25, reach: 24, damage: 1.8,
+      at: "target", leap: "target", chain: "rebound", shape: { type: "circle", radius: 3 } },
+    { id: "rebound", swing: "smash", windup: 0.75, track: 0, recovery: 0.95, reach: 0, damage: 1.65,
+      shape: { type: "ring", inner: 2.3, outer: 10 } },
+    { id: "reap", swing: "cleave", windup: 0.7, track: 0.25, recovery: 0.2, reach: 5, damage: 1.65,
+      chain: "crush", shape: { type: "cone", radius: 5.3, angle: 240 * DEGREE } },
+    { id: "crush", swing: "smash", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.75,
+      shape: { type: "circle", radius: 4.2 } },
+  ] },
+  "vault-heart": { behaviour: "chase", rest: 0.3, attacks: [
+    { id: "fracture", swing: "pound", windup: 0.85, track: 0.35, recovery: 0.2, reach: 24, damage: 1.75,
+      shape: { type: "line", length: 16, width: 1.9, turns: [0, 60, 120, 180, 240, 300].map((a) => a * DEGREE) }, chain: "rupture" },
+    { id: "rupture", swing: "pound", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.7,
+      shape: { type: "line", length: 16, width: 1.9, turns: [30, 90, 150, 210, 270, 330].map((a) => a * DEGREE) } },
+    { id: "eruption", swing: "pound", windup: 0.95, track: 0.35, recovery: 0.9, reach: 24, damage: 1.8, at: "target",
+      shape: { type: "circle", radius: 2, points: [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]] } },
+    { id: "inferno", swing: "pound", windup: 0.85, track: 0.35, recovery: 1, reach: 12, damage: 1.85,
+      shape: { type: "cone", radius: 13, angle: 120 * DEGREE } },
+  ] },
+};
+
 /** Recover a missing kind when opening a save from before kinds were stored. */
 export function enemyKind(enemy) {
   if (enemy.boss) return ["gatekeeper", "hollow-king", "vault-heart"].includes(enemy.id) ? enemy.id : "gatekeeper";

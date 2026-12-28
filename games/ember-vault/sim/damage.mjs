@@ -36,6 +36,12 @@ export function connectDamage(world) {
     bus.on("rpg:health:changed", ({ targetId, health }) => {
       const actor = actors.get(targetId);
       if (actor) actor.hp = health;
+      if (actor?.boss && actor.phase !== 2 && health > 0 && health <= actor.maxHp / 2) {
+        actor.phase = 2;
+        enemyAttacks.delete(targetId);
+        actor.timer = 0.25;
+        bus.emit("vault:guardian:phase", { id: targetId, phase: 2, floor: world.floor.floor });
+      }
     }),
     bus.on("rpg:health:depleted", ({ targetId }) => {
       world.statuses.clear(targetId);

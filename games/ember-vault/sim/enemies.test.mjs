@@ -1,12 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DODGE, DODGE_CUE, canStandInZone } from "../combat.mjs";
+import { SECOND_PHASE } from "../attacks.mjs";
+import { arena, plain } from "../tools/builds.mjs";
 import { windupState } from "../visuals.mjs";
 import { createEnemy } from "./enemies.mjs";
 import { play, record, room } from "./fixtures.mjs";
 import { STEP } from "./world.mjs";
 
 const distances = { archer: 8, acolyte: 7, bulwark: 2, stalker: 6, bearer: 2.5 };
+
+test("each guardian drops the unfinished blow at half health and starts its own new pattern once", () => {
+  for (const floor of [1, 2, 3]) {
+    const world = arena(plain("warden"), floor), { boss } = world.zone;
+    const events = record(world, "guardian:phase", "attack:start", "attack:strike");
+    play(world, 80);
+    assert.ok(world.enemyAttacks.get(boss.id).windup > 0);
+    const hit = (amount) => world.hit({ targetId: boss.id, attackerId: "hero", amount });
+    hit(boss.maxHp / 2);
+    assert.equal(boss.phase, 2);
+    assert.ok(!world.enemyAttacks.has(boss.id));
+    hit(1);
+    play(world, 54);
+    assert.equal(world.hero.hp, world.stats.health);
+    assert.equal(events.at(-1).attack, ["split", "descent", "fracture"][floor - 1]);
+    play(world, 60);
+    assert.equal(events.filter((e) => e.event === "guardian:phase").length, 1);
+    assert.equal(events.filter((e) => e.event === "attack:strike").length, 1);
+    assert.ok(world.hero.hp < world.stats.health);
+    for (const attack of SECOND_PHASE[boss.kind].attacks) {
+      assert.ok(attack.windup > DODGE_CUE && attack.windup - attack.track > DODGE.invulnerable);
+      if (attack.chain) {
+        const next = SECOND_PHASE[boss.kind].attacks.find((a) => a.id === attack.chain);
+        assert.ok(next.windup + attack.recovery > DODGE.cooldown);
+      }
+    }
+  }
+});
 
 function duel(kind, distance = distances[kind]) {
   const world = room(), [enemy] = world.enemies;

@@ -1,5 +1,5 @@
 import { aimDirection } from "../aim.mjs";
-import { AFTERBURN, packKind } from "../attacks.mjs";
+import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
 import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
 
@@ -178,7 +178,7 @@ export function updateEnemies(world, dt) {
       state = createEnemyAttack(Math.max(0, enemy.timer ?? 0));
       enemyAttacks.set(enemy.id, state);
     }
-    const kind = kinds[enemy.kind];
+    const kind = enemy.phase === 2 ? SECOND_PHASE[enemy.kind] ?? kinds[enemy.kind] : kinds[enemy.kind];
     if (isAttacking(state)) {
       advance(world, enemy, state, dt, kind);
       continue;

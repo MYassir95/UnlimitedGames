@@ -59,6 +59,10 @@ export function createPresentation({ session, view }) {
     animations.set(id, createCharacterMotion({ x, z, yaw: Math.atan2(hero.x - x, hero.z - z) }));
   });
   bus.on("vault:event:start", () => { if (preferences.highEffects) bus.emit("vfx:shake", { magnitude: 0.4, duration: 0.5 }); });
+  bus.on("vault:guardian:phase", ({ id, floor }) => {
+    director.stage("phase", actorOf(id), { guardian: id, floor });
+    audio.play("bosswindup", { rate: 0.72 });
+  });
   bus.on("vault:arena:sealed", ({ floor }) => {
     const { boss } = session.world.zone;
     director.stage("guardian", boss, { from: session.world.hero, guardian: boss.id, floor });
