@@ -100,7 +100,7 @@ for (const [classId, table] of Object.entries(SKILLS)) {
       assert.deepEqual(replay(), replay());
     });
 
-    test(`${skill.name} checkpoints keep just the price and results already earned`, () => {
+    test(`${skill.name} checkpoints give back what was not cast and keep what was`, () => {
       const session = createSession();
       session.start({ classId, seed: "restore-cast" });
       session.world.addFocus(skill.cost);
@@ -110,13 +110,15 @@ for (const [classId, table] of Object.entries(SKILLS)) {
       assert.equal(session.world.hero.focus, skill.cost);
       assert.equal(session.world.skills.casting, null);
       cast(session.world, slot);
+      const before = session.world, atWork = ({ statuses, projectiles, areas }) => [statuses.active.size, projectiles.length, areas.filter(({ contacts }) => !contacts).length];
       session.checkpoint();
       session.restore();
-      const { hero, skills, statuses, projectiles, areas } = session.world;
+      assert.notEqual(session.world, before);
+      const { hero, skills } = session.world;
       assert.equal(hero.focus, 0);
       assert.equal(skills.canCast(slot), false);
       assert.equal(skills.dash, null);
-      assert.deepEqual([statuses.active.size, projectiles.length, areas.length], [0, 0, 0]);
+      assert.deepEqual(atWork(session.world), atWork(before));
       session.dispose();
     });
   }

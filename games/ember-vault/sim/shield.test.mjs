@@ -235,15 +235,41 @@ test("behind the shield the Warden walks slowly, faces the cursor and strikes on
   assert.ok(world.aim.x < -0.3 && world.aim.z > 0.9, "facing the cursor while walking away from it");
   const starts = record(world, "attack:start");
   Object.assign(world.hero, { x: 8, z: 8 });
-  play(world, 30, { cursor, block: true, targetId: "one" });
-  assert.equal(starts.length, 0);
+  world.controls.targetId = "one";
+  play(world, 30, { cursor, block: true });
+  assert.equal(starts.length, 0, "not at whoever was clicked before the shield went up");
   world.update(STEP, { cursor, block: true, attackPressed: true });
   assert.equal(starts.length, 1);
   assert.equal(world.shield.raised, false);
-  play(world, 20, { cursor, block: true });
+  play(world, 15, { cursor, block: true });
+  assert.equal(world.shield.raised, false, "a swing takes its time");
+  play(world, 15, { cursor, block: true });
   assert.equal(world.shield.raised, true, "it comes back up after the swing");
+  world.update(STEP, { cursor, block: true, targetId: "one" });
+  play(world, 60, { cursor, block: true });
+  assert.equal(starts.length, 2, "a click on an enemy asks for one strike");
+  assert.equal(world.shield.raised, true);
+  play(world, 60, { cursor, block: true, attack: true });
+  assert.equal(world.shield.raised, false, "who keeps striking has no shield");
+  play(world, 30, { cursor, block: true });
   world.update(STEP, { cursor, block: true, dodge: true });
   assert.equal(world.shield.raised, false, "a dodge always works from behind it");
+});
+
+test("a cleave gives the counter to whoever stands open, in whatever order it reaches them", () => {
+  for (const order of [["one", "two"], ["two", "one"]]) {
+    const world = facingBlow();
+    world.join({ ...world.enemies[0], id: "two", x: 8.6, z: 9.2 });
+    Object.assign(world.enemies[0], { x: 8, z: 9.2 });
+    world.enemies.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    for (const enemy of world.enemies) Object.assign(enemy, { timer: 99, hp: 400, maxHp: 400 });
+    openEnemy(world.enemyAttacks.set("one", createEnemyAttack()).get("one"), 1.5);
+    const log = record(world, "impact"), focus = world.hero.focus;
+    world.area({ team: "hero", attackerId: "hero", kind: "cleave", x: 8, z: 8, shape: { type: "circle", radius: 3 }, duration: 0, damage: 10, basic: true });
+    play(world, 2, { cursor });
+    assert.deepEqual(log.map(({ targetId, counter = false }) => [targetId, counter]).sort(), [["one", true], ["two", false]], order.join());
+    assert.equal(world.hero.focus - focus, 6, "one swing earns Focus once");
+  }
 });
 
 test("a staggered enemy that stands open still takes its counter", () => {

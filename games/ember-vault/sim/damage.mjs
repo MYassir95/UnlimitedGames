@@ -8,6 +8,7 @@ import { shieldBlow, takeCounter } from "./shield.mjs";
  * `overTime` marks ticks: they never stop the action, push, or count as a hit for triggers.
  * `status` marks damage already carried by the target, which a dodge cannot avoid.
  * `depth` counts the item and passive effects that led to this damage. Theirs behaves like a tick.
+ * `basic` marks the ordinary attack, and `rewarded` that this swing or shot has already earned its Focus.
  * `blockable` says where a blow comes from, so that a raised shield can meet it. Without it, no shield helps.
  * Returns whether the blow arrived in full.
  */
@@ -78,12 +79,12 @@ export function connectDamage(world) {
         zone.arenaLocked = false;
       }
     }),
-    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, attack, direction, projectileKind, knockback: push, basic, overTime = false, depth = 0, blocked, counter }) => {
+    bus.on("rpg:combat:on-hit", ({ targetId, attackerId, amount, attack, direction, projectileKind, knockback: push, basic, rewarded, overTime = false, depth = 0, blocked, counter }) => {
       const target = actors.get(targetId);
       if (!target) return;
       const killing = target.hp <= 0;
       if (attackerId === "hero" && targetId !== "hero") {
-        if (basic) world.addFocus(FOCUS.basic);
+        if (basic && !rewarded) world.addFocus(FOCUS.basic);
         if (killing) world.addFocus(FOCUS.kill);
       }
       // What the hero has no part in, such as a trap catching an enemy, does not stop the action.

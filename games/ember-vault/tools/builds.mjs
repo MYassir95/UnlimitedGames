@@ -2,9 +2,10 @@
  * Looks for builds that no longer need to dodge. It assembles strong legal builds, has each stand before a guardian and
  * trade blows, and keeps improving the best ones.
  *
- *   node games/ember-vault/tools/builds.mjs [rounds] [seed] [--dodge=3]
+ *   node games/ember-vault/tools/builds.mjs [rounds] [seed] [--dodge=3] [--block]
  *
  * No build may win that way. With `--dodge=3` it answers every third blow, which shows how careless a build lets one be.
+ * With `--block` the Warden holds the shield up against every blow and strikes in between, which must not win either.
  * `balance.test.mjs` runs a short search and the strongest builds found by long ones.
  */
 import { pathToFileURL } from "node:url";
@@ -118,7 +119,8 @@ export function arena(build, floor, opening = 1) {
 
 const SLOTS = ["ultimate", "skill2", "skill1"];
 /**
- * Fights until someone falls. `answers(n)` says whether the nth blow is dodged. Nothing else avoids damage. `health` is
+ * Fights until someone falls. `answers(n)` says whether the nth blow is dodged, or "block" to stand behind the shield from
+ * its first warning on, far too early for a timed block. Nothing else avoids damage. `health` is
  * the share left before the last blow, since what a kill heals says nothing about how close the fight was.
  */
 export function fight(build, floor, { answers = () => false, seconds = 240, opening } = {}) {
@@ -130,12 +132,15 @@ export function fight(build, floor, { answers = () => false, seconds = 240, open
     warned = due;
     left = hero.hp;
     const distance = Math.hypot(boss.x - hero.x, boss.z - hero.z), close = distance < world.stats.range * 0.85;
-    world.update(STEP, { cursor: boss, attack: true, dodge: due && answers(blows), skill: SLOTS.find((slot) => world.skills.canCast(slot)),
+    const block = attack?.windup > 0 && answers(blows + (due ? 0 : 1)) === "block";
+    world.update(STEP, { cursor: boss, attack: !block, block, dodge: due && !block && Boolean(answers(blows)), skill: SLOTS.find((slot) => world.skills.canCast(slot)),
       holdGround: close, walkTo: close ? null : { x: boss.x, z: boss.z } });
   }
   return { won: boss.hp <= 0, dealt: 1 - Math.max(0, boss.hp) / boss.maxHp, health: hero.hp > 0 ? left / world.stats.health : 0, seconds: world.time };
 }
 
+/** Behind the shield whenever something comes. */
+export const guarded = () => "block";
 /** One blow in `nth` is dodged. Which one is luck, so a build is tried with each. */
 export const careless = (nth) => Array.from({ length: nth }, (_, first) => (blow) => blow % nth === first);
 
@@ -208,9 +213,9 @@ export function summary({ score, build }, floor) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [rounds = 600, seed = "builds"] = process.argv.slice(2).filter((word) => !word.startsWith("--")), found = [];
-  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), answers = nth < Infinity ? careless(nth) : undefined;
-  console.log(`Share of the guardian's health dealt before falling, ${nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
-  for (const { id } of CLASSES) for (const floor of [1, 2, 3]) {
+  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), block = process.argv.includes("--block"), answers = block ? guarded : nth < Infinity ? careless(nth) : undefined;
+  console.log(`Share of the guardian's health dealt before falling, ${block ? "holding a shield against every blow" : nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
+  for (const { id } of CLASSES.filter(({ shield }) => shield || !block)) for (const floor of [1, 2, 3]) {
     const best = search(id, floor, { rounds: Number(rounds), climbs: 3, seed, answers });
     found.push([floor, best.build]);
     console.log(`${tradeScore(plain(id), floor, answers).toFixed(2)} plain\n${summary(best, floor)}`);

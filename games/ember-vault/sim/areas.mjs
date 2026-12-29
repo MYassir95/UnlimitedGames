@@ -15,15 +15,15 @@ function affect(world, area) {
   const hostile = area.team === "enemy";
   const sealed = !hostile && world.zone.arenaLocked;
   if (sealed && !insideArena(world.floor, area)) return;
-  let basic = area.basic;
+  let rewarded = false;
   for (const actor of hostile ? [world.hero] : world.enemies) {
     if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id) || (area.except && area.except === actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
       amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,
-      overTime: Boolean(area.interval), basic, depth: area.depth, from: { x: area.x, z: area.z } });
+      overTime: Boolean(area.interval), basic: area.basic, rewarded, depth: area.depth, from: { x: area.x, z: area.z } });
     if (!hit && hostile) continue;
-    if (hit) basic = false; // One Focus reward per attack, even for a cleave.
+    if (hit) rewarded = true; // One Focus reward per attack, even for a cleave.
     // A raised shield takes the wound out of a blow, but it was still struck.
     area.contacts?.push(actor.id);
     if (actor.boss && area.contacts) world.skills.dash.remaining = 0;

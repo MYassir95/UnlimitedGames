@@ -6,7 +6,7 @@ import { inTimedWindow, lowerShield, mayStrike, updateShield } from "./shield.mj
 import { sealArena, travelHero } from "./skills/targeting.mjs";
 
 export function createControlState() {
-  return { path: [], targetId: null, routeTimer: 0, bufferedAttack: false, bufferedSkill: null };
+  return { path: [], targetId: null, asked: false, routeTimer: 0, bufferedAttack: false, bufferedSkill: null };
 }
 
 function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies) {
@@ -20,6 +20,7 @@ function aimAndRoute(world, dt, intent) {
     const target = world.actors.get(intent.targetId);
     if (target?.hp > 0) {
       controls.targetId = intent.targetId;
+      controls.asked = true;
       controls.path = navigation.routeTo(target);
     }
   } else if (intent.walkTo) {
@@ -108,8 +109,10 @@ function moveHero(world, dt, intent, toCursor) {
 function holdShield(world, dt, intent) {
   const { shield, stats, skills, playerAttack } = world;
   if (!shield) return;
+  // Who keeps striking keeps the shield down, and it only comes back up by itself when the swing is over.
+  const swinging = intent.attack || playerAttack.pending > 0 || playerAttack.cooldown > 0;
   const busy = isDodging(world.dodge) || Boolean(skills.casting || skills.dash || world.statuses.get("hero", "stagger"));
-  if (!updateShield(shield, dt, { pressed: intent.blockPressed, held: intent.block, busy, swinging: playerAttack.pending > 0 }, stats)) return;
+  if (!updateShield(shield, dt, { pressed: intent.blockPressed, held: intent.block, busy, swinging }, stats)) return;
   cancelPlayerAttack(playerAttack);
   world.bus.emit("vault:shield:raise", { timed: inTimedWindow(shield, stats), x: world.hero.x, z: world.hero.z });
 }
@@ -119,8 +122,11 @@ export function updateHero(world, dt, intent) {
   if (intent.aim) world.aim = aimDirection({ x: 0, z: 0 }, intent.aim, world.aim);
   else if (intent.cursor) world.aim = aimDirection(hero, intent.cursor, world.aim);
   const toCursor = world.aim;
+  const { x, z } = hero;
   aimAndRoute(world, dt, intent);
   moveHero(world, dt, intent, toCursor);
+  /** How fast the hero really got anywhere in this step, in metres a second. */
+  world.pace = Math.hypot(hero.x - x, hero.z - z) / dt;
   holdShield(world, dt, intent);
   const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
   if (advancePlayerAttack(playerAttack, dt, held)) {
@@ -138,12 +144,12 @@ export function updateHero(world, dt, intent) {
     controls.bufferedSkill = null;
     if (world.skills.cast(queued.slot, queued)) { lowerShield(world.shield); return; }
   }
-  // Behind the shield nobody is struck by themselves: the player has to ask for it.
-  if ((intent.attack || controls.bufferedAttack || (controls.targetId && !world.shield?.raised)) && playerAttack.cooldown <= 0) {
+  // Behind the shield nobody is struck by themselves: the player has to ask for it, and each click asks once.
+  if ((intent.attack || controls.bufferedAttack || (controls.targetId && (controls.asked || !world.shield?.raised))) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
       lowerShield(world.shield);
       startPlayerAttack(playerAttack, world.skills.table.basic.draw);
-      controls.bufferedAttack = false;
+      controls.bufferedAttack = controls.asked = false;
       world.skills.table.basic.start?.(world);
       world.bus.emit("vault:attack:start", { attackerId: "hero", classId: world.data.classId, chain: playerAttack.chain });
     } else if (!controls.path.length) controls.path = world.navigation.routeTo(world.actors.get(controls.targetId));

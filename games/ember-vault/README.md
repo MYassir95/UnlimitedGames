@@ -53,8 +53,8 @@ starts. It interrupts your own swing unless the blow has already landed.
 The Warden can also hold up a shield. The arc at the hero's feet shows the side it covers and how much guard is
 left. A held blow costs guard and still hurts for two fifths; when the guard runs out the shield breaks and is
 gone for a moment. Raise it within 0.22 seconds of a blow and nothing gets through: the attacker stands open for
-1.5 seconds, and your first strike on it does three times the damage. An arrow met in time flies back. Only blows
-marked by a line or a wedge can be blocked. Round marks strike out of the ground, so dodge those.
+1.5 seconds, and your first strike on it does three times the damage. An arrow met in time flies back. Striking lowers
+the shield, and it comes back up when the swing is over. Only blows marked by a line or a wedge can be blocked. Round marks strike out of the ground, so dodge those.
 
 Every enemy attack first marks the ground it will hit. The cracks only smoulder at
 first, and a hot seam runs round the edge as a countdown. Then the edge snaps thick,
@@ -96,7 +96,7 @@ The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
 the white player marker follows the same screen directions as your movement.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
-storage checkpoints a run and retains meta progression; clearing site data
+storage checkpoints a run, also in the middle of a fight, and retains meta progression; clearing site data
 erases it. The menu and the title screen also let you abandon a run, which pays embers only for the floors
 already cleared and says how many. A storage warning is displayed if persistent saving is unavailable.
 Room-based active saves migrate to the zone entrance, retaining character

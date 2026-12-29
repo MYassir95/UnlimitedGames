@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CLASSES } from "./data.mjs";
-import { careless, fight, isLegal, plain, search, tradeScore, veteran } from "./tools/builds.mjs";
+import { careless, fight, guarded, isLegal, plain, search, tradeScore, veteran } from "./tools/builds.mjs";
 
 const FLOORS = [1, 2, 3];
 
@@ -69,6 +69,22 @@ const STRONGEST = [
     purpose: { health: 0.004, damage: 8.3, range: 17, speed: 0.5, punish: 5.5, riposte: 2.1, riposteHeal: 0.13, momentum: 0.035, momentumStacks: 1.1, bigGame: 55, opener: 5.5, execute: 0.035, lastStand: 4.6, goldDamage: 3400, lastEmber: 33, killHeal: 0.57, zoneHeal: 5.8, startPoints: 3.5, xpGain: 0.17, startGold: 0.051, startItem: 0.00017, moving: 25, flank: 0.03 } },
 ];
 
+/** The builds that get furthest behind a shield raised against every blow, found with `--block`. */
+const SHIELDED = [
+  { floor: 1, classId: "warden", relic: "relic:feather",
+    nodes: ["barbs", "cull", "force", "fury", "warden-guard"],
+    items: ["gallows", "psalter", "tollknife", "cinder", "heart", "surcoat", "censer"],
+    purpose: { health: 0.53, damage: 6.3, range: 7.9, speed: 4.4, punish: 0.67, riposte: 0.23, riposteHeal: 0.1, momentum: 0.21, momentumStacks: 0.03, bigGame: 4.2, opener: 20, execute: 36, lastStand: 13, goldDamage: 0.45, lastEmber: 0.026, killHeal: 0.014, zoneHeal: 0.03, startPoints: 0.058, xpGain: 30, startGold: 0.55, startItem: 14, moving: 30, flank: 14 } },
+  { floor: 2, classId: "warden", relic: "relic:feather",
+    nodes: ["vigor", "fury", "force", "barbs", "cull", "aftershock", "reach", "sunder"],
+    items: ["gallows", "psalter", "hood", "censer", "cinder", "heart", "bell"],
+    purpose: { health: 0.79, damage: 4.3, range: 7.9, speed: 0.0024, punish: 0.77, riposte: 5.2, riposteHeal: 7, momentum: 37, momentumStacks: 0.19, bigGame: 9.8, opener: 8.1, execute: 14, lastStand: 22, goldDamage: 2200, lastEmber: 23, killHeal: 0.11, zoneHeal: 3.5, startPoints: 12, xpGain: 13, startGold: 0.12, startItem: 0.019, moving: 6.7, flank: 15 } },
+  { floor: 3, classId: "warden", relic: "relic:feather", oaths: ["oath:glass"],
+    nodes: ["reach", "glass-cannon", "barbs", "haste", "precision", "force", "warden-weight", "pursuit", "fury", "vigor", "warden-guard"],
+    items: ["censer", "heart", "cord", "coal", "psalter", "tollknife", "surcoat", "cinder", "bramble", "mirror", "mantle", "gallows", "candle", "boots", "net", "ward"],
+    purpose: { health: 0.62, damage: 0.079, range: 1.7, speed: 0.27, punish: 5.9, riposte: 3.6, riposteHeal: 0.0011, momentum: 84, momentumStacks: 0.053, bigGame: 31, opener: 2, execute: 0.57, lastStand: 39, goldDamage: 1400, lastEmber: 18, killHeal: 0.43, zoneHeal: 2.7, startPoints: 0.48, xpGain: 20, startGold: 0.0066, startItem: 0.0056, moving: 0.037, flank: 0.092 } },
+];
+
 /** The builds that forgive a careless player most, found with `--dodge=3`. */
 const FORGIVING = [
   { classId: "ranger", relic: "relic:feather",
@@ -116,6 +132,15 @@ test("neither the strongest known builds nor any found near them win by trading 
     const from = { ...veteran(known.classId, known.purpose), ...known };
     assert.ok(isLegal(from, floor), `${known.classId}, floor ${floor}, is no longer a legal build`);
     const { score, build } = search(known.classId, floor, { rounds: 30, from });
+    assert.ok(score < 1, `floor ${floor}: ${score.toFixed(2)} ${JSON.stringify(build)}`);
+  }
+});
+
+test("nor does anyone win by holding the shield up against every blow and striking in between", () => {
+  for (const { floor, ...known } of SHIELDED) {
+    const from = { ...veteran(known.classId, known.purpose), ...known };
+    assert.ok(isLegal(from, floor), `floor ${floor} is no longer a legal build`);
+    const { score, build } = search(known.classId, floor, { rounds: 20, from, answers: guarded });
     assert.ok(score < 1, `floor ${floor}: ${score.toFixed(2)} ${JSON.stringify(build)}`);
   }
 });
