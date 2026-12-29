@@ -14,6 +14,10 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   The camera never turns: it looks down at about 60 degrees, steep enough that a boss
   between it and the hero hides little of the hero and that warnings keep their shape. The wheel zooms
   between 16 and 24 metres (20 at the start), which keeps the space around the hero in view.
+  While a guardian's arena is sealed the camera eases 4 metres further back and sets the hero
+  a little higher on screen, so that at the starting zoom the longest line warning fits below
+  the guardian's health bar from every side (`framing.mjs`). A new line attack longer than
+  11 metres needs that framing changed; its test says so.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided.
 - The Warden can also hold right click or F to block; the two act as one
