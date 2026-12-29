@@ -107,6 +107,12 @@ export function showFailure(text) {
   openScreen("error", { label: "The vault cannot open", class: "notice-screen" }, el("h2", { class: "metal cold" }, "The vault cannot open"), el("p", { role: "alert" }, text));
 }
 
+export function showTaken() {
+  openScreen("taken", { label: "The vault is open in another tab", class: "notice-screen" }, el("h2", { class: "metal cold" }, "The vault is open in another tab"),
+    el("p", { role: "alert" }, "Your game goes on there. One tab plays at a time, so that neither undoes what the other has saved."),
+    button("Play here instead", () => location.reload(), { class: "option", data: { start: "" } }));
+}
+
 /** Leave the current checkpoint in place on failure, both at startup and when crossing a portal. */
 export async function waitForFiles(pending, fail = showFailure) {
   try {

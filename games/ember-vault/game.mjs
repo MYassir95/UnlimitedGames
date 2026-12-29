@@ -4,8 +4,9 @@ import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createVaultView } from "./render/view.mjs";
 import { createSession } from "./session.mjs";
 import { STEP } from "./sim/world.mjs";
-import { hud, overlay, showFailure, showLoading, waitForFiles } from "./ui/elements.mjs";
+import { hud, overlay, showFailure, showLoading, showTaken, waitForFiles } from "./ui/elements.mjs";
 import { createGameInput } from "./ui/input.mjs";
+import { onlyOneTab } from "./ui/one-tab.mjs";
 import { createPresentation } from "./ui/presentation.mjs";
 import { createScreens } from "./ui/screens.mjs";
 import { installTestHook } from "./ui/test-hook.mjs";
@@ -19,7 +20,15 @@ const canvas = document.querySelector("#game");
 const error = document.querySelector("#error");
 document.title = GAME_TITLE;
 document.querySelector("#title").textContent = GAME_TITLE;
-const store = createSaveStore({ key: "unlimitedgames:ember-vault", version: 1 });
+const SAVE_KEY = "unlimitedgames:ember-vault";
+let taken = false;
+const store = onlyOneTab(createSaveStore({ key: SAVE_KEY, version: 1 }), { key: SAVE_KEY, target: window, onTaken() {
+  taken = true;
+  loop.stop();
+  presentation.audio.dispose();
+  hud.hidden = true;
+  showTaken();
+} });
 const session = readSaves(() => createSession({ store }));
 const view = openView();
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
@@ -105,7 +114,7 @@ async function openGame() {
   readSaves(session.restore);
   // Restoring an active run has already dismissed the loading screen.
   if (session.active) showLoading(GAME_TITLE);
-  if (!await waitForFiles(view.prepareFloor(session.world?.floor.floor ?? 1, session.world?.enemies))) return;
+  if (!await waitForFiles(view.prepareFloor(session.world?.floor.floor ?? 1, session.world?.enemies)) || taken) return;
   screens.showTitle();
   if (session.setAside) {
     error.textContent = "Your unfinished run could not be opened. Your embers and unlocks are safe.";
@@ -119,6 +128,8 @@ async function openGame() {
   fetchNextFloor();
 }
 await openGame();
+// A phone may close a page it has put away without another word.
+document.addEventListener("visibilitychange", () => { if (document.hidden) session.checkpoint(); });
 window.addEventListener("pagehide", () => {
   session.checkpoint();
   loop.stop();
