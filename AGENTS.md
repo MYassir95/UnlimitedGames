@@ -19,13 +19,17 @@ work needs a change elsewhere, tell the owning role or the user.
 
 ## Run, test and build
 
-Node.js 20 or newer; nothing to install. Run from the repository root:
+Node.js 20 or newer. The browser commands need Node.js 22+ for WebSocket
+and an installed Chrome, Chromium or Edge. No npm install is needed.
+Run from the repository root:
 
 ```sh
 npm run play -- ember-vault          # serve and open a game; Ctrl+C stops it
 npm test                             # launcher, site build, version and test scripts
 npm test --prefix template           # shared modules
 npm run test:games                   # every game's tests
+npm run smoke                        # all games in a real browser
+npm run shot -- start --class ranger # screenshot in _browser/ (ignored by Git)
 npm run build:pages                  # build the site into _site/ (ignored by Git)
 ```
 
@@ -35,7 +39,13 @@ Agents always start it for tests with `NO_OPEN=1 npm run play -- ember-vault`, w
 Close the browser, any headless browser and the server when the work and its PR
 are done.
 
-CI runs all three sets of tests on every push and PR, and again before each deployment.
+The [browser commands](README.md#browser-checks-and-screenshots) take the shared
+lock automatically. Do not take it by hand around these commands. For manual
+play, create the directory `ember-vault-running` inside the directory printed
+by `git rev-parse --git-common-dir` before opening the game. If it exists, wait
+and retry. Remove only your own lock after closing the browser and server.
+
+CI runs the three test suites and smoke on every push and PR, and again before each deployment.
 A failure there stops the deployment and the release.
 
 ## Always ask the user first

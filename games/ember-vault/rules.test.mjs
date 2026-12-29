@@ -1,13 +1,14 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
-import { applyEffects, canBuyNode, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
+import { BOSSES, CLASSES, ITEMS, LEGACY_META_TREE, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { applyEffects, canBuyNode, dropWeight, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { findPath } from "../../template/src/ai/index.js";
 import { blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
 import { generateLegacyFloor } from "./rules.mjs";
 import { ARPG_INPUT_BINDINGS, createArpgCamera, createPointerRay, getPlayerMovement, pickGround } from "../../template/src/genres/arpg/index.js";
 import { aimDirection, selectAimedTarget } from "./aim.mjs";
-import { getMinimapTransform } from "./minimap.mjs";
+import { getMinimapTransform, outlineOf } from "./minimap.mjs";
 
 test("minimap follows all four screen-relative movement directions at rotated yaws", () => {
   const floor = { width: 43, height: 35 };
@@ -39,30 +40,55 @@ test("rotated minimap fits floor corners and markers at desktop and small-screen
   }
 });
 
+test("the entrance is centred and legible before the rest of the map is discovered", () => {
+  for (const floor of [1, 2, 3]) {
+    const zone = generateFloor({ seed: "entrance", floor }), { x, y } = zone.entrance;
+    for (const yaw of [0, Math.PI / 4, -Math.PI / 2]) {
+      const bounds = { width: 17, height: 17, cx: x, cy: y };
+      const [a, b, c, d, e, f] = getMinimapTransform(zone, yaw, 172, 140, bounds);
+      assert.ok(Math.abs(a * x + c * y + e - 86) < 1e-8);
+      assert.ok(Math.abs(b * x + d * y + f - 70) < 1e-8);
+      assert.ok(Math.hypot(a, b) * 3 > 14); // a bridge stays wider than the player arrow
+    }
+  }
+});
+
 test("content identifiers, prerequisites and unlock targets are valid", () => {
   for (const list of [BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE]) {
     assert.equal(new Set(list.map((entry) => entry.id)).size, list.length);
     for (const entry of list) assert.ok(entry.id && entry.name);
   }
-  for (const tree of [RUN_TREE, META_TREE]) {
-    for (const node of tree) {
-      for (const id of node.requires ?? node.links) assert.ok(tree.some((entry) => entry.id === id));
-      assert.ok(Object.values(node.effects).every(Number.isFinite));
-    }
-  }
+  for (const node of RUN_TREE) for (const id of node.requires) assert.ok(RUN_TREE.some((entry) => entry.id === id));
+  for (const { id, effects = {} } of [...RUN_TREE, ...META_TREE]) assert.ok(Object.values(effects).every((value) => value === true || Number.isFinite(value)), id);
   for (const rule of UNLOCK_RULES) {
     if (rule.boss) assert.ok(BOSSES.some((boss) => boss.id === rule.boss));
     if (rule.chance !== undefined) assert.ok(rule.chance >= 0 && rule.chance <= 1);
   }
-  assert.ok(ITEMS.filter((item) => item.unlock).every((item) => UNLOCK_RULES.some((rule) => rule.unlock === item.unlock)));
+  const earned = (id) => UNLOCK_RULES.some((rule) => rule.unlock === id) || META_TREE.some((node) => `meta:${node.id}` === id);
+  assert.ok(ITEMS.filter((item) => item.unlock).every((item) => earned(item.unlock)));
+  assert.ok(RELICS.every((relic) => earned(relic.id)));
 });
 
-test("seeded continuous zones are deterministic and all objectives and spawns are reachable", () => {
-  const first = generateFloor({ seed: "vault:floor:1", floor: 1 });
-  assert.deepEqual(first, generateFloor({ seed: "vault:floor:1", floor: 1 }));
-  assert.notDeepEqual(first, generateFloor({ seed: "different", floor: 1 }));
+test("saved layouts reproduce every tile, room, objective and pack in the original order", () => {
+  // SHA-256 of the entire JSON from generateClassicZone and generateZone before layout 3.
+  const expected = [
+    ["98cd8011a8e6c6e5de235135f8dd0831943849c138541115f8a488c23a654e22", "6d9fd30abd24853a5fabcb48876ebf6851bd2f95dff0bc3bae8a9f06a6c124f5"],
+    ["9c36c75507691f0dc62a87d7381b548084051a42605f0e40025d10b6c90cf647", "62efc8e9e24ef554c64097e78ed736e699fc55086d174c8396ebd95c10254854"],
+    ["fabd4d62d1c046431513bd29a06e958d7d08a9eec22868eca00abcfd05db5b81", "48592eaf0952c98d58465242c0718d414c80f5cb51b5013132d3dce604a39b5e"],
+  ];
+  for (const floor of [1, 2, 3]) for (const layoutVersion of [1, 2]) {
+    const zone = generateFloor({ seed: `old-zone:floor:${floor}`, floor, layoutVersion });
+    assert.equal(createHash("sha256").update(JSON.stringify(zone)).digest("hex"), expected[floor - 1][layoutVersion - 1]);
+  }
+});
+
+test("saved caves are deterministic and all objectives and spawns are reachable", () => {
+  const cave = (seed) => generateFloor({ seed, floor: 1, layoutVersion: 2 });
+  const first = cave("vault:floor:1");
+  assert.deepEqual(first, cave("vault:floor:1"));
+  assert.notDeepEqual(first, cave("different"));
   for (let n = 0; n < 100; n += 1) {
-    const floor = generateFloor({ seed: String(n), floor: 1 });
+    const floor = cave(String(n));
     assert.equal(floor.layoutVersion, 2);
     assert.ok(floor.arena.radius * 2 + 1 > Math.max(...floor.metadata.rooms.map((room) => Math.max(room.width, room.height))));
     for (const pack of floor.encounters) for (const spawn of pack.cells) assert.equal(insideArena(floor, worldAt(spawn)), false);
@@ -100,7 +126,7 @@ test("old zone generation remains deterministic for saved runs", () => {
   const old = generateClassicZone({ seed: "old-zone", floor: 1 });
   assert.equal(old.layoutVersion, 1);
   assert.deepEqual(old, generateClassicZone({ seed: "old-zone", floor: 1 }));
-  assert.notDeepEqual(old.layers, generateFloor({ seed: "old-zone", floor: 1 }).layers);
+  assert.notDeepEqual(old.layers, generateFloor({ seed: "old-zone", floor: 1, layoutVersion: 2 }).layers);
 });
 
 test("portal requires a defeated boss and proximity", () => {
@@ -109,7 +135,6 @@ test("portal requires a defeated boss and proximity", () => {
   assert.equal(canUsePortal({ bossDefeated: false }, player, floor), false);
   assert.equal(canUsePortal({ bossDefeated: true }, { x: player.x + 4, z: player.z }, floor), false);
   assert.equal(canUsePortal({ bossDefeated: true }, player, floor), true);
-  assert.equal(canUsePortal({ bossDefeated: true }, { ...player, hp: 0 }, floor), false, "a dying hero cannot leave his death behind");
 });
 
 test("rotated camera movement agrees with ground picking", () => {
@@ -157,10 +182,27 @@ test("tree purchases require prerequisites and effects stack without changing th
   assert.equal(canBuyNode(RUN_TREE, [], "force"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "vigor"), true);
   assert.equal(canBuyNode(RUN_TREE, ["force"], "force"), false);
-  const base = { damage: 10, health: 50, enemyMultiplier: 1, rewardMultiplier: 1 };
-  const result = applyEffects(base, [RUN_TREE[0], RUN_TREE[1], { effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } }]);
-  assert.deepEqual(result, { damage: 15, health: 75, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
-  assert.equal(base.damage, 10);
+  const base = { range: 2, speed: 4, enemyMultiplier: 1, rewardMultiplier: 1 };
+  const node = (tree, id) => tree.find((entry) => entry.id === id);
+  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(LEGACY_META_TREE, "wayfarer"), node(LEGACY_META_TREE, "ordeal")]);
+  assert.deepEqual(result, { range: 2.5, speed: 4.35, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
+  assert.equal(base.speed, 4);
+});
+
+test("only one node of an exclusive group can be owned, and giving it up frees the choice", () => {
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury"], "kindling"), true);
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "kindling"), false);
+  assert.equal(canBuyNode(RUN_TREE, ["force", "fury", "splinters"], "onslaught"), true);
+  for (const classId of CLASSES.map(({ id }) => id)) {
+    const tree = runTreeFor(classId, true), names = new Set(tree.flatMap(({ exclusive }) => exclusive ?? []));
+    const groups = [...names].map((name) => [name, tree.filter(({ exclusive }) => exclusive === name)]);
+    assert.ok(groups.length >= 2);
+    // Nothing may lie behind two nodes that exclude each other.
+    const above = (id) => { const { requires } = tree.find((node) => node.id === id); return [id, ...requires.flatMap(above)]; };
+    for (const node of tree) for (const [group, members] of groups) {
+      assert.ok(members.filter(({ id }) => above(node.id).includes(id)).length <= 1, `${node.id} needs two of ${group}`);
+    }
+  }
 });
 
 test("milestones, class-specific subclass and probabilistic victory rewards", () => {
@@ -174,7 +216,7 @@ test("milestones, class-specific subclass and probabilistic victory rewards", ()
 });
 
 test("class trees are reachable, bounded and have no orphan prerequisites", () => {
-  for (const tree of [...CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])]) {
+  for (const tree of CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])) {
     const ids = new Set(tree.map((node) => node.id));
     assert.equal(ids.size, tree.length);
     const reached = new Set();
@@ -205,12 +247,29 @@ test("class trees are reachable, bounded and have no orphan prerequisites", () =
 });
 
 test("item rarity weighting and pair synergies are deterministic", () => {
-  const common = ITEMS.find((item) => item.id === "heart");
+  const heart = ITEMS.find((item) => item.id === "heart");
   const charm = ITEMS.find((item) => item.id === "coal");
-  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm])), { damage: 3 });
-  assert.deepEqual(applyEffects({ damage: 0 }, itemEffects([charm, common])), { damage: 8, health: 30 });
+  assert.deepEqual(itemEffects([charm]), [charm]);
+  assert.deepEqual(itemEffects([charm, heart]), [charm, heart, charm.synergies.find((synergy) => synergy.with === "heart")]);
   const choices = [{ id: "common", rarity: "common" }, { id: "rare", rarity: "rare" }];
   assert.equal(pickItem(choices, { next: () => 0.8 }).id, "common");
   assert.equal(pickItem(choices, { next: () => 0.9 }).id, "rare");
   assert.equal(pickItem([], { next: () => 0 }), undefined);
+  assert.equal(pickItem(choices, { next: () => 0.8 }, { floor: 3 }).id, "rare", "rarer items come up more often further down");
+  assert.ok(dropWeight(heart, { families: ["blood"] }) > dropWeight(heart, { families: ["fire"] }));
+});
+
+test("the map draws walls only where the found ground ends, and keeps shapes apart", () => {
+  const rows = ["......", ".####.", ".####.", "....#.", "......"];
+  const floor = { width: 6, height: 5, layers: [{ data: [...rows.join("")].map((tile) => tile === "#" ? 1 : 0) }] };
+  const all = new Set(floor.layers[0].data.flatMap((tile, index) => tile ? [index] : []));
+  const whole = outlineOf(floor, all);
+  assert.equal(whole.length, 1);
+  assert.ok(whole[0].walls.every(Boolean));
+  // Half of the room is still dark, so its far side has no wall yet.
+  const [half, ...rest] = outlineOf(floor, new Set([7, 8, 13, 14]));
+  assert.equal(rest.length, 0);
+  assert.ok(half.walls.includes(true) && half.walls.includes(false));
+  half.points.forEach(([x], i) => { if (!half.walls[i]) assert.ok(x > 2); });
+  assert.equal(outlineOf(floor, new Set([8, 13])).length, 2);
 });

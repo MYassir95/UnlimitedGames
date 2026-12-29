@@ -5,7 +5,7 @@ import os, sys, time, re
 HERE=os.path.dirname(os.path.abspath(__file__))
 def run(name): exec(compile(open(os.path.join(HERE,name)).read(),name,'exec'),globals())
 args=sys.argv[sys.argv.index('--')+1:]; NAME=args[0]; MODE=args[1] if len(args)>1 else 'shot'
-LEFT_GRIPS=NAME in ('warden','ranger','gatekeeper','hollow-king'); T0=time.time()
+LEFT_GRIPS=NAME in ('ranger','archer','bulwark','stalker','gatekeeper','hollow-king'); T0=time.time()
 run('kit.py'); run('body.py'); run('people.py'); run('weapons.py'); run('worn.py')
 if NAME=='motion': CB=[1.42,1.1,.78,.46,.13] if 'CB' not in globals() else CB; run('rig.py'); run('motion.py'); print('DONE motion'); sys.exit()
 run(NAME.replace('-','_')+'.py'); run('rig.py')
@@ -30,7 +30,7 @@ def shoot():
 
 def bake_maps(res):
     s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.samples=20; s.cycles.use_denoising=False
-    p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices(); [setattr(d,'use',True) for d in p.devices]; s.cycles.device='GPU'
+    cycles_device(s)
     s.world=bpy.data.worlds.new('w'); me=FIG.data
     # Pack into its own layer; the shaders keep reading the metre-scaled one.
     uv=me.uv_layers.new(name='ATLAS'); src=me.uv_layers['UV']

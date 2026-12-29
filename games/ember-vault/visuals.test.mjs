@@ -2,15 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "./vendor/three/three.module.js";
-import { ENEMY_ATTACKS, enemyKind, insideArea } from "./attacks.mjs";
+import { AFTERBURN, ENEMY_ATTACKS, SECOND_PHASE, enemyKind, insideArea } from "./attacks.mjs";
 import { createEnemyAttack, DODGE_CUE, PLAYER_IMPACT_DELAY, updateEnemyAttack } from "./combat.mjs";
 import { createSoftBatch } from "./render/batch.mjs";
 import { createFigureActor } from "./render/figure-actor.mjs";
 import { FIGURES, ROLL, SWINGS } from "./render/figures.mjs";
-import { parseMotion } from "./render/motion.mjs";
-import { SHIELD_FACE } from "./effects.mjs";
+import { createGreeting, createMerchant } from "./render/merchant.mjs";
+import { createPuppet, parseMotion } from "./render/motion.mjs";
 import { createOverlays, warningGeometry } from "./render/overlays.mjs";
-import { openEnemy, takeCounter } from "./guard.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
@@ -18,7 +17,8 @@ import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mj
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
-const ENEMIES = ["husk", "cultist", "elite", "gatekeeper", "hollow-king", "vault-heart"];
+const WARNINGS = [...Object.entries(ENEMY_ATTACKS), ...Object.entries(SECOND_PHASE), ["burning", { attacks: [AFTERBURN] }]];
+const ENEMIES = ["husk", "cultist", "elite", "archer", "acolyte", "bulwark", "stalker", "bearer", "gatekeeper", "hollow-king", "vault-heart"];
 const YAWS = [0, Math.PI / 2, Math.PI, -Math.PI / 3];
 const still = { x: 10, z: 12, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 const file = readFileSync(new URL("./assets/models/motion.glb", import.meta.url));
@@ -53,6 +53,133 @@ test("melee weapons are drawn back in the wind-up and reach forward when damage 
     assert.ok(strike("tip").z > back.z + 0.4, `${kind} swings forward`);
     assert.ok(strike("tip").z > strike("head").z + 0.15, `${kind} reaches past its body`);
   }
+});
+
+test("the archer holds the string to the drawing hand until the arrow leaves the bow", () => {
+  const actor = figure("archer"), point = (name) => actor.bones[name].getWorldPosition(new Vector3());
+  actor.update({ ...still, attack: 0.5 }, { swing: "shoot" });
+  assert.ok(point("nock").distanceTo(point("weapon")) < 0.02);
+  assert.ok(point("bow").z - point("nock").z > 0.6);
+  assert.ok(point("bow").distanceTo(point("hand_l")) < 0.13);
+  actor.update({ ...still, attack: 0.42 }, { time: 0.05 });
+  assert.ok(point("bow").distanceTo(point("nock")) < 0.2);
+});
+
+test("the acolyte raises the censer overhead and points it at the mark", () => {
+  const high = pose("acolyte", {}, { swing: "ritual", windup: 1 }).local;
+  const seal = pose("acolyte", { attack: 0.5 }, { swing: "ritual" }).local;
+  assert.ok(high("tip").y > high("head").y + 0.35);
+  assert.ok(seal("tip").z > 0.9 && seal("tip").y < high("tip").y - 0.5);
+});
+
+test("the bulwark shoves with the left shield while keeping the sword back", () => {
+  const brace = pose("bulwark", {}, { swing: "shove", windup: 1 }).local;
+  const impact = pose("bulwark", { attack: 0.5 }, { swing: "shove" }).local;
+  assert.ok(brace("head").y < pose("bulwark").local("head").y - 0.12);
+  assert.ok(impact("handL").z > brace("handL").z + 0.35);
+  assert.ok(impact("handL").z > impact("tip").z);
+});
+
+test("the stalker coils, clears the ground and lands with both knives forward", () => {
+  const coil = pose("stalker", {}, { swing: "leap", windup: 1 }).local;
+  const apex = pose("stalker", { attack: 0.76 }, { swing: "leap" }).local;
+  const land = pose("stalker", { attack: 0.5 }, { swing: "leap" }).local;
+  assert.ok(coil("head").y < pose("stalker").local("head").y - 0.15);
+  assert.ok(Math.min(apex("footL").y, apex("footR").y) > 0.23);
+  for (const hand of ["handL", "handR"]) assert.ok(land(hand).z > land("head").z + 0.2);
+});
+
+test("the bearer folds low and throws both arms out at the burst", () => {
+  const braced = pose("bearer", {}, { swing: "burst", windup: 1 }).local;
+  const burst = pose("bearer", { attack: 0.5 }, { swing: "burst" }).local;
+  assert.ok(braced("head").y < pose("bearer").local("head").y - 0.2);
+  assert.ok(burst("handL").x - burst("handR").x > 1.1);
+  assert.ok(burst("head").y > braced("head").y + 0.5);
+});
+
+function clipPose(clip, frame) {
+  const puppet = createPuppet(motion);
+  puppet.lay(clip, frame, [1, 1, 1], false);
+  return (name) => puppet.place(puppet.named[name], new Vector3());
+}
+
+test("stagger reels back, buckles at the knees and recovers on planted feet", () => {
+  const ready = clipPose("stagger", 0), reel = clipPose("stagger", 5), open = clipPose("stagger", 16);
+  assert.ok(reel("Head").z < ready("Head").z - 0.25);
+  assert.ok(open("Head").y < ready("Head").y - 0.15);
+  for (const foot of ["foot_l", "foot_r"]) {
+    assert.ok(ready(foot).distanceTo(open(foot)) < 0.015);
+    assert.ok(ready(foot).distanceTo(reel(foot)) < 0.015);
+  }
+  assert.ok(ready("Head").distanceTo(clipPose("stagger", 30)("Head")) < 0.01);
+});
+
+test("the Warden keeps the shield socket on the left forearm through attack, roll and fall", () => {
+  const actor = figure("warden"), at = name => actor.bones[name].getWorldPosition(new Vector3());
+  for (let i = 0; i < 120; i++) {
+    const t = (i % 30) / 30;
+    actor.update({ ...still, speed: i < 30 ? 4 : 0, forward: 1, stride: i * 0.4,
+      attack: i >= 30 && i < 60 ? 1 - t : 0, death: i >= 90 ? t : 0 },
+    { time: i / 30, dodge: i >= 60 && i < 90 ? { progress: 1.5 * t, yaw: 0 } : null });
+    const mount = at("bow"), wrist = at("hand_l"), elbow = at("lowerarm_l");
+    assert.ok(mount.distanceTo(elbow.lerp(wrist, 0.5)) < 0.19, `shield detached at ${i}`);
+  }
+});
+
+test("the Warden charges behind the left arm and strikes the ground with both hands on the hilt", () => {
+  const guard = clipPose("bastion", 12), charge = clipPose("bash", 11);
+  assert.ok(charge("hand_l").z > guard("hand_l").z + 0.25);
+  const puppet = createPuppet(motion);
+  puppet.lay("earthsplitter", 16, [1, 1, 1], false);
+  const tip = puppet.named.weapon.localToWorld(new Vector3(0, FIGURES.warden.reach, 0));
+  assert.ok(Math.abs(tip.y) < 0.08 && tip.z > 1.1);
+  assert.ok(puppet.named.weapon.getWorldPosition(new Vector3()).distanceTo(puppet.named.bow.getWorldPosition(new Vector3())) < 0.15);
+});
+
+test("blink catches low, channel raises both arms, and the Ranger has three distinct releases", () => {
+  assert.ok(clipPose("blink", 4)("Head").y < clipPose("blink", 15)("Head").y - 0.18);
+  const raised = clipPose("channel", 12);
+  for (const hand of ["hand_l", "hand_r"]) assert.ok(raised(hand).y > raised("Head").y);
+  const fan = clipPose("fan", 10), rain = clipPose("rain", 10);
+  assert.ok(fan("bow").z > fan("nock").z + 0.55);
+  assert.ok(rain("bow").y > rain("nock").y + 0.3);
+  assert.ok(clipPose("snare", 11)("hand_r").y < 1.05);
+});
+
+test("the cart skips the preview, survives a missing trader and ignores a late delivery", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const floor = { offers: [] }, preview = { enemies: [], boss: {}, shop: {} };
+  let requests = 0;
+  const assets = { motion, loadMerchant: async () => { requests++; throw new Error("offline"); } };
+  const merchant = createMerchant({}, assets);
+  merchant.update(0, still, preview);
+  assert.equal(requests, 0);
+  merchant.update(1, still, floor);
+  await new Promise(resolve => setImmediate(resolve));
+  merchant.update(2, still, floor);
+  assert.equal(requests, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  merchant.dispose();
+
+  const late = createMerchant({}, { motion, loadMerchant: async () => null });
+  late.update(3, still, floor);
+  late.dispose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test("the trader offers the bottle once per approach, even if the hero hovers at the boundary", () => {
+  const greet = createGreeting();
+  assert.ok(greet(0, 7) > motion.clips.greet.frames);
+  assert.equal(greet(1, 4), 0);
+  assert.equal(greet(1.5, 4.1), 12);
+  assert.equal(greet(1.75, 3.9), 18);
+  assert.ok(greet(3, 2) > motion.clips.greet.frames);
+  greet(4, 6);
+  assert.equal(greet(5, 3), 0);
+  const rest = clipPose("appraise", 0)("weapon"), offered = clipPose("greet", 18)("weapon");
+  assert.ok(offered.z > rest.z + 0.21 && offered.y > rest.y + 0.12);
+  assert.ok(clipPose("appraise", 110)("weapon").distanceTo(rest) < 0.01);
 });
 
 test("each counted step is a foot reaching the ground, in either direction", () => {
@@ -112,98 +239,9 @@ test("wind-ups raise the weapon and draw their warning over combat effects", () 
   assert.ok(Math.min(...warnings.map((mesh) => mesh.renderOrder)) > createSoftBatch().object.renderOrder);
 });
 
-test("an opened enemy reels and carries a mark until it has been countered", () => {
-  const overlays = createOverlays(), enemy = { id: "enemy", hp: 100, maxHp: 100 }, state = createEnemyAttack();
-  const marks = () => {
-    overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
-    let count = 0;
-    overlays.object.traverseVisible((node) => { count += Number(Boolean(node.isMesh)); });
-    return count;
-  };
-  assert.equal(marks(), 0);
-  openEnemy(state, 1);
-  assert.ok(marks() > 0);
-  takeCounter(state);
-  assert.equal(marks(), 0);
-  for (const kind of ENEMIES) {
-    const actor = figure(kind), head = () => { actor.object.updateMatrixWorld(true); return actor.anchors.head.getWorldPosition(new Vector3()).z; }, seen = [];
-    actor.update(still, { time: 10 });
-    const before = head();
-    for (let i = 1; i <= 10; i += 1) { actor.update(still, { time: 10 + i / 60, opened: true }); seen.push(head()); }
-    assert.ok(Math.min(...seen) < before - 0.06, `${kind} is thrown back`);
-  }
-});
-
-test("the mark over an open enemy runs down with the opening, however long it is", () => {
-  for (const [kind, seconds] of [["husk", 1.5], ["elite", 1.5], ["boss", 4]]) {
-    const overlays = createOverlays(), state = createEnemyAttack(), enemy = { id: kind, hp: 100, maxHp: 100, boss: kind === "boss", elite: kind === "elite" };
-    const left = () => {
-      overlays.update([{ enemy, pose: still, attack: state }], new PerspectiveCamera(), []);
-      let value = null;
-      overlays.object.traverseVisible((node) => { value = node.material?.uniforms?.uLeft?.value ?? value; });
-      return value;
-    };
-    openEnemy(state, seconds);
-    assert.equal(left(), 1, kind);
-    state.opened = seconds / 4;
-    assert.ok(Math.abs(left() - 0.25) < 1e-9, kind);
-    openEnemy(state, seconds);
-    assert.equal(left(), 1, `${kind} opened again`);
-  }
-});
-
-const LOWERED = { up: false, parried: false, points: 50, broken: 0 }, RAISED = { ...LOWERED, up: true };
-
-/** Plays one Warden through [guard, seconds, attack] steps, and reads points in its own space after each. */
-function shieldPlay(steps) {
-  const actor = figure("warden"), seen = [];
-  let time = 10;
-  for (const [guard, seconds, attack = 0] of steps) {
-    for (let left = Math.round(seconds * 60); left > 0; left--) actor.update({ ...still, attack }, { time: time += 1 / 60, guard });
-    actor.object.updateMatrixWorld(true);
-    seen.push(Object.fromEntries(["handL", "tip", "head"].map((name) => [name, actor.anchors[name].getWorldPosition(new Vector3()).sub(new Vector3(still.x, 0, still.z))])));
-  }
-  return seen;
-}
-
-test("raising the shield cuts a swing off for good, until the next one starts", () => {
-  const [idle, , , cut, , next] = shieldPlay([[LOWERED, 0.2], [LOWERED, 0.1, 0.6], [RAISED, 0.2, 0.55], [LOWERED, 0.4, 0.5], [LOWERED, 0.2], [LOWERED, 0.1, 0.5]]);
-  assert.ok(Math.abs(cut.tip.z - idle.tip.z) < 0.15);
-  assert.ok(next.tip.z - idle.tip.z > 0.3);
-});
-
-test("the shield comes up in front of the chest, flies aside when it breaks, and rests at the side again", () => {
-  const broken = { ...LOWERED, points: 0 };
-  const [idle, up, hit, , broke, , after] = shieldPlay([[LOWERED, 0.2], [RAISED, 0.2], [{ ...RAISED, points: 30 }, 0.1],
-    [{ ...broken, broken: 1.55 }, 1 / 60], [{ ...broken, broken: 1.45 }, 0.1], [{ ...broken, broken: 0.6 }, 0.5], [broken, 0.4]]);
-  assert.ok(up.handL.z > idle.handL.z + 0.25 && Math.abs(up.handL.x) < 0.2, "raised");
-  assert.ok(hit.handL.z < up.handL.z - 0.05, "a blow drives it back");
-  assert.ok(broke.handL.x > 0.45, "a break throws it wide");
-  assert.ok(after.handL.distanceTo(idle.handL) < 0.05, "carried again");
-});
-
-test("block effects start on the face of the raised shield", () => {
-  const actor = figure("warden");
-  for (let i = 0; i < 12; i += 1) actor.update(still, { time: 10 + i / 60, guard: RAISED });
-  actor.object.updateMatrixWorld(true);
-  // The middle of the drawn shield's front, in the space of the hand that carries it.
-  const face = actor.anchors.handL.localToWorld(new Vector3(-0.135, -0.081, 0.07));
-  assert.ok(face.distanceTo(new Vector3(still.x + SHIELD_FACE.side, SHIELD_FACE.up, still.z + SHIELD_FACE.ahead)) < 0.12, face.toArray().join());
-});
-
-test("a timed block sweeps the shield aside even on a tap, and only the next attack is the counter thrust", () => {
-  const parried = { ...RAISED, parried: true };
-  const [up, swept, , thrust, , slash] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12], [LOWERED, 0.1, 0.5], [LOWERED, 0.5], [LOWERED, 0.1, 0.5]]);
-  const [, , tapped] = shieldPlay([[RAISED, 0.2], [parried, 1 / 60], [LOWERED, 0.12]]);
-  assert.ok(tapped.handL.x > up.handL.x + 0.2 && swept.handL.distanceTo(up.handL) < 0.3);
-  const [, plain] = shieldPlay([[LOWERED, 0.3], [LOWERED, 0.1, 0.5]]);
-  assert.ok(thrust.tip.z > 1.2 && Math.abs(thrust.tip.x) < 0.35, `the point is at ${thrust.tip.x}, ${thrust.tip.z}`);
-  assert.ok(thrust.tip.distanceTo(plain.tip) > 0.2 && slash.tip.distanceTo(plain.tip) < 0.1);
-});
-
 test("every attack shows the same cue the same time before its blow, after a countdown", () => {
   const enemy = { id: "enemy", hp: 100, maxHp: 100 }, camera = new PerspectiveCamera(), gaps = new Map();
-  for (const [kind, { attacks, rest }] of Object.entries(ENEMY_ATTACKS)) for (const attack of attacks) {
+  for (const [kind, { attacks, rest }] of WARNINGS) for (const attack of attacks) {
     const overlays = createOverlays(), state = createEnemyAttack(), at = { x: 0, z: 0 }, player = { x: 0, z: 3 };
     const name = `${kind} ${attack.id}`;
     let counted = 0, cues = 0, settled = null, before = Infinity;
@@ -260,7 +298,7 @@ test("the wind-up mark stays clear above the health bar from every camera angle"
         }
       });
       const height = Math.max(...mark) - Math.min(...mark);
-      assert.equal(bar.length > 0, !boss, "only a boss has no bar overhead");
+      assert.equal(bar.length > 0, !boss, "a guardian's health is the bar at the top of the screen");
       assert.ok(Math.min(...mark) > Math.max(...bar), `boss ${boss} at ${pitch}`);
       assert.ok(height < (windup === 0.2 ? 0.08 : 0.14), `it takes ${height / 2} of the screen's height`);
     }
@@ -328,7 +366,7 @@ test("ground warnings cover exactly the area that is hit", () => {
     }
     return false;
   };
-  for (const [kind, { attacks }] of Object.entries(ENEMY_ATTACKS)) for (const { id, shape } of attacks) {
+  for (const [kind, { attacks }] of WARNINGS) for (const { id, shape } of attacks) {
     const { area, edge } = warningGeometry(shape), facing = 0.7, dx = Math.sin(facing), dz = Math.cos(facing);
     let inside = 0;
     for (let i = 0; i < 1500; i++) {

@@ -1,7 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getPlayerMovement } from "../../template/src/gameplay/player.js";
-import { createPointerControls, hintFor, layoutOf, LAYOUTS } from "./controls.mjs";
+import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
+import { withPad } from "./ui/gamepad.mjs";
+
+test("both layouts and four gamepads share the same combat actions", () => {
+  for (const { bindings, list, hint } of Object.values(LAYOUTS)) {
+    const pad = withPad(bindings);
+    for (const [action, key, button] of [["skill1", "q", 4], ["skill2", "e", 5], ["ultimate", "r", 3], ["attack", "v", 7], ["block", "f", 6]]) {
+      assert.deepEqual(bindings[action], [key]);
+      assert.deepEqual(pad[action].filter((b) => b.button === button).map((b) => b.gamepadIndex), [0, 1, 2, 3]);
+    }
+    for (const labels of [list, hint]) assert.ok(labels.some(([key]) => key === "C"));
+  }
+});
 
 const setup = (layout) => { const pointer = createPointerControls(); pointer.setLayout(layout); return pointer; };
 
@@ -43,6 +55,24 @@ test("when the picked enemy is gone a held button walks again, and a released on
   }
 });
 
+test("the right button holds the shield in both layouts, beside whatever the left one does", () => {
+  for (const layout of ["wasd", "click"]) {
+    const pointer = setup(layout);
+    pointer.press({});
+    pointer.pressBlock();
+    const { attacking, walking } = pointer;
+    assert.deepEqual([pointer.blocking, pointer.takeBlock(), pointer.takeBlock()], [true, true, false]);
+    pointer.sync({ buttons: 2 });
+    assert.deepEqual([pointer.blocking, pointer.attacking, pointer.walking], [true, false, false]);
+    pointer.press({});
+    pointer.sync({ buttons: 1 });
+    assert.deepEqual([pointer.blocking, pointer.attacking, pointer.walking], [false, attacking, walking]);
+    pointer.pressBlock();
+    pointer.release();
+    assert.deepEqual([pointer.blocking, pointer.takeBlock()], [false, false]);
+  }
+});
+
 test("a release that happened outside the window, and a layout change, cannot leave an attack stuck", () => {
   const pointer = setup("click");
   pointer.press({ shiftKey: true });
@@ -62,68 +92,10 @@ test("unknown saved layouts fall back to WASD, and both layouts bind attack and 
   }
 });
 
-test("only a hero with a shield is told about blocking, and F blocks too", () => {
-  for (const [id, { bindings }] of Object.entries(LAYOUTS)) {
-    const block = hintFor(id, true).filter(([, action]) => action === "block");
-    assert.deepEqual(block, [["hold right click", "block"]]);
-    assert.ok(bindings.block.includes("f"));
-    assert.deepEqual(hintFor(id, false), LAYOUTS[id].hint);
-  }
-});
-
 test("WASD moves only in the WASD layout", () => {
   for (const [id, { bindings }] of Object.entries(LAYOUTS)) {
     const input = { getBindings: () => bindings, isDown: (key) => key === "w", isActionDown: (action) => bindings[action].includes("w") };
     const { x, z } = getPlayerMovement(input, 0);
     assert.equal(Math.hypot(x, z) > 0, id === "wasd");
   }
-});
-
-const none = { pressed: false, held: false };
-
-test("the right button blocks like the key: one press, held until it is let go", () => {
-  for (const layout of ["wasd", "click"]) {
-    const pointer = setup(layout);
-    pointer.pressBlock();
-    assert.deepEqual([pointer.attacking, pointer.walking], [false, false]);
-    assert.deepEqual([pointer.block(none), pointer.block(none)], [{ pressed: true, held: true }, { pressed: false, held: true }]);
-    pointer.sync({ buttons: 0 });
-    assert.deepEqual(pointer.block(none), none);
-    pointer.pressBlock();
-    pointer.sync({ buttons: 0 });
-    assert.deepEqual(pointer.block(none), { pressed: true, held: false }, "a tap between two steps still counts");
-  }
-});
-
-test("the two mouse buttons do not disturb each other, whichever goes down or up first", () => {
-  const pointer = setup("wasd");
-  pointer.press({});
-  pointer.pressBlock();
-  pointer.sync({ buttons: 3 });
-  assert.deepEqual([pointer.attacking, pointer.block(none).held], [true, true]);
-  pointer.sync({ buttons: 2 });
-  assert.deepEqual([pointer.attacking, pointer.block(none).held], [false, true]);
-  pointer.press({});
-  pointer.sync({ buttons: 1 });
-  assert.deepEqual([pointer.attacking, pointer.block(none).held], [true, false]);
-});
-
-test("with the key and the button both down, letting go of one keeps the shield up and neither counts as a new press", () => {
-  const key = { pressed: false, held: true }, held = { pressed: false, held: true }, pointer = setup("wasd");
-  assert.deepEqual(pointer.block({ pressed: true, held: true }), { pressed: true, held: true });
-  pointer.pressBlock();
-  assert.deepEqual(pointer.block(key), held);
-  assert.deepEqual(pointer.block(none), held, "key let go");
-  assert.deepEqual(pointer.block({ pressed: true, held: true }), held, "key pressed again");
-  pointer.sync({ buttons: 0 });
-  assert.deepEqual(pointer.block(key), held, "button let go");
-  assert.deepEqual(pointer.block(none), none);
-});
-
-test("losing focus or opening a menu drops the shield, and a button still down does not raise it again", () => {
-  const pointer = setup("wasd");
-  pointer.pressBlock();
-  pointer.release();
-  pointer.sync({ buttons: 2 });
-  assert.deepEqual(pointer.block(none), none);
 });

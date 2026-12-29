@@ -8,6 +8,7 @@
  * - `at: "target"` places the shape on the player instead of on the enemy.
  * - `leap` carries the enemy that many metres forward just before the hit, or onto the shape with `leap: "target"`.
  * - `chain` names the attack that follows at once, whatever the distance.
+ * - `projectile.flight` is part of the warning. Release before impact, keeping the locked line until contact.
  *
  * Shapes are in metres, facing +z. A player whose position is inside is hit, and the warning draws the same shape:
  * - circle: `radius`, optionally repeated at `points`
@@ -17,30 +18,53 @@
  */
 const DEGREE = Math.PI / 180;
 
+/** Burning elites leave a second, stationary warning at the hero's feet after every swing. */
+export const AFTERBURN = { id: "afterburn", windup: 1.15, track: 0, damage: 1.1, shape: { type: "circle", radius: 2.3 } };
+
 export const ENEMY_ATTACKS = {
-  husk: { rest: 0.35, attacks: [
+  husk: { behaviour: "chase", rest: 0.35, attacks: [
     { id: "rake", swing: "rake", windup: 0.5, track: 0.2, recovery: 0.65, reach: 1.5, damage: 1.2, shape: { type: "cone", radius: 1.9, angle: 110 * DEGREE } },
   ] },
-  cultist: { rest: 0.6, attacks: [
+  cultist: { behaviour: "chase", rest: 0.6, attacks: [
     { id: "lunge", swing: "cleave", windup: 0.7, track: 0.35, recovery: 0.9, reach: 3.4, damage: 1.5, leap: 2.8, shape: { type: "line", length: 3.9, width: 1.1 } },
   ] },
-  elite: { rest: 0.4, attacks: [
+  archer: { behaviour: "skirmish", rest: 1.4, attacks: [
+    { id: "arrow", swing: "shoot", windup: 1.35, track: 0.75, recovery: 0.7, reach: 10, damage: 1.35,
+      projectile: { kind: "ranger", range: 12, flight: 0.2 }, shape: { type: "line", length: 12, width: 1.2 } },
+  ] },
+  acolyte: { behaviour: "keepAway", rest: 1.1, attacks: [
+    { id: "seal", swing: "ritual", windup: 1.45, track: 0.65, recovery: 1, reach: 9, damage: 1.6,
+      at: "target", shape: { type: "circle", radius: 2 } },
+  ] },
+  bulwark: { behaviour: "advance", rest: 0.65, attacks: [
+    { id: "shove", swing: "shove", windup: 0.85, track: 0.25, recovery: 1.3, reach: 2.2, damage: 1.25,
+      leap: 0.75, shove: 2.1, shape: { type: "cone", radius: 2.65, angle: 110 * DEGREE } },
+  ] },
+  stalker: { behaviour: "prowl", rest: 1.6, attacks: [
+    { id: "pounce", swing: "leap", windup: 1.05, track: 0.55, recovery: 0.85, reach: 6.5, damage: 1.65,
+      at: "target", leap: "target", shape: { type: "circle", radius: 1.7 } },
+  ] },
+  bearer: { behaviour: "trudge", rest: 0.6, attacks: [
+    { id: "burst", swing: "burst", windup: 1.4, track: 0, recovery: 1, reach: 2.75, damage: 1.9,
+      friendlyFire: 2, shape: { type: "circle", radius: 3.3 } },
+  ] },
+  elite: { behaviour: "chase", rest: 0.4, attacks: [
     { id: "sweep", swing: "cleave", windup: 0.65, track: 0.25, recovery: 0.8, reach: 2, damage: 1.4, shape: { type: "cone", radius: 2.5, angle: 200 * DEGREE } },
     { id: "thrust", swing: "slash", windup: 0.7, track: 0.35, recovery: 0.95, reach: 3.2, damage: 1.7, leap: 1.4, shape: { type: "line", length: 4, width: 1.2 } },
   ] },
-  gatekeeper: { rest: 0.45, attacks: [
+  gatekeeper: { behaviour: "chase", rest: 0.45, attacks: [
     { id: "sweep", swing: "cleave", windup: 0.8, track: 0.3, recovery: 0.95, reach: 3.2, damage: 1.6, shape: { type: "cone", radius: 3.8, angle: 170 * DEGREE } },
     { id: "slam", swing: "smash", windup: 0.9, track: 0.65, recovery: 1.15, reach: 5.5, damage: 2, shape: { type: "line", length: 6.5, width: 2.6 } },
     { id: "charge", swing: "cleave", windup: 1, track: 0.5, recovery: 1.25, from: 4, reach: 24, damage: 1.8, leap: 8, shape: { type: "line", length: 9.5, width: 2.4 } },
   ] },
-  "hollow-king": { rest: 0.4, attacks: [
+  "hollow-king": { behaviour: "chase", rest: 0.4, attacks: [
     { id: "cleave", swing: "cleave", windup: 0.7, track: 0.25, recovery: 0.2, reach: 3.6, damage: 1.4, chain: "stomp", shape: { type: "cone", radius: 4.2, angle: 200 * DEGREE } },
     { id: "stomp", swing: "smash", windup: 0.65, track: 0, recovery: 1.1, reach: 0, damage: 1.5, shape: { type: "circle", radius: 3.2 } },
     { id: "fan", swing: "smash", windup: 0.85, track: 0.35, recovery: 1, reach: 9, damage: 1.7, shape: { type: "line", length: 10, width: 1.5, turns: [-34 * DEGREE, 0, 34 * DEGREE] } },
     { id: "ring", swing: "smash", windup: 0.95, track: 0, recovery: 1, reach: 7, damage: 1.7, shape: { type: "ring", inner: 2.6, outer: 7.5 } },
     { id: "leap", swing: "smash", windup: 0.95, track: 0.45, recovery: 1.1, from: 4.5, reach: 24, damage: 1.8, at: "target", leap: "target", shape: { type: "circle", radius: 2.7 } },
   ] },
-  "vault-heart": { rest: 0.35, attacks: [
+  "vault-heart": { behaviour: "chase", rest: 0.35, attacks: [
     { id: "pound", swing: "pound", windup: 0.7, track: 0, recovery: 0.9, reach: 3.4, damage: 1.5, shape: { type: "circle", radius: 3.9 } },
     { id: "cross", swing: "pound", windup: 0.85, track: 0.35, recovery: 0.2, reach: 11, damage: 1.5, chain: "saltire", shape: { type: "line", length: 11, width: 2, turns: [0, 90 * DEGREE, 180 * DEGREE, 270 * DEGREE] } },
     { id: "saltire", swing: "pound", windup: 0.75, track: 0, recovery: 1.1, reach: 0, damage: 1.5, shape: { type: "line", length: 11, width: 2, turns: [45 * DEGREE, 135 * DEGREE, 225 * DEGREE, 315 * DEGREE] } },
@@ -49,12 +73,49 @@ export const ENEMY_ATTACKS = {
   ] },
 };
 
-/** Which of the tables and figures an enemy uses. Ordinary enemies mix two kinds by id, so the choice never flickers. */
+/** The second half opens with a new pattern at any distance, with a full warning even after a skip. */
+export const SECOND_PHASE = {
+  gatekeeper: { behaviour: "chase", rest: 0.3, attacks: [
+    { id: "split", swing: "smash", windup: 0.9, track: 0.45, recovery: 0.85, reach: 24, damage: 2,
+      shape: { type: "line", length: 14, width: 2.4, turns: [-25 * DEGREE, 0, 25 * DEGREE] } },
+    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 1.05, from: 4, reach: 24, damage: 1.9,
+      leap: 7, shape: { type: "line", length: 9.5, width: 2.8 } },
+    { id: "backswing", swing: "cleave", windup: 0.75, track: 0.3, recovery: 0.9, reach: 4, damage: 1.8,
+      shape: { type: "cone", radius: 4.7, angle: 240 * DEGREE } },
+  ] },
+  "hollow-king": { behaviour: "chase", rest: 0.35, attacks: [
+    { id: "descent", swing: "smash", windup: 0.95, track: 0.4, recovery: 0.25, reach: 24, damage: 1.8,
+      at: "target", leap: "target", chain: "rebound", shape: { type: "circle", radius: 3 } },
+    { id: "rebound", swing: "smash", windup: 0.75, track: 0, recovery: 0.95, reach: 0, damage: 1.65,
+      shape: { type: "ring", inner: 2.3, outer: 10 } },
+    { id: "reap", swing: "cleave", windup: 0.7, track: 0.25, recovery: 0.2, reach: 5, damage: 1.65,
+      chain: "crush", shape: { type: "cone", radius: 5.3, angle: 240 * DEGREE } },
+    { id: "crush", swing: "smash", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.75,
+      shape: { type: "circle", radius: 4.2 } },
+  ] },
+  "vault-heart": { behaviour: "chase", rest: 0.3, attacks: [
+    { id: "fracture", swing: "pound", windup: 0.85, track: 0.35, recovery: 0.2, reach: 24, damage: 1.75,
+      shape: { type: "line", length: 16, width: 1.9, turns: [0, 60, 120, 180, 240, 300].map((a) => a * DEGREE) }, chain: "rupture" },
+    { id: "rupture", swing: "pound", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.7,
+      shape: { type: "line", length: 16, width: 1.9, turns: [30, 90, 150, 210, 270, 330].map((a) => a * DEGREE) } },
+    { id: "eruption", swing: "pound", windup: 0.95, track: 0.35, recovery: 0.9, reach: 24, damage: 1.8, at: "target",
+      shape: { type: "circle", radius: 2, points: [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]] } },
+    { id: "inferno", swing: "pound", windup: 0.85, track: 0.35, recovery: 1, reach: 12, damage: 1.85,
+      shape: { type: "cone", radius: 13, angle: 120 * DEGREE } },
+  ] },
+};
+
+/** Recover a missing kind when opening a save from before kinds were stored. */
 export function enemyKind(enemy) {
   if (enemy.boss) return ["gatekeeper", "hollow-king", "vault-heart"].includes(enemy.id) ? enemy.id : "gatekeeper";
-  if (enemy.elite) return "elite";
+  return packKind(enemy.id, enemy.elite);
+}
+
+/** The original mixture, for older saves and layouts without ranks. */
+export function packKind(id, elite) {
+  if (elite) return "elite";
   let hash = 0;
-  for (const letter of String(enemy.id)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+  for (const letter of String(id)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
   return hash % 5 < 3 ? "husk" : "cultist";
 }
 

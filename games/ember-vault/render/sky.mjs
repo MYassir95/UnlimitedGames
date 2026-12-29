@@ -1,39 +1,34 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { NOISE } from "./materials.mjs";
 
-/** The light behind the start screen: a low sun ahead of the camera, so the ruins stand dark against it. The levels keep their own. */
-export const DUSK = {
-  sun: new THREE.Vector3(-15, 12.5, -28), color: new THREE.Color("#ffc48a"), intensity: 7, sunlit: new THREE.Color(0.95, 0.6, 0.31),
-  /** The drawn disc hangs lower than the light, which must clear the walls to reach the hero. */
-  disc: new THREE.Vector3(-15.6, 2.7, -28).normalize(),
-};
-
-/** The sky itself. The game looks down from high up and never sees it, so only the start screen draws one. */
+/**
+ * The sky behind the ruins, for the shots that look up from the ground. It takes its colours from the haze, so what
+ * stands far away melts into it, and torn clouds catch the low sun.
+ */
 export function createSky(shared) {
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { uFog: shared.uFog, uSunlit: shared.uSunlit, uTime: shared.uTime, uDisc: { value: DUSK.disc } },
-    vertexShader: `varying vec3 vRay; void main() { vRay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`varying vec3 vRay; uniform vec3 uFog, uSunlit, uDisc; uniform float uTime; ${NOISE}
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { ...shared },
+    vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: /* glsl */`varying vec3 vDirection; uniform vec3 uFog, uSunlit, uSun; uniform float uTime; ${NOISE}
+      float cloudAt(vec2 p) { return noise2(p) * 0.5 + noise2(p * 2.1 + 5.0) * 0.27 + noise2(p * 4.7 + 9.0) * 0.15 + noise2(p * 9.9 + 2.0) * 0.08; }
       void main() {
-        vec3 ray = normalize(vRay); float height = max(ray.y, 0.0), sun = max(0.0, dot(ray, uDisc));
-        vec2 to = normalize(uDisc.xz); float around = atan(ray.x * to.y - ray.z * to.x, dot(ray.xz, to)), sunward = 0.5 + 0.5 * dot(normalize(ray.xz), to);
-        // Long torn banks of cloud, drawn out along the horizon and drifting slowly.
-        vec2 at = vec2(around * 4.0 + uTime * 0.006, height * 15.0 + around * 0.8);
-        float cloud = noise2(at) * 0.5 + noise2(at * 2.3 + 7.0) * 0.28 + noise2(at * vec2(4.6, 5.9) - uTime * 0.01) * 0.22;
-        cloud = smoothstep(0.38, 0.72, cloud);
-        vec3 mist = mix(uFog, uSunlit, pow(sunward, 34.0) * 0.5), above = mix(uFog * 0.8, uSunlit * 0.36, pow(sun, 18.0) * 0.8);
-        vec3 color = mix(mist, above, smoothstep(0.0, 0.26, height));
-        color = mix(color, color * 0.45 + uSunlit * pow(sun, 24.0) * 0.4, cloud * smoothstep(0.02, 0.16, height));
-        color += uSunlit * (pow(sun, 60.0) * 0.4 + pow(sun, 900.0) * 0.7 * (1.0 - cloud * 0.6));
-        // The picture is kept in few steps per colour, which would show as bands across a smooth sky.
-        color *= 1.0 + (hash21(gl_FragCoord.xy) - 0.5) * 0.05;
+        vec3 d = normalize(vDirection); float height = max(d.y, 0.0), sun = max(0.0, dot(d, uSun));
+        float sunward = 0.5 + 0.5 * dot(normalize(d.xz + 0.0001), normalize(uSun.xz));
+        vec3 haze = mix(uFog, uSunlit, sunward * sunward * 0.62);
+        vec3 color = mix(haze, uFog * vec3(0.42, 0.5, 0.66), smoothstep(0.0, 0.55, height));
+        // Laid out on a ceiling, so the clouds draw together towards the horizon.
+        vec2 p = d.xz / (height + 0.16) * vec2(0.9, 1.5) + uTime * vec2(0.006, 0.002);
+        float cloud = cloudAt(p), thick = smoothstep(0.43, 0.72, cloud), toSun = cloudAt(p + normalize(uSun.xz) * 0.16);
+        float edge = clamp((cloud - toSun) * 5.0 + 0.35, 0.0, 1.0);
+        vec3 lit = mix(uFog * 1.15, uSunlit * 1.9, sunward) * (0.35 + 1.25 * edge);
+        color = mix(color, lit, thick * 0.8 * smoothstep(0.0, 0.14, height));
+        color += uSunlit * (pow(sun, 6.0) * 0.7 + pow(sun, 90.0) * 5.0 * (1.0 - thick * 0.8));
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }));
-  sky.renderOrder = -10;
-  sky.visible = false;
-  return sky;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  return { object: mesh, dispose() { mesh.geometry.dispose(); mesh.material.dispose(); } };
 }

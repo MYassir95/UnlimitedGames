@@ -18,15 +18,38 @@ def hand(s,grip,elbow,fingers,bar,exact=False):
     S=world_head('upperarm_'+s); a=(J['lowerarm_'+s]-J['upperarm_'+s]).length; b=(J['hand_'+s]-J['lowerarm_'+s]).length
     d=wrist-S; L=min(d.length,(a+b)*.995); d.normalize(); wrist=S+d*L; k=(a*a-b*b+L*L)/(2*L); h=max(0,a*a-k*k)**.5; p=Vector(elbow); p=(p-d*p.dot(d)).normalized(); E=S+d*k+p*h
     put_rot('upperarm_'+s,frame_rot(out,(0,1,0),E-S,p)@rest_rot('upperarm_'+s)); put_rot('lowerarm_'+s,frame_rot(out,(0,1,0),wrist-E,p)@rest_rot('lowerarm_'+s)); put_rot('hand_'+s,R@rest_rot('hand_'+s))
-def author(name,keys):
+def plant_feet(offset):
+    """Keep the original ankle targets and sole angles when lowering the hips."""
+    for s,x in SIDE:
+        thigh,calf,foot=['%s_%s'%(part,s) for part in ('thigh','calf','foot')]
+        A,B,C=map(world_head,(thigh,calf,foot)); goal=C-offset
+        sole=(WM@rig.pose.bones[foot].matrix).to_quaternion()
+        a,b=(B-A).length,(C-B).length
+        d=goal-A; span=min(d.length,a+b-.0001); d.normalize()
+        pole=(B-A)-(C-A).normalized()*(B-A).dot((C-A).normalized())
+        pole=(pole-d*d.dot(pole)).normalized()
+        k=(a*a-b*b+span*span)/(2*span)
+        knee=A+d*k+pole*max(0,a*a-k*k)**.5
+        for n,start,end in ((thigh,A,knee),(calf,knee,goal)):
+            tail=world_head(calf if n==thigh else foot)
+            put_rot(n,(tail-start).rotation_difference(end-start)@(WM@rig.pose.bones[n].matrix).to_quaternion())
+        put_rot(foot,sole)
+
+def author(name,keys,*,grounded=False):
     """keys: (frame, dict(base=(clip,frame), sink, turn, lean, tilt, look, left, right, pull))."""
     snaps=[]
     for frame,k in keys:
         play(*k.get('base',('guard',0))); mats={b.name:b.matrix_basis.copy() for b in rig.pose.bones}; rig.animation_data.action=None
         for b in rig.pose.bones: b.matrix_basis=mats[b.name]
+        if grounded:
+            # Library actions have no tracks for these sockets. A previous
+            # release must not leave the next pose with a drawn string.
+            for n in ('weapon','nock'): rig.pose.bones[n].matrix_basis=Matrix()
         bpy.context.view_layer.update()
         if k.get('sink') or k.get('step'):
-            pb=rig.pose.bones['pelvis']; m=WM@pb.matrix; m.translation+=Vector((0,-k.get('step',0),-k.get('sink',0))); pb.matrix=WI@m; bpy.context.view_layer.update()
+            offset=Vector((0,-k.get('step',0),-k.get('sink',0)))
+            pb=rig.pose.bones['pelvis']; m=WM@pb.matrix; m.translation+=offset; pb.matrix=WI@m; bpy.context.view_layer.update()
+            if grounded and not k.get('air'): plant_feet(offset)
         for n in ('spine_01','spine_02','spine_03'):
             if k.get('turn'): spin(n,(0,0,1),k['turn']/3)
             if k.get('lean'): spin(n,(1,0,0),k['lean']/3)
@@ -34,8 +57,13 @@ def author(name,keys):
         if 'look' in k: put_rot('Head',Quaternion((0,0,1),math.radians(k['look'][0]))@Quaternion((1,0,0),math.radians(k['look'][1]))@rest_rot('Head'))
         for s in ('left','right'):
             if s in k: hand(s[0],*k[s])
+        if k.get('loose'):
+            # The archer's shaft is weighted equally to hand and weapon.
+            # A half turn folds it into the fist as the projectile takes over.
+            spin('weapon',(WM@rig.pose.bones['hand_r'].matrix).to_quaternion()@rest_rot('hand_r').inverted()@Vector(U),180)
         if k.get('pull'):
-            pb=rig.pose.bones['nock']; m=pb.matrix.copy(); m.translation=WI@Vector(k['pull']); pb.matrix=m; bpy.context.view_layer.update()
+            pull=world_head('weapon') if k['pull']=='hand' else Vector(k['pull'])
+            pb=rig.pose.bones['nock']; m=pb.matrix.copy(); m.translation=WI@pull; pb.matrix=m; bpy.context.view_layer.update()
         snaps.append((frame,{b.name:(b.matrix_basis.to_quaternion(),b.matrix_basis.translation.copy()) for b in rig.pose.bones}))
     act=bpy.data.actions.new(name); act.use_fake_user=True; rig.animation_data_create(); rig.animation_data.action=act; last={}
     for frame,pose in snaps:
@@ -85,23 +113,22 @@ up=lambda p,x:(p,(x,.3,-.1),(-.15*x,-.35,1),(-x*.5,-.8,0))
 author('pound',[(0,gi(0,0)),(7,dict(sink=.0,lean=4,look=(0,0),**fists((-.42,-.42,1.34),(.42,-.42,1.34)))),(14,dict(sink=-.10,lean=-22,look=(0,-8),right=up((-.24,.02,1.96),-1),left=up((.24,.02,1.96),1))),
     (17,dict(sink=.0,lean=14,look=(0,4),right=((-.18,-.60,1.56),(-1,.2,.1),(0,-1,.2),(.8,0,.3)),left=((.18,-.60,1.56),(1,.2,.1),(0,-1,.2),(-.8,0,.3)))),
     (20,dict(sink=.24,step=.10,lean=58,look=(0,18),right=((-.17,-.78,.52),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.52),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(26,dict(sink=.25,step=.10,lean=60,look=(0,18),right=((-.17,-.78,.49),(-1,.3,.3),(0,-.6,-1),(.8,-.3,0)),left=((.17,-.78,.49),(1,.3,.3),(0,-.6,-1),(-.8,-.3,0)))),(38,gi(0,0))])
-# ---- shield on the left forearm: the fist's bar is the shield's top, the forearm lies across its back
-CROSS=(-1,-.22,.05)
-def shield(p,fore=CROSS,top=(0,.04,1),elbow=(1,.1,-.7)): return (p,elbow,fore,top,True)
-sword=lambda p,bar,fingers=(-.1,-1,.1):(p,(-1,.6,-.4),fingers,bar)
-ca=lambda f,y:dict(base=('guard',f),look=(0,2),left=shield((.33,-.33,1.04+y),(-.45,-1,.02),(.16,.05,1),(1,.5,-.5)))
-author('shield_carry',[(0,ca(0,0)),(24,ca(24,.008)),(48,ca(0,0))])
-READY=sword((-.42,-.06,1.18),(.10,-.72,.66)); UP=(-.07,-.50,1.24)
-hold=lambda f,y=0,**k:dict(base=('guard',f),turn=-14,lean=9,look=(-3,5),left=shield((UP[0],UP[1],UP[2]+y)),right=READY)|k
-author('shield_up',[(0,hold(0)),(24,hold(24,.008)),(48,hold(0))])
-author('shield_hit',[(0,hold(0)),(2,hold(0,turn=6,lean=-6,look=(2,8),left=shield((-.02,-.33,1.20),(-1,.10,.05),(.10,.30,1)),right=sword((-.46,.02,1.10),(-.15,-.62,.75)))),(5,hold(0,turn=-6,lean=6,left=shield((-.05,-.42,1.21),top=(.03,.14,1)))),(11,hold(0))])
-author('shield_parry',[(0,hold(0)),(3,hold(0,turn=26,lean=12,look=(0,4),left=shield((.24,-.62,1.42),(-.62,-1,.25),(.45,-.10,1),(1,.2,-.5)),right=sword((-.44,.10,1.28),(-.05,-.35,.95)))),(7,hold(0,turn=30,lean=10,look=(0,4),left=shield((.36,-.52,1.40),(-.40,-1,.20),(.55,-.05,1),(1,.3,-.4)),right=sword((-.42,.10,1.34),(0,-.35,.95)))),(18,hold(0))])
-sag=lambda f,y=0:dict(base=('guard',f),turn=8,lean=30+y*200,look=(6,24),left=shield((.40,-.26,.80-y),(-.1,-.55,-1),(.35,-1,.35),(1,.6,0)),right=sword((-.40,-.24,.84-y),(-.10,-.72,-.62),(0,-.8,-.6)))
-author('shield_break',[(0,hold(0)),(3,dict(base=('guard',0),turn=24,lean=-22,look=(12,-10),left=shield((.66,-.16,1.44),(.6,-1,.35),(1,.25,.75),(.6,.6,-.6)),right=sword((-.60,.02,1.22),(-.62,-.45,.70),(-.6,-1,.1)))),(9,dict(base=('guard',0),turn=14,lean=10,look=(8,10),left=shield((.52,-.20,.96),(.1,-1,-.6),(.75,-.4,.8),(1,.6,0)),right=sword((-.52,-.12,.98),(-.35,-.90,-.10),(-.3,-1,-.3)))),(15,sag(0)),(23,sag(12,.012)),(31,sag(24)),(39,ca(24,0))])
-author('counter',[(0,dict(base=('guard',0),turn=20,lean=4,left=shield((.30,-.50,1.32),(-.40,-1,.15),(.50,0,1),(1,.3,-.4)),right=sword((-.42,.08,1.30),(0,-.45,.9)))),
-    (6,dict(base=('guard',0),turn=-34,lean=4,look=(-4,2),left=shield((.16,-.56,1.30),(-.7,-1,.1),(.25,0,1),(1,.2,-.5)),right=sword((-.36,.20,1.30),(.10,-1,.10),(-.05,-1,-.1)))),
-    (10,dict(base=('guard',0),turn=44,lean=22,look=(0,6),left=shield((.46,-.10,1.12),(.1,-1,-.1),(.8,0,.8),(1,.6,-.3)),right=((-.06,-.74,1.26),(-1,.2,-.5),(0,-1,-.1),(.02,-1,-.10),True))),
-    (15,dict(base=('guard',0),turn=46,lean=24,look=(0,6),left=shield((.48,-.08,1.10),(.1,-1,-.1),(.8,0,.8),(1,.6,-.3)),right=((-.05,-.75,1.24),(-1,.2,-.5),(0,-1,-.1),(.03,-1,-.12),True))),(26,ca(0,0))])
-# ---- an enemy thrown open by a timed block: flung back, then swaying with its weapon down
-daze=lambda f,y,t:dict(base=('guard',f),turn=16+t,lean=14+y*150,tilt=t,look=(10+t,20),right=((-.52,-.18,.90-y),(-1,.6,-.2),(-.2,-.8,-.6),(-.35,-.75,-.45)),left=((.50,-.12,.90-y),(1,.6,-.2),(.2,-.8,-.7),(-.4,-.6,.4)))
-author('reel',[(0,dict(base=('guard',0))),(4,dict(base=('guard',0),turn=34,lean=-30,look=(16,-22),right=((-.66,.14,1.50),(-1,.4,.1),(-.8,-.6,.4),(-.6,.35,.8)),left=((.60,-.10,1.42),(1,.4,-.2),(.8,-.6,.3),(-.2,-.5,.8)))),(12,daze(0,0,-5)),(22,daze(12,.015,5)),(32,daze(24,0,-5)),(38,dict(base=('guard',0)))])
+
+# Additional clips plant the feet when sinking or lunging. Leave the original
+# key sets above untouched, including their original pelvis translations.
+def action(name,keys): author(name,keys,grounded=True)
+run('enemy_motion.py')
+
+# Shared stagger. Both grips stay upright to clear long weapons and shields.
+def reel(sink,lean,tilt,look,left,right,step=0):
+    return dict(base=('idle',0),sink=sink,lean=lean,tilt=tilt,look=(tilt,look),step=step,
+                left=(left,(1,.5,-.4),(-.1,-1,-.28),U,True),
+                right=(right,(-1,.5,-.4),(.1,-1,-.28),(-.20,-.26,1),True))
+ready=reel(.05,6,0,4,(.265,-.345,1.12),(-.326,-.248,1.06))
+action('stagger',[(0,ready),
+    (5,reel(.091,-24,-10,-32,(.424,-.18,1.365),(-.544,-.125,1.295),-.103)),
+    (9,reel(.123,-13,-14,-14,(.51,-.196,1.195),(-.572,-.186,1.08),-.108)),
+    (16,reel(.191,31,-7,42,(.361,-.453,.92),(-.433,-.362,.785),-.04)),
+    (21,reel(.176,32,-4,41,(.358,-.461,.904),(-.401,-.404,.765),-.02)),(30,ready)])
+run('skill_motion.py')
+run('trade_motion.py')

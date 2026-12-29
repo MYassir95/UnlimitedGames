@@ -9,53 +9,26 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon/32.png">
   <link rel="icon" type="image/png" sizes="256x256" href="./assets/icon/256.png">
   <link rel="apple-touch-icon" href="./assets/icon/256.png">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/fonts/im-fell-double-pica-sc.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/fonts/alegreya.woff2">
+  <link rel="preload" href="./assets/fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/inscription.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./ui/styles/forged.css">
+  <link rel="stylesheet" href="./ui/styles/screens.css">
+  <link rel="stylesheet" href="./ui/styles/hud.css">
+  <link rel="stylesheet" href="./ui/styles/cards.css">
+  <link rel="stylesheet" href="./ui/styles/tree.css">
+  <link rel="stylesheet" href="./ui/styles/cinema.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
   <link rel="modulepreload" href="./vendor/three/three.module.js">
   <link rel="modulepreload" href="./vendor/three/three.core.js">
 </head>
-<body>
+<body data-device="keys">
   <main>
     <h1 id="title" class="visually-hidden"></h1>
     <canvas id="game" aria-label="Three dimensional zone"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     <div id="numbers" aria-hidden="true"></div>
-    <div id="hud" hidden>
-      <!-- The mouse reaches it through the canvas, so that aiming and blocking go on over it. -->
-      <button id="prompt" type="button" tabindex="-1" hidden><kbd>G</kbd><span></span><small></small></button>
-      <div id="guard-near" class="meter" hidden aria-hidden="true"><i></i></div>
-      <div id="vitals">
-        <div class="vitals-head">
-          <p id="hp"><span class="visually-hidden">Health</span><b></b> <span></span></p>
-          <p id="level"></p>
-        </div>
-        <div id="health" class="meter"><i class="loss"></i><i></i></div>
-        <div id="guard" class="meter" hidden><i></i></div>
-        <div id="xp" class="meter"><i></i></div>
-        <p id="purse"></p>
-        <div class="skills">
-          <div id="dodge"><kbd>Space</kbd><span>Dodge</span></div>
-          <div id="block" hidden><kbd>Right click</kbd><span>Block</span></div>
-        </div>
-      </div>
-      <div id="corner">
-        <div id="map" aria-label="Floor minimap"></div>
-        <div class="corner-buttons">
-          <button id="passives" type="button">Passives</button>
-          <button id="menu" type="button">Menu</button>
-        </div>
-      </div>
-      <div id="top">
-        <div id="boss" hidden><h2></h2><div class="meter"><i class="loss"></i><i></i></div></div>
-        <p id="message" aria-live="polite"></p>
-      </div>
-      <div id="hint" hidden>
-        <p></p>
-        <button type="button">Got it</button>
-      </div>
-    </div>
+    <div id="hud" hidden></div>
     <div id="overlay"></div>
     <div id="error" role="alert"></div>
   </main>

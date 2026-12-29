@@ -35,6 +35,19 @@ Address review feedback and wait for the checks to pass. GitHub does not current
 
 ## Automation boundaries
 
+The Tests and Pages workflows both call [the browser workflow](../.github/workflows/browser.yml).
+Its job uses Node.js 22 for the built-in WebSocket and the runner's installed
+Chrome with SwiftShader. The other jobs keep Node.js 20. The Pages deployment
+needs both the site build and browser job to pass, so a smoke failure also
+prevents the release job from running.
+
+Reproduce the check with `npm run smoke -- --software`. Check the first failing
+game and step in the log. When available, download the `browser-failure`
+artifact within seven days for the error report and PNG. Locally these files
+are in `_browser/failures/`. Use [the screenshot command](../README.md#browser-checks-and-screenshots)
+to inspect a particular scene. Interface changes should update the browser
+steps in `scripts/browser/ember.mjs` alongside the game.
+
 Automation may run tests, push a topic branch with a normal fast-forward-only push, and create or update a pull request. After a successful deployment from `main`, the Pages workflow also creates [game version tags and releases](../README.md#game-versions); do not create, move or delete those tags by hand. Automation must stop and report failures rather than bypassing protections or presenting an unsuccessful operation as successful.
 
 The following actions must never be automated:

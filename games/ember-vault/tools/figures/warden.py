@@ -54,5 +54,33 @@ blade('sword',worn_edge(longsword(.085,1.00,.034,.026,.0072,n=24)),BLADE)
 crossguard('guard',[(-.120,.105,.011,.008),(-.105,.098,.010,.008),(-.06,.083,.008,.009),(-.02,.076,.011,.013),(0,.075,.013,.014),(.02,.076,.011,.013),(.06,.083,.008,.009),(.105,.098,.010,.008),(.120,.105,.011,.008)],DARK)
 haft('grip',-.085,.07,.0135,LEA,9,14)
 lathe('pommel',[(.010,-.082),(.016,-.088),(.026,-.098),(.029,-.110),(.025,-.123),(.012,-.132)],tuple(GRIP),DIR,BRASS,'weapon',12)
-# ---- shield
-run('shield.py'); heater(boards('shieldfront',(.150,.105,.066),paint=(.095,.019,.014)),boards('shieldback',(.300,.215,.135)),iron('shieldiron',(.100,.098,.094),(.52,.49,.44),rust=.45,trimw=.004,rivets=False),DARK,hide('shieldstrap',(.105,.058,.030)))
+
+# A short heater strapped to the left forearm. The bow socket's -X is the
+# boss normal, Y points up the shield and Z runs across it in the game.
+RIM=iron('rim',(.245,.144,.06),(.7,.47,.184),rust=.54,rivets=False)
+FIELD=iron('blued',(.048,.061,.071),(.34,.376,.39),rust=.59,rivets=False)
+def heater(u,v,depth=0):
+    width=keyed([(0,.006),(.12,.111),(.31,.211),(.54,.28),(.82,.308),(1,.29)],v)[0]
+    x=width*u
+    h=lerp(-.438,.294+.064*g(u,.35)-.032*abs(u)**8,v)
+    return BOW+Vector((.183-.69*x*x-.14*h*h+depth,-h,x))
+back=tuple(BOW-Vector((1,0,0)))
+grid('heater',lambda u,v:heater(2*u-1,v),19,15,FIELD,'bow',back,.028)
+grid('wood',lambda u,v:heater(2*u-1,v,-.025),13,10,LEA,'bow',tuple(BOW+Vector((1,0,0))),.004)
+for x in (-1,1):
+    grid('binding',lambda u,v:heater(x*(1-u*min(.65,.095/(.15+v))),v,.011),3,18,RIM,'bow',back,.016)
+    for k in range(6):
+        p=heater(x*.94,.29+k*.128,.023)
+        lathe('rivet',[(.012,0),(.01,.009),(.004,.012)],p,(1,0,x*.28),PLAIN,'bow',6)
+    # Raised chevrons around the boss reflect the light even from behind.
+    for h in (.25,.69):
+        grid('chevron',lambda u,v:heater(x*(.02+.858*u),h+.055*v+.132*(1-u),.014),
+             10,3,RIM,'bow',back,.014)
+    lathe('stay',[(.021,-.021),(.018,.125),(.033,.168)],BOW+Vector((0,.02,x*.06)),(1,0,0),DARK,'bow',8)
+grid('crown',lambda u,v:heater(2*u-1,.946+.054*v,.012),19,3,RIM,'bow',back,.018)
+grid('spine',lambda u,v:heater((u-.5)*.198,v,.033),3,16,DARK,'bow',back,.02)
+lathe('boss',[(.116,.165),(.118,.192),(.112,.209),(.092,.216),(.081,.242),(.051,.264),(.019,.272)],BOW,(1,0,0),STEEL,'bow',14)
+lathe('umbilicus',[(.046,.257),(.047,.271),(.023,.288)],BOW,(1,0,0),RIM,'bow',10)
+lathe('arm pad',[(.048,-.095),(.07,-.066),(.072,.066),(.048,.095)],BOW,(0,0,1),LEA,'bow',10)
+for x in (-1,1):
+    lathe('strap',[(.074,-.016),(.076,0),(.074,.016)],BOW+Vector((0,0,.057*x)),(0,0,1),DARK,'bow',10)

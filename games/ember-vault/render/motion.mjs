@@ -3,7 +3,7 @@ import * as THREE from "../vendor/three/three.module.js";
 /** Clip frames per second; clip positions everywhere in the game are given in these frames. */
 export const FRAME_RATE = 24;
 const COMPONENTS = { SCALAR: 1, VEC3: 3, VEC4: 4 };
-const LOWER = /^(root|pelvis|thigh|calf|foot|ball|tab)/, RIGHT = /^(clavicle_r|upperarm_r|lowerarm_r|hand_r|weapon)$/, LEFT = /^(clavicle_l|upperarm_l|lowerarm_l|hand_l)$/;
+const LOWER = /^(root|pelvis|thigh|calf|foot|ball|tab)/, RIGHT = /^(clavicle_r|upperarm_r|lowerarm_r|hand_r|weapon)$/;
 
 /** Reads the shared skeleton and clips. The file is uncompressed, so this works the same in the browser and in tests. */
 export function parseMotion(buffer) {
@@ -23,7 +23,7 @@ export function parseMotion(buffer) {
   const bones = order.map((index) => {
     const { name, translation = [0, 0, 0], rotation = [0, 0, 0, 1] } = json.nodes[index];
     return { name, parent: parents.has(index) ? order.indexOf(parents.get(index)) : -1, position: translation, rotation,
-      group: LOWER.test(name) ? 0 : RIGHT.test(name) ? 2 : LEFT.test(name) ? 3 : 1 };
+      group: LOWER.test(name) ? 0 : RIGHT.test(name) ? 2 : 1 };
   });
 
   const clips = {}, a = new THREE.Quaternion(), b = new THREE.Quaternion();
@@ -49,7 +49,7 @@ export function parseMotion(buffer) {
   return { bones, clips };
 }
 
-/** One skeleton whose pose is built by laying clips over each other, with separate weights for legs, body and each arm. */
+/** One skeleton whose pose is built by laying clips over each other, with separate weights for legs, body and right arm. */
 export function createPuppet(motion) {
   const bones = motion.bones.map(({ name, position, rotation }) => {
     const bone = new THREE.Bone();
@@ -82,7 +82,7 @@ export function createPuppet(motion) {
     bones, named, rest, root: bones[0], facing, place,
     /** How far the legs are still standing or walking, rather than taken over by a one-off clip such as a fall. */
     get grip() { return grip; },
-    /** Moves the pose towards a clip frame. Weights are [legs, body, right arm, left arm], the last following the body if left out; frames past the end wrap round. */
+    /** Moves the pose towards a clip frame. Weights are [legs, body, right arm]; frames past the end wrap round. */
     lay(name, frame, weights, loop = true) {
       const clip = motion.clips[name], last = clip.frames - 1;
       const at = loop ? ((frame % last) + last) % last : THREE.MathUtils.clamp(frame, 0, last);
@@ -90,7 +90,7 @@ export function createPuppet(motion) {
       if (!loop) grip *= 1 - Math.min(1, weights[0]);
       else if (weights[0] >= 1) grip = 1;
       for (let i = 0; i < count; i++) {
-        const { group } = motion.bones[i], weight = group === 3 ? weights[3] ?? weights[1] : weights[group];
+        const weight = weights[motion.bones[i].group];
         if (!(weight > 0)) continue;
         a.fromArray(clip.turns, (first * count + i) * 4).slerp(b.fromArray(clip.turns, (second * count + i) * 4), t);
         if (weight >= 1) bones[i].quaternion.copy(a);

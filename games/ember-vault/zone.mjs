@@ -1,6 +1,9 @@
 import { createBspDungeon, createRng, TILE_IDS, validateConnectivity } from "../../template/src/procgen/index.js";
 import { createFlowField } from "../../template/src/ai/index.js";
 import { sampleSmoothGrid } from "../../template/src/graphics/contours.js";
+import { brokenGate } from "./zone-gate.mjs";
+import { hollowCourt } from "./zone-court.mjs";
+import { vault } from "./zone-vault.mjs";
 
 export const TILE_SIZE = 2;
 
@@ -11,6 +14,20 @@ export function cellAt(x, z) {
 export function worldAt(cell) {
   return { x: cell.x * TILE_SIZE, z: cell.y * TILE_SIZE };
 }
+
+/** How much room each solid thing takes. A champion stands in the middle of its event itself. */
+const ROOM = { shrine: 1.6, ambush: 1.3, treasure: 1.15, shop: 1.6 };
+const standing = new WeakMap();
+/** Everything in a zone that cannot be walked through: its chests, its shrine and the merchant's stall. */
+function thingsIn(zone) {
+  if (!standing.has(zone)) {
+    const things = [...(zone.events ?? []), ...["treasure", "shop"].map((kind) => ({ kind, cell: zone[kind] }))];
+    standing.set(zone, things.filter(({ kind, cell }) => ROOM[kind] && cell).map(({ kind, cell }) => ({ cell, ...worldAt(cell), room: ROOM[kind] })));
+  }
+  return standing.get(zone);
+}
+export const standsAt = (zone, x, y) => thingsIn(zone).some(({ cell }) => cell.x === x && cell.y === y);
+export const standsInTheWay = (zone, x, z) => thingsIn(zone).some((thing) => Math.hypot(thing.x - x, thing.z - z) < thing.room);
 
 export function blocked(zone, x, y) {
   return x < 0 || y < 0 || x >= zone.width || y >= zone.height
@@ -49,7 +66,27 @@ export function generateClassicZone({ seed, floor }) {
   return zone;
 }
 
-export function generateZone(options) {
+export function generateZone({ seed, floor, layoutVersion = 3 }) {
+  if (layoutVersion === 1) return generateClassicZone({ seed, floor });
+  if (layoutVersion === 2) return generateCaveZone({ seed, floor });
+  if (layoutVersion === 3) {
+    const generate = [brokenGate, hollowCourt, vault][floor - 1];
+    if (!generate) throw new RangeError(`Unknown floor ${floor}`);
+    return generate({ seed, floor });
+  }
+  throw new RangeError(`Unknown zone layout ${layoutVersion}`);
+}
+
+/** Seconds on the simulation clock. Progress runs from zero to one within each phase. */
+export function hazardPhase({ period, warn, active, offset }, time) {
+  const t = ((time + offset) % period + period) % period;
+  const strike = period - active, idle = strike - warn;
+  if (t < idle) return { phase: "idle", progress: t / idle };
+  if (t < strike) return { phase: "warn", progress: (t - idle) / warn };
+  return { phase: "active", progress: (t - strike) / active };
+}
+
+function generateCaveZone(options) {
   const zone = generateClassicZone(options);
   const rng = createRng(`${options.seed}:cave`);
   const terrain = zone.layers[0].data;
@@ -93,7 +130,7 @@ export function insideArena(zone, position) {
 }
 
 export function canUsePortal(zoneState, player, zone) {
-  return zoneState.bossDefeated && !(player.hp <= 0) && Math.hypot(player.x - zone.arena.center.x * TILE_SIZE, player.z - zone.arena.center.y * TILE_SIZE) < 3;
+  return zoneState.bossDefeated && Math.hypot(player.x - zone.arena.center.x * TILE_SIZE, player.z - zone.arena.center.y * TILE_SIZE) < 3;
 }
 
 export function migrateLegacyZone(data, zoneState, zone, legacyFloor) {

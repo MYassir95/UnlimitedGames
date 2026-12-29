@@ -2,6 +2,7 @@ import { createAudioSystem } from "../../template/src/audio/index.js";
 import { createAssetLoader } from "../../template/src/core/assets.js";
 import { cameraGroundBasis } from "../../template/src/graphics/camera.js";
 import { FALL_LANDS } from "./effects.mjs";
+import { AREA_SOUNDS, clipsOf, CUES, filesOf, FOE_SOUNDS, LOOP_START, LOOPS, PLACES, SHARED_FILES, SKILL_SOUNDS } from "./sound-library.mjs";
 
 export const AUDIO_DEFAULTS = Object.freeze({ musicVolume: 0.8, effectsVolume: 0.8, muted: false });
 export const VOICE_LIMIT = 24;
@@ -12,55 +13,14 @@ const TORCH_VOICES = 3;
 const HEARING = 11;
 const MENU_LEVEL = 0.3;
 const MIN_GAP = 0.03;
-
-/**
- * One-shot sounds. `clips` is the number of recorded variants, `voices` how many may overlap, and `vary` the
- * random pitch range. Every clip is mastered to a similar loudness, so `gain` alone sets the mix.
- */
-export const CUES = Object.freeze({
-  ui: { clips: 2, gain: 0.22, voices: 2, vary: 0.03 },
-  swing: { clips: 4, gain: 0.42, voices: 2, vary: 0.07 },
-  draw: { clips: 3, gain: 0.2, voices: 2, vary: 0.06 },
-  bow: { clips: 3, gain: 0.5, voices: 2, vary: 0.06 },
-  cast: { clips: 3, gain: 0.5, voices: 2, vary: 0.06 },
-  hit: { clips: 5, gain: 0.72, voices: 4, vary: 0.08 },
-  arrowhit: { clips: 3, gain: 0.7, voices: 4, vary: 0.08 },
-  bolthit: { clips: 3, gain: 0.66, voices: 4, vary: 0.08 },
-  kill: { clips: 3, gain: 0.85, voices: 3, vary: 0.05 },
-  hurt: { clips: 4, gain: 0.8, voices: 2, vary: 0.05 },
-  dodge: { clips: 4, gain: 0.3, voices: 1, vary: 0.07 },
-  raise: { clips: 4, gain: 0.2, voices: 1, vary: 0.07 },
-  block: { clips: 5, gain: 0.75, voices: 2, vary: 0.07 },
-  timed: { clips: 3, gain: 0.9, voices: 1, vary: 0.025 },
-  guardbreak: { clips: 2, gain: 0.95, voices: 1, vary: 0.04 },
-  counter: { clips: 3, gain: 1, voices: 1, vary: 0.04 },
-  windup: { clips: 4, gain: 0.42, voices: 3, vary: 0.1 },
-  bosswindup: { clips: 2, gain: 0.8, voices: 1, vary: 0.04 },
-  death: { clips: 4, gain: 0.5, voices: 3, vary: 0.09 },
-  fall: { clips: 2, gain: 0.45, voices: 3, vary: 0.08 },
-  step: { clips: 6, gain: 0.22, voices: 3, vary: 0.07 },
-  gold: { clips: 3, gain: 0.2, voices: 2, vary: 0.05 },
-  item: { gain: 0.6, voices: 1 },
-  levelup: { gain: 0.55, voices: 1 },
-  bossdeath: { gain: 1, voices: 1 },
-  seal: { gain: 0.9, voices: 1 },
-  portal: { gain: 0.7, voices: 1 },
-  victory: { gain: 0.8, voices: 1, quiet: 6 },
-  fallen: { gain: 0.8, voices: 1, quiet: 5 },
-});
-
-/** Loops hold extra sound on both sides of the loop points, so MP3 padding never reaches the seam. */
-const LOOP_START = 0.1;
-export const LOOPS = Object.freeze({
-  ambience: { length: 44, gain: 1.1 },
-  torch: { length: 12, gain: 0.9 },
-  "music-explore": { length: 92, gain: 1.35, channel: "music", fadeIn: 4, fadeOut: 1.5 },
-  "music-boss": { length: 5443201 / 44100, gain: 0.6, channel: "music", fadeIn: 0.8, fadeOut: 4 },
-});
-
-const clipNames = Object.entries(CUES).map(([cue, { clips }]) => clips
-  ? Array.from({ length: clips }, (_, index) => `${cue}-${index + 1}`) : [cue]);
-export const CLIP_FILES = Object.freeze([...clipNames.flat(), ...Object.keys(LOOPS)]);
+/** The music's share while a heavy blow is heard. */
+const DUCKED = 0.65;
+/** Seconds the drums play on after the last enemy is gone, so a fight between two rooms stays one fight. */
+const CALM_AFTER = 4;
+/** Below this share of health the heartbeat is heard. */
+const FAINT = 0.3;
+/** Seconds between sounds from somewhere out of sight. */
+const FAR = { first: 8, least: 14, spread: 20 };
 
 /** Encoded files start with a little silence that differs by browser; skip it so impacts are not late. */
 export function findOnset(buffer) {
@@ -72,6 +32,10 @@ export function findOnset(buffer) {
   return 0;
 }
 
+/** A trap is heard from this many metres away. */
+const TRAP_RANGE = 15;
+/** Every guardian turns with the same roar, from a body of its own size. */
+const TURN_RATES = { "hollow-king": 1.14, "vault-heart": 0.84 };
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const level = (value, fallback) => Number.isFinite(value) ? clamp(value) : fallback;
 
@@ -96,12 +60,19 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
   const beds = new Map();
   const torchVoices = new Map();
   const falling = new Map();
+  const traps = new Map();
   let torches = [];
   let listener = { x: 0, z: 0, right: { x: 1, z: 0 } };
   let sealed = null;
   let foot = null;
   let quietUntil = 0;
+  let duckUntil = 0;
+  let place = PLACES[0];
+  let calmAt = 0;
+  let heat = 0;
+  let farAt = FAR.first;
   let requested = false;
+  let settled = null;
   let interfaceReady = null;
   let warned = false;
   let disposed = false;
@@ -110,13 +81,20 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (requested || disposed) return;
     requested = true;
     // Fetch only: creating an AudioContext before a click makes browsers log a warning.
-    for (const name of CLIP_FILES) assets.loadAudio(`${LIBRARY}${name}.mp3`).catch(() => {});
+    fetchAhead([...SHARED_FILES, ...filesOf(place)]);
+  }
+
+  const urlOf = (name) => `${LIBRARY}${name}.mp3`;
+  function fetchAhead(names) {
+    for (const name of names) assets.loadAudio(urlOf(name)).catch(() => {});
   }
 
   async function read(name) {
     try {
-      const buffer = await system.loadMusic(`${LIBRARY}${name}.mp3`);
+      const buffer = await system.loadMusic(urlOf(name));
       if (disposed) return;
+      // The hero may have moved on while this was being decoded.
+      if (!SHARED_FILES.includes(name) && !filesOf(place).includes(name)) { system.releaseMusic(urlOf(name)); return; }
       if (!LOOPS[name]) onsets.set(name, findOnset(buffer));
       buffers.set(name, buffer);
     } catch { /* Already reported on the bus; this one sound stays silent. */ }
@@ -127,10 +105,32 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (!requested || disposed) return Promise.resolve();
     if (!interfaceReady) {
       interfaceReady = Promise.all(["ui-1", "ui-2"].map(read));
-      void interfaceReady.then(() => Promise.all(clipNames.flat().filter((name) => !buffers.has(name)).map(read)))
-        .then(async () => { for (const name of Object.keys(LOOPS)) await read(name); });
+      settled = interfaceReady.then(() => Promise.all(SHARED_FILES.filter((name) => !buffers.has(name)).map(read)));
+      void settled.then(bringPlace);
     }
     return interfaceReady;
+  }
+
+  /** Decodes what belongs to this place, one file after the other: long music would otherwise stall a slow computer. */
+  async function bringPlace() {
+    const here = place;
+    for (const name of filesOf(here)) {
+      if (place !== here || disposed) return;
+      if (!buffers.has(name)) await read(name);
+    }
+  }
+
+  /** Decoded music is large, about ten times its file, so only one place is held at a time. */
+  function moveTo(next) {
+    if (next === place) return;
+    for (const name of filesOf(place)) {
+      buffers.delete(name);
+      onsets.delete(name);
+      system.releaseMusic(urlOf(name));
+    }
+    place = next;
+    if (requested) fetchAhead(filesOf(place));
+    if (settled) void settled.then(bringPlace);
   }
 
   async function unlock() {
@@ -139,12 +139,12 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return running;
   }
 
-  function chooseVariant(cue, count) {
-    if (!count) return cue;
+  function chooseVariant(cue) {
+    const names = clipsOf(cue), count = names.length;
     let index = Math.min(count - 1, Math.floor(random() * count));
     if (count > 1 && index === lastVariant.get(cue)) index = (index + 1) % count;
     lastVariant.set(cue, index);
-    return `${cue}-${index + 1}`;
+    return names[index];
   }
 
   function placed({ x, z }) {
@@ -164,7 +164,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (!settings) throw new RangeError(`Unknown sound "${cue}"`);
     const time = system.getTime();
     if (time - (lastPlayed.get(cue) ?? -1) < MIN_GAP) return false;
-    const name = chooseVariant(cue, settings.clips);
+    const name = chooseVariant(cue);
     const buffer = buffers.get(name);
     if (!buffer) return false;
     const place = at ? placed(at) : { gain: 1, pan: 0 };
@@ -177,12 +177,13 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     }
     const voice = { cue, handle: null };
     voice.handle = system.playBuffer(buffer, { gain: settings.gain * gain * place.gain * (1 - random() * spread * 2),
-      rate: rate * (1 + (random() * 2 - 1) * spread), pan: place.pan, offset: onsets.get(name) ?? 0, delay,
+      rate: rate * (1 + (random() * 2 - 1) * spread), pan: place.pan, offset: onsets.get(name) ?? 0, delay, echo: !settings.dry,
       onEnded: () => drop(voice) });
     if (!voice.handle) return false;
     voices.push(voice);
     lastPlayed.set(cue, time);
     if (settings.quiet) quietUntil = time + settings.quiet;
+    if (settings.duck) duckUntil = Math.max(duckUntil, time + settings.duck);
     return true;
   }
 
@@ -192,42 +193,87 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return actor?.boss ? 0.8 : actor?.elite ? 0.9 : 1;
   };
 
+  const playOwn = ([cue, gain, rate], at, id) => play(cue, { at, gain, rate: rate * pitchOf(id) });
+
+  /** Several traps may move in one step. Only the nearest is heard, and none from another room. */
+  function hearTrap(cue, points) {
+    for (const at of points) {
+      const far = Math.hypot(at.x - listener.x, at.z - listener.z);
+      if (far < Math.min(TRAP_RANGE, traps.get(cue)?.far ?? Infinity)) traps.set(cue, { at, far });
+    }
+  }
+  function updateTraps() {
+    for (const [cue, { at, far }] of traps) play(cue, { at, gain: 1 - (far / TRAP_RANGE) ** 2 });
+    traps.clear();
+  }
+
   const unsubscribe = [
     bus.on("audio:error", ({ error }) => {
       if (!warned) console.warn("Some sound is unavailable; the game continues without it.", error);
       warned = true;
     }),
-    bus.on("vault:attack:start", ({ attackerId, classId, boss }) => {
+    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, x, z }) => {
       if (attackerId === "hero") {
         if (classId === "warden") play("swing");
         else if (classId === "ranger") play("draw");
         return;
       }
-      play(boss ? "bosswindup" : "windup", { at: seenAt(attackerId), rate: boss ? 1 : pitchOf(attackerId) });
+      // What lies on the ground after its owner has fallen warns from where it lies.
+      const at = seenAt(attackerId, { x, z }), own = boss ? null : FOE_SOUNDS[attack]?.start;
+      if (own) playOwn(own, at, attackerId);
+      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId) });
     }),
-    bus.on("vault:projectile:spawn", ({ kind }) => play(kind === "ranger" ? "bow" : "cast")),
+    bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
+      const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite), own = FOE_SOUNDS[attack];
+      if (boss) play("slam", { at });
+      else if (own) { if (own.strike) playOwn(own.strike, at, attackerId); }
+      else if (elite) play("slam", { at, gain: 0.5, rate: 1.25 });
+      else play("swing", { at, rate: 0.85 });
+    }),
     bus.on("vault:dodge:start", () => play("dodge")),
-    bus.on("vault:guard:raise", () => play("raise")),
-    bus.on("vault:guard:block", () => play("block")),
-    bus.on("vault:guard:timed", () => play("timed")),
-    bus.on("vault:guard:break", () => play("guardbreak")),
+    // A block has its own sound, and the shield's edge rings louder than the hush of a near miss.
+    bus.on("vault:evaded", ({ blocked } = {}) => { if (!blocked) play("evade"); }),
+    bus.on("vault:shield:raise", () => play("raise")),
+    bus.on("vault:shield:block", () => play("block")),
+    bus.on("vault:shield:timed", () => play("timed")),
+    bus.on("vault:shield:break", () => play("guardbreak")),
+    bus.on("vault:stagger", ({ targetId }) => play("stagger", { at: seenAt(targetId), rate: pitchOf(targetId) })),
+    bus.on("vault:ward:raised", () => play("ward")),
+    bus.on("vault:shell:raised", () => play("ward", { rate: 0.8 })),
+    bus.on("vault:ward:struck", ({ broken }) => play(broken ? "shatter" : "wardhit")),
+    bus.on("vault:shell:broken", () => { play("shatter"); play("gold", { delay: 0.1 }); }),
+    bus.on("vault:gold:lost", () => play("gold", { delay: 0.08, rate: 0.72 })),
+    bus.on("vault:last-stand", () => play("laststand")),
+    bus.on("vault:skill:refused", () => play("refuse")),
+    bus.on("vault:zone:entered", () => play("arrive", { delay: 0.25 })),
+    bus.on("vault:projectile:spawn", ({ kind, charge, attack, team, x, z }) => {
+      if (team === "enemy") {
+        play(kind === "ranger" ? "bow" : "cast", { at: { x, z }, rate: 0.9 });
+        return;
+      }
+      // The arrows of a skill leave with the sound of the skill.
+      if (!SKILL_SOUNDS[attack]) play(charge === 1 ? "loose" : kind === "ranger" ? "bow" : "cast");
+    }),
+    ...["cast", "land"].map((moment) => bus.on(`vault:skill:${moment}`, ({ skill }) => {
+      const cue = SKILL_SOUNDS[skill]?.[moment];
+      if (cue) play(cue);
+    })),
+    ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z }) => {
+      const cue = AREA_SOUNDS[kind]?.[moment];
+      if (cue) play(cue, { at: { x, z } });
+    })),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
-        // The shield has already sounded; the ordinary hurt would only blur it.
-        if (blocked && !killing) return;
+        // The shield has already sounded.
+        if (blocked === "block" && !killing) return;
         play("hurt", { gain: killing ? 1.2 : 1, rate: killing ? 0.85 : 1 });
         if (killing) play("fallen", { delay: 0.35 });
         return;
       }
       const at = seenAt(targetId, { x, z }), heavy = amount >= 25;
-      if (counter) {
-        // One sound for the whole strike, even when it reaches several enemies.
-        play("counter", { at });
-        if (killing) play("kill", { at, rate: pitchOf(targetId), gain: 0.5 });
-        return;
-      }
       const cue = projectileKind === "ranger" ? "arrowhit" : projectileKind === "arcanist" ? "bolthit" : "hit";
-      play(cue, { at, rate: pitchOf(targetId) * (heavy ? 0.94 : 1), gain: killing ? 0.75 : heavy ? 1.15 : 1 });
+      if (counter) play("counter", { at, rate: pitchOf(targetId) });
+      else play(cue, { at, rate: pitchOf(targetId) * (heavy ? 0.94 : 1), gain: killing ? 0.75 : heavy ? 1.15 : 1 });
       if (killing) play("kill", { at, rate: pitchOf(targetId) });
     }),
     bus.on("vault:enemy:death", ({ id, x, z }) => {
@@ -237,6 +283,15 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play("gold", { delay: 0.3, gain: boss ? 1.6 : 1 });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") play("levelup", { delay: 0.2 }); }),
+    bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" ? "wake" : "unseal", { at: { x, z } })),
+    bus.on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
+    bus.on("vault:enemy:block", ({ ward, x, z }) => play(ward ? "shatter" : "clang", { at: { x, z } })),
+    bus.on("vault:enemy:heal", ({ x, z }) => play("leech", { at: { x, z } })),
+    bus.on("vault:guardian:phase", ({ id }) => play("turn", { at: seenAt(id), rate: TURN_RATES[actorOf(id)?.kind] ?? 1 })),
+    bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
+    bus.on("vault:oath", () => play("oath")),
+    bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),
+    bus.on("vault:hazard:strike", ({ kind, points }) => hearTrap(kind, points)),
   ];
 
   function startLoop(name, options) {
@@ -245,6 +300,12 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (!buffer) return null;
     return system.playBuffer(buffer, { channel, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + length,
       offset: LOOP_START, ...options, gain: gain * options.gain });
+  }
+
+  /** Plays exactly these loops, each at its level. Whatever else is playing fades out. */
+  function setBeds(wanted) {
+    for (const name of [...beds.keys()]) if (!(name in wanted)) setBed(name, 0);
+    for (const name in wanted) setBed(name, wanted[name]);
   }
 
   function setBed(name, amount) {
@@ -258,7 +319,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       bed.voice.stop(settings.fadeOut ?? 1);
       beds.delete(name);
     } else if (bed.amount !== amount) {
-      bed.voice.setGain(settings.gain * amount, 0.6);
+      bed.voice.setGain(settings.gain * amount, amount < bed.amount ? 0.15 : 0.9);
       bed.amount = amount;
     }
   }
@@ -310,6 +371,24 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     }
   }
 
+  /** Now and then something moves out of sight. A fight has enough to listen to. */
+  function updateFar(time, busy) {
+    if (busy) farAt = Math.max(farAt, time + FAR.first);
+    if (time < farAt) return;
+    const angle = random() * Math.PI * 2;
+    play(`far-${place.name}`, { at: { x: listener.x + Math.cos(angle) * 9, z: listener.z + Math.sin(angle) * 9 }, gain: 0.7 + random() * 0.6 });
+    farAt = time + FAR.least + random() * FAR.spread;
+  }
+
+  /** How hard the drums play: a straggler alone is no battle, an elite is. They never ease off before the fight is over. */
+  function updateHeat(time, foes, boss) {
+    if (boss) heat = 0;
+    else if (foes.length) {
+      calmAt = time + CALM_AFTER;
+      heat = Math.max(heat, Math.min(1, 0.45 + 0.15 * foes.length + (foes.some(({ elite }) => elite) ? 0.3 : 0)));
+    } else if (time >= calmAt) heat = 0;
+  }
+
   const buttonOf = (event) => event.target?.closest?.("button:not(:disabled):not([aria-disabled='true'])");
   async function onGesture(event) {
     const pressed = event.type === "click" && buttonOf(event) ? now() : null;
@@ -335,28 +414,41 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       system.setEnabled(!muted);
     },
     /** Starts a zone with its torch positions; forgets everything tied to the last one. */
-    enterZone(places) {
-      torches = places;
+    enterZone(positions, floor = 1) {
+      moveTo(PLACES[Math.min(PLACES.length, Math.max(1, floor)) - 1]);
+      system.setEcho(place.echo);
+      torches = positions;
+      heat = 0;
+      farAt = system.getTime() + FAR.first;
       for (const { voice } of torchVoices.values()) voice.stop(0.4);
       torchVoices.clear();
       falling.clear();
+      traps.clear();
       sealed = null;
       foot = null;
     },
-    /** Call once per drawn frame, including while paused or during hit-stop. */
-    frame({ x, z, yaw, boss = false, paused = false }) {
+    /**
+     * Call once per drawn frame, including while paused or during hit-stop. `foes` are the enemies close enough to
+     * fight and `health` is the hero's share of it.
+     */
+    frame({ x, z, yaw, boss = false, paused = false, foes = [], health = 1 }) {
       listener = { x, z, right: cameraGroundBasis(yaw).right };
       if (sealed === false && boss) play("seal");
       sealed = boss;
       const scale = paused ? MENU_LEVEL : 1;
-      const music = system.getTime() < quietUntil ? 0 : scale;
-      setBed("ambience", scale);
-      setBed("music-boss", boss ? music : 0);
-      setBed("music-explore", boss ? 0 : music);
+      const time = system.getTime(), music = time < quietUntil ? 0 : time < duckUntil ? scale * DUCKED : scale;
+      if (!paused) updateHeat(time, foes, boss);
+      const { name } = place;
+      setBeds({ [`ambience-${name}`]: scale, [`music-${name}`]: boss ? 0 : music,
+        [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: boss ? music : 0,
+        // In steps, so the browser is not handed a new level with every point of health.
+        heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 });
       updateTorches(scale);
       if (!paused) {
+        updateTraps();
         updateSteps();
         updateFalls();
+        updateFar(time, boss || heat > 0 || time < quietUntil);
       }
     },
     dispose() {

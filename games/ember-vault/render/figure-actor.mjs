@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { GUARD, SHIELD } from "../guard.mjs";
+import { createShieldFit } from "./warden-shield.mjs";
 import { actorSize } from "../visuals.mjs";
-import { BLOCK, FIGURES, REEL, ROLL, SWINGS } from "./figures.mjs";
+import { FIGURES, ROLL, SWINGS, SKILL_CLIPS } from "./figures.mjs";
 import { createPuppet, FRAME_RATE, strideOf } from "./motion.mjs";
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -34,11 +34,11 @@ export function frameAt(keys, progress) {
 /**
  * A skinned figure driven by the shared clips. Everything follows the gameplay pose, so timing stays with the game:
  * feet move with distance covered, attacks and deaths with their progress. `geometry` may be left out in tests.
- * `guard` in `update` is the state of the shield: `up`, `parried`, `points` and the seconds it stays `broken`.
  */
 export function createFigureActor({ kind, hostile = true, actor = null, motion, model = null, materials = [] }) {
   const figure = FIGURES[kind], puppet = createPuppet(motion), { named, rest } = puppet, size = actorSize(actor);
   const object = new THREE.Group(), meshes = [];
+  const fitShield = kind === "warden" ? createShieldFit(puppet) : null;
   object.name = kind;
   object.scale.setScalar(size);
   object.add(puppet.root);
@@ -55,8 +55,6 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       meshes.push(mesh);
     });
   }
-  let lift = 0, shattered = 0, held = null, moment = null, counterUntil = -1, countering = false, cut = false;
-  let reel = 0, openedAt = 0, wasOpen = false;
   const tip = new THREE.Object3D();
   tip.position.y = figure.reach;
   named.weapon.add(tip);
@@ -212,16 +210,16 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
 
   function strike(pose, windup, swing, moving, dt, first) {
     if (hostile && swing) lastSwing = SWINGS[swing];
-    const { clip, keys, fade } = hostile ? lastSwing : countering ? figure.counter : figure.attack, attacking = pose.attack > 0;
+    const { clip, keys, fade } = hostile ? lastSwing : figure.attack, attacking = pose.attack > 0;
     const progress = hostile ? (attacking ? 2 - pose.attack : windup) : 1 - pose.attack;
     const active = attacking || (hostile && windup > 0);
     const wanted = active ? smoothstep(progress, 0, fade[0]) * (1 - smoothstep(progress, fade[1], hostile ? 2 : 1)) : 0;
     attackWeight = first ? wanted : attackWeight + clamp(wanted - attackWeight, -dt * 16, dt * 24);
     // A loosed arrow is gone from the hand until the next one is drawn.
-    if (figure.arrow) named.weapon.scale.setScalar(attacking && progress > 0.5 && progress < 0.86 ? 1e-3 : 1);
+    if (figure.arrow) named.weapon.scale.setScalar(attacking && (hostile ? progress > 1.5 && progress < 1.87 : progress > 0.5 && progress < 0.86) ? 1e-3 : 1);
     if (attackWeight <= 0) return;
     const frame = active ? frameAt(keys, progress) : frameAt(keys, hostile ? 2 : 1);
-    puppet.lay(clip, frame, [attackWeight * (1 - moving), attackWeight, attackWeight, attackWeight * (figure.shield && !countering ? 0.4 : 1)]);
+    puppet.lay(clip, frame, [attackWeight * (1 - moving), attackWeight, attackWeight]);
   }
 
   function roll({ progress, yaw }, pose) {
@@ -230,43 +228,6 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     // The body turns to the direction of travel at once; by the end the gameplay facing has caught up.
     const turned = Math.atan2(Math.sin(yaw - pose.yaw), Math.cos(yaw - pose.yaw)) * smoothstep(progress, 0, 0.15);
     if (progress < 1) object.rotation.y = pose.yaw + turned;
-  }
-
-  /** The shield rests on the left arm, comes up in front, and answers what happens to it. */
-  function shield(guard, moving, time, dt, first) {
-    if (!figure.shield) return;
-    const { up = false, points = 0, parried = false, broken = 0 } = guard ?? {}, since = () => (time - moment.at) * FRAME_RATE;
-    if (first || (moment && since() >= motion.clips[moment.clip].frames - 1)) moment = null;
-    let clip = null;
-    if (!first && guard && held) {
-      if (parried && !held.parried) { clip = BLOCK.parry; counterUntil = time + GUARD.openTime; }
-      else if (held.up && points < held.points && broken <= 0) clip = BLOCK.hit;
-    }
-    if (clip) {
-      if (moment) { puppet.hold(); carry = 1; }
-      moment = { clip, at: time };
-    }
-    held = guard && { up, points, parried };
-    const flung = moment?.clip === BLOCK.parry && since() < BLOCK.flung && before.attack <= 0, raised = guard && (up || flung);
-    lift = first ? Number(Boolean(raised)) : clamp(lift + (raised ? 14 : -8) * dt, 0, 1);
-    shattered = first ? Number(broken > 0) : clamp(shattered + (broken > 0 ? 24 : -8) * dt, 0, 1);
-    puppet.lay(BLOCK.carry, time * FRAME_RATE + offset, [0, 0, 0, 1]);
-    if (lift > 0) {
-      const weight = smoothstep(lift, 0, 1);
-      puppet.lay(BLOCK.up, time * FRAME_RATE + offset, [weight * (1 - moving), weight, weight]);
-      if (moment) puppet.lay(moment.clip, since(), [0, weight, weight], false);
-    }
-    if (shattered > 0) puppet.lay(BLOCK.broken, (SHIELD.broken - broken) * FRAME_RATE, [0, shattered, shattered], false);
-  }
-
-  /** Thrown open by a timed block: flung back, then swaying until the opening ends. */
-  function sway(opened, time, dt, first) {
-    if (opened && (first || !wasOpen)) openedAt = time;
-    wasOpen = opened;
-    reel = first ? Number(opened) : clamp(reel + (opened ? 14 : -5) * dt, 0, 1);
-    if (reel <= 0) return;
-    const [from, to] = REEL.sway, frame = (time - openedAt) * FRAME_RATE, over = Math.max(0, frame - from) % (2 * (to - from));
-    puppet.lay(REEL.clip, frame < from ? frame : to - Math.abs(over - (to - from)), [0, reel, reel], false);
   }
 
   function followCloth(pose, time, dt, first, moving) {
@@ -316,32 +277,37 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       return named.weapon.localToWorld(out.set(0, distance, 0));
     },
     reach: figure.reach,
+    /** Where the hero's shield is drawn. */
+    get shield() {
+      if (!fitShield) return null;
+      named.bow.updateWorldMatrix(true, false);
+      return named.bow.getWorldPosition(new THREE.Vector3());
+    },
     get bow() {
       if (!figure.arrow) return null;
       named.bow.updateWorldMatrix(true, false);
       return named.bow.getWorldPosition(new THREE.Vector3());
     },
-    update(pose, { time = 0, windup = 0, swing = null, dodge = null, guard = null, opened = false } = {}) {
+    update(pose, { time = 0, windup = 0, swing = null, dodge = null, action = null, sunk = 0 } = {}) {
       object.visible = pose.death < 1;
       if (!object.visible) return;
-      object.position.set(pose.x, 0, pose.z);
+      object.position.set(pose.x, -sunk, pose.z);
       object.rotation.y = pose.yaw;
       const first = last === null || time - last > 0.5, dt = first ? 0 : clamp(time - last, 0, 0.1);
       last = time;
       // A second blow or the start of a fall cuts across whatever was playing, so ease out of the old pose.
       if (!first && ((before.attack > 0.02 && pose.attack > before.attack + 0.2) || (before.death === 0 && pose.death > 0))) { puppet.hold(); carry = 1; }
-      // Raising the shield cancels a swing, so the rest of it must not show once the shield is down again.
-      if (guard?.up) cut = true;
-      else if (first || pose.attack > before.attack) {
-        cut = false;
-        countering = !first && time < counterUntil;
-        counterUntil = -1;
-      }
       before = { attack: pose.attack, death: pose.death };
       const moving = locomotion(pose, time, dt, first);
-      shield(pose.death > 0 ? null : guard, moving, time, dt, first);
-      strike(cut ? { ...pose, attack: 0 } : pose, windup, swing, moving, dt, first);
-      sway(opened, time, dt, first);
+      strike(pose, windup, swing, moving, dt, first);
+      if (action && SKILL_CLIPS[action.skill] && !dodge && !pose.death) {
+        const [clip, from, hit, end] = SKILL_CLIPS[action.skill], t = action.progress;
+        const weight = action.loop ? smoothstep(action.weight ?? 1, 0, 1) : smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.72, 1));
+        const keys = clip === "stagger" ? [[0, from], [0.15, 5], [0.42, hit], [0.78, 21], [1, end]]
+          : [[0, from], [0.5, hit], [1, end]];
+        puppet.lay(clip, action.loop ? end * t : frameAt(keys, t), [weight * (1 - moving), weight, weight], false);
+        if (figure.arrow) named.weapon.scale.setScalar(clip === "snare" || (t >= 0.5 && (clip === "fan" || clip === "rain" || clip === "bow")) ? 1e-3 : 1);
+      }
       if (pose.hit > 0) {
         const flinch = Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1);
         puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);
@@ -352,6 +318,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
       carry = first ? 0 : Math.max(0, carry - dt * 12);
       puppet.blend(smoothstep(carry, 0, 1));
       followCloth(pose, time, dt, first, moving);
+      fitShield?.();
     },
     dispose() {
       skeleton?.dispose();

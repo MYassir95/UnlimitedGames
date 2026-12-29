@@ -6,20 +6,40 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
-**Settings**, on the title screen and under **Menu** in a descent, offers two control layouts, saved with your other
-preferences:
+**Settings**, on the title screen and in the menu, offers two control layouts, saved
+with your other preferences:
 
 | | WASD to move | Click to move |
 | --- | --- | --- |
 | Move | WASD or arrows | Left click, or hold to follow the cursor |
-| Attack | Left click or E, or hold either | Click an enemy to walk into range and attack it; keep holding to walk on once it is dead |
-| Attack without moving | The same | Shift + left click or E, or hold either |
+| Attack | Left click or V, or hold either | Click an enemy to walk into range and attack it. Keep holding to walk on once it is dead |
+| Attack without moving | The same | Shift + left click or V, or hold either |
+| Skills and ultimate | Q, E and R | Q, E and R |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
-| Block (Warden) | Hold right click or F | Hold right click or F |
-| Take, buy or enter | G, or click its label | The same |
+| Raise the shield (Warden) | Hold right click or F | Hold right click or F |
 
-G uses the nearest treasure, shop item or portal within three metres. A label on that
-object says what G will do and what it costs. Each press does one thing.
+In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
+opens and closes the passive tree, and **Esc** opens the menu and steps back.
+
+A controller works too, in the fight and in every screen. Prompts show its buttons as
+soon as you use it, and keys again once you touch the keyboard or mouse:
+
+| Xbox | PlayStation | In play | In screens |
+| --- | --- | --- | --- |
+| Left stick | Left stick | Move | Choose, or change a slider |
+| Right stick | Right stick | Aim; left alone, the hero faces where it walks | Pan a tree |
+| RT | R2 | Attack, or hold | Zoom in |
+| LT | L2 | Raise the shield, or dodge without one | Zoom out |
+| A | Cross | Dodge | Open, take or learn |
+| B | Circle | Dodge | Back |
+| LB, RB | L1, R1 | First and second skill | Other hero |
+| Y | Triangle | Ultimate | |
+| X | Square | Open what is near | |
+| D-pad, right stick press | The same | Turn and zoom the camera, reset it | Choose |
+| View, Menu | Create, Options | Passive tree, menu | Close them |
+
+Every screen can be used with the keyboard alone: arrows or Tab choose, Enter or
+Space presses, Esc goes back. In a tree, + and − zoom and 0 shows all of it.
 
 Your character faces the cursor, including when strafing or walking backward.
 Attacks connect at the swing's impact; the ranger's arrows and arcanist's bolts
@@ -27,8 +47,14 @@ travel to their targets and stop at walls. Impacts briefly pause the action
 and push enemies back; guardians resist knockback, and ignore it while attacking.
 
 A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
-seconds, and the line under **Dodge**, below your health, refills 0.8 seconds after it
+seconds, and the dodge mark beside your health is whole again 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
+
+The Warden can also hold up a shield. The arc at the hero's feet shows the side it covers and how much guard is
+left. A held blow costs guard and still hurts for two fifths; when the guard runs out the shield breaks and is
+gone for a moment. Raise it within 0.22 seconds of a blow and nothing gets through: the attacker stands open for
+1.5 seconds, and your first strike on it does three times the damage. An arrow met in time flies back. Striking lowers
+the shield, and it comes back up when the swing is over. Only blows marked by a line or a wedge can be blocked. Round marks strike out of the ground, so dodge those.
 
 Every enemy attack first marks the ground it will hit. The cracks only smoulder at
 first, and a hot seam runs round the edge as a countdown. Then the edge snaps thick,
@@ -36,68 +62,85 @@ the ground ignites and a glint appears over the enemy: dodge now. The signal alw
 comes 0.4 seconds before the blow, whatever the attack, and dodging before it is
 usually too early. Some attacks turn with you for a last moment after it, staying lit
 until they settle. Strike while the enemy recovers. Each guardian has its own attacks,
-which come round in a set order, and trading blows with one loses.
+which come round in a set order, and trading blows with one loses. The game waits while a
+guardian shows itself; dodge, attack or interact to cut that short.
 
-The Warden can also hold right click or F to raise a shield toward the cursor. It takes blows from
-the front: 40% of the damage still gets through, the rest wears down the Block meter,
-and you walk at under half speed. Extra health does not soften those blows: they cost
-the same share of it. Being hurt also stops all damage from passives for 4 seconds, for
-every class. Hiding behind the shield is no way to win. The meter is under your
-health, and at your feet while it matters: steel when sound, orange when low, red and
-empty when broken. An empty meter breaks the shield for 1.6 seconds. Pointed warnings, cones and lines, can be blocked; round ones, circles and
-rings, have to be dodged. Raise the shield at the same moment you would dodge and the
-block is timed: no damage, the attack ends and the enemy reels for 1.5 seconds with a
-broken mark over it. Your first hit on it then does triple damage. The shield has to
-be down for 0.6 seconds before it can be timed again, so tapping quickly gains
-nothing. Attacking lowers the shield, and dodging always works from behind it.
+Build Focus by hitting with a basic attack (+6), killing (+4), or dodging through a blow or blocking it in time (+20).
+Aim skills at the cursor or with the right stick. Roll during a cast to cancel it for free.
+The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
+scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
+and return blows for six seconds. The Arcanist can blink away with Rift Step and
+leave a delayed burst, draw enemies together with Hollow Star or drop Starfall
+on the pack. The Ranger can tap to shoot or hold for a piercing shot. Get close
+for Fan of Arrows, mark a group with Snare, then keep shooting through Arrow Rain.
+The bright part of a skill's circle shows how much time is left.
 
-The camera looks down from one fixed angle; scroll to zoom. Explore the
-continuous zone to find free treasure and a shop (items
-cost gold earned from kills). Open the passive tree to spend level-up points.
+Heavy attacks fill the stagger bar and interrupt a
+guardian when full. After you take a direct hit, guardians resist 60% of your damage and
+80% of your stagger for two seconds. Each interruption makes a guardian or
+champion 25% harder to stagger next time.
+
+Drag the middle mouse button to rotate the camera, or the right one as a hero without a shield, scroll to zoom, and press C to
+reset it. Explore the continuous zone to find a treasure, which offers items to choose
+from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
+offer where it falls. Gold you keep carries over to the next merchant. The cards say what each
+thing changes. The first press lifts a card and the second takes it, so a stray press costs
+nothing, and the keys 1 to 3 pick a card too. The fight waits while any screen is open. Open the
+passive tree to spend level-up points.
 The guardian's arena locks during combat; defeat it and enter the portal to
-descend. The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. The top of the
-map is always the top of the screen, and the white marker is you.
-
-**Menu** also lets you leave. **Save and leave** keeps the descent exactly as it is, down to an
-attack already on its way, for **Continue descent** on the title screen. **End this descent** asks
-first, then ends it for good: you lose the hero but bring home the embers for floors and
-guardians behind you, which is none before the first guardian. Beginning a new descent over a
-saved one pays the same. Embers can be spent once no descent is saved.
-
+descend. Each floor has a trap of its own, ledges, blades or fire: its plates
+glow amber before they strike and red while they do, and they catch enemies as well as you.
+Floors also hold events: a shrine that trades power for a price, a sealed chest whose guards come
+when you open it, and a sleeping champion that guards a rare item. All three can be left alone.
+The minimap reveals explored terrain: gold marks treasure, green the
+shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
+the white player marker follows the same screen directions as your movement.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
-storage checkpoints a run and retains meta progression; clearing site data
-erases it. A storage warning is displayed if persistent saving is unavailable.
+storage checkpoints a run, also in the middle of a fight, and retains meta progression; clearing site data
+erases it. The menu and the title screen also let you abandon a run, which pays embers only for the floors
+already cleared and says how many. A storage warning is displayed if persistent saving is unavailable.
 Room-based active saves migrate to the zone entrance, retaining character
 progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.
 
 Each class has a shared branching passive tree plus a class branch and an
-additional subclass keystone once unlocked and selected. This tree and the much larger
-one between runs share a full-screen view. Point at a node to see what it does, the way
-to it and what that costs; click it and use the button on its card to take it. Drag to
-move, scroll to zoom. With the keyboard, arrows move between nodes, Enter takes one,
-Page Down and Page Up step through the nodes you can take, Home goes to the start, `+`, `-`
-and `0` zoom, `/` searches the large tree, Delete returns a permanent passive and Escape
-goes back. Passive points may be fully reset for free during a run;
-permanent passives can be returned for their full price between runs. Hardship nodes increase both enemy health and
-damage and the ember reward, with current totals shown beside the permanent tree.
-Treasure and shop items have weighted rarities; some gain bonuses when paired
-with another item. Their effects and synergies are shown on the item.
+additional subclass keystone once unlocked and selected. Point at a node, or move to
+it, to read what it does; a locked one shows the way there and what it costs in all.
+Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run. Of some
+passives, only one can be learnt at a time, and the tree says which ones a choice shuts out.
 
-The game fills the browser window. Controls are listed under **Menu**, which
-also opens the settings. **High quality** adds shadows, bloom, mist, swing
+The permanent tree is one large web of seven regions, bought with embers between runs. Begin at any node
+in the middle and grow outward; press a region's name to go there, and `/` to search all of it. It holds 40
+nodes at once. Hardships take no place, make every run harder and pay more embers. Anything can be given
+back for its full price, so a web can be rebuilt for the next run. The side of the screen adds up what
+everything learned does. Upgrades from the tree before the web come back as embers by themselves.
+
+Items are common, uncommon or rare, and rarer ones turn up more often further down. Most change
+what happens when you strike, kill, dodge, dodge through an attack, stagger an enemy or run low on
+health, and many work better together with another item, passive or class. Damage bonuses fall silent
+for two seconds after a blow costs you health, so no build replaces dodging: the bottom of the screen
+says so while it lasts, next to a ward, a shell or a strengthened next hit. Relics are carried
+from the start of a run, one at a time, and each is earned in its own way.
+
+The game fills the browser window, from 1024×640 up to ultrawide screens. **Settings**
+lists the controls and holds the layout, hints, sound and quality. The game explains
+each thing once, when it first matters; switch **Hints** off and on to hear it all again. **Camera** softens or stops the shake of heavy blows, which also stops when the
+system asks for less motion, and **Damage** hides the numbers. **Blows** can be softened, so that they cost half the health; what you earn stays the same. **High quality** adds shadows, bloom, mist, swing
 trails, impact and death effects, and screen shake. **Low quality** turns those
 off and renders fewer pixels for modest laptops. The choice is saved with the
 class preferences. If frames still arrive late, the picture softens slightly by
 itself to stay smooth. Nothing is loaded from other sites.
 
-**Settings** also holds separate **Music** and **Effects** volumes
-and **Mute all sound**, saved the same way. Sound starts with the first click or
-key, gets quieter while a menu is open and stops while the tab is hidden.
+**Settings** also holds separate **Music** and **Effects** volumes and **Mute all
+sound**, saved the same way. Sound starts with the first click or
+key, not with a controller button, because browsers wait for one of those. It
+gets quieter while a menu is open and stops while the tab is hidden. If your system asks
+for less motion, screens change at once, the title camera stands still, and guardians
+appear without a scene.
 
 "Ember Vault" is a placeholder; the displayed title comes from `GAME_TITLE` in
 `game.mjs`.
 
-Run the game tests from the repository root with
-`node --test games/ember-vault/*.test.mjs`.
+Run the game tests from the repository root with `npm run test:games`. After changing items,
+passives, classes or guardians, `node games/ember-vault/tools/builds.mjs` looks for builds that win
+without dodging.
