@@ -40,13 +40,14 @@ export function updateProjectiles(world, dt) {
         : advanceProjectile(shot, remaining, world.floor, targets, world.zone.arenaLocked);
       world.bus.emit("vault:projectile:move", { ...shot });
       if (result?.type !== "hit") return !result;
-      world.hit({ targetId: hostile ? "hero" : result.target.id, attackerId: shot.attackerId, attack: shot.attack ?? shot.kind,
+      const hit = world.hit({ targetId: hostile ? "hero" : result.target.id, attackerId: shot.attackerId, attack: shot.attack ?? shot.kind,
         amount: shot.damage, direction: { x: shot.dx, z: shot.dz }, knockback: shot.knockback, projectileKind: shot.kind,
         statuses: shot.statuses, basic: shot.basic, rewarded: shot.rewarded, depth: shot.depth,
         ...(hostile && { blockable: { from: { x: world.hero.x - shot.dx, z: world.hero.z - shot.dz }, shot } }) });
       if (!shot.pierce || shot.contacts.length >= shot.pierce) return false;
       shot.contacts.push(result.target.id);
-      shot.rewarded = true;
+      // What an enemy's shield stops earns nothing yet.
+      if (hit) shot.rewarded = true;
       remaining = (shot.remaining - stop) / shot.speed;
     } while (remaining > 1e-9);
     return shot.remaining > 1e-8;

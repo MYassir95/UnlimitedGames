@@ -256,6 +256,19 @@ test("behind the shield the Warden walks slowly, faces the cursor and strikes on
   assert.equal(world.shield.raised, false, "a dodge always works from behind it");
 });
 
+test("a click on an enemy that stands close asks for one strike and no more while the shield is held", () => {
+  const world = room(), starts = record(world, "attack:start");
+  Object.assign(world.enemies[0], { x: 8, z: 8.4, timer: 99, hp: 9999, maxHp: 9999 });
+  world.runtime.health.register({ id: "one", maxHealth: 9999, health: 9999 });
+  play(world, 20, { block: true });
+  world.update(STEP, { block: true, targetId: "one" });
+  play(world, 65, { block: true });
+  assert.equal(starts.length, 1);
+  assert.equal(world.shield.raised, true);
+  play(world, 65, {});
+  assert.ok(starts.length > 1, "without the shield the hero goes on striking");
+});
+
 test("a cleave gives the counter to whoever stands open, in whatever order it reaches them", () => {
   for (const order of [["one", "two"], ["two", "one"]]) {
     const world = facingBlow();

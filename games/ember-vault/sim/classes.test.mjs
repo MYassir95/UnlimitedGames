@@ -338,6 +338,22 @@ test("a full draw pierces three more bodies once each, out to eight metres, for 
   assert.equal(line[4].hp, 100);
 });
 
+test("an arrow that a shield stops first still earns its Focus on whoever stands behind", () => {
+  const focus = [true, false].map((guarded) => {
+    const world = room({ classId: "ranger" }), [foe] = world.enemies;
+    Object.assign(foe, { x: 8, z: 11, timer: 99 });
+    if (guarded) world.join({ ...foe, id: "wall", kind: "bulwark", x: 8, z: 9.5, speed: 0 });
+    const blocks = record(world, "enemy:block");
+    world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", x: 8, z: 8.5, dx: 0, dz: 1, speed: 20, range: 8, damage: 5, pierce: 3, basic: true });
+    play(world, 12, {});
+    assert.equal(blocks.length, Number(guarded));
+    assert.ok(foe.hp < 100);
+    return world.hero.focus;
+  });
+  assert.ok(focus[0] > 0);
+  assert.equal(focus[0], focus[1]);
+});
+
 test("piercing shots trace the whole step even after contact and cannot pass through a wall", () => {
   const world = practice("ranger", 8.5);
   const beyond = another(world, 8, 12);

@@ -5,7 +5,7 @@
  *   node games/ember-vault/tools/builds.mjs [rounds] [seed] [--dodge=3] [--block]
  *
  * No build may win that way. With `--dodge=3` it answers every third blow, which shows how careless a build lets one be.
- * With `--block` the Warden holds the shield up against every blow and strikes in between, which must not win either.
+ * With `--block` the Warden hides behind the shield and strikes in between or to a fixed rhythm, which must not win either.
  * `balance.test.mjs` runs a short search and the strongest builds found by long ones.
  */
 import { pathToFileURL } from "node:url";
@@ -120,10 +120,11 @@ export function arena(build, floor, opening = 1) {
 const SLOTS = ["ultimate", "skill2", "skill1"];
 /**
  * Fights until someone falls. `answers(n)` says whether the nth blow is dodged, or "block" to stand behind the shield from
- * its first warning on, far too early for a timed block. Nothing else avoids damage. `health` is
+ * its first warning on, far too early for a timed block. With `tap` the shield is held all the time and attack is tapped
+ * once in that many frames, whatever the guardian does. Nothing else avoids damage. `health` is
  * the share left before the last blow, since what a kill heals says nothing about how close the fight was.
  */
-export function fight(build, floor, { answers = () => false, seconds = 240, opening } = {}) {
+export function fight(build, floor, { answers = () => false, tap = 0, seconds = 240, opening } = {}) {
   const world = arena(build, floor, opening), { hero, zone: { boss } } = world;
   let blows = 0, warned = false, left = hero.hp;
   for (let i = 0; i < seconds / STEP && hero.hp > 0 && boss.hp > 0; i++) {
@@ -132,15 +133,15 @@ export function fight(build, floor, { answers = () => false, seconds = 240, open
     warned = due;
     left = hero.hp;
     const distance = Math.hypot(boss.x - hero.x, boss.z - hero.z), close = distance < world.stats.range * 0.85;
-    const block = attack?.windup > 0 && answers(blows + (due ? 0 : 1)) === "block";
-    world.update(STEP, { cursor: boss, attack: !block, block, dodge: due && !block && Boolean(answers(blows)), skill: SLOTS.find((slot) => world.skills.canCast(slot)),
+    const block = tap > 0 || (attack?.windup > 0 && answers(blows + (due ? 0 : 1)) === "block"), tapped = tap > 0 && i % tap === 0;
+    world.update(STEP, { cursor: boss, attack: !block || tapped, attackPressed: tapped, block, dodge: due && !block && Boolean(answers(blows)), skill: SLOTS.find((slot) => world.skills.canCast(slot)),
       holdGround: close, walkTo: close ? null : { x: boss.x, z: boss.z } });
   }
   return { won: boss.hp <= 0, dealt: 1 - Math.max(0, boss.hp) / boss.maxHp, health: hero.hp > 0 ? left / world.stats.health : 0, seconds: world.time };
 }
 
-/** Behind the shield whenever something comes. */
-export const guarded = () => "block";
+/** The ways to hide behind the shield: behind it whenever something comes, or always, with a strike to a fixed rhythm. */
+const HIDING = [{ answers: () => "block" }, ...[24, 33, 45].map((tap) => ({ tap }))];
 /** One blow in `nth` is dodged. Which one is luck, so a build is tried with each. */
 export const careless = (nth) => Array.from({ length: nth }, (_, first) => (blow) => blow % nth === first);
 
@@ -150,13 +151,15 @@ const OPENINGS = [0.6, 1, 1.4];
  * Above 1 is a win by trading blows, the more the healthier: the average of several fights, each opened a little
  * differently and, with a list of ways to answer, each fought another way.
  */
-export function tradeScore(build, floor, answers) {
+export function tradeScore(build, floor, answers, more) {
   const ways = [answers].flat(), scores = OPENINGS.map((opening, i) => {
-    const { won, dealt, health } = fight(build, floor, { answers: ways[i % ways.length], opening });
+    const { won, dealt, health } = fight(build, floor, { answers: ways[i % ways.length], opening, ...more });
     return won ? 1 + health : dealt;
   });
   return sum(scores) / scores.length;
 }
+/** The same for a Warden who hides behind the shield, in whichever way suits the build best. */
+export const hidingScore = (build, floor) => Math.max(...HIDING.map(({ answers, ...more }) => tradeScore(build, floor, answers, more)));
 
 /** A new player's character: nothing found, chosen or bought. */
 export const plain = (classId) => ({ classId, subclass: false, relic: "", meta: [], nodes: [], items: [], oaths: [] });
@@ -188,15 +191,15 @@ function change(build, floor, rng) {
 }
 
 /** Climbs from a veteran without a build, or `from` another one, several times over, and returns the best of all. */
-export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId), answers } = {}) {
+export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId), answers, rate = (build) => tradeScore(build, floor, answers) } = {}) {
   let best = null;
   for (let climb = 0; climb < climbs; climb++) {
     const rng = createRng(`${seed}:${classId}:${floor}:${climb}`);
-    let build = from, score = tradeScore(build, floor, answers);
+    let build = from, score = rate(build, floor);
     for (let i = 0; i < rounds; i++) {
       const next = change(build, floor, rng);
       if (!next) continue;
-      const result = tradeScore(next, floor, answers);
+      const result = rate(next, floor);
       if (result >= score) { build = next; score = result; }
     }
     if (!best || score > best.score) best = { score, build };
@@ -213,12 +216,13 @@ export function summary({ score, build }, floor) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [rounds = 600, seed = "builds"] = process.argv.slice(2).filter((word) => !word.startsWith("--")), found = [];
-  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), block = process.argv.includes("--block"), answers = block ? guarded : nth < Infinity ? careless(nth) : undefined;
-  console.log(`Share of the guardian's health dealt before falling, ${block ? "holding a shield against every blow" : nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
+  const nth = Number(process.argv.find((word) => word.startsWith("--dodge="))?.slice(8) ?? Infinity), block = process.argv.includes("--block"), answers = nth < Infinity ? careless(nth) : undefined;
+  const rate = block ? hidingScore : (build, floor) => tradeScore(build, floor, answers);
+  console.log(`Share of the guardian's health dealt before falling, ${block ? "hiding behind the shield" : nth < Infinity ? `dodging one blow in ${nth}` : "never dodging"}. 1 or more is a win, plus the health left.`);
   for (const { id } of CLASSES.filter(({ shield }) => shield || !block)) for (const floor of [1, 2, 3]) {
-    const best = search(id, floor, { rounds: Number(rounds), climbs: 3, seed, answers });
+    const best = search(id, floor, { rounds: Number(rounds), climbs: 3, seed, rate });
     found.push([floor, best.build]);
-    console.log(`${tradeScore(plain(id), floor, answers).toFixed(2)} plain\n${summary(best, floor)}`);
+    console.log(`${rate(plain(id), floor).toFixed(2)} plain\n${summary(best, floor)}`);
   }
   if (process.argv.includes("--json")) console.log(JSON.stringify(found));
 }

@@ -144,8 +144,9 @@ export function updateHero(world, dt, intent) {
     controls.bufferedSkill = null;
     if (world.skills.cast(queued.slot, queued)) { lowerShield(world.shield); return; }
   }
-  // Behind the shield nobody is struck by themselves: the player has to ask for it, and each click asks once.
-  if ((intent.attack || controls.bufferedAttack || (controls.targetId && (controls.asked || !world.shield?.raised))) && playerAttack.cooldown <= 0) {
+  // Whoever holds the shield strikes nobody by themselves: the player has to ask for it, and each click asks once.
+  const goesOn = controls.targetId && (controls.asked || !(world.shield && (intent.block || world.shield.raised)));
+  if ((intent.attack || controls.bufferedAttack || goesOn) && playerAttack.cooldown <= 0) {
     if (!controls.targetId || targetInReach(world)) {
       lowerShield(world.shield);
       startPlayerAttack(playerAttack, world.skills.table.basic.draw);
