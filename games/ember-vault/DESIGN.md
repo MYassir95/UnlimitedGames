@@ -1,11 +1,30 @@
-# Ember Vault: first playable slice
+# Ember Vault: design
 
 Descend through continuous procedural zones as one of three exiles, defeat each floor's
 guardian, and carry knowledge back after victory or permanent death. Combat is
 real-time in a mouse-controlled, tilted 3D view. Three.js renders textured stone, real
 shadows and torchlight; heroes and enemies are skinned, animated models.
 
-## Slice
+## Pillars
+
+1. **Read, then answer.** Every source of damage is announced and can be avoided. The "dodge now" cue comes
+   `DODGE_CUE` (0.4 s) before every blow. A new enemy or trap is no exception.
+2. **Each class plays differently.** A fight shows at a glance who is fighting it.
+3. **Builds change verbs, not numbers.** An item or passive worth remembering changes what a button does.
+   Plain bonuses are filler and stay in the minority, and no build replaces dodging.
+4. **Each floor asks a new question.** Layout, enemies and traps all change between floors.
+5. **Always readable.** Enemy warnings outrank every other effect. Nothing the player does looks like a warning
+   on the ground, and anything new stands out from the stone by its brightness and outline.
+
+The game should hold up next to the best action RPGs, in motion and at full size. For anything new that means:
+
+- Light leads the eye. The fight is bright and the rest falls away, so the ground gains no brightness or contrast.
+- A blow has weight through several things at once: hit stop, a push of the picture (`director.push`), sparks, a moment of
+  light on the surroundings (`render/blast.mjs`), sound and a number. A skill needs all of them, scaled to its cost.
+- Staged moments go through `director.stage`. They are rare, short, and can be skipped when they hold the game.
+- Reduced motion and Low quality stay playable without any of this.
+
+## Scope
 
 - Choose Warden, Arcanist, or Ranger. Move camera-relative with WASD or arrows, or
   by clicking, whichever layout the player picks; the character faces the cursor
@@ -608,8 +627,7 @@ every sound and its place in the mix.
 - Files are requested after the title menu appears and decoded after the first
   click or key. A file that fails leaves only that sound silent.
 
-## Deferred
+## Not planned yet
 
-Open-world streaming, additional biomes, complex skills,
-large production trees, advanced loot affixes, cloud saves, and balancing for a full release are outside this slice.
-The floor cap is three; later wins do not unlock an unimplemented fourth floor.
+A fourth floor, further classes, an open world, items with random properties, cloud saves and playing together.
+The floor cap is three, and later wins do not unlock a floor that does not exist.
