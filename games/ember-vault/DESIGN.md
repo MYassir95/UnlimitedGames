@@ -521,7 +521,9 @@ that would read as another warning.
 `PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down, but close and low enough
 to read a face and a weapon. The view leans towards the movement, the aim and the nearest
 enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
-the camera looks at the ground between the two and makes room for its height. The player's zoom
+the camera looks at the ground between the two and makes room for its height. The far end of a long line may leave the
+picture, but at the usual zoom whatever a guardian marks within 4 metres of the hero stays clear of its health bar and
+the skills. `director.test.mjs` checks this for every guardian's attack. The player's zoom
 scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
 
 `SCENES` holds the staged moments and what each does to the clock through `director.pace`:

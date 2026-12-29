@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createArpgCamera } from "../../../template/src/genres/arpg/index.js";
+import { ENEMY_ATTACKS, insideArea, SECOND_PHASE } from "../attacks.mjs";
 import { createDirector, frameFight, inTheFight, PLAY_VIEW, SCENES } from "./director.mjs";
 
 const STEP = 1 / 60, hero = { x: 0, z: 0 }, rest = { hero, aim: { x: 0, z: 1 }, moved: { x: 0, z: 0 }, foes: [] };
@@ -28,6 +29,33 @@ test("the camera steps back for a fight and comes in again after it", () => {
   assert.ok(camera.distance > PLAY_VIEW.distance + 3);
   run(6);
   assert.ok(Math.abs(camera.distance - PLAY_VIEW.distance) < 0.1);
+});
+
+test("whatever a guardian marks near the hero is in view, wherever the two stand", () => {
+  // Shares of the window's height: the guardian's health bar ends at the first, the health and skills begin at the second.
+  const BAR = 0.1, SKILLS = 0.88, AROUND = 4, boss = { x: 0, z: 0, boss: true };
+  const attacks = ["gatekeeper", "hollow-king", "vault-heart"].flatMap((id) => [...ENEMY_ATTACKS[id].attacks, ...SECOND_PHASE[id].attacks].map((attack) => ({ name: `${id}, ${attack.id}`, ...attack })));
+  for (const far of [1.4, 5, 9]) for (let degrees = 0; degrees < 360; degrees += 30) {
+    const dx = Math.sin(degrees * Math.PI / 180), dz = Math.cos(degrees * Math.PI / 180), stands = { x: dx * far, z: dz * far };
+    const { camera, run } = setUp();
+    camera.followImmediately({ ...stands, y: 0 });
+    run(5, { ...rest, hero: stands, aim: { x: -dx, z: -dz }, foes: [boss] });
+    const m = camera.getViewProjection(16 / 9);
+    for (const { name, shape, at, from = 0, reach } of attacks) {
+      if (far < from || (reach && far > reach + 1)) continue;
+      const area = { ...(at === "target" ? stands : { x: 0, z: 0 }), dx, dz, shape };
+      let marked = 0, hidden = 0;
+      for (let x = -AROUND; x <= AROUND; x += 0.5) for (let z = -AROUND; z <= AROUND; z += 0.5) {
+        const point = { x: stands.x + x, z: stands.z + z };
+        if (Math.hypot(x, z) > AROUND || !insideArea(area, point)) continue;
+        const w = m[3] * point.x + m[11] * point.z + m[15];
+        const right = (1 + (m[0] * point.x + m[8] * point.z + m[12]) / w) / 2, down = (1 - (m[1] * point.x + m[9] * point.z + m[13]) / w) / 2;
+        marked++;
+        if (right < 0.01 || right > 0.99 || down < BAR || down > SKILLS) hidden++;
+      }
+      assert.ok(hidden <= marked * 0.03, `${name} from ${far} m at ${degrees} degrees: ${hidden} of ${marked} hidden`);
+    }
+  }
 });
 
 test("a new place is seen from further off first, unless motion is unwelcome", () => {
