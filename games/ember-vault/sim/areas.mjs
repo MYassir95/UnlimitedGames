@@ -17,7 +17,7 @@ function affect(world, area) {
   if (sealed && !insideArena(world.floor, area)) return;
   let basic = area.basic;
   for (const actor of hostile ? [world.hero] : world.enemies) {
-    if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id)) continue;
+    if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id) || (area.except && area.except === actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
     const hit = world.hit({ targetId: hostile ? "hero" : actor.id, attackerId: area.attackerId, attack: area.kind,
       amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,

@@ -3,35 +3,42 @@ import { enemyKind } from "../attacks.mjs";
 import { canStandInZone, refitBossHealth } from "../combat.mjs";
 import { generateLegacyFloor } from "../rules.mjs";
 import { blocked, migrateLegacyZone, worldAt } from "../zone.mjs";
-import { AFFIXES, createEnemy, nameElite } from "./enemies.mjs";
+import { AFFIXES, createEnemy, enemyPower, nameElite } from "./enemies.mjs";
 import { formation } from "./packs.mjs";
 import { prepareEvents } from "./events.mjs";
 import { adoptOffers, openingOffers } from "./offers.mjs";
 
-export function spawnPack(pack, level, multiplier, rng) {
+export function spawnPack(pack, level, rng, power) {
   const kinds = formation(pack, level, rng);
   return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: pack.elite && index === 0,
-    kind: kinds[index], point: worldAt(cell), level, multiplier }));
+    kind: kinds[index], point: worldAt(cell), level, power }));
 }
 
-/** The cells around the treasure and the shop, for a hero who already knows where they are. */
-function sighted(floor) {
+/** Where an elite leads instead of an ordinary enemy, besides the pack that always has one. Never where a run begins. */
+function raiseElites(floor, count, rng) {
+  if (!count) return floor.encounters;
+  const free = rng.shuffle(floor.encounters.filter(({ id, elite, role }) => role && !elite && !(floor.floor === 1 && id === "pack-0"))).slice(0, count);
+  return floor.encounters.map((pack) => free.includes(pack) ? { ...pack, elite: true } : pack);
+}
+
+/** The cells around the treasure, the shop and the guardian, for a hero who already knows where they are. */
+function scouted(floor) {
   const found = [];
-  for (const { x, y } of [floor.treasure, floor.shop]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+  for (const { x, y } of [floor.treasure, floor.shop, floor.arena.center]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
     if (!blocked(floor, x + dx, y + dy)) found.push((y + dy) * floor.width + x + dx);
   }
   return found;
 }
 
 function newZoneState(data, floor, build, rng) {
-  const multiplier = build.stats.enemyMultiplier;
-  const enemies = floor.encounters.flatMap((pack) => spawnPack(pack, floor.floor, multiplier, rng.fork(pack.id)));
+  const power = enemyPower(build.stats), guardian = enemyPower(build.stats, true);
+  const enemies = raiseElites(floor, build.stats.elites, rng.fork("elites")).flatMap((pack) => spawnPack(pack, floor.floor, rng.fork(pack.id), power));
   const definition = BOSSES[floor.floor - 1];
-  const boss = { id: definition.id, kind: definition.id, ...worldAt(floor.arena.center), hp: definition.health * multiplier,
-    maxHp: definition.health * multiplier, damage: definition.damage * multiplier,
-    speed: definition.speed, xp: definition.xp, timer: 1, boss: true };
+  const boss = { id: definition.id, kind: definition.id, ...worldAt(floor.arena.center), hp: definition.health * guardian.health,
+    maxHp: definition.health * guardian.health, damage: definition.damage * guardian.damage,
+    speed: definition.speed * guardian.speed, xp: definition.xp, timer: 1, boss: true };
   return { layoutVersion: floor.layoutVersion, enemies, boss, bossDefeated: false, arenaLocked: false,
-    explored: build.stats.sight ? sighted(floor) : [], offers: openingOffers(data, floor, build, rng) };
+    explored: build.stats.scout ? scouted(floor) : [], offers: openingOffers(data, floor, build, rng) };
 }
 
 function restorePosition(actor, floor, arenaLocked) {
@@ -65,7 +72,7 @@ export function prepareZone(data, floor, build, rng, seed) {
   zone.layoutVersion ??= 1;
   adoptOffers(zone, floor, data.player.items);
   if (!zone.eventStates) prepareEvents({ data, floor, build, rng });
-  refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * build.stats.enemyMultiplier);
+  refitBossHealth(zone.boss, BOSSES[floor.floor - 1].health * enemyPower(build.stats, true).health);
   zone.boss.phase ??= zone.boss.hp <= zone.boss.maxHp / 2 ? 2 : 1;
   for (const enemy of [...zone.enemies, zone.boss]) {
     enemy.kind ??= enemyKind(enemy);

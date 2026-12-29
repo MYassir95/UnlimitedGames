@@ -3,7 +3,7 @@ import { ENEMY_ATTACKS } from "../attacks.mjs";
 import { createDodge, createHitStop } from "../combat.mjs";
 import { createArea, updateAreas } from "./areas.mjs";
 import { BEHAVIOURS } from "./behaviours.mjs";
-import { createBonuses } from "./bonuses.mjs";
+import { createBonuses, SHAKEN } from "./bonuses.mjs";
 import { connectDamage, hit } from "./damage.mjs";
 import { updateEnemies } from "./enemies.mjs";
 import { createEvents } from "./events.mjs";
@@ -12,12 +12,27 @@ import { createHazards } from "./hazards.mjs";
 import { createControlState, updateHero } from "./hero.mjs";
 import { createNavigation, revealMap } from "./navigation.mjs";
 import { shoot, updateProjectiles } from "./projectiles.mjs";
-import { createShield } from "./shield.mjs";
+import { createShield, SHIELD } from "./shield.mjs";
 import { createSkills } from "./skills.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { connectTriggers } from "./triggers.mjs";
 
 export const STEP = 1 / 60;
+
+/**
+ * What the hero has yet to get over. It is saved with the run, so that leaving and coming back never mends a shield,
+ * readies a skill or brings back what a wound has silenced. Enemies begin again at rest, which gives time to look around.
+ */
+export function fightOf({ shield, bonuses, skills, time }) {
+  return { shaken: Math.max(0, SHAKEN - (time - bonuses.struckAt)), cooldowns: { ...skills.cooldowns },
+    ...(shield && { guard: { points: shield.points, broken: shield.broken } }) };
+}
+const seconds = (value, most) => (value > 0 ? Math.min(value, most) : 0);
+function resumeFight({ shield, bonuses, skills, time }, { shaken, cooldowns = {}, guard } = {}) {
+  if (shaken > 0) bonuses.struckAt = time - SHAKEN + seconds(shaken, SHAKEN);
+  for (const [slot, left] of Object.entries(cooldowns)) if (skills.table[slot]?.cooldown && left > 0) skills.cooldowns[slot] = seconds(left, skills.table[slot].cooldown);
+  if (shield && guard) Object.assign(shield, { points: seconds(guard.points, shield.points), broken: seconds(guard.broken, SHIELD.broken) });
+}
 
 /** A single zone. Only data is checkpointed. Everything else is rebuilt at entry. */
 export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS,
@@ -43,6 +58,11 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     shoot: (spec) => shoot(world, spec),
     area: (spec) => createArea(world, spec),
     addFocus: (amount) => addFocus(hero, amount),
+    /** Every way the hero recovers health. A build can close it, or close it above a share of full health. */
+    heal(amount, source) {
+      const { health, noHeal, healCap } = world.stats, room = health * healCap - hero.hp;
+      if (hero.hp > 0 && !noHeal && room > 0) runtime.health.heal("hero", Math.min(amount, room), source);
+    },
     /** An enemy that arrives while the zone is played. It is saved with the others. */
     join(enemy) {
       zone.enemies.push(enemy);
@@ -53,10 +73,11 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     },
     resetControls() { world.controls = createControlState(); world.dodge.wanted = 0; if (world.shield) world.shield.wanted = 0; },
     setBuild(next) {
-      const previousHealth = world.stats.health;
+      const before = world.stats.health;
       world.build = next;
       const maximum = world.stats.health;
-      hero.hp = Math.min(maximum, hero.hp + Math.max(0, maximum - previousHealth));
+      // The same share of a new maximum, so giving a passive back and taking it again never heals.
+      hero.hp = Math.min(maximum, before === maximum ? hero.hp : hero.hp / before * maximum);
       runtime.health.register({ id: "hero", maxHealth: maximum, health: hero.hp });
     },
     update(dt, intent = {}) {
@@ -88,6 +109,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
   const disconnect = connectDamage(world);
   const disconnectTriggers = connectTriggers(world, actions);
   world.setBuild(build);
+  resumeFight(world, data.fight);
   for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
   revealMap(world);
   return world;

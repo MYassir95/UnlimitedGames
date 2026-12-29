@@ -26,12 +26,18 @@ export function nameElite(enemy, level, rolled) {
   if (!enemy.name?.includes(title)) enemy.name = enemy.champion ? `${enemy.name} · ${title}` : `${title} ${ELITES[level - 1]}`;
 }
 
+/** How much stronger than usual a build makes its enemies. */
+export function enemyPower({ enemyMultiplier, enemyHealth, enemyDamage, enemySpeed, guardianPower }, guardian = false) {
+  const all = enemyMultiplier + (guardian ? guardianPower : 0);
+  return { health: all + enemyHealth, damage: all + enemyDamage, speed: 1 + enemySpeed };
+}
+
 /** The one place an enemy's strength comes from, wherever it appears. */
-export function createEnemy({ id, elite = false, kind = packKind(id, elite), point, level, multiplier, champion = false }) {
+export function createEnemy({ id, elite = false, kind = packKind(id, elite), point, level, power = { health: 1, damage: 1, speed: 1 }, champion = false }) {
   const scale = STRENGTH[champion ? "champion" : kind] ?? {};
-  const hp = (25 + level * 8) * multiplier * ((scale.hp ?? 1) + (champion ? level : 0));
+  const hp = (25 + level * 8) * power.health * ((scale.hp ?? 1) + (champion ? level : 0));
   return { id, kind, x: point.x, z: point.z, hp, maxHp: hp,
-    damage: (5 + level * 2) * multiplier * (scale.damage ?? 1), speed: (1.15 + level * 0.1) * (scale.speed ?? 1),
+    damage: (5 + level * 2) * power.damage * (scale.damage ?? 1), speed: (1.15 + level * 0.1) * power.speed * (scale.speed ?? 1),
     xp: scale.xp ?? 12, timer: 0.8, elite, ...(champion && { champion, staggerLimit: 45 }) };
 }
 

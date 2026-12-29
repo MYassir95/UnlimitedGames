@@ -4,7 +4,7 @@ import { pickItem, suitsBuild } from "../rules.mjs";
 import { worldAt } from "../zone.mjs";
 
 /** What the shop asked before prices followed rarity. Runs saved then keep the price they were shown. */
-const OLD_SHOP_PRICE = 5;
+const OLD_SHOP_PRICE = 5, RESTOCKED_PRICE = 20;
 
 export function priceOf(item, floor, factor = 1) {
   return Math.round(ECONOMY.prices[item.rarity] * (1 + ECONOMY.deeper * (floor - 1)) * factor);
@@ -21,9 +21,10 @@ export function createOffer({ data, build, floor, rng, offers = [], id, kind, po
   const gone = new Set([...player.items, ...offers.flatMap(({ choices }) => choices.map((choice) => choice.id))]);
   const pool = ITEMS.filter((item) => itemPool.includes(item.id) && !gone.has(item.id) && suitsBuild(item, { classId, entries: build.entries }));
   const families = build.items.map(({ family }) => family), choices = [];
-  while (pool.length && choices.length < build.stats.choices) {
+  const count = build.stats.choices + (kind === "shop" ? build.stats.restock : 0);
+  while (pool.length && choices.length < count) {
     const certain = choices.length ? [] : pool.filter(({ rarity }) => rarity === sure);
-    const item = pickItem(certain.length ? certain : pool, rng, { floor: floor + rarer, families });
+    const item = pickItem(certain.length ? certain : pool, rng, { floor: floor + rarer, families, luck: build.stats.luck });
     pool.splice(pool.indexOf(item), 1);
     choices.push({ id: item.id, price: kind === "shop" ? priceOf(item, floor, build.stats.prices) : 0, taken: false });
   }
@@ -33,7 +34,7 @@ export function createOffer({ data, build, floor, rng, offers = [], id, kind, po
 /** The treasure and the shop of a new zone. */
 export function openingOffers(data, floor, build, rng) {
   const offers = [];
-  for (const kind of ["treasure", "shop"]) {
+  for (const kind of build.stats.noShop ? ["treasure"] : ["treasure", "shop"]) {
     const offer = createOffer({ data, build, floor: floor.floor, rng, offers, id: kind, kind, point: worldAt(floor[kind]) });
     if (offer) offers.push(offer);
   }
@@ -45,10 +46,10 @@ export function adoptOffers(zone, floor, owned) {
   zone.offers ??= [];
   for (const kind of ["treasure", "shop"]) {
     if (!zone[kind]) continue;
-    const { item, claimed } = zone[kind], taken = Boolean(claimed || owned.includes(item));
+    const { item, claimed, restocked } = zone[kind], taken = Boolean(claimed || owned.includes(item));
     delete zone[kind];
     zone.offers = zone.offers.filter(({ id }) => id !== kind);
     if (!ITEMS.some(({ id }) => id === item)) continue;
-    zone.offers.push({ id: kind, kind, ...worldAt(floor[kind]), closed: taken, choices: [{ id: item, price: kind === "shop" ? OLD_SHOP_PRICE : 0, taken }] });
+    zone.offers.push({ id: kind, kind, ...worldAt(floor[kind]), closed: taken, choices: [{ id: item, price: kind !== "shop" ? 0 : restocked ? RESTOCKED_PRICE : OLD_SHOP_PRICE, taken }] });
   }
 }

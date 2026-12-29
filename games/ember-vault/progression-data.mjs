@@ -1,8 +1,8 @@
 import { burn, haste, mark, root, slow, stagger } from "./loot-data.mjs";
 
 /**
- * The two passive trees, as data. Entries use the fields explained in loot-data.mjs, and `describe.mjs` writes their text.
- * Node ids are saved in runs and as permanent purchases, so they never change or disappear.
+ * The passive tree of a run, as data. Entries use the fields explained in loot-data.mjs, and `describe.mjs` writes their
+ * text. Node ids are saved in runs, so they never change or disappear. What is bought between runs is in web-data.mjs.
  *
  * `x` runs left to right and `y` downward. The shared part of the run tree grows down from the root in three branches:
  * stand your ground, strike, and move. Each class branch grows up from it. Rows -2 to -4 beside the class branch
@@ -95,26 +95,4 @@ export const RUN_TREE = [
     triggers: [{ on: "evade", do: "status", status: mark(1.25, 4) }] },
   { id: "ranger-snare", name: "Snaring Step", requires: ["ranger-quarry"], x: 1, y: -3, classId: "ranger", kind: "notable",
     triggers: [{ on: "dodge", cooldown: 5, do: "status", status: root(1.2), radius: 2.8 }] },
-];
-
-export const META_TREE = [
-  { id: "kindle", name: "Kindle", cost: 2, requires: [], x: 0, y: 0, triggers: [{ on: "evade", cooldown: 1, perZone: 5, do: "heal", amount: 3 }] },
-  // Better answers, not bigger numbers.
-  { id: "edge", name: "Edge", cost: 3, requires: ["kindle"], x: -2, y: 1, triggers: [{ on: "evade", do: "empower", damage: 0.25, duration: 3 }] },
-  { id: "vessel", name: "Vessel", cost: 4, requires: ["edge"], x: -3, y: 2, triggers: [{ on: "enter", do: "heal", amount: 25, perZone: 1 }] },
-  { id: "mastery", name: "Mastery", cost: 6, requires: ["vessel"], x: -3, y: 3, kind: "notable", start: { points: 1 } },
-  { id: "wayfarer", name: "Wayfarer", cost: 4, requires: ["edge"], x: -2, y: 2, effects: { speed: 0.3 } },
-  { id: "long-view", name: "Long View", cost: 6, requires: ["wayfarer"], x: -2, y: 3, kind: "notable", sight: true },
-  // More to find, and gold to find it with.
-  { id: "provisions", name: "Provisions", cost: 2, requires: ["kindle"], x: 0, y: 1, start: { gold: 15 } },
-  { id: "reliquary", name: "Black Reliquary", cost: 4, requires: ["provisions"], x: -1, y: 2, kind: "notable" },
-  { id: "tollhouse", name: "The Toll House", cost: 4, requires: ["provisions"], x: 0, y: 2, kind: "notable" },
-  { id: "old-debts", name: "Old Debts", cost: 6, requires: ["tollhouse"], x: 0, y: 3, kind: "notable", stash: { share: 0.25, limit: 30 } },
-  // Harder runs for more embers.
-  { id: "ordeal", name: "Ordeal", cost: 3, requires: ["kindle"], x: 2, y: 1, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
-  { id: "crucible", name: "Crucible", cost: 5, requires: ["ordeal"], x: 2, y: 2, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
-  { id: "gauntlet", name: "Gauntlet", cost: 7, requires: ["crucible"], x: 2, y: 3, kind: "hardship", effects: { enemyMultiplier: 0.25, rewardMultiplier: 0.4 } },
-  { id: "abyss", name: "Abyss", cost: 10, requires: ["gauntlet"], x: 2, y: 4, kind: "hardship", effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.6 } },
-  { id: "lean-years", name: "Lean Years", cost: 4, requires: ["ordeal"], x: 3, y: 2, kind: "hardship", effects: { choices: -1, rewardMultiplier: 0.3 } },
-  { id: "tithe", name: "Tithe", cost: 5, requires: ["lean-years"], x: 3, y: 3, kind: "hardship", effects: { prices: 0.4, rewardMultiplier: 0.3 } },
 ];

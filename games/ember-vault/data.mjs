@@ -1,4 +1,5 @@
-export { META_TREE, RUN_TREE } from "./progression-data.mjs";
+export { RUN_TREE } from "./progression-data.mjs";
+export { BUILD_LIMIT, LEGACY_META_TREE, META_TREE, REGIONS } from "./web-data.mjs";
 export { ITEMS, OATHS, RELICS } from "./loot-data.mjs";
 
 export const CLASSES = [

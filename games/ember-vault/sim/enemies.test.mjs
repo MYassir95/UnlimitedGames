@@ -14,7 +14,7 @@ test("an enemy whose turn has come loses it if a shove carries the hero out of i
   const world = room(), { hero, enemies: [bearer] } = world;
   Object.assign(hero, { hp: 80 });
   Object.assign(bearer, { kind: "bearer", x: hero.x, z: hero.z - 2.6, timer: 0 });
-  const bulwark = createEnemy({ id: "wall", kind: "bulwark", point: { x: hero.x, z: hero.z - 1.8 }, level: 2, multiplier: 1 }), state = createEnemyAttack(0);
+  const bulwark = createEnemy({ id: "wall", kind: "bulwark", point: { x: hero.x, z: hero.z - 1.8 }, level: 2 }), state = createEnemyAttack(0);
   world.join(bulwark);
   updateEnemyAttack(state, 0, { ...ENEMY_ATTACKS.bulwark, enemy: bulwark, target: hero, canStart: true });
   state.windup = STEP / 2;
@@ -65,7 +65,7 @@ function duel(kind, distance = distances[kind]) {
 }
 
 function join(world, kind, x, z, timer = 0) {
-  const enemy = createEnemy({ id: `test-${world.enemies.length}`, point: { x, z }, kind, level: 2, multiplier: 1 });
+  const enemy = createEnemy({ id: `test-${world.enemies.length}`, point: { x, z }, kind, level: 2 });
   world.join({ ...enemy, timer });
   return world.actors.get(enemy.id);
 }

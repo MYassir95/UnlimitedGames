@@ -4,15 +4,17 @@ import { createSceneManager } from "../../template/src/core/scene-manager.js";
 import { createRng } from "../../template/src/procgen/index.js";
 import { createRoguelikeRun } from "../../template/src/genres/roguelike/index.js";
 import { createMetaProgression } from "../../template/src/rpg/index.js";
-import { BOSSES, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BOSSES, BUILD_LIMIT, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { describe, unlockHint } from "./describe.mjs";
 import { ECONOMY } from "./loot-data.mjs";
-import { applyEffects, canBuyNode, generateFloor, pickItem, runTreeFor, suitsBuild, unlocksFor } from "./rules.mjs";
+import { buyNode, canReturn, isOpen, ownedNodes, placesUsed, returnAll, returnNode, runEmbers, settle } from "./permanent.mjs";
+import { canBuyNode, generateFloor, pickItem, runTreeFor, suitsBuild, unlocksFor } from "./rules.mjs";
 import { canUsePortal } from "./zone.mjs";
-import { buildFor, metaNodes } from "./sim/build.mjs";
+import { buildFor, metaEntries } from "./sim/build.mjs";
+import { enemyPower } from "./sim/enemies.mjs";
 import { createOffer } from "./sim/offers.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
-import { createWorld } from "./sim/world.mjs";
+import { createWorld, fightOf } from "./sim/world.mjs";
 
 /** How near the hero must stand to an offer, in metres. */
 const REACH = 3;
@@ -57,10 +59,18 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     bus.emit("vault:saved");
   }
 
+  /** Between two runs: what the web has no place for comes back as embers, and the tree's screen says so once. */
+  function settleUp() {
+    const returned = settle(meta);
+    if (returned) preferences.returned = (preferences.returned ?? 0) + returned;
+    saveMeta();
+  }
+
   function checkpoint() {
     if (!active()) return;
     world.hero.level = world.runtime.progression.level;
     world.hero.xp = world.runtime.progression.xp;
+    world.data.fight = fightOf(world);
     run.checkpoint(world.data);
     bus.emit("vault:saved");
   }
@@ -86,7 +96,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   /** What relics and upgrades hand out once, when a run begins. */
   function outfit(data, seed) {
-    const entries = [...metaNodes(meta), ...RELICS.filter(({ id }) => id === data.relic)];
+    const entries = [...metaEntries(meta), ...RELICS.filter(({ id }) => id === data.relic)];
     const { player } = data, stash = meta.getCurrency("stash");
     meta.spend("stash", stash, "run-start");
     player.gold += stash;
@@ -94,8 +104,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       player.gold += gold;
       player.points += points;
       if (!item) continue;
-      const fitting = ITEMS.filter((entry) => entry.rarity === item && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId }));
-      const found = pickItem(fitting, createRng(`${seed}:outfit`));
+      const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId }));
+      const found = pickItem(fitting, createRng(`${seed}:outfit${player.items.length || ""}`));
       if (found) player.items.push(found.id);
     }
   }
@@ -120,6 +130,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       zone: null,
     };
     outfit(data, seed);
+    saveMeta();
     data.player.hp = buildFor(data, meta).stats.health;
     run.start({ seed, data });
     for (let i = 1; i < floor; i++) run.advanceFloor();
@@ -133,6 +144,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (data.loot !== LOOT_VERSION) Object.assign(data, { loot: LOOT_VERSION, itemPool: itemPool() });
     data.deeds ??= { evades: 0 };
     kills = [];
+    // Behind a portal the hero has caught their breath.
+    if (data.floorNumber !== floor) delete data.fight;
     const build = buildFor(data, meta);
     const legacy = prepareZone(data, context.floor, build,
       createRng(`${seed}:${floor}:contents`), `${seed}:floor:${floor}`);
@@ -151,7 +164,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   function reward(targetId) {
     const enemy = world.actors.get(targetId);
     if (!enemy || targetId === "hero") return;
-    const { level, xp } = world.runtime.progression.gain(enemy.xp, targetId);
+    const earned = Math.round(enemy.xp * (1 + world.stats.xpGain));
+    const { level, xp } = world.runtime.progression.gain(earned, targetId);
     Object.assign(world.hero, { level, xp });
     const gold = ECONOMY.gold[enemy.boss ? "boss" : enemy.elite ? "elite" : "enemy"];
     world.hero.gold += gold;
@@ -161,10 +175,10 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     deed("flurry", kills.length);
     if (enemy.boss) {
       if ((world.zone.blows ?? 0) === world.zone.blowsAtSeal) deed("untouched", 1);
-      world.runtime.health.heal("hero", world.stats.health * 0.25, "guardian-defeated");
+      world.heal(world.stats.health * Math.max(0, world.stats.guardianHeal), "guardian-defeated");
       unlock("boss", { boss: enemy.id });
       message = "The portal is open.";
-    } else message = `Enemy defeated. +${enemy.xp} XP, +${gold} gold.`;
+    } else message = `Enemy defeated. +${earned} XP, +${gold} gold.`;
     // Whoever belongs to an event was guarding its reward and has nothing else.
     if (enemy.elite && !enemy.event) dropSpoils(enemy);
   }
@@ -213,25 +227,29 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   function finish(victory) {
     world.enemyAttacks.clear();
-    const reward = Math.floor(state.floor * 3 * world.stats.rewardMultiplier);
-    meta.grant("embers", reward, victory ? "victory" : "death");
+    meta.grant("embers", earnings(), victory ? "victory" : "death");
     unlock("completion", {});
     if (victory) unlock("victory", {});
-    if (victory && world.stats.enemyMultiplier > 1) deed("ordeals", 1);
+    if (victory && isHarder(world.stats)) deed("ordeals", 1);
     if (!victory) deed("falls", meta.grant("falls", 1, "death"));
-    for (const { stash } of metaNodes(meta)) if (stash) meta.grant("stash", Math.min(stash.limit, Math.floor(world.hero.gold * stash.share)), "run-end");
-    saveMeta();
+    for (const { stash } of metaEntries(meta)) if (stash) meta.grant("stash", Math.min(stash.limit, Math.floor(world.hero.gold * stash.share)), "run-end");
+    settleUp();
     if (victory) run.advanceFloor();
     else run.die({ reason: "defeated" });
   }
 
-  /** Gives the run up. It pays only for the floors behind it and earns nothing else, so starting over is never a shortcut. */
+  const earnings = (abandoned = false) => runEmbers({ floor: state.floor, guardians: state.floor - (world.zone.bossDefeated ? 0 : 1),
+    multiplier: world.stats.rewardMultiplier, abandoned });
+  /** Whether anything the player chose makes enemies stronger, faster or better led. */
+  const isHarder = (stats) => stats.elites > 0 || [false, true].some((guardian) => Object.values(enemyPower(stats, guardian)).some((power) => power > 1));
+
+  /** Gives the run up. It pays only for the floors and guardians behind it, so starting over is never a shortcut. */
   function abandon() {
     if (!active()) return false;
     world.enemyAttacks.clear();
-    const embers = Math.floor((state.floor - 1) * 3 * world.stats.rewardMultiplier);
+    const embers = earnings(true);
     if (embers) meta.grant("embers", embers, "death");
-    saveMeta();
+    settleUp();
     run.die({ reason: "abandoned" });
     return true;
   }
@@ -310,15 +328,22 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     return true;
   }
 
+  /** The web between runs. During one nothing in it can change hands. */
   function metaTree() {
-    const nodes = metaNodes(meta), owned = nodes.map((node) => node.id);
-    const difficulty = applyEffects({ enemyMultiplier: 1, rewardMultiplier: 1 }, nodes);
-    const available = (node) => canBuyNode(META_TREE, owned, node.id) && meta.getCurrency("embers") >= node.cost;
-    return { tree: META_TREE, owned, difficulty, available, buy(node) {
-      if (!metaTree().available(node) || !meta.spend("embers", node.cost, "meta-upgrade")) return;
-      meta.unlock(`meta:${node.id}`);
+    const nodes = ownedNodes(meta), change = (action) => {
+      if (active()) return;
+      action();
       saveMeta();
-    } };
+    };
+    return { tree: META_TREE, owned: nodes.map(({ id }) => id), places: { used: placesUsed(nodes), most: BUILD_LIMIT },
+      /** Everything owned as one entry, for its text. */
+      whole: metaEntries(meta)[0] ?? null,
+      returned: preferences.returned ?? 0,
+      available: (node) => !active() && isOpen(nodes, node) && meta.getCurrency("embers") >= node.cost,
+      returnable: (node) => !active() && canReturn(nodes, node),
+      buy: (node) => change(() => { if (buyNode(meta, node)) delete preferences.returned; }),
+      giveBack: (node) => change(() => returnNode(meta, node)),
+      reset: () => change(() => returnAll(meta)) };
   }
 
   function runTree() {
@@ -345,7 +370,10 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const progress = store.load("roguelike:meta");
     if (progress) meta.restore(progress);
     try {
-      return run.restore();
+      const restored = run.restore();
+      // A run under way still counts on the tree it began with.
+      if (!active()) settleUp();
+      return restored;
     } catch (cause) {
       console.warn("The unfinished run could not be opened.", cause);
       store.save("roguelike:set-aside", store.load("roguelike:run"));

@@ -2,7 +2,7 @@ import { clearLine, RISE } from "../combat.mjs";
 import { OATHS } from "../loot-data.mjs";
 import { suitsBuild } from "../rules.mjs";
 import { blocked, cellAt, worldAt } from "../zone.mjs";
-import { AFFIXES, createEnemy, nameElite } from "./enemies.mjs";
+import { AFFIXES, createEnemy, enemyPower, nameElite } from "./enemies.mjs";
 import { WAVES } from "./packs.mjs";
 
 /** The next wave comes when this many of the last are left, so there is no lull to wait for. */
@@ -19,12 +19,12 @@ const SHRINE_OATHS = 3;
 
 /** Whoever and whatever waits at the events of a new zone. An older save gets them when it is opened. */
 export function prepareEvents({ data, floor, build, rng }) {
-  const { zone, player } = data, level = floor.floor, multiplier = build.stats.enemyMultiplier;
+  const { zone, player } = data, level = floor.floor;
   zone.eventStates = {};
   for (const { id, kind, cell } of floor.events ?? []) {
     const point = worldAt(cell);
     if (kind === "champion") {
-      const enemy = createEnemy({ id: `${id}-champion`, elite: true, champion: true, point, level, multiplier });
+      const enemy = createEnemy({ id: `${id}-champion`, elite: true, champion: true, point, level, power: enemyPower(build.stats) });
       zone.enemies.push({ ...enemy, name: CHAMPIONS[level - 1], asleep: true, event: id });
     }
     if (kind === "shrine") {
@@ -78,7 +78,7 @@ export function createEvents(world) {
   function raise(event, wave) {
     const waves = WAVES[floor.floor], ranks = waves[wave];
     for (const [i, point] of places(event, ranks.length).entries()) {
-      const kind = ranks[i], enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, kind, elite: kind === "elite", point, level: floor.floor, multiplier: world.stats.enemyMultiplier });
+      const kind = ranks[i], enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, kind, elite: kind === "elite", point, level: floor.floor, power: enemyPower(world.stats) });
       if (enemy.elite) nameElite(enemy, floor.floor, world.rng.pick(AFFIXES));
       world.join({ ...enemy, event: event.id, wave, rise: RISE + i * 0.12, timer: 0.3 + i * 0.25 });
     }

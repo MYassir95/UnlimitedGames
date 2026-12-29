@@ -5,6 +5,8 @@ import { createSession } from "./session.mjs";
 import { enemyKind } from "./attacks.mjs";
 import { generateClassicZone, generateZone, worldAt } from "./zone.mjs";
 import { STEP } from "./sim/world.mjs";
+import { META_TREE } from "./data.mjs";
+import { pathTo } from "./ui/tree-model.mjs";
 
 function setup() {
   const store = createSaveStore({ storage: null });
@@ -72,6 +74,39 @@ test("an explicit saved kind wins, missing kinds migrate once and only durable s
   assert.deepEqual(session.world.hero, copy.player);
 });
 
+test("leaving a fight mends no shield, readies no skill and ends no silence, but the next floor does", () => {
+  const { session, store } = setup();
+  session.start({ seed: "fight", classId: "warden" });
+  const { world } = session, left = () => { const { shield, bonuses, skills, time } = session.world; return [shield.points, shield.broken, bonuses.shaken, Math.round((time - bonuses.struckAt) * 100) / 100, { ...skills.cooldowns }]; };
+  assert.deepEqual(left(), [50, 0, false, Infinity, {}]);
+  for (let i = 0; i < 30; i++) world.update(STEP, {});
+  world.hit({ targetId: "hero", attackerId: "enemy-1", attack: "slash", amount: 5 });
+  Object.assign(world.shield, { points: 12, broken: 1.5 });
+  world.skills.cooldowns.skill1 = 3;
+  session.checkpoint();
+  const before = left();
+  assert.equal(before[2], true);
+  session.restore();
+  assert.notEqual(session.world, world);
+  assert.deepEqual(left(), before);
+  const { fight } = store.load("roguelike:run").data;
+  assert.deepEqual(fight, { shaken: 2, cooldowns: { skill1: 3 }, guard: { points: 12, broken: 1.5 } });
+  // Whatever a save claims, nothing lasts longer than the game lets it.
+  const save = store.load("roguelike:run");
+  save.data.fight = { shaken: 900, cooldowns: { skill1: 900, dance: 4 }, guard: { points: "many", broken: 900 } };
+  store.save("roguelike:run", save);
+  session.restore();
+  const { shield, skills, bonuses } = session.world;
+  assert.deepEqual([shield.points, shield.broken, bonuses.struckAt, Object.keys(skills.cooldowns)], [0, 1.6, 0, ["skill1"]]);
+  assert.equal(skills.cooldowns.skill1, skills.table.skill1.cooldown);
+  const { floor, zone, hero } = session.world;
+  Object.assign(zone, { bossDefeated: true, arenaLocked: false });
+  zone.boss.hp = 0;
+  Object.assign(hero, worldAt(floor.arena.center));
+  session.nextFloor();
+  assert.deepEqual([session.state.floor, ...left()], [2, 50, 0, false, Infinity, {}]);
+});
+
 test("layout 1 (including an absent version) and 2 regenerate their exact tiles and retain permanent progress", () => {
   for (const version of [undefined, 1, 2]) {
     const { session, store } = setup();
@@ -136,12 +171,48 @@ test("a run keeps the time it was played, over saves and floors, and an older sa
   assert.equal(session.state.data.elapsed, undefined);
 });
 
+test("the permanent web changes only between runs, and what lost its place comes back as embers once", () => {
+  const { session, store } = setup(), node = (id) => META_TREE.find((entry) => entry.id === id);
+  const embers = () => session.meta.getCurrency("embers"), owned = () => session.metaTree().owned;
+  session.meta.restore({ unlocks: ["meta:kindle", "floor:3"], currencies: { embers: 6 } });
+  session.metaTree().buy(node("counterstep"));
+  assert.deepEqual(owned(), [], "not during a run");
+  assert.equal(session.metaTree().available(node("counterstep")), false);
+  session.checkpoint();
+  session.restore();
+  assert.ok(session.meta.isUnlocked("meta:kindle"), "the run under way keeps the tree it began with");
+  session.abandon();
+  assert.deepEqual([embers(), session.metaTree().returned], [8, 2]);
+  assert.equal(session.meta.isUnlocked("meta:kindle"), false);
+  const later = createSession({ store });
+  later.restore();
+  assert.deepEqual([later.meta.getCurrency("embers"), later.metaTree().returned], [8, 2], "said until something is bought");
+  later.dispose();
+  for (const id of ["counterstep", "duel-path-2", "duel-path-1"]) session.metaTree().buy(node(id));
+  assert.deepEqual([owned(), embers(), session.metaTree().returned], [["counterstep", "duel-path-1"], 4, 0]);
+  assert.deepEqual(session.metaTree().places, { used: 2, most: 40 });
+  assert.deepEqual([session.metaTree().returnable(node("counterstep")), session.metaTree().returnable(node("duel-path-1"))], [false, true]);
+  session.metaTree().giveBack(node("counterstep"));
+  assert.equal(owned().length, 2);
+  session.metaTree().giveBack(node("duel-path-1"));
+  assert.deepEqual([owned(), embers()], [["counterstep"], 6]);
+  session.start({ classId: "warden", seed: "web" });
+  session.metaTree().reset();
+  assert.deepEqual(owned(), ["counterstep"], "not during a run");
+  session.abandon();
+  session.metaTree().reset();
+  assert.deepEqual([owned(), embers(), session.metaTree().whole], [[], 8, null]);
+  assert.ok(session.meta.isUnlocked("floor:3"));
+  session.dispose();
+});
+
 test("an abandoned run pays only for the floors behind it, and counts toward nothing", () => {
-  for (const [floor, embers] of [[1, 0], [2, 3]]) {
+  const debts = pathTo(META_TREE, [], "old-debts").map(({ id }) => `meta:${id}`);
+  for (const [floor, embers] of [[1, 0], [2, 6]]) {
     const { session, store } = setup();
     const outcomes = [];
     session.bus.on("vault:outcome", (outcome) => outcomes.push(outcome));
-    session.meta.restore({ unlocks: ["meta:old-debts"], currencies: { embers: 0 } });
+    session.meta.restore({ unlocks: debts, currencies: { embers: 0 } });
     session.start({ classId: "warden", seed: "abandon", floor });
     session.world.hero.gold = 100;
     assert.equal(session.abandon(), true);
@@ -149,7 +220,7 @@ test("an abandoned run pays only for the floors behind it, and counts toward not
     assert.deepEqual(outcomes, [{ victory: false, floor, abandoned: true }]);
     assert.equal(store.load("roguelike:run").status, "dead");
     assert.deepEqual(["embers", "falls", "stash"].map((name) => session.meta.getCurrency(name)), [embers, 0, 0]);
-    assert.deepEqual(session.meta.serialize().unlocks, ["meta:old-debts"]);
+    assert.deepEqual(new Set(session.meta.serialize().unlocks), new Set(debts));
     assert.equal(session.abandon(), false);
   }
 });

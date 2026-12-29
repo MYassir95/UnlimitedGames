@@ -22,7 +22,7 @@ export function buildWith({ world, meta }, { item, node }) {
 }
 
 /** Where each explained word shows up. "Struck" is the rule behind every damage bonus, so those call for it too. */
-const TERM_SIGNS = { struck: /\bstruck\b|you deal [^.]*more damage/i, ward: /\bward\b/i, stagger: /\bstagger/i, marked: /\bmarked\b/i, rooted: /\brooted\b/i, slowed: /\bslowed\b/i, burning: /\bburn(s|ing)?\b/i };
+const TERM_SIGNS = { struck: /\bstruck\b|you deal [^.]*more damage/i, ward: /\bward\b/i, stagger: /\bstagger/i, marked: /\bmarked\b/i, rooted: /\brooted\b/i, slowed: /\bslowed\b/i, burning: /\bburn(s|ing)?\b/i, spent: /\bspent\b/i, row: /\brow\b/i };
 
 /** The words in these lines that need explaining, the most telling first. */
 export function termsIn(lines, most = 2) {

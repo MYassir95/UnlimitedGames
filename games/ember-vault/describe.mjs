@@ -1,7 +1,9 @@
 import { BOSSES, CLASSES, ITEMS, OATHS, RELICS, META_TREE, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { STAGGER_TIME } from "./loot-data.mjs";
-import { SHAKEN } from "./sim/bonuses.mjs";
+import { MAX_BONUS, SHAKEN } from "./sim/bonuses.mjs";
+import { GUARD } from "./sim/shield.mjs";
 import { LOW_HEALTH } from "./sim/triggers.mjs";
+import { webEntry } from "./sim/web.mjs";
 
 /**
  * The words for every item, passive, upgrade, relic and oath. No other file writes effect text, and every number below is read
@@ -24,11 +26,15 @@ const WHEN = {
   kill: ({ against }) => against ? `when you kill a ${STATE[against]} enemy` : "when you kill an enemy",
   dodge: () => "when you dodge",
   evade: () => "when you dodge through an attack",
+  answer: ({ within }) => `with your first hit within ${number(within)} s of dodging through an attack`,
   skill: () => "when you use a skill",
   stagger: () => "when you stagger an enemy",
   lowHealth: () => `when a blow takes you below ${percent(LOW_HEALTH)} health`,
   enter: () => "when you enter a zone",
 };
+
+/** Metres to a cell of the map. */
+const CELL = 2;
 
 /** `s` is the ending of a verb after a single enemy. */
 const STATUS = {
@@ -75,7 +81,7 @@ const DO = {
   empower: ({ damage, duration }) => `your next hit within ${number(duration)} s deals ${change(damage)} damage`,
   ward: ({ share, duration }) => `you gain a ward that absorbs up to ${percent(share)} of your full health for ${number(duration)} s`,
   gold: ({ amount }) => `you gain ${number(amount)} extra gold`,
-  heal: ({ amount }) => `you recover ${number(amount)} health`,
+  heal: ({ amount, share }) => share ? `you recover ${percent(share)} of your full health` : `you recover ${number(amount)} health`,
   focus: ({ amount }) => `you gain ${number(amount)} Focus`,
   shell: ({ gold }) => `a shell closes around you. The next blow breaks it and costs ${gold} gold instead of health`,
   refresh: () => "your dodge is ready again at once",
@@ -94,7 +100,16 @@ const BONUS = {
   low: ({ below }) => `while you are below ${percent(below)} health`,
   unhurt: ({ seconds }) => `while no blow has struck you for ${number(seconds)} s`,
   unstruck: () => "in each zone until the first blow strikes you there",
-  gold: ({ per, most }) => `for every ${number(per)} gold you carry, up to ${percent(most)}`,
+  gold: ({ per, most }) => `for every ${per === 1 ? "" : `${number(per)} `}gold you carry, up to ${percent(most)}`,
+  recovering: () => "to enemies that are spent",
+  ready: () => "to enemies that are not spent",
+  behind: () => "from behind an attacking enemy",
+  facing: () => "from anywhere but behind an attacking enemy",
+  moving: () => "while you are on the move",
+  still: () => "while you stand still",
+  great: () => "to elites, champions and guardians",
+  lesser: () => "to ordinary enemies",
+  row: ({ hits, seconds }) => `for each hit in a row, up to ${hits}, until a blow strikes you or ${number(seconds)} s pass without a hit`,
   crowd: ({ radius, most }) => `for each enemy beyond the first within ${number(radius)} m, up to ${percent(most)}`,
 };
 
@@ -107,10 +122,27 @@ const STAT = {
   range: (value) => `${signed(value, number)} m reach`,
   speed: (value) => `${signed(value, number)} m/s speed`,
   prices: (value) => `${signed(value, percent)} shop prices`,
+  xpGain: (value) => `${signed(value, percent)} experience`,
   rewardMultiplier: (value) => `${signed(value, percent)} embers`,
 };
 const RULE = {
   enemyMultiplier: (value) => `enemies have ${change(value)} health and damage`,
+  enemyHealth: (value) => `enemies have ${change(value)} health`,
+  enemyDamage: (value) => `enemies deal ${change(value)} damage`,
+  enemySpeed: (value) => `enemies move ${percent(value)} faster`,
+  guardianPower: (value) => `guardians have ${change(value)} health and damage`,
+  elites: (value) => `${value} more pack${value === 1 ? " is" : "s are"} led by an elite in each zone`,
+  counterDamage: (value) => `your counter deals another ${percent(value)} of your damage`,
+  counterArea: (value) => `your counter also strikes everyone within ${number(value)} m of its target`,
+  openTime: (value) => `a timed block leaves the enemy open ${number(value)} s longer`,
+  timedWindow: (value) => `you may raise the shield ${number(value)} s earlier for a timed block`,
+  timedRefund: (value) => `a timed block gives back ${number(value)} more guard`,
+  blockSpeed: (value) => `behind the shield you walk ${percent(value)} of your speed faster`,
+  blockLeak: (value) => `${percent(value)} more of a blow gets through a block that is not timed${GUARD.blockLeak + value >= 1 ? ", so all of it does" : ""}`,
+  guardianHeal: (value) => `a fallen guardian gives back ${percent(Math.abs(value))} ${value < 0 ? "less" : "more"} of your full health`,
+  luck: (value) => `uncommon and rare items turn up ${percent(value)} more often`,
+  sight: (value) => `your map uncovers ${number(value * CELL)} m more around you`,
+  restock: (value) => `every shop holds ${number(value)} more item${value === 1 ? "" : "s"}`,
   choices: (value) => `every offer holds ${Math.abs(value)} item${Math.abs(value) === 1 ? "" : "s"} ${value < 0 ? "fewer" : "more"}`,
 };
 
@@ -124,7 +156,8 @@ const sameEnemies = (entry, before) => entry.do === "status" && before?.do === "
   && entry.radius === before.radius && entry.nearest === before.nearest;
 const moment = ({ on, every, against, cooldown, perZone, chance }) => JSON.stringify([on, every, against, cooldown, perZone, chance]);
 
-function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, grant = {}, stash, sight, effects = {}, unlocks = [] }) {
+/** Drawbacks come after what they pay for, however an entry is put together. */
+function linesFor({ triggers = [], bonuses = [], lastStand, taken, streak, goldLoss, start = {}, grant = {}, stash, scout, noShop, noHeal, healCap, effects = {}, unlocks = [] }) {
   const lines = [];
   for (let i = 0; i < triggers.length;) {
     // Effects of the same moment share one sentence.
@@ -134,20 +167,25 @@ function linesFor({ triggers = [], bonuses = [], lastStand, taken, start = {}, g
     lines.push(sentence(`${WHEN[first.on](first)}, ${list(parts)}`) + limits(first));
     i += group.length;
   }
-  lines.push(...bonuses.map((entry) => sentence(`you deal ${change(entry.damage)} damage ${BONUS[entry.when](entry)}`)));
+  lines.push(...[...bonuses].sort((a, b) => (a.damage < 0) - (b.damage < 0)).map((entry) => sentence(`you deal ${change(entry.damage)} damage ${BONUS[entry.when](entry)}`)));
   if (lastStand) {
-    const { gold, health, perZone, within } = lastStand;
-    lines.push(sentence(`${times(perZone)} in each zone, a blow that would kill you leaves you with ${percent(health)} of your health${gold ? `, for ${gold} gold` : ""}`)
+    const { gold, health, perZone, perRun, within } = lastStand;
+    lines.push(sentence(`${times(perZone ?? perRun)} in each ${perRun ? "run" : "zone"}, a blow that would kill you leaves you with ${percent(health)} of your health${gold ? `, for ${gold} gold` : ""}`)
       + (within ? ` It must come within ${number(within)} s of dodging through an attack.` : ""));
   }
   if (start.gold) lines.push(sentence(`you start each run with ${start.gold} gold`));
   if (start.points) lines.push(sentence(`you start each run with ${start.points} passive point${start.points === 1 ? "" : "s"}`));
-  if (start.item) lines.push(sentence(`you start each run with a random ${start.item} item`));
+  if (start.item) lines.push(sentence(`you start each run with a random ${start.item === "any" ? "" : `${start.item} `}item`));
+  if (streak) lines.push(sentence(`a row of hits counts up to ${streak} further`));
   if (grant.points) lines.push(sentence(`you gain ${grant.points} passive point${grant.points === 1 ? "" : "s"} now`));
   if (stash) lines.push(sentence(`${percent(stash.share)} of the gold you hold when a run ends, up to ${stash.limit}, waits for the next one`));
-  if (sight) lines.push("The treasure and the shop are on your map as soon as you enter a zone.");
+  if (scout) lines.push("The treasure, the shop and the guardian are on your map as soon as you enter a zone.");
   if (unlocks.length) lines.push(sentence(`adds ${list(unlocks)} to the items you can find`));
   if (taken) lines.push(sentence(`every blow you take hurts ${change(taken)}`));
+  if (goldLoss) lines.push(sentence(`a blow that strikes you costs ${percent(goldLoss)} of your gold`));
+  if (noHeal) lines.push("Nothing can heal you.");
+  if (healCap) lines.push(sentence(`nothing can heal you above ${percent(healCap)} of your health`));
+  if (noShop) lines.push("There is no merchant for you.");
   for (const [key, text] of Object.entries(RULE)) if (effects[key]) lines.push(sentence(text(effects[key])));
   const stats = Object.entries(STAT).filter(([key]) => effects[key]).map(([key, text]) => text(effects[key]));
   if (stats.length) lines.push(`${stats.join(", ")}.`);
@@ -171,11 +209,16 @@ function synergiesFor(entry, build) {
 /** `lines[0]` says what changes in play. `icon` is the entry's family. An oath also has `price`, the lines of what it costs. */
 export function describe(entry, { build } = {}) {
   const unlocks = ITEMS.filter((item) => item.unlock === `meta:${entry.id}`).map((item) => item.name);
+  if (entry.region) return { name: entry.name, kind: entry.kind ?? "passive", lines: linesFor({ ...webEntry([entry]), unlocks }), synergies: [],
+    ...(Object.keys(entry.effects).some((key) => Object.hasOwn(GUARD, key)) && { classId: "warden" }) };
   if (OATHS.includes(entry)) return { name: entry.name, kind: "oath", icon: entry.family, lines: linesFor(entry.boon), price: linesFor(entry.price), synergies: [] };
   const kind = entry.rarity ? "item" : RELICS.includes(entry) ? "relic" : entry.kind ?? "passive";
   return { name: entry.name, kind, ...(entry.rarity && { rarity: entry.rarity }), ...(entry.family && { icon: entry.family }),
     lines: linesFor({ ...entry, unlocks }), synergies: synergiesFor(entry, build) };
 }
+
+/** The lines of a whole build of the web, as one. */
+export const describeWhole = (entry) => linesFor(entry);
 
 /** Words that item and passive text uses without explaining them. */
 export const TERMS = {
@@ -184,7 +227,9 @@ export const TERMS = {
   marked: "Takes more damage from everything you do.",
   rooted: "Cannot move, but can still attack.",
   slowed: "Moves more slowly. Its attacks keep their speed.",
-  struck: `A blow that costs you health also silences all your extra damage for ${number(SHAKEN)} s. One stopped by a ward or a shell does not.`,
+  struck: `A blow that costs you health also silences all your extra damage for ${number(SHAKEN)} s. One stopped by a ward or a shell does not. All of it together adds ${percent(MAX_BONUS)} at most.`,
+  spent: "Has just struck, or was knocked open by a timed block, and cannot strike back for a moment.",
+  row: "One swing counts once, however many it hits. Fire and other effects over time do not count.",
   burning: "Loses health each second. A new burn replaces the old one.",
 };
 

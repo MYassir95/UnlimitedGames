@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
+import { CLASSES, ITEMS, LEGACY_META_TREE, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
 import { ECONOMY, RARITIES } from "./loot-data.mjs";
 import { needsSkills, runTreeFor, suitsBuild } from "./rules.mjs";
 import { CONDITIONS, STATES } from "./sim/bonuses.mjs";
@@ -82,8 +82,8 @@ test("trees keep every saved node id, and stand on free, separate spots", () => 
   const saved = ["force", "vigor", "reach", "fury", "haste", "bulwark", "fortitude", "iron-oath", "precision", "pursuit", "glass-cannon", "onslaught",
     "swift-strikes", "warden-guard", "warden-riposte", "warden-bastion", "arcanist-spark", "arcanist-flare", "arcanist-pyre", "ranger-trail", "ranger-volley", "ranger-stalker"];
   for (const id of saved) assert.ok(RUN_TREE.some((node) => node.id === id), id);
-  for (const id of ["kindle", "edge", "ordeal", "crucible", "vessel", "mastery", "wayfarer", "long-view", "gauntlet", "abyss"]) assert.ok(META_TREE.some((node) => node.id === id), id);
-  for (const tree of [META_TREE, ...CLASSES.map(({ id }) => runTreeFor(id, true))]) {
+  for (const id of ["kindle", "edge", "ordeal", "crucible", "vessel", "mastery", "wayfarer", "long-view", "gauntlet", "abyss"]) assert.ok(LEGACY_META_TREE.some((node) => node.id === id), id);
+  for (const tree of CLASSES.map(({ id }) => runTreeFor(id, true))) {
     assert.equal(new Set(tree.map(({ x, y }) => `${x},${y}`)).size, tree.length);
     // Links run one row at a time and never far to the side, so the shape can be read.
     for (const node of tree) for (const id of node.requires) {

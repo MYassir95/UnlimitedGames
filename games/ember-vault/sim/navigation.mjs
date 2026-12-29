@@ -2,12 +2,15 @@ import { findPath, createFlowField } from "../../../template/src/ai/index.js";
 import { canStandInZone } from "../combat.mjs";
 import { blocked, cellAt, standsAt, worldAt } from "../zone.mjs";
 
-export function revealMap({ floor, hero, zone }) {
-  const found = new Set(zone.explored);
+/** Cells around the hero that go on the map, before anything adds to it. */
+const SIGHT = 4;
+
+export function revealMap({ floor, hero, zone, stats }) {
+  const found = new Set(zone.explored), reach = SIGHT + stats.sight;
   const cell = cellAt(hero.x, hero.z);
-  for (let y = Math.max(0, cell.y - 4); y <= Math.min(floor.height - 1, cell.y + 4); y++) {
-    for (let x = Math.max(0, cell.x - 4); x <= Math.min(floor.width - 1, cell.x + 4); x++) {
-      if (Math.hypot(x - cell.x, y - cell.y) <= 4) found.add(y * floor.width + x);
+  for (let y = Math.max(0, cell.y - reach); y <= Math.min(floor.height - 1, cell.y + reach); y++) {
+    for (let x = Math.max(0, cell.x - reach); x <= Math.min(floor.width - 1, cell.x + reach); x++) {
+      if (Math.hypot(x - cell.x, y - cell.y) <= reach) found.add(y * floor.width + x);
     }
   }
   zone.explored = [...found];

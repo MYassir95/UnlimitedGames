@@ -1,7 +1,16 @@
+import { isOpen } from "./shield.mjs";
+
 /** Bonuses to damage add up, never multiply, and stop here. A prepared next hit counts toward the same limit. */
 export const MAX_BONUS = 1.5;
 /** After a blow strikes the hero, bonuses do nothing for this long. It keeps every build in need of its dodge. */
 export const SHAKEN = 2;
+/** Seconds between two hits after which a row of them ends. */
+export const ROW = 4;
+
+/** However many drawbacks add up, a blow keeps this share of its strength. */
+const LEAST = 0.25;
+/** Share of the hero's own speed above which a blow counts as struck on the move. */
+const ON_THE_MOVE = 0.4;
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const has = (world, id, ...kinds) => kinds.some((kind) => world.statuses.get(id, kind));
@@ -15,6 +24,18 @@ export const STATES = {
   stagger: (world, { id }) => has(world, id, "stagger"),
 };
 
+/** An enemy is spent after its own blow, and while it is knocked open. Staggering it is another matter. */
+function isSpent(world, { id }) {
+  const state = world.enemyAttacks.get(id);
+  return isOpen(state) || Boolean(state?.attack && state.windup <= 0);
+}
+/** Only an enemy that has turned to strike has a back. */
+function isBehind(world, { id, x, z }) {
+  const area = world.enemyAttacks.get(id)?.area;
+  return Boolean(area) && (world.hero.x - x) * area.dx + (world.hero.z - z) * area.dz < 0;
+}
+const isMoving = ({ velocity, stats }) => Math.hypot(velocity.x, velocity.z) > stats.speed * ON_THE_MOVE;
+
 /** Each answers how many times a bonus applies to this blow: `true` is once. */
 export const CONDITIONS = {
   burning: ({ world, target }) => STATES.burn(world, target),
@@ -22,6 +43,16 @@ export const CONDITIONS = {
   staggered: ({ world, target }) => STATES.stagger(world, target),
   hunted: ({ world, target }) => STATES.held(world, target) || STATES.mark(world, target),
   unhunted: (blow) => !CONDITIONS.hunted(blow),
+  recovering: ({ world, target }) => isSpent(world, target),
+  ready: ({ world, target }) => !isSpent(world, target),
+  behind: ({ world, target }) => isBehind(world, target),
+  facing: ({ world, target }) => !isBehind(world, target),
+  moving: ({ world }) => isMoving(world),
+  still: ({ world }) => !isMoving(world),
+  great: ({ target }) => Boolean(target.boss || target.elite),
+  lesser: ({ target }) => !target.boss && !target.elite,
+  /** The hits before this one. What lands at the same moment is one swing. */
+  row: ({ world, bonuses: { row } }, { hits, seconds }) => world.time - row.at <= seconds ? Math.min(hits, row.at === world.time ? row.before : row.hits) : 0,
   fresh: ({ target }) => target.hp >= target.maxHp,
   wounded: ({ target }, { below }) => target.hp < target.maxHp * below,
   far: ({ world, target }, { from }) => distance(world.hero, target) >= from,
@@ -39,14 +70,14 @@ export const CONDITIONS = {
  */
 export function createBonuses(world) {
   const state = {
-    ward: null, prepared: null, struckAt: -Infinity, evadedAt: -Infinity, shell: null,
+    ward: null, prepared: null, struckAt: -Infinity, evadedAt: -Infinity, shell: null, row: { hits: 0, before: 0, at: -Infinity },
 
     get shaken() { return world.time - state.struckAt < SHAKEN; },
 
-    /** Counts a use against an effect's limit for this zone. False once it is used up. */
-    spend(id, limit) {
+    /** Counts a use against an effect's limit for this zone, or for the run. False once it is used up. */
+    spend(id, limit, holder = world.zone) {
       if (!limit) return true;
-      const spent = world.zone.spent ??= {};
+      const spent = holder.spent ??= {};
       if ((spent[id] ?? 0) >= limit) return false;
       spent[id] = (spent[id] ?? 0) + 1;
       return true;
@@ -74,14 +105,19 @@ export function createBonuses(world) {
 
     /** A counter multiplies the blow itself. What the build adds comes on top and is not multiplied again. */
     dealt({ amount, overTime, counter }, target) {
-      const weight = counter ? world.stats.counterDamage : 1;
-      if (state.shaken) return amount * weight;
-      let bonus = 0;
+      const weight = counter ? world.stats.counterDamage : 1, { shaken, row } = state;
+      let bonus = 0, drawback = 0;
       const blow = { world, target, bonuses: state };
       for (const { bonuses = [] } of world.build.entries) for (const entry of bonuses) {
-        const added = entry.damage * CONDITIONS[entry.when](blow, entry);
-        bonus += entry.most === undefined ? added : Math.min(entry.most, added);
+        const added = Math.min(entry.most ?? Infinity, entry.damage * CONDITIONS[entry.when](blow, entry));
+        if (added < 0) drawback += added; else bonus += added;
       }
+      // One swing through a crowd is one hit in the row.
+      if (!overTime && row.at !== world.time) {
+        const before = world.time - row.at <= ROW ? row.hits : 0;
+        state.row = { hits: before + 1, before, at: world.time };
+      }
+      if (shaken) return amount * Math.max(LEAST, weight + drawback);
       const next = state.prepared;
       // One blow may land on several enemies at once. The prepared bonus covers them all, then it is gone.
       if (!overTime && next && next.until >= world.time && (next.usedAt ?? world.time) === world.time) {
@@ -89,7 +125,7 @@ export function createBonuses(world) {
         if (next.usedAt === undefined) world.bus.emit("vault:prepared:used", { damage: next.damage, targetId: target.id, x: target.x, z: target.z });
         next.usedAt = world.time;
       }
-      return amount * (weight + Math.min(MAX_BONUS, bonus));
+      return amount * Math.max(LEAST, weight + drawback + Math.min(MAX_BONUS, bonus));
     },
 
     taken({ amount, overTime }) {
@@ -112,14 +148,22 @@ export function createBonuses(world) {
       }
       if (left > 0 && !overTime) {
         state.struckAt = time;
+        state.row = { hits: 0, before: 0, at: -Infinity };
         world.zone.blows = (world.zone.blows ?? 0) + 1;
+        const cost = build.entries.reduce((sum, { goldLoss = 0 }) => sum + goldLoss, 0), lost = Math.ceil((hero.gold ?? 0) * cost);
+        if (lost) {
+          hero.gold -= lost;
+          bus.emit("vault:gold:lost", { amount: lost, gold: hero.gold, x: hero.x, z: hero.z });
+        }
       }
       if (left < hero.hp) return left;
-      for (const { id, lastStand } of build.entries) {
-        if (!lastStand || (hero.gold ?? 0) < (lastStand.gold ?? 0) || time - state.evadedAt > (lastStand.within ?? Infinity) || !state.spend(id, lastStand.perZone)) continue;
+      // What works once in the whole run is kept for when nothing else helps.
+      for (const { id, lastStand } of build.entries.filter((entry) => entry.lastStand).sort((a, b) => (a.lastStand.perRun ?? 0) - (b.lastStand.perRun ?? 0))) {
+        if ((hero.gold ?? 0) < (lastStand.gold ?? 0) || time - state.evadedAt > (lastStand.within ?? Infinity)) continue;
+        if (!state.spend(id, lastStand.perZone) || !state.spend(id, lastStand.perRun, world.data)) continue;
         if (lastStand.gold) hero.gold -= lastStand.gold;
         const health = Math.max(1, stats.health * lastStand.health);
-        if (hero.hp < health) world.runtime.health.heal("hero", health - hero.hp, id);
+        if (hero.hp < health) world.heal(health - hero.hp, id);
         bus.emit("vault:last-stand", { source: id, health, gold: lastStand.gold ?? 0, x: hero.x, z: hero.z });
         return Math.max(0, hero.hp - health);
       }

@@ -81,9 +81,9 @@ export function suitsBuild(item, { classId, entries = [] }) {
 }
 
 /** Rarer items come up a little more often further down, and a family already begun tends to continue. */
-export function dropWeight(item, { floor = 1, families = [] } = {}) {
+export function dropWeight(item, { floor = 1, families = [], luck = 0 } = {}) {
   const rarity = item.rarity ?? "common";
-  return (DROP.weights[rarity] + DROP.deeper[rarity] * (floor - 1)) * (families.includes(item.family) ? DROP.family : 1);
+  return (DROP.weights[rarity] + DROP.deeper[rarity] * (floor - 1)) * (families.includes(item.family) ? DROP.family : 1) * (rarity === "common" ? 1 : 1 + luck);
 }
 
 export function pickItem(items, rng, context) {

@@ -36,7 +36,12 @@ export function hit(world, request) {
       // Trading blows with a guardian gives up the opening, without slowing the controls.
       if (target.boss && world.bonuses.shaken) blow.amount *= 0.4;
     }
-    if (blow.counter) world.bus.emit("vault:shield:counter", { targetId, x: target.x, z: target.z });
+    if (blow.counter) {
+      const { counterArea: radius, counterDamage } = world.stats, { x, z } = target;
+      world.bus.emit("vault:shield:counter", { targetId, x, z });
+      if (radius) world.area({ team: "hero", attackerId: "hero", kind: "shockwave", x, z, shape: { type: "circle", radius }, except: targetId, duration: 0.05,
+        damage: request.amount * counterDamage, depth: (request.depth ?? 0) + 1 });
+    }
     if (blow.amount > 0) world.bus.emit("rpg:damage:request", { ...request, ...blow });
     // What the shield held does not shove or cling.
     if (blow.blocked === "block") return false;

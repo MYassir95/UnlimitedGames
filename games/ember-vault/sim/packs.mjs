@@ -30,7 +30,7 @@ export const WAVES = {
 export function formation(pack, level, rng) {
   if (!pack.role) return []; // The classic caves stored no ranks.
   const table = PACKS[level];
-  const role = level === 1 && pack.id === "pack-0" ? "first" : pack.elite && table.elite ? "elite" : pack.role;
+  const role = level === 1 && pack.id === "pack-0" ? "first" : pack.elite ? (table.elite ? "elite" : "guard") : pack.role;
   return rng.pick(table[role]);
 }
 

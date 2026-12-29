@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { BOSSES, CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
+import { BOSSES, CLASSES, ITEMS, LEGACY_META_TREE, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { applyEffects, canBuyNode, dropWeight, generateFloor, itemEffects, pickItem, runTreeFor, unlocksFor } from "./rules.mjs";
 import { findPath } from "../../template/src/ai/index.js";
 import { blocked, canUsePortal, cellAt, floorField, generateClassicZone, insideArena, migrateLegacyZone, worldAt } from "./zone.mjs";
@@ -58,12 +58,8 @@ test("content identifiers, prerequisites and unlock targets are valid", () => {
     assert.equal(new Set(list.map((entry) => entry.id)).size, list.length);
     for (const entry of list) assert.ok(entry.id && entry.name);
   }
-  for (const tree of [RUN_TREE, META_TREE]) {
-    for (const node of tree) {
-      for (const id of node.requires) assert.ok(tree.some((entry) => entry.id === id));
-      assert.ok(Object.values(node.effects ?? {}).every(Number.isFinite));
-    }
-  }
+  for (const node of RUN_TREE) for (const id of node.requires) assert.ok(RUN_TREE.some((entry) => entry.id === id));
+  for (const { id, effects = {} } of [...RUN_TREE, ...META_TREE]) assert.ok(Object.values(effects).every((value) => value === true || Number.isFinite(value)), id);
   for (const rule of UNLOCK_RULES) {
     if (rule.boss) assert.ok(BOSSES.some((boss) => boss.id === rule.boss));
     if (rule.chance !== undefined) assert.ok(rule.chance >= 0 && rule.chance <= 1);
@@ -188,8 +184,8 @@ test("tree purchases require prerequisites and effects stack without changing th
   assert.equal(canBuyNode(RUN_TREE, ["force"], "force"), false);
   const base = { range: 2, speed: 4, enemyMultiplier: 1, rewardMultiplier: 1 };
   const node = (tree, id) => tree.find((entry) => entry.id === id);
-  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(META_TREE, "wayfarer"), node(META_TREE, "ordeal")]);
-  assert.deepEqual(result, { range: 2.5, speed: 4.3, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
+  const result = applyEffects(base, [node(RUN_TREE, "reach"), node(LEGACY_META_TREE, "wayfarer"), node(LEGACY_META_TREE, "ordeal")]);
+  assert.deepEqual(result, { range: 2.5, speed: 4.35, enemyMultiplier: 1.35, rewardMultiplier: 1.5 });
   assert.equal(base.speed, 4);
 });
 
@@ -219,8 +215,8 @@ test("milestones, class-specific subclass and probabilistic victory rewards", ()
   assert.deepEqual(unlocksFor("victory", {}), ["floor:3"]);
 });
 
-test("class and meta trees are reachable, bounded and have no orphan prerequisites", () => {
-  for (const tree of [META_TREE, ...CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])]) {
+test("class trees are reachable, bounded and have no orphan prerequisites", () => {
+  for (const tree of CLASSES.flatMap((hero) => [runTreeFor(hero.id, false), runTreeFor(hero.id, true)])) {
     const ids = new Set(tree.map((node) => node.id));
     assert.equal(ids.size, tree.length);
     const reached = new Set();

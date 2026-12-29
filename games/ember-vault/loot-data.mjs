@@ -3,7 +3,8 @@
  *
  * - `effects` change stats. `healthShare` and `damageShare` are fractions of the class's own.
  * - `triggers` answer an event with an action from sim/trigger-actions.mjs. `share` is a fraction of the hero's damage.
- * - `bonuses` and `lastStand` change damage while it is dealt or taken: see sim/bonuses.mjs.
+ * - `bonuses` and `lastStand` change damage while it is dealt or taken: see sim/bonuses.mjs. `taken` makes every blow hurt
+ *   more, and `goldLoss` makes a wound cost a share of the purse.
  * - `synergies` add any of these while `with` is also owned: an item, node, relic or class id, or `family:<name>`.
  * - `classes` limits who is offered an item. `needs` holds a payoff back until something in the build can set it up.
  *
@@ -118,7 +119,7 @@ export const ITEMS = [
     triggers: [{ on: "kill", do: "heal", amount: 4, cooldown: 1 }] },
   { id: "cord", name: "Flagellant's Cord", rarity: "uncommon", family: "blood",
     triggers: [{ on: "lowHealth", do: "status", status: haste(1.4, 4), target: "hero" }],
-    bonuses: [{ when: "low", below: 0.35, damage: 0.3 }] },
+    bonuses: [{ when: "low", below: 0.35, damage: 0.25 }] },
   { id: "bloodstone", name: "Bloodstone", rarity: "rare", family: "blood", effects: { healthShare: -0.3 },
     triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }], bonuses: [{ when: "unhurt", seconds: 3, damage: 0.45 }],
     synergies: [{ with: "leech", triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }] }] },
@@ -127,11 +128,11 @@ export const ITEMS = [
   { id: "candle", name: "Vigil Candle", rarity: "common", family: "focus",
     triggers: [{ on: "evade", do: "focus", amount: 10 }] },
   { id: "censer", name: "Iron Censer", rarity: "uncommon", family: "focus",
-    triggers: [{ on: "skill", do: "empower", damage: 0.6, duration: 4 }] },
+    triggers: [{ on: "skill", do: "empower", damage: 0.5, duration: 4 }] },
   { id: "phial", name: "Bottled Breath", rarity: "uncommon", family: "focus",
     triggers: [{ on: "evade", do: "cooldowns", seconds: 1.5 }] },
   { id: "psalter", name: "Torn Psalter", rarity: "rare", family: "focus",
-    triggers: [{ on: "skill", cooldown: 3, do: "shards", around: true, count: 8, share: 0.4, range: 5 }] },
+    triggers: [{ on: "skill", cooldown: 3, do: "shards", around: true, count: 8, share: 0.35, range: 5 }] },
 
   // Hunt: stay clear, stay quick, choose the target.
   { id: "lens", name: "Marksman's Glass", rarity: "common", family: "hunt", classes: ["arcanist", "ranger"],
@@ -153,7 +154,7 @@ export const RELICS = [
   { id: "relic:hourglass", name: "Cracked Hourglass", family: "focus",
     triggers: [{ on: "enter", do: "focus", amount: 50, perZone: 1 }] },
   { id: "relic:feather", name: "Unstruck Feather", family: "hunt", bonuses: [{ when: "unstruck", damage: 0.25 }] },
-  { id: "relic:nail", name: "Coffin Nail", family: "blood", lastStand: { health: 0.05, perZone: 1 }, effects: { healthShare: -0.15 } },
+  { id: "relic:nail", name: "Coffin Nail", family: "blood", lastStand: { health: 0.05, perZone: 1, within: 10 }, effects: { healthShare: -0.15 } },
   { id: "relic:shroud", name: "Penitent's Shroud", family: "blood", start: { item: "rare" }, effects: { healthShare: -0.2 } },
   { id: "relic:primer", name: "Scholar's Primer", family: "focus", start: { points: 2 }, effects: { prices: 0.4 } },
   { id: "relic:jaw", name: "Wolf's Jaw", family: "hunt", bonuses: [{ when: "crowd", radius: 4, damage: 0.1, most: 0.4 }] },

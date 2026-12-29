@@ -29,9 +29,7 @@ function resolved(world, { share, ...status }, depth) {
  */
 export const TRIGGER_ACTIONS = {
   focus(world, { amount }) { world.addFocus(amount); },
-  heal(world, { amount }, event, source) {
-    if (world.hero.hp > 0) world.runtime.health.heal("hero", amount, source.id);
-  },
+  heal(world, { amount, share }, event, source) { world.heal(amount ?? world.stats.health * share, source.id); },
   /** On the event's enemy, on the hero, or with a `radius` on everyone else near it, `nearest` limiting how many. */
   status(world, { status, target, radius, nearest }, event) {
     const spec = resolved(world, status, (event.depth ?? 0) + 1);

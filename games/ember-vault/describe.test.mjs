@@ -4,12 +4,13 @@ import { ITEMS, META_TREE, RELICS, RUN_TREE, UNLOCK_RULES } from "./data.mjs";
 import { describe, TERMS, unlockHint } from "./describe.mjs";
 import { buildFor } from "./sim/build.mjs";
 import { TRIGGER_ACTIONS } from "./sim/trigger-actions.mjs";
+import { webEntry } from "./sim/web.mjs";
 
 const TABLES = { ITEMS, RUN_TREE, META_TREE, RELICS };
 const all = Object.values(TABLES).flat();
 const text = (entry) => { const { lines, synergies } = describe(entry); return [...lines, ...synergies.map((synergy) => synergy.text)].join(" "); };
 /** Fields that say what an entry does, as opposed to what it is called and where it stands. */
-const RULES = ["effects", "triggers", "bonuses", "synergies", "lastStand", "taken", "start", "stash"];
+const RULES = ["effects", "triggers", "bonuses", "synergies", "lastStand", "taken", "start", "stash", "streak", "goldLoss", "healCap"];
 /** The same for every stagger, so it is explained once in TERMS. */
 const EXPLAINED = (path, holder) => holder.kind === "stagger" && path === "duration";
 
@@ -60,7 +61,8 @@ test("every number in the text comes from the data", () => {
         if (key === "share" && holder.interval) learn(holder.share / holder.interval);
       }, RULES);
     };
-    read(entry);
+    read(entry.region ? webEntry([entry]) : entry);
+    if (entry.effects?.sight) learn(entry.effects.sight * 2); // Sight counts cells of two metres.
     for (const other of all) for (const synergy of other.synergies ?? []) if (synergy.with === entry.id) read(synergy);
     for (const [shown] of text(entry).matchAll(/\d+(\.\d+)?/g)) assert.ok(known.has(shown), `${entry.id} shows ${shown}, which is not in its data`);
   }

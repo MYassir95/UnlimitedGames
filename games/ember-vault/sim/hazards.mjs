@@ -1,5 +1,6 @@
 import { isInvulnerable } from "../combat.mjs";
 import { cellAt, hazardPhase, worldAt } from "../zone.mjs";
+import { enemyPower } from "./enemies.mjs";
 
 /** `damage` is what the hero takes. An enemy takes `FOES` times as much, so luring one onto the plates pays. */
 export const HAZARDS = {
@@ -34,7 +35,7 @@ export function createHazards(world) {
     if (struck.has(id) || actor.hp <= 0 || (hero && isInvulnerable(world.dodge))) return;
     if (!hero && Math.hypot(actor.x - world.hero.x, actor.z - world.hero.z) > AWAKE) return;
     struck.add(id);
-    const scale = world.stats.enemyMultiplier * (hero ? 1 : FOES);
+    const scale = enemyPower(world.stats).damage * (hero ? 1 : FOES);
     world.hit({ targetId: id, attackerId: "hazard", attack: kind, amount: damage * scale,
       statuses: statuses.map((status) => status.damage ? { ...status, damage: status.damage * scale } : status) });
   }

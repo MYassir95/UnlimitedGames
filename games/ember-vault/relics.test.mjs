@@ -4,7 +4,9 @@ import { createSaveStore } from "../../template/src/core/save-store.js";
 import { ITEMS, META_TREE, RELICS } from "./data.mjs";
 import { ECONOMY } from "./loot-data.mjs";
 import { createSession } from "./session.mjs";
+import { webEntry } from "./sim/web.mjs";
 import { STEP } from "./sim/world.mjs";
+import { pathTo } from "./ui/tree-model.mjs";
 import { worldAt } from "./zone.mjs";
 
 function setup({ unlocks = [], relic = "", stash = 0, classId = "warden", seed = "relics" } = {}) {
@@ -16,6 +18,8 @@ function setup({ unlocks = [], relic = "", stash = 0, classId = "warden", seed =
   begin();
   return { session, store, begin };
 }
+/** The unlocks of a node of the permanent web and of everything on the way to it. */
+const wayTo = (id) => pathTo(META_TREE, [], id).map((node) => `meta:${node.id}`);
 const die = (session) => {
   session.world.hit({ attackerId: "one", targetId: "hero", attack: "test", amount: 9999 });
   for (let i = 0; i < 90 && session.active; i++) session.update(STEP);
@@ -46,12 +50,12 @@ test("relics are listed with their state and hint, and only an unlocked one can 
 });
 
 test("relics and upgrades hand out their gold, points and item once, at the start of a run", () => {
-  const { session } = setup({ relic: "relic:purse", unlocks: ["meta:provisions", "meta:mastery"], stash: 12 });
+  const { session } = setup({ relic: "relic:purse", unlocks: ["meta:old-lessons", "meta:spare-coin"], stash: 12 });
   const { hero } = session.world;
-  assert.deepEqual([hero.gold, hero.points, hero.items.length], [40 + 15 + 12, 1, 0]);
+  assert.deepEqual([hero.gold, hero.points, hero.items.length], [40 + 3 + 12, 1, 0]);
   assert.equal(session.meta.getCurrency("stash"), 0);
   session.restore();
-  assert.equal(session.world.hero.gold, 67);
+  assert.equal(session.world.hero.gold, 55);
   const primer = setup({ relic: "relic:primer" }).session.world;
   assert.equal(primer.hero.points, 2);
   assert.ok(primer.stats.prices > 1);
@@ -71,18 +75,18 @@ test("effects on entering a zone happen once in it, also after a reload", () => 
 });
 
 test("old debts keep a share of the gold for the next run, up to its limit", () => {
-  const { stash } = META_TREE.find(({ id }) => id === "old-debts");
+  const { stash } = webEntry(META_TREE.filter(({ id }) => id === "old-debts")), way = wayTo("old-debts");
   for (const [gold, kept] of [[40, 40 * stash.share], [900, stash.limit]]) {
-    const { session, begin } = setup({ unlocks: ["meta:old-debts"] });
+    const { session, begin } = setup({ unlocks: way }), begun = session.world.hero.gold;
     session.world.hero.gold = gold;
     die(session);
     begin();
-    assert.equal(session.world.hero.gold, kept);
+    assert.equal(session.world.hero.gold - begun, kept);
   }
 });
 
-test("hardships of the purse make offers smaller and prices higher, and long view shows where they are", () => {
-  const { world } = setup({ unlocks: ["meta:lean-years", "meta:tithe", "meta:long-view"] }).session;
+test("hardships of the purse make offers smaller and prices higher, and the map of ashes shows where they are", () => {
+  const { world } = setup({ unlocks: [...wayTo("tithe"), ...wayTo("map-of-ashes")] }).session;
   assert.deepEqual(world.zone.offers.map(({ choices }) => choices.length), [2, 2]);
   const shop = world.zone.offers.find(({ kind }) => kind === "shop");
   const [{ id, price }] = shop.choices;
@@ -139,7 +143,7 @@ test("each relic is earned by a different thing the player does", () => {
 });
 
 test("winning with a hardship and reaching a high level are rewarded too", () => {
-  for (const [hardship, expected] of [["meta:ordeal", true], ["meta:provisions", false]]) {
+  for (const [hardship, expected] of [["meta:ordeal", true], ["meta:strife-1", true], ["meta:raised-shield", false]]) {
     const { session } = setup({ unlocks: [hardship] });
     while (session.active) {
       const { world } = session;

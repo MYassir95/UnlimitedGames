@@ -10,7 +10,7 @@ export const LOW_HEALTH = 0.3;
 export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
   const { bus, rng, bonuses } = world;
   const readyAt = new WeakMap(), counted = new WeakMap(), running = new Set(), fallen = new Map();
-  let evadedUntil = -Infinity;
+  let evadedUntil = -Infinity, answered = true;
 
   /** A dead enemy has already lost its statuses, so what it carried is remembered until its kill has been answered. */
   function matches({ against }, { targetId, amount }) {
@@ -25,6 +25,7 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
     if ((event.depth ?? 0) >= CHAIN_LIMIT) return;
     for (const source of world.build.entries) for (const [index, entry] of (source.triggers ?? []).entries()) {
       if (entry.on !== on || running.has(entry) || readyAt.get(entry) > world.time + 1e-9 || !matches(entry, event)) continue;
+      if (on === "answer" && world.time - bonuses.evadedAt > entry.within) continue;
       if (entry.every) {
         const count = (counted.get(entry) ?? 0) + 1;
         counted.set(entry, count % entry.every);
@@ -55,7 +56,11 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
         if (hp > 0 && hp <= threshold && hp + event.amount > threshold) fire("lowHealth", event);
       } else if (event.attackerId === "hero") {
         // Otherwise a burn applied on hit would renew itself with every tick.
-        if (!event.overTime) fire("hit", event);
+        if (!event.overTime) {
+          fire("hit", event);
+          // The first hit after a dodge through an attack, however late. What answers to it says how soon it must come.
+          if (!answered) { answered = true; fire("answer", event); }
+        }
         if (event.killing) fire("kill", event);
         fallen.delete(event.targetId);
       }
@@ -66,6 +71,7 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
       if (world.time < evadedUntil) return;
       evadedUntil = world.time + DODGE.duration;
       bonuses.evadedAt = world.time;
+      answered = false;
       bus.emit("vault:evaded", { ...event, x: world.hero.x, z: world.hero.z });
       fire("evade", event);
     }),

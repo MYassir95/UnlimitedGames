@@ -171,6 +171,25 @@ test("a timed block costs nothing, earns Focus once and opens the attacker to on
   assert.ok(after - foe.hp <= world.stats.damage * 0.8 * 2 + 1e-6, "only the first strike counts");
 });
 
+test("with a counter area, the counter also strikes whoever stands near its target", () => {
+  const near = (counterArea) => {
+    const world = facingBlow(), [foe] = world.enemies, wound = (away) => {
+      const other = { ...foe, id: `at-${away}`, x: foe.x + away, timer: 9 };
+      world.join(other);
+      return other;
+    };
+    const others = [wound(2), wound(3)];
+    world.setBuild({ ...world.build, stats: { ...world.stats, counterArea } });
+    until(world, 0.15);
+    world.update(STEP, { cursor, blockPressed: true, block: true });
+    play(world, 44, { cursor, attack: true, attackPressed: true });
+    return others.map(({ hp }) => 100 - hp);
+  };
+  const swing = near(0), swept = near(2.5);
+  assert.equal(swept[0] > swing[0] + 20, true, `${swept[0]} after ${swing[0]}`);
+  assert.equal(swept[1], swing[1], "not beyond it");
+});
+
 test("a held block leaks a share of the blow, silences bonuses and holds off a shove", () => {
   const world = facingBlow({ kind: "bulwark", away: 1.8 }), log = record(world, "shield:block", "impact");
   until(world, 0.3);
