@@ -5,9 +5,13 @@ import { blocked, cellAt, standsAt, worldAt } from "../zone.mjs";
 /** Cells around the hero that go on the map, before anything adds to it. */
 const SIGHT = 4;
 
-export function revealMap({ floor, hero, zone, stats }) {
-  const found = new Set(zone.explored), reach = SIGHT + stats.sight;
-  const cell = cellAt(hero.x, hero.z);
+export function revealMap(world) {
+  const { floor, hero, zone, stats } = world, reach = SIGHT + stats.sight, cell = cellAt(hero.x, hero.z);
+  // Nothing new can be seen from the same cell.
+  const from = `${cell.x},${cell.y},${reach}`;
+  if (world.seenFrom === from) return;
+  world.seenFrom = from;
+  const found = new Set(zone.explored);
   for (let y = Math.max(0, cell.y - reach); y <= Math.min(floor.height - 1, cell.y + reach); y++) {
     for (let x = Math.max(0, cell.x - reach); x <= Math.min(floor.width - 1, cell.x + reach); x++) {
       if (Math.hypot(x - cell.x, y - cell.y) <= reach) found.add(y * floor.width + x);

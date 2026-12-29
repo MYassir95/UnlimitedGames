@@ -34,7 +34,8 @@ function isBehind(world, { id, x, z }) {
   const area = world.enemyAttacks.get(id)?.area;
   return Boolean(area) && (world.hero.x - x) * area.dx + (world.hero.z - z) * area.dz < 0;
 }
-const isMoving = ({ velocity, stats }) => Math.hypot(velocity.x, velocity.z) > stats.speed * ON_THE_MOVE;
+/** Pushing against a wall is standing still. */
+const isMoving = ({ pace, stats }) => pace > stats.speed * ON_THE_MOVE;
 
 /** Each answers how many times a bonus applies to this blow: `true` is once. */
 export const CONDITIONS = {

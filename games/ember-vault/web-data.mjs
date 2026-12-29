@@ -111,9 +111,13 @@ export const META_TREE = SPECS.flatMap(layRegion);
 // The slices run anticlockwise, so each region's neighbour on its right-hand side is the one before it.
 BORDERS.forEach(([small, hardship], i) => joinRegions(META_TREE, SPECS[(i + 1) % SPECS.length], SPECS[i], small, hardship));
 
-/** The tree before v0.6. It still counts in a run that was already under way. After that its price is returned. */
+/**
+ * The tree before the web, and one node that only our own builds before it had. It still counts in a run that was already
+ * under way. After that its price is returned.
+ */
 export const LEGACY_META_TREE = [
   { id: "kindle", cost: 2, effects: { health: 10 } },
+  { id: "provisions", cost: 2, effects: {} },
   { id: "edge", cost: 3, effects: { damage: 3 } },
   { id: "ordeal", cost: 3, effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },
   { id: "crucible", cost: 5, effects: { enemyMultiplier: 0.35, rewardMultiplier: 0.5 } },

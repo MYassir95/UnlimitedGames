@@ -8,17 +8,23 @@ import { formation } from "./packs.mjs";
 import { prepareEvents } from "./events.mjs";
 import { adoptOffers, openingOffers } from "./offers.mjs";
 
+/** `pack.elite` is whether an elite leads it, or how many do. */
 export function spawnPack(pack, level, rng, power) {
-  const kinds = formation(pack, level, rng);
-  return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: pack.elite && index === 0,
-    kind: kinds[index], point: worldAt(cell), level, power }));
+  const kinds = formation(pack, level, rng), leaders = Number(pack.elite ?? 0);
+  return pack.cells.map((cell, index) => createEnemy({ id: `${pack.id}-${index}`, elite: index < leaders,
+    kind: index > 0 && index < leaders ? "elite" : kinds[index], point: worldAt(cell), level, power }));
 }
 
-/** Where an elite leads instead of an ordinary enemy, besides the pack that always has one. Never where a run begins. */
+/**
+ * Elites in place of ordinary enemies, besides the one that every zone has. Packs without a leader come first, and when all
+ * have one, a second joins it, so a hardship always gives what it is paid for. Never where a run begins.
+ */
 function raiseElites(floor, count, rng) {
-  if (!count) return floor.encounters;
-  const free = rng.shuffle(floor.encounters.filter(({ id, elite, role }) => role && !elite && !(floor.floor === 1 && id === "pack-0"))).slice(0, count);
-  return floor.encounters.map((pack) => free.includes(pack) ? { ...pack, elite: true } : pack);
+  const packs = floor.encounters.filter(({ id, role }) => role && !(floor.floor === 1 && id === "pack-0"));
+  if (!count || !packs.length) return floor.encounters;
+  const order = [...rng.shuffle(packs.filter(({ elite }) => !elite)), ...packs.filter(({ elite }) => elite)];
+  const more = (pack) => order.includes(pack) ? Math.floor((count + order.length - 1 - order.indexOf(pack)) / order.length) : 0;
+  return floor.encounters.map((pack) => more(pack) ? { ...pack, elite: Number(Boolean(pack.elite)) + more(pack) } : pack);
 }
 
 /** The cells around the treasure, the shop and the guardian, for a hero who already knows where they are. */
@@ -54,7 +60,10 @@ function restorePosition(actor, floor, arenaLocked) {
   Object.assign(actor, best);
 }
 
-/** Only durable fields belong on data. Paths, attacks and effects live in the world. */
+/** How often each limited effect was used. Anything but a count would bring lives back. */
+const soundUses = (spent) => Object.fromEntries(Object.entries(Object(spent)).filter(([, uses]) => Number.isInteger(uses) && uses > 0));
+
+/** Only durable fields belong on data. Paths live in the world, and a fight goes through sim/fight.mjs. */
 export function prepareZone(data, floor, build, rng, seed) {
   if (data.floorNumber !== floor.floor) {
     data.floorNumber = floor.floor;
@@ -68,7 +77,11 @@ export function prepareZone(data, floor, build, rng, seed) {
     delete data.rooms;
     delete data.current;
   }
-  const zone = data.zone;
+  const zone = data.zone, { player } = data;
+  // v0.8.0 wrote down the last ember with the hero.
+  if (player.lastEmberSpent) data.spent = { ...data.spent, web: 1 };
+  delete player.lastEmberSpent;
+  for (const holder of [data, zone]) if (holder.spent) holder.spent = soundUses(holder.spent);
   zone.layoutVersion ??= 1;
   adoptOffers(zone, floor, data.player.items);
   if (!zone.eventStates) prepareEvents({ data, floor, build, rng });

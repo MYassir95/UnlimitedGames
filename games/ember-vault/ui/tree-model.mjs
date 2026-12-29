@@ -14,29 +14,37 @@ export const rivalOf = (tree, owned, node) => node.exclusive
 const DETOUR = 4;
 const effort = (node) => costOf(node) + (node.kind === "hardship" ? DETOUR : 0);
 
-/** The cheapest way through a web to every node that is not owned, worked out once for all of them. */
-function waysThrough(web, owned) {
-  const byId = new Map(web.map((node) => [node.id, node])), have = new Set(owned), best = new Map(), open = new Set();
-  const offer = (node, cost, before) => {
-    if (have.has(node.id) || cost >= (best.get(node.id)?.cost ?? Infinity)) return;
-    best.set(node.id, { cost, before });
-    open.add(node);
+/**
+ * The cheapest way through a web to every node that is not owned, worked out once for all of them. A way that takes more
+ * than the `room` left is only the answer when none takes less, so what is shown can also be bought.
+ */
+function waysThrough(web, owned, room) {
+  const byId = new Map(web.map((node) => [node.id, node])), have = new Set(owned), found = new Map(), waiting = [];
+  const offer = (node, before) => {
+    if (have.has(node.id)) return;
+    const cost = (before?.cost ?? 0) + effort(node), places = (before?.places ?? 0) + (node.kind === "hardship" ? 0 : 1);
+    (waiting[cost] ??= []).push({ node, before, cost, places });
   };
-  for (const node of web) if (node.start || node.links.some((id) => have.has(id))) offer(node, effort(node), null);
-  while (open.size) {
-    const next = [...open].reduce((a, b) => best.get(b.id).cost < best.get(a.id).cost ? b : a), { cost } = best.get(next.id);
-    open.delete(next);
-    for (const id of next.links) offer(byId.get(id), cost + effort(byId.get(id)), next);
+  for (const node of web) if (node.start || node.links.some((id) => have.has(id))) offer(node, null);
+  // Cheapest first, so a later way to the same node only matters if it takes fewer places.
+  for (let cost = 0; cost < waiting.length; cost++) for (const way of waiting[cost] ?? []) {
+    const ways = found.get(way.node.id) ?? [];
+    if (ways.length && ways.at(-1).places <= way.places) continue;
+    found.set(way.node.id, [...ways, way]);
+    for (const id of way.node.links) offer(byId.get(id), way);
   }
   return (id) => {
-    const path = [];
-    for (let at = best.has(id) ? byId.get(id) : null; at; at = best.get(at.id).before) path.unshift(at);
+    const path = [], ways = found.get(id) ?? [];
+    for (let at = ways.find(({ places }) => places <= room) ?? ways[0]; at; at = at.before) path.unshift(at.node);
     return path;
   };
 }
 
-/** Returns a function that lists what is still to be learnt for a node, in an order that works, ending with the node itself. */
-export const waysTo = (tree, owned) => isWeb(tree) ? waysThrough(tree, owned) : (id) => pathThrough(tree, owned, id);
+/**
+ * Returns a function that lists what is still to be learnt for a node, in an order that works, ending with the node itself.
+ * `room` is how many more nodes a web can hold.
+ */
+export const waysTo = (tree, owned, room = Infinity) => isWeb(tree) ? waysThrough(tree, owned, room) : (id) => pathThrough(tree, owned, id);
 export const pathTo = (tree, owned, id) => waysTo(tree, owned)(id);
 function pathThrough(tree, owned, id) {
   const path = [], seen = new Set();

@@ -109,6 +109,16 @@ test("a node goes back for its full price, but not while another one hangs from 
   assert.ok(meta.isUnlocked("floor:3") && meta.isUnlocked("relic:ember"));
 });
 
+test("a copy of a node with another price or id buys and returns nothing but the real one", () => {
+  const meta = newMeta(20), real = node("counterstep");
+  assert.equal(buyNode(meta, { ...real, id: "gift", cost: -50 }), false);
+  assert.equal(buyNode(meta, { ...real, cost: -50 }), true);
+  assert.equal(meta.getCurrency("embers"), 20 - real.cost);
+  assert.equal(returnNode(meta, { ...real, id: "gift", cost: 900 }), 0);
+  assert.equal(returnNode(meta, { ...real, cost: 900 }), real.cost);
+  assert.deepEqual([meta.getCurrency("embers"), ownedNodes(meta)], [20, []]);
+});
+
 test("what has lost its place becomes its price, once", () => {
   assert.ok(LEGACY_META_TREE.every(({ id }) => !byId.has(id)), "no id is used again");
   const meta = newMeta(1, ["meta:kindle", "meta:edge", "meta:ordeal", "subclass:warden", "item:fang"]);
@@ -116,7 +126,7 @@ test("what has lost its place becomes its price, once", () => {
   assert.equal(settle(meta), 8);
   assert.equal(settle(meta), 0);
   assert.deepEqual(meta.serialize(), { unlocks: ["subclass:warden", "item:fang"], currencies: { embers: 9 } });
-  assert.equal(settle(newMeta(0, LEGACY_META_TREE.map(({ id }) => `meta:${id}`))), 50);
+  assert.equal(settle(newMeta(0, LEGACY_META_TREE.map(({ id }) => `meta:${id}`))), 52);
   // Three of our earlier nodes kept their ids but moved, so a save may hold them without a way there.
   const stranded = newMeta(0, ["meta:old-debts", "meta:counterstep"]);
   assert.equal(settle(stranded), node("old-debts").cost);

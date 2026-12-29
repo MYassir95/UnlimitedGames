@@ -126,12 +126,12 @@ const STAT = {
   rewardMultiplier: (value) => `${signed(value, percent)} embers`,
 };
 const RULE = {
-  enemyMultiplier: (value) => `enemies have ${change(value)} health and damage`,
+  enemyMultiplier: (value) => `enemies have ${change(value)} health and damage, and traps hurt as much more`,
   enemyHealth: (value) => `enemies have ${change(value)} health`,
-  enemyDamage: (value) => `enemies deal ${change(value)} damage`,
+  enemyDamage: (value) => `enemies and traps deal ${change(value)} damage`,
   enemySpeed: (value) => `enemies move ${percent(value)} faster`,
   guardianPower: (value) => `guardians have ${change(value)} health and damage`,
-  elites: (value) => `${value} more pack${value === 1 ? " is" : "s are"} led by an elite in each zone`,
+  elites: (value) => `each zone holds ${value} more elite${value === 1 ? "" : "s"}, in place of ordinary enemies`,
   counterDamage: (value) => `your counter deals another ${percent(value)} of your damage`,
   counterArea: (value) => `your counter also strikes everyone within ${number(value)} m of its target`,
   openTime: (value) => `a timed block leaves the enemy open ${number(value)} s longer`,
@@ -178,7 +178,7 @@ function linesFor({ triggers = [], bonuses = [], lastStand, taken, streak, goldL
   if (start.item) lines.push(sentence(`you start each run with a random ${start.item === "any" ? "" : `${start.item} `}item`));
   if (streak) lines.push(sentence(`a row of hits counts up to ${streak} further`));
   if (grant.points) lines.push(sentence(`you gain ${grant.points} passive point${grant.points === 1 ? "" : "s"} now`));
-  if (stash) lines.push(sentence(`${percent(stash.share)} of the gold you hold when a run ends, up to ${stash.limit}, waits for the next one`));
+  if (stash) lines.push(sentence(`${percent(stash.share)} of the gold you hold when you fall or win, up to ${stash.limit}, waits for the next run`));
   if (scout) lines.push("The treasure, the shop and the guardian are on your map as soon as you enter a zone.");
   if (unlocks.length) lines.push(sentence(`adds ${list(unlocks)} to the items you can find`));
   if (taken) lines.push(sentence(`every blow you take hurts ${change(taken)}`));

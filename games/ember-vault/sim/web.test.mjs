@@ -45,7 +45,7 @@ test("each bonus of the web counts only in its moment", () => {
   near(with_({ flank: 0.4, front: -0.2 }, spent), 8, "from the front");
   near(with_({ flank: 0.4 }), 10, "nobody at rest has a back");
   near(with_({ moving: 0.2, still: -0.25 }), 7.5, "standing");
-  near(with_({ moving: 0.2, still: -0.25 }, (w) => Object.assign(w.velocity, { x: w.stats.speed, z: 0 })), 12, "running");
+  near(with_({ moving: 0.2, still: -0.25 }, (w) => { w.pace = w.stats.speed; }), 12, "running");
   near(with_({ opener: 0.5 }), 15);
   near(with_({ opener: 0.5 }, (w) => strike(w)), 10);
   near(with_({ execute: 0.5 }, (w) => strike(w, { amount: 71 })), 15);
@@ -134,6 +134,17 @@ test("more health from a new build keeps the share the hero had, so nothing is h
   }
 });
 
+test("pushing against a wall is standing still", () => {
+  const world = woven({ moving: 0.2, still: -0.25 });
+  play(world, 30, { move: { x: 0, z: -1 } });
+  near(strike(world), 12, "on the way");
+  play(world, 600, { move: { x: 0, z: -1 } });
+  const { z } = world.hero;
+  play(world, 5, { move: { x: 0, z: -1 } });
+  near(world.hero.z, z, "at the wall");
+  near(strike(world), 7.5, "against the wall");
+});
+
 const RUN = { classId: "warden", seed: "woven" };
 /** A run begun with everything on the way to these nodes. */
 function begin(...targets) {
@@ -158,6 +169,22 @@ test("hardships reach the enemies they name, and only those", () => {
   assert.ok(stats.rewardMultiplier > 1);
   const elites = ({ world }) => world.zone.enemies.filter(({ elite, champion }) => elite && !champion).length;
   assert.equal(elites(begin("crowded-halls")), elites(plain) + 1);
+});
+
+test("hardships give every elite they are paid for, on every floor", () => {
+  const all = ["crowded-halls", "press-of-bodies", "crowned-foes", "guarded-hoard"];
+  for (const wanted of [[], all.slice(0, 1), all.slice(0, 3), all]) {
+    const owned = wanted.reduce((list, id) => [...list, ...pathTo(META_TREE, list, id).map((node) => node.id)], []);
+    for (const floor of [1, 2, 3]) for (const seed of ["a", "b", "c", "d"]) {
+      const session = createSession({ store: createSaveStore({ storage: null }) });
+      session.meta.restore({ unlocks: owned.map((id) => `meta:${id}`), currencies: {} });
+      session.start({ classId: "warden", seed, floor });
+      const { stats, zone } = session.world, led = zone.enemies.filter(({ elite, event }) => elite && !event);
+      assert.equal(led.length, 1 + stats.elites, `${stats.elites} more on floor ${floor}`);
+      assert.ok(led.every(({ affix, name }) => affix && name), "and every one of them is somebody");
+      if (floor === 1) assert.ok(!led.some(({ id }) => id.startsWith("pack-0-")), "never where a run begins");
+    }
+  }
 });
 
 test("the gifts of The Delve are there when a run begins", () => {

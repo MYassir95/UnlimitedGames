@@ -38,8 +38,9 @@ export function canReturn(owned, node) {
   return rest.length < owned.length && connected(rest).size === rest.length;
 }
 
-export function buyNode(meta, node) {
-  if (!isOpen(ownedNodes(meta), node) || !meta.spend("embers", node.cost, "meta-upgrade")) return false;
+export function buyNode(meta, { id }) {
+  const node = byId.get(id);
+  if (!node || !isOpen(ownedNodes(meta), node) || !meta.spend("embers", node.cost, "meta-upgrade")) return false;
   meta.unlock(PREFIX + node.id);
   return true;
 }
@@ -52,7 +53,7 @@ function giveBack(meta, nodes) {
   meta.grant("embers", embers, "meta-return");
   return embers;
 }
-export const returnNode = (meta, node) => canReturn(ownedNodes(meta), node) ? giveBack(meta, [node]) : 0;
+export const returnNode = (meta, { id }) => canReturn(ownedNodes(meta), byId.get(id)) ? giveBack(meta, [byId.get(id)]) : 0;
 export const returnAll = (meta) => giveBack(meta, ownedNodes(meta));
 
 /**

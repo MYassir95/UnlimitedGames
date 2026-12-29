@@ -46,7 +46,7 @@ function outline(kind) {
 /**
  * Any tree of nodes in a window that is dragged and zoomed instead of scrolled. It keeps its view between redraws:
  * call `update(state)` after a purchase. `inspect(node, state)` is called for the node under the pointer or in focus,
- * and with null when there is none; `choose(node, state)` when one is pressed. A web also has `regions`, and `first` says
+ * and with null when there is none; `choose(node, state, again)` when one is pressed. A web also has `regions`, and `first` says
  * which of its nodes suit the player to begin with.
  */
 export function createTreeView({ tree, label, inspect, choose, regions = [], first = () => true }) {
@@ -94,7 +94,7 @@ export function createTreeView({ tree, label, inspect, choose, regions = [], fir
     // In a web a name that many share says little, so it is only shown for the node in question.
     const kind = `${outlineOf(node)} ${web && names.get(node.name) > 1 ? "minor" : ""}`;
     const badge = el("span", { class: "badge", "aria-hidden": "true" });
-    const element = button(node.name, () => { if (moved < 6) press(node); }, { class: `node ${kind}`, key: node.id,
+    const element = button(node.name, ({ detail }) => { if (moved < 6) press(node, detail > 1); }, { class: `node ${kind}`, key: node.id,
       on: { focus: () => { show(node); reveal(node); }, pointerenter: () => { hovered = node; if (!drag) show(node); }, pointerleave: () => { hovered = null; if (!drag) show(focusedNode()); } } },
     el("span", { class: "node-face" }, outline(outlineOf(node)), icon(node), badge), el("span", { class: "node-name" }, node.name));
     nodes.set(node.id, { node, element, badge });
@@ -190,10 +190,11 @@ export function createTreeView({ tree, label, inspect, choose, regions = [], fir
     root.classList.toggle("tracing", steps.size > 0);
     inspect(node, state ?? null);
   }
-  function press(node) { choose(node, states.get(node.id)); }
+  /** `again` marks the second half of a double click, which confirms nothing. */
+  function press(node, again) { choose(node, states.get(node.id), again); }
 
-  function update({ owned, available, currency }) {
-    const way = waysTo(tree, owned);
+  function update({ owned, available, returnable = () => false, places, currency }) {
+    const way = waysTo(tree, owned, places && places.most - places.used);
     states = new Map(tree.map((node) => [node.id, stateOf(tree, owned, node, available, way)]));
     for (const { members, tally } of tallies) tally.textContent = `${members.filter(({ id }) => owned.includes(id)).length} of ${members.length}`;
     for (const { node, element, badge } of nodes.values()) {
@@ -202,7 +203,7 @@ export function createTreeView({ tree, label, inspect, choose, regions = [], fir
       badge.replaceChildren(BADGES[state] ? icon(BADGES[state]) : String(cost));
       const kind = outlineOf(node) === "passive" ? "" : `, ${outlineOf(node)}`;
       element.setAttribute("aria-label", `${node.name}${kind}. ${STATE_WORDS[state]}${state === "owned" ? "" : `, ${cost} ${currency}${cost === 1 ? "" : "s"}`}`);
-      element.setAttribute("aria-disabled", String(state !== "available"));
+      element.setAttribute("aria-disabled", String(state !== "available" && !(state === "owned" && returnable(node))));
     }
     for (const { from, to, path } of edges) {
       path.classList.toggle("owned", owned.includes(from) && owned.includes(to));

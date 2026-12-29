@@ -58,6 +58,15 @@ test("in a web one owned neighbour is enough, and the way is the cheapest that t
   assert.equal(linksOf(tree).length, 4);
 });
 
+test("when places run short, the way shown is one that fits, and the cheapest only when none does", () => {
+  const long = [
+    { id: "a", links: ["b", "wide"], start: true, cost: 1 }, { id: "b", links: ["a", "c"], cost: 1 }, { id: "c", links: ["b", "goal"], cost: 1 },
+    { id: "wide", links: ["a", "goal"], cost: 5 }, { id: "goal", links: ["c", "wide"], cost: 1 },
+  ];
+  const way = (room) => ids(waysTo(long, [], room)("goal"));
+  assert.deepEqual([way(undefined), way(4), way(3), way(2)], [["a", "b", "c", "goal"], ["a", "b", "c", "goal"], ["a", "wide", "goal"], ["a", "b", "c", "goal"]]);
+});
+
 test("every way through the game's web can be bought step by step", () => {
   for (const owned of [[], ["counterstep"], ["raised-shield", "shield-step"]]) {
     const way = waysTo(META_TREE, owned);

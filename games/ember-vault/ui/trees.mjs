@@ -36,9 +36,10 @@ export function createTreeScreens({ session, play = () => {} }) {
       looked = node;
       seen = state;
       drawCard(node, state);
-    }, choose(node, state) {
+    }, choose(node, state, again) {
       if (state.state === "owned" && web && read().returnable(node)) {
         if (pending !== node.id) { pending = node.id; drawCard(node, state); return; }
+        if (again) return;
         pending = null;
         read().giveBack(node);
         refresh();
@@ -100,8 +101,9 @@ export function createTreeScreens({ session, play = () => {} }) {
 
     // Taking a whole web back is a lot to do by accident. The points of one run are not.
     let asked = false;
-    const resetButton = button("Reset all, free", () => {
+    const resetButton = button("Reset all, free", ({ detail }) => {
       if (web && !asked) { askReset(true); return; }
+      if (web && detail > 1) return;
       reset();
       refresh();
       view.focusFirst();
@@ -131,6 +133,8 @@ export function createTreeScreens({ session, play = () => {} }) {
     view.focusFirst();
     root.addEventListener("keydown", (event) => {
       const { key } = event;
+      // A key that is held presses once. Otherwise it would confirm what it has only just asked for.
+      if (event.repeat && (key === "Enter" || key === " ")) event.preventDefault();
       if (key === "+" || key === "=") view.zoom(1.25);
       else if (key === "-") view.zoom(1 / 1.25);
       else if (key === "0") view.fit();
