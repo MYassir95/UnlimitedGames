@@ -11,11 +11,14 @@ import { pathToFileURL } from "node:url";
 import { createEventBus } from "../../../template/src/core/event-bus.js";
 import { createRng } from "../../../template/src/procgen/index.js";
 import { createMetaProgression } from "../../../template/src/rpg/index.js";
-import { BOSSES, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE } from "../data.mjs";
+import { BOSSES, BUILD_LIMIT, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE } from "../data.mjs";
+import { describeWhole } from "../describe.mjs";
 import { ECONOMY } from "../loot-data.mjs";
+import { isWhole } from "../permanent.mjs";
 import { canBuyNode, runTreeFor, suitsBuild } from "../rules.mjs";
 import { buildFor } from "../sim/build.mjs";
 import { priceOf } from "../sim/offers.mjs";
+import { webEntry } from "../sim/web.mjs";
 import { createWorld, STEP } from "../sim/world.mjs";
 import { worldAt } from "../zone.mjs";
 
@@ -25,23 +28,51 @@ import { worldAt } from "../zone.mjs";
  * events of a run are one of each kind.
  */
 const ENEMIES = [22, 32, 49], POINTS = [4, 6, 9], EVENTS = [1, 3, 5], SHRINES = [1, 1, 2];
-export const HARDSHIPS = META_TREE.filter(({ kind }) => kind === "hardship").map(({ id }) => id);
-const VETERAN = META_TREE.map(({ id }) => id).filter((id) => !HARDSHIPS.includes(id));
+const EASY = META_TREE.filter(({ kind }) => kind !== "hardship"), byId = new Map(META_TREE.map((node) => [node.id, node]));
 
 const find = (table, id) => table.find((entry) => entry.id === id);
 const sum = (list) => list.reduce((total, value) => total + value, 0);
+const nodesOf = ({ meta }) => meta.map((id) => byId.get(id));
+
+/**
+ * A full web without hardships, bought for a purpose. `worth` gives each effect its value. Again and again it takes the
+ * way that brings the most for the places it needs, until none is left.
+ */
+export function weave(worth) {
+  const value = ({ effects }) => sum(Object.entries(effects).map(([key, amount]) => amount * (worth[key] ?? 0)));
+  const owned = new Set();
+  for (let places = BUILD_LIMIT; places;) {
+    const ways = new Map(EASY.filter(({ id, start, links }) => !owned.has(id) && (start || links.some((next) => owned.has(next)))).map((node) => [node.id, [node]]));
+    for (const [id, way] of ways) if (way.length < places) {
+      for (const next of byId.get(id).links.map((other) => byId.get(other))) if (next.kind !== "hardship" && !owned.has(next.id) && !ways.has(next.id)) ways.set(next.id, [...way, next]);
+    }
+    const gain = (way) => sum(way.map(value)) / way.length, best = [...ways.values()].reduce((a, b) => gain(b) > gain(a) + 1e-12 ? b : a);
+    for (const { id } of best) owned.add(id);
+    places -= best.length;
+  }
+  return [...owned];
+}
+/** What helps someone who stands and trades blows, before any search. */
+const STUBBORN = { health: 1, damage: 9, punish: 40, still: 40, bigGame: 60, lastStand: 30, lastEmber: 20, guardianHeal: 10 };
+const PURPOSES = ["health", "damage", "range", "speed", "punish", "riposte", "riposteHeal", "momentum", "momentumStacks", "bigGame", "opener", "execute", "lastStand",
+  "goldDamage", "lastEmber", "killHeal", "zoneHeal", "startPoints", "xpGain", "startGold", "startItem", "moving", "flank"];
+/** About one point of health each, so that a random purpose is not decided by its units. */
+const SCALE = { damage: 9, range: 20, speed: 20, punish: 60, riposte: 30, riposteHeal: 10, momentum: 200, momentumStacks: 5, bigGame: 80, opener: 20, execute: 50, lastStand: 50,
+  goldDamage: 4000, lastEmber: 40, killHeal: 10, zoneHeal: 60, startPoints: 15, xpGain: 60, startGold: 1, startItem: 20, moving: 60, flank: 30 };
 
 function grants({ relic, meta }) {
-  const starts = [...meta.map((id) => find(META_TREE, id)), ...(relic ? [find(RELICS, relic)] : [])].map(({ start = {} }) => start);
+  const starts = [webEntry(nodesOf({ meta })), ...(relic ? [find(RELICS, relic)] : [])].map(({ start = {} }) => start);
   return { gold: sum(starts.map(({ gold = 0 }) => gold)), points: sum(starts.map(({ points = 0 }) => points)), item: starts.some(({ item }) => item) };
 }
 
 export function limitsFor(build, floor) {
   const start = grants(build), { gold } = ECONOMY;
-  const stash = Math.max(0, ...build.meta.map((id) => find(META_TREE, id).stash?.limit ?? 0));
+  const stash = webEntry(nodesOf(build)).stash?.limit ?? 0;
   const earned = ENEMIES.slice(0, floor).map((count, i) => (count - 1) * gold.enemy + gold.elite + (i < floor - 1 ? gold.boss : 0));
   const { oaths = [] } = build, shrines = Math.max(oaths.length, floor > 1 ? 1 : 0), champions = floor > 1 ? 1 : 0;
-  return { points: POINTS[floor - 1] + start.points + sum(oaths.map((id) => find(OATHS, id).boon.grant?.points ?? 0)),
+  // Levels grow with a little less than the root of the experience.
+  const learned = Math.round((POINTS[floor - 1] + 1) * ((1 + (webEntry(nodesOf(build)).effects.xpGain ?? 0)) ** 0.48 - 1));
+  return { points: POINTS[floor - 1] + learned + start.points + sum(oaths.map((id) => find(OATHS, id).boon.grant?.points ?? 0)),
     free: floor * 2 + EVENTS[floor - 1] - shrines + (start.item ? 1 : 0), gold: start.gold + stash + sum(earned) + champions * (gold.elite - gold.enemy) };
 }
 
@@ -63,20 +94,20 @@ const nodesFit = ({ classId, nodes }) => {
   }
   return true;
 };
-export const isLegal = (build, floor) => new Set(build.items).size === build.items.length && nodesFit(build)
+export const isLegal = (build, floor) => isWhole(nodesOf(build)) && new Set(build.items).size === build.items.length && nodesFit(build)
   && (build.oaths ?? []).length <= SHRINES[floor - 1] && new Set(build.oaths).size === (build.oaths ?? []).length
   && build.nodes.length <= limitsFor(build, floor).points && goldLeft(build, floor) >= 0
   && build.items.every((id) => suitsBuild(find(ITEMS, id), { classId: build.classId, entries: [{ triggers: [{ status: { kind: find(ITEMS, id).needs === "held" ? "root" : "burn" } }] }] }));
 
 /** An open, sealed arena with the guardian three metres away. */
-export function arena(build, floor) {
+export function arena(build, floor, opening = 1) {
   const bus = createEventBus(), definition = BOSSES[floor - 1], center = { x: 8, y: 8 }, at = worldAt(center);
   const meta = createMetaProgression(bus, { unlocks: build.meta.map((id) => `meta:${id}`) });
   const player = { x: at.x, z: at.z + 3, hp: 1, level: 1, xp: 0, points: 0, items: build.items, nodes: build.nodes, oaths: build.oaths, gold: goldLeft(build, floor), focus: 100 };
   const data = { classId: build.classId, subclass: build.subclass, relic: build.relic, player };
   const effects = buildFor(data, meta), strength = effects.stats.enemyMultiplier;
   const boss = { id: definition.id, kind: definition.id, ...at, hp: definition.health * strength, maxHp: definition.health * strength,
-    damage: definition.damage * strength, speed: definition.speed, xp: 0, timer: 1, boss: true };
+    damage: definition.damage * strength, speed: definition.speed, xp: 0, timer: opening, boss: true };
   data.zone = { enemies: [], boss, explored: [], arenaLocked: true, bossDefeated: false };
   const zone = { width: 17, height: 17, tileSize: 2, layers: [{ name: "terrain", data: Array(289).fill(1) }], arena: { center, radius: 6 }, floor };
   player.hp = effects.stats.health;
@@ -90,8 +121,8 @@ const SLOTS = ["ultimate", "skill2", "skill1"];
  * Fights until someone falls. `answers(n)` says whether the nth blow is dodged. Nothing else avoids damage. `health` is
  * the share left before the last blow, since what a kill heals says nothing about how close the fight was.
  */
-export function fight(build, floor, { answers = () => false, seconds = 240 } = {}) {
-  const world = arena(build, floor), { hero, zone: { boss } } = world;
+export function fight(build, floor, { answers = () => false, seconds = 240, opening } = {}) {
+  const world = arena(build, floor, opening), { hero, zone: { boss } } = world;
   let blows = 0, warned = false, left = hero.hp;
   for (let i = 0; i < seconds / STEP && hero.hp > 0 && boss.hp > 0; i++) {
     const attack = world.enemyAttacks.get(boss.id), due = attack?.windup > 0 && attack.windup < 0.16;
@@ -108,23 +139,35 @@ export function fight(build, floor, { answers = () => false, seconds = 240 } = {
 /** One blow in `nth` is dodged. Which one is luck, so a build is tried with each. */
 export const careless = (nth) => Array.from({ length: nth }, (_, first) => (blow) => blow % nth === first);
 
-/** Above 1 is a win by trading blows, the more the healthier. Several ways to answer them give the average. */
+/** Seconds before the guardian first moves. A fight is exact, so a build could win one by the luck of its rhythm. */
+const OPENINGS = [0.6, 1, 1.4];
+/**
+ * Above 1 is a win by trading blows, the more the healthier: the average of several fights, each opened a little
+ * differently and, with a list of ways to answer, each fought another way.
+ */
 export function tradeScore(build, floor, answers) {
-  const ways = [answers].flat(), scores = ways.map((way) => {
-    const { won, dealt, health } = fight(build, floor, { answers: way });
+  const ways = [answers].flat(), scores = OPENINGS.map((opening, i) => {
+    const { won, dealt, health } = fight(build, floor, { answers: ways[i % ways.length], opening });
     return won ? 1 + health : dealt;
   });
-  return sum(scores) / ways.length;
+  return sum(scores) / scores.length;
 }
 
 /** A new player's character: nothing found, chosen or bought. */
 export const plain = (classId) => ({ classId, subclass: false, relic: "", meta: [], nodes: [], items: [], oaths: [] });
-export const veteran = (classId) => ({ ...plain(classId), subclass: true, meta: VETERAN });
+/** Someone who has filled the web, for a purpose: see `weave`. */
+export const veteran = (classId, purpose = STUBBORN) => ({ ...plain(classId), subclass: true, purpose, meta: weave(purpose) });
+/** Two digits of each value are enough to buy the same web again, and short enough to write down. */
+const anyPurpose = (rng) => Object.fromEntries(PURPOSES.map((key) => [key, Number(((SCALE[key] ?? 1) * rng.next() ** 3).toPrecision(2))]));
 
 function change(build, floor, rng) {
   const next = structuredClone(build), tree = runTreeFor(build.classId, true);
   const roll = rng.next();
-  if (roll < 0.08) next.oaths = rng.shuffle(OATHS).slice(0, rng.int(0, SHRINES[floor - 1])).map(({ id }) => id);
+  if (rng.chance(0.15)) {
+    next.purpose = anyPurpose(rng);
+    next.meta = weave(next.purpose);
+  }
+  else if (roll < 0.08) next.oaths = rng.shuffle(OATHS).slice(0, rng.int(0, SHRINES[floor - 1])).map(({ id }) => id);
   else if (roll < 0.18) next.relic = rng.pick(["", ...RELICS.map(({ id }) => id)]);
   else if (roll < 0.55) {
     if (next.nodes.length && rng.chance(0.6)) next.nodes.splice(rng.int(0, next.nodes.length - 1), 1);
@@ -160,7 +203,7 @@ export function summary({ score, build }, floor) {
   const world = arena(build, floor), names = (table, ids) => ids.map((id) => find(table, id).name).join(", ") || "none";
   const { health, damage } = world.stats;
   return `${score.toFixed(2)}  ${build.classId} floor ${floor}: ${health} health, ${damage} damage, ${world.hero.gold} gold\n`
-    + `      ${names(ITEMS, build.items)}\n      ${names(RUN_TREE, build.nodes)} | ${build.relic || "no relic"} | ${names(OATHS, build.oaths ?? [])}`;
+    + `      ${names(ITEMS, build.items)}\n      ${names(RUN_TREE, build.nodes)} | ${build.relic || "no relic"} | ${names(OATHS, build.oaths ?? [])}\n      ${describeWhole(webEntry(nodesOf(build))).join(" ")}`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

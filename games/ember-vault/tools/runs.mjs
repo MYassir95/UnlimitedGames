@@ -12,22 +12,25 @@ import { pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createRng } from "../../../template/src/procgen/index.js";
 import { insideArea } from "../attacks.mjs";
-import { BOSSES, CLASSES, META_TREE } from "../data.mjs";
+import { BOSSES, CLASSES } from "../data.mjs";
 import { createSession } from "../session.mjs";
 import { STEP } from "../sim/world.mjs";
 import { worldAt } from "../zone.mjs";
+import { weave } from "./builds.mjs";
 
 /** Seconds before a blow at which it is dodged, and after which a run counts as stuck. */
 const READS = 0.14, STUCK = 60 * 45;
 /** The share of health from which a sealed chest is worth the fight. */
 const BRAVE = 0.5;
+/** What someone who dodges would buy between runs, and the prices they would not pay. */
+const ATTENTIVE = { riposte: 20, punish: 40, riposteHeal: 5, health: 1, damage: 6, killHeal: 6, zoneHeal: 60, startPoints: 10, xpGain: 20, noHeal: -99, healCap: -99, damageTaken: -99, offTempo: 40 };
 const SLOTS = ["ultimate", "skill2", "skill1"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function playRun({ classId, seed, care, veteran = false, softened = false }) {
   const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map();
   session.meta.unlock("floor:3");
-  if (veteran) for (const { id, kind } of META_TREE) if (kind !== "hardship") session.meta.unlock(`meta:${id}`);
+  if (veteran) for (const id of weave(ATTENTIVE)) session.meta.unlock(`meta:${id}`);
   session.soften(softened);
   let last = null;
   bus.on("vault:zone:entered", () => floors.push({ lost: {}, seconds: 0 }));

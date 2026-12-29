@@ -12,7 +12,7 @@ function measure(id, floor, skills, dodge) {
     zone.bossDefeated = true;
     zone.boss.hp = 0;
     for (let i = 0; i < 5; i++) {
-      world.join(createEnemy({ id: String(i), kind: "husk", level: 1, multiplier: 1,
+      world.join(createEnemy({ id: String(i), kind: "husk", level: 1,
         point: { x: hero.x + (i - 2) * 0.9, z: hero.z - 5 - (i % 2) } }));
     }
   }
