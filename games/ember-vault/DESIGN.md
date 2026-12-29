@@ -25,14 +25,15 @@ shadows and torchlight; heroes and enemies are skinned, animated models.
   run tree can be reset for free. Treasure and elites offer one of three items and
   the shop sells three. Items last only for the run and belong to families that
   combine with each other, with passives and with classes.
-- Spend persistent embers between runs on a separate tree: rewards for dodging, ways to
-  start a run, new items to find, and hardships that strengthen enemies or thin out
-  offers for more embers. Purchases are permanent.
+- Spend persistent embers between runs on a separate, much larger web: rewards for dodging and
+  blocking, ways to start a run, new items to find, and hardships that strengthen enemies or thin out
+  offers for more embers. It holds 40 nodes besides hardships, and gives any of them back for its price.
 - Defeating a milestone guardian unlocks an item for subsequent runs and a
   subclass for the selected class. Eight relics, each earned by a different deed,
   change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
+  Leaving a fight mends no shield, ends no pause after a blow and readies no skill.
   A run that cannot be opened moves to the slot `roguelike:set-aside`, so it never keeps
   the player out of the game. Permanent progress is read apart from it.
   Death and victory end the run permanently.
@@ -298,6 +299,9 @@ lie over the canvas, and the title and the preparation stand in the scene itself
   urgent comes first, one at a time and never two in a row. What has been told is kept in `preferences.lessons`.
   Explain a new rule of combat this way and not with a message. Hints can be switched off in the settings, and
   switching them on again starts them over.
+- `tree-view.mjs` draws both trees from data. A tree has `requires` and stands on a grid; a web has `links` and its own
+  places. A web has hundreds of nodes, so nothing in it is filtered or animated, and once a zoom rests its drawing gets a
+  layer that a drag only moves.
 - A tall tree spreads sideways, and its names keep their size on the screen however small the nodes get.
 - The HUD runs every step. Write through `textOf`, `variableOf` or `attributeOf`, move bars with
   transforms and never read layout there: when nothing changes, a frame must cost none.
@@ -306,22 +310,22 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 
 ### Loot and builds
 
-`loot-data.mjs` holds items and relics, `progression-data.mjs` both trees, and both files
-explain their fields at the top. `buildFor` in `sim/build.mjs` gathers everything owned
+`loot-data.mjs` holds items and relics, `progression-data.mjs` the run tree and `web-data.mjs` the permanent
+web, and all three explain their fields at the top. `buildFor` in `sim/build.mjs` gathers everything owned
 into `build.entries`, and the simulation reads only that list.
 
 **Triggers** answer a moment (`on`) with an action (`do`).
 
 | Field | Meaning |
 | --- | --- |
-| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone) |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `answer` (the first hit after an evade, if it comes `within` so many seconds) |
 | `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
 | `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
 | `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
 | `do: "area"` | `kind`, `radius`, `share`, a burst after `delay` or ticks every `interval` for `duration`, `statuses`, or `at: "burning"` for one on each burning enemy |
 | `do: "shards"` | `count` shots of `share` damage and `range`, at the nearest enemies or `around`. `like: "shot"` flies like the ranger's arrows |
 | `do: "empower"`, `"ward"`, `"shell"` | The next hit deals `damage` more within `duration`. A ward absorbs `share` of full health. A shell lets the next blow cost `gold` instead |
-| `do: "heal"`, `"focus"`, `"gold"`, `"cooldowns"`, `"refresh"` | `amount`, or `seconds` off every skill, or the dodge ready at once |
+| `do: "heal"`, `"focus"`, `"gold"`, `"cooldowns"`, `"refresh"` | `amount` (a heal may take a `share` of full health instead), or `seconds` off every skill, or the dodge ready at once |
 
 `share` is always a fraction of the hero's damage. An effect can set off others only
 `CHAIN_LIMIT` (3) deep: its damage carries a `depth`, fires no `hit` trigger, and its kills stop
@@ -330,16 +334,21 @@ answering at the limit. One roll counts as one evade, however many ticks it avoi
 **Bonuses** (`sim/bonuses.mjs`) add damage while a condition holds. They add up, never multiply, and
 stop at `MAX_BONUS`. A blow that costs the hero health silences all of them for `SHAKEN` (2 s).
 `lastStand` turns a killing blow aside, for gold if it asks for it, and only soon after an
-evade if it says `within`.
+evade if it says `within`. One that is `perRun` is kept for when nothing else helps. A drawback, such as less
+damage while standing still, counts even while the bonuses are silent.
+
+**Healing** always goes through `world.heal`, because a build can close it (`noHeal`) or close it above a share
+of full health (`healCap`). A build that changes full health leaves the hero the same share of it.
 
 **Dodging stays necessary** by design: what helps a hero who stands still is small, and what
 helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
-deals 91% of a guardian's health before it falls; a plain character deals 11% to 50%.
+deals 98% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
+build tries three slightly different openings and gets the average.
 With `--dodge=3` it answers one blow in three instead, to show how careless a build lets a player be. Which
 one is luck, so a build is tried with each and gets the average. Wards, shells and heals are sized so
-that even the best build then loses more than a third of its health to the last guardian.
+that even the best build then loses more than a quarter of its health to the last guardian.
 `balance.test.mjs` repeats short searches from the best ones, and checks that a plain character
 who dodges defeats all three guardians. Run the tool after changing items, passives, class
 numbers, skills or guardians, and put stronger finds into that test.
@@ -362,6 +371,24 @@ move) and the class branch grows up. Only one node of each `exclusive` group can
 burning, splitting or slowing blows, and `oath` one keystone. Rows -2 to -4 with x of 2 or more on
 either side are free for nodes that alter skills.
 
+**The permanent web.** `web-data.mjs` lists seven regions as data, `web-layout.mjs` places their nodes, and
+`permanent.mjs` holds the rules of buying and giving back. A node is open once a neighbour is owned; a `start`
+needs none. Nothing can be given back while it holds up another node.
+
+- `sim/web.mjs` first adds up the effects of everything owned and then folds the sums into one entry with ordinary
+  `triggers`, `bonuses` and stats. Eleven small answers to a dodge are therefore one strong answer, the simulation has no
+  second set of rules, and `describe.mjs` can put the whole web into a few sentences. A new effect needs a line there,
+  words in `describe.mjs`, and a mark in `WEB_SHAPES` (`ui/icons.mjs`).
+- A hardship names what it changes: `enemyHealth`, `enemyDamage`, `enemySpeed`, `guardianPower` or `elites`.
+  `enemyPower` in `sim/enemies.mjs` turns them into numbers for everything that spawns.
+- Raw strength stays small, and holding the shield up never gets better. What pays is dodging, answering, placing and
+  timing. `web.test.mjs` guards this, and that the web can be read: nothing overlaps and no link crosses another.
+- During a run nothing changes hands. Between runs `settle` turns what has lost its place into its price: upgrades from
+  the old tree (`LEGACY_META_TREE`), nodes cut off by a change to the web, or all of it when it holds too many. So a node
+  can be moved or removed, but never give an old id to something else.
+- `runEmbers` pays 3 for a run seen through, 3 for each floor behind the hero and 3 for each guardian. Hardships multiply
+  only the last two, so falling early on purpose earns nothing more.
+
 **Words.** `describe(entry, { build })` writes every effect text from the data, `TERMS` explains the words
 it uses, and `unlockHint(id)` says how something locked is earned.
 
@@ -370,8 +397,8 @@ counts, in the run for deeds of one run and in the permanent progress for falls.
 
 `node games/ember-vault/tools/runs.mjs` plays whole descents without a screen, for players who read a warned blow
 in time with a given chance (`--care=0.5,0.7,0.9`). It shows who falls where and to what, and finds dead ends and crashes. With
-nothing bought, about 3% win at 0.7, two in five at 0.85 and nine in ten at 0.95. With every upgrade it is one in ten at 0.7
-and seven in ten at 0.85, so upgrades help but reading the blows decides.
+nothing bought, about 7% win at 0.7, a third at 0.85 and more than four in five at 0.95. With a full web that heals and answers
+dodges, and no hardship, it is one in four at 0.7 and three in four at 0.85, so upgrades help but reading the blows decides.
 
 ### The Warden's shield
 

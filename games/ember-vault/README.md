@@ -106,10 +106,14 @@ Existing continuous-zone runs keep their original layout when resumed.
 Each class has a shared branching passive tree plus a class branch and an
 additional subclass keystone once unlocked and selected. Point at a node, or move to
 it, to read what it does; a locked one shows the way there and what it costs in all.
-Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run;
-permanent upgrades ask for a second press and stay. Hardship nodes make runs harder for more
-embers, with current multipliers shown in the permanent tree. Of some passives, only one can be
-learnt at a time, and the tree says which ones a choice shuts out.
+Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run. Of some
+passives, only one can be learnt at a time, and the tree says which ones a choice shuts out.
+
+The permanent tree is one large web of seven regions, bought with embers between runs. Begin at any node
+in the middle and grow outward; press a region's name to go there, and `/` to search all of it. It holds 40
+nodes at once. Hardships take no place, make every run harder and pay more embers. Anything can be given
+back for its full price, so a web can be rebuilt for the next run. The side of the screen adds up what
+everything learned does. Upgrades from the tree before the web come back as embers by themselves.
 
 Items are common, uncommon or rare, and rarer ones turn up more often further down. Most change
 what happens when you strike, kill, dodge, dodge through an attack, stagger an enemy or run low on
