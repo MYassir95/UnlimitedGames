@@ -28,6 +28,7 @@ import { loadFight, saveFight } from "./fight.mjs";
 import { createScreens } from "./screens.mjs";
 import { createTitleScene } from "./title-scene.mjs";
 import { createCombatEffects } from "./effects.mjs";
+import { VIEW, createFraming } from "./framing.mjs";
 import { createGameAudio, readAudioSettings } from "./audio.mjs";
 import { createHud } from "./hud.mjs";
 import { drawMinimap } from "./minimap.mjs";
@@ -66,8 +67,7 @@ const screens = createScreens({ overlay, title: GAME_TITLE, version: GAME_VERSIO
   metaTree, runTree, leaveTree: () => updateHud(),
 } });
 const view = openView();
-/** One fixed angle, in radians, so every fight reads the same way. Only the distance changes, with the wheel. */
-const VIEW = { yaw: 0, pitch: 1.05, distance: 20, nearest: 16, farthest: 24, step: 1 };
+const framing = createFraming();
 const camera = createArpgCamera({ yaw: VIEW.yaw, pitch: VIEW.pitch, distance: VIEW.distance, far: 300, smoothing: 8 });
 const smoothing = createSmoothing();
 const input = createInput(canvas, { getSize: () => view.size });
@@ -452,7 +452,8 @@ scenes.add("run", {
       runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
     }
     enterZone(floor, `${context.state.seed}:${context.state.floor}`);
-    camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z });
+    framing.place(data.zone.arenaLocked);
+    camera.followImmediately({ x: data.player.x, y: 0, z: data.player.z - framing.lower(visualTime) });
     smoothing.snap();
     hud.hidden = false;
     showHint();
@@ -743,7 +744,7 @@ window.addEventListener("blur", () => {
 for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
-  camera.distance = Math.max(VIEW.nearest, Math.min(VIEW.farthest, camera.distance + Math.sign(event.deltaY) * VIEW.step));
+  framing.zoom(Math.sign(event.deltaY));
 }, { passive: false });
 window.addEventListener("keydown", (event) => {
   if (event.code === "Escape" && !event.repeat) {
@@ -1010,10 +1011,11 @@ function update(dt) {
   updateStatus(attributes);
   const moved = Math.hypot(p.x - previousX, p.z - previousZ);
   if (moved) revealMap();
+  framing.seal(data.zone.arenaLocked, visualTime);
   camera.follow({
     x: p.x + (moved ? (p.x - previousX) / moved * 0.5 : 0),
     y: 0,
-    z: p.z + (moved ? (p.z - previousZ) / moved * 0.5 : 0),
+    z: p.z + (moved ? (p.z - previousZ) / moved * 0.5 : 0) - framing.lower(visualTime),
   });
   camera.update(dt);
   updateMinimap();
@@ -1037,6 +1039,7 @@ function render(alpha) {
     boss: run.state?.status === "active" && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
   if (screens.covered) return;
   const sway = preferences.highEffects && shake.trauma > 0 ? 0.15 : 0;
+  camera.distance = framing.distance(drawn.time);
   camera.setTarget({ x: drawn.target.x + shake.offset.x * sway, y: drawn.target.y + shake.offset.y * sway, z: drawn.target.z + shake.offset.z * sway });
   const shots = projectiles.map((shot) => smoothing.projectile(shot, data?.player.hp > 0 ? drawn.alpha : 1));
   const rolled = smoothing.dodge(dodge, drawn.alpha);
