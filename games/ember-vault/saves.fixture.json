@@ -555,5 +555,80 @@
    "subclass": false,
    "relic": ""
   }
+ },
+ "shielded": {
+  "roguelike:run": {
+   "status": "active",
+   "seed": "run:my7y0ej3",
+   "floor": 1,
+   "maxFloors": 3,
+   "data": {
+    "classId": "warden",
+    "subclass": true,
+    "relic": "",
+    "itemPool": ["cinder", "heart", "boots", "coal", "mantle", "longbow", "stride", "bloodstone"],
+    "floorNumber": 1,
+    "player": { "x": 9.6, "z": 40, "hp": 64.03, "level": 3, "xp": 0, "points": 0, "nodes": ["force", "vigor"], "items": ["stride"], "gold": 55 },
+    "zone": {
+     "layoutVersion": 2,
+     "enemies": [
+      { "id": "pack-0-0", "x": 8.19667087974391, "z": 38.87546247458609, "hp": 52.800000000000004, "maxHp": 52.800000000000004, "damage": 9.1, "speed": 1.25, "xp": 20, "timer": 0, "elite": true },
+      { "id": "pack-0-1", "x": 12.21675465215836, "z": 39.76460280762569, "hp": 15, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0, "elite": false },
+      { "id": "pack-0-2", "x": 10, "z": 49.39583333333372, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0, "elite": false, "waypoint": { "x": 10, "z": 48 } },
+      { "id": "pack-1-0", "x": 48, "z": 12, "hp": 52.800000000000004, "maxHp": 52.800000000000004, "damage": 9.1, "speed": 1.25, "xp": 20, "timer": 0.8, "elite": true },
+      { "id": "pack-1-1", "x": 54, "z": 18, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-1-2", "x": 54, "z": 24, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-2-0", "x": 36, "z": 10, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-2-1", "x": 32, "z": 14, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-2-2", "x": 30, "z": 14.020833333333334, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.7833333333333333, "elite": false, "waypoint": { "x": 30, "z": 16 } },
+      { "id": "pack-3-0", "x": 68, "z": 12, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-3-1", "x": 76, "z": 18, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-3-2", "x": 72, "z": 12, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-4-0", "x": 52, "z": 56, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-4-1", "x": 56, "z": 60, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false },
+      { "id": "pack-4-2", "x": 56, "z": 62, "hp": 33, "maxHp": 33, "damage": 7, "speed": 1.25, "xp": 12, "timer": 0.8, "elite": false }
+     ],
+     "boss": { "id": "gatekeeper", "x": 74, "z": 46, "hp": 1100, "maxHp": 1100, "damage": 10, "speed": 1.15, "xp": 30, "timer": 1, "boss": true },
+     "bossDefeated": false,
+     "arenaLocked": false,
+     "explored": [
+      136, 177, 178, 179, 180, 181, 219, 220, 221, 222, 223, 224, 225, 262, 263, 264, 265, 266, 267, 268, 304, 305, 306, 307, 308, 309,
+      310, 311, 312, 348, 349, 350, 351, 352, 353, 354, 391, 392, 393, 394, 395, 396, 397, 435, 436, 437, 438, 439, 480, 1124, 1165, 1166,
+      1167, 1168, 1169, 1207, 1208, 1209, 1210, 1211, 1212, 1213, 1250, 1251, 1252, 1253, 1254, 1255, 1256, 1292, 1293, 1294, 1295, 1296,
+      1297, 1298, 1299, 1300, 1336, 1337, 1338, 1339, 1340, 1341, 1342, 1379, 1380, 1381, 1382, 1383, 1384, 1385, 1423, 1424, 1425, 1426,
+      1427, 1468, 693, 734, 735, 736, 737, 738, 776, 777, 778, 779, 780, 781, 782, 819, 820, 821, 822, 823, 824, 825, 861, 862, 863, 864,
+      865, 866, 867, 868, 869, 905, 906, 907, 908, 909, 910, 911, 948, 949, 950, 951, 952, 953, 954, 992, 993, 994, 995, 996, 1037
+     ],
+     "treasure": { "item": "coal", "claimed": false },
+     "shop": { "item": "cinder", "claimed": false, "restocked": true }
+    },
+    "fight": {
+     "guard": { "points": 50, "raised": false, "elapsed": 0, "timed": false, "parried": false, "wanted": 0, "rearm": 0, "broken": 0, "rest": 0 },
+     "playerAttack": { "cooldown": 0.2833333333333334, "pending": 0.05000000000000002 },
+     "passives": { "riposte": 0, "momentum": 1, "rhythm": 3.6500000000000012, "unfocused": 3.583333333333335 },
+     "projectiles": [],
+     "dodge": { "elapsed": null, "cooldown": 0, "wanted": 0, "dx": 0, "dz": 1 },
+     "enemyAttacks": [
+      ["pack-2-2", { "cooldown": 0.7833333333333333, "attack": null, "area": null, "windup": 0, "recovery": 0, "leap": 0, "last": -1, "animated": false, "opened": 0, "counter": false }],
+      ["pack-0-2", { "cooldown": 0, "attack": null, "area": null, "windup": 0, "recovery": 0, "leap": 0, "last": -1, "animated": false, "opened": 0, "counter": false }],
+      ["pack-0-0", { "cooldown": 0, "attack": "thrust", "area": { "x": 7.104166666666651, "z": 38, "dx": 0.7803601521980421, "dz": 0.6253303389900801 }, "windup": 0, "recovery": 0.533333333333332, "leap": 0, "last": 1, "animated": true, "opened": 0, "counter": false }],
+      ["pack-0-1", { "cooldown": 0, "attack": "lunge", "area": { "x": 8.6, "z": 40, "dx": 1, "dz": 0 }, "windup": 0, "recovery": 0.39999999999999886, "leap": 0, "last": 0, "animated": true, "opened": 0, "counter": false }]
+     ]
+    }
+   },
+   "metaReward": 0
+  },
+  "roguelike:meta": {
+   "unlocks": [
+    "floor:3", "subclass:warden", "meta:old-lessons", "meta:delve-path-1", "meta:delve-path-3", "meta:coin-1", "meta:coin-2",
+    "meta:deep-stock", "meta:raised-shield", "meta:shield-path-1", "meta:shield-path-3", "meta:breaker-1", "meta:breaker-2",
+    "meta:shatter-guard", "meta:counterstep", "meta:duel-path-1", "meta:duel-path-2", "meta:patience-1", "meta:patience-5",
+    "meta:patience-4", "meta:duel-bridge-1", "meta:rhythm-1", "meta:rhythm-2", "meta:unbroken-rhythm", "meta:coin-3",
+    "meta:crowded-halls", "meta:kept-flame", "meta:hearth-path-1", "meta:hearth-path-2", "meta:warmth-1", "meta:warmth-5",
+    "meta:warmth-4", "meta:hearth-bridge-1", "meta:breath-1", "meta:breath-2", "meta:breath-3", "meta:breath-4", "meta:last-ember"
+   ],
+   "currencies": { "embers": 31 }
+  },
+  "preferences": { "classId": "warden", "subclass": true, "relic": "" }
  }
 }

@@ -8,7 +8,8 @@ import { createSession } from "./session.mjs";
 import { worldAt } from "./zone.mjs";
 import { STEP } from "./sim/world.mjs";
 
-/** Written by the game as it was before offers, relics and today's items: see the slots in each. */
+/** Written by older versions of the game. "shielded" comes from v0.8.0, in the middle of a fight. The others
+ * come from before there were offers, relics and today's items. */
 const SAVES = JSON.parse(readFileSync(new URL("./saves.fixture.json", import.meta.url)));
 
 function open(slots) {
@@ -82,6 +83,34 @@ test("a veteran's purchases, relic, subclass and passives all still count", () =
   assert.deepEqual(session.world.hero.nodes, []);
   const { owned } = session.metaTree();
   assert.ok(owned.every((id) => META_TREE.some((node) => node.id === id)));
+});
+
+test("a run from v0.8.0 keeps its permanent web, its shield and what lay on the floor", () => {
+  const { session, store } = open(SAVES.shielded);
+  const { data } = SAVES.shielded["roguelike:run"], meta = SAVES.shielded["roguelike:meta"], { world } = session;
+  assert.equal(session.active, true);
+  // Every purchase is still there at the price it had, so nothing is paid back.
+  const bought = meta.unlocks.filter((id) => id.startsWith("meta:")).map((id) => id.slice(5));
+  const web = session.metaTree();
+  assert.deepEqual(new Set(web.owned), new Set(bought));
+  assert.equal(web.returned ?? 0, 0);
+  assert.equal(session.meta.getCurrency("embers"), meta.currencies.embers);
+  assert.deepEqual(world.build.sources.meta.map(({ id }) => id), ["web"]);
+  assert.ok(world.hero.hp > 0 && world.hero.hp <= world.stats.health);
+  assert.deepEqual([world.hero.level, world.hero.gold, world.hero.nodes, world.hero.items], [data.player.level, data.player.gold, data.player.nodes, data.player.items]);
+  assert.equal(world.shield.points, data.fight.guard.points);
+  assert.equal(world.shield.broken, 0);
+  assert.deepEqual(world.enemies.map(({ id, hp }) => [id, hp]).slice(0, -1), data.zone.enemies.map(({ id, hp }) => [id, hp]));
+  standAt(session, "treasure");
+  assert.deepEqual(session.offers().map(({ id, choices }) => [id, choices.map((choice) => choice.id)]), [["treasure", ["coal"]]]);
+  // This shop had been restocked once already. Its second item cost more than the first.
+  standAt(session, "shop");
+  assert.deepEqual(session.offers()[0].choices.map(({ id, price }) => [id, price]), [["cinder", 20]]);
+  assert.equal(session.takeOffer("shop", "cinder"), true);
+  assert.equal(session.world.hero.gold, data.player.gold - 20);
+  Object.assign(session.world.hero, { x: data.player.x, z: data.player.z });
+  for (let i = 0; i < 60; i++) session.update(STEP, { block: true });
+  assert.equal(store.load("roguelike:run").status, "active");
 });
 
 test("a finished run and its permanent progress load without starting anything", () => {
