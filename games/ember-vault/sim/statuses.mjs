@@ -111,6 +111,22 @@ export function createStatuses(world, definitions = STATUSES) {
 
   return {
     active, buildup, apply, get, clear, update,
+    save: () => ({ active: [...active.values()].flatMap((group) => [...group.values()]), buildup: [...buildup].map(([id, power]) => ({ id, power, at: lastHeavy.get(id) })) }),
+    /** Goes on with what was saved, without announcing any of it again. Anything unknown or unsound is left out. */
+    load(saved) {
+      const alive = (id) => world.actors.get(id)?.hp > 0, sound = (entry, ...keys) => keys.every((key) => Number.isFinite(entry[key]));
+      for (const status of Array.isArray(saved?.active) ? saved.active : []) {
+        if (!alive(status?.targetId) || !definitions[status.kind] || !sound(status, "remaining")) continue;
+        if (definitions[status.kind].interval && !sound(status, "damage", "interval", "untilTick")) continue;
+        if (!active.has(status.targetId)) active.set(status.targetId, new Map());
+        active.get(status.targetId).set(status.kind, status);
+      }
+      for (const { id, power, at } of Array.isArray(saved?.buildup) ? saved.buildup : []) {
+        if (!alive(id) || !sound({ power, at }, "power", "at")) continue;
+        buildup.set(id, power);
+        lastHeavy.set(id, at);
+      }
+    },
     struck(id) {
       for (const status of active.get(id)?.values() ?? []) definitions[status.kind].struck?.(world, status);
     },

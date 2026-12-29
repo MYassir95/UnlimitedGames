@@ -14,7 +14,8 @@ import { buildFor, metaEntries } from "./sim/build.mjs";
 import { enemyPower } from "./sim/enemies.mjs";
 import { createOffer } from "./sim/offers.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
-import { createWorld, fightOf } from "./sim/world.mjs";
+import { saveFight } from "./sim/fight.mjs";
+import { createWorld } from "./sim/world.mjs";
 
 /** How near the hero must stand to an offer, in metres. */
 const REACH = 3;
@@ -40,7 +41,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
   const preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
   const scenes = createSceneManager();
-  let run = makeRun(), state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false;
+  let run = makeRun(), state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false, paid = null;
   const active = () => state?.status === "active";
   const maxFloors = () => meta.isUnlocked("floor:3") ? 3 : 2;
   const portal = () => active() && canUsePortal(world.zone, world.hero, world.floor);
@@ -53,8 +54,12 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       maxFloors: limit, metaCurrency: "embers", metaRewardPerFloor: 0 });
   }
 
+  /**
+   * A run is paid for in one write and ended in the next. Should the second fail, `paid` still tells which run it was, so
+   * opening it again cannot pay it twice. Ending the run writes the progress once more, without it.
+   */
   function saveMeta() {
-    store.save("roguelike:meta", meta.serialize());
+    store.save("roguelike:meta", { ...meta.serialize(), ...(paid && { paid }) });
     store.save("preferences", preferences);
     bus.emit("vault:saved");
   }
@@ -70,7 +75,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (!active()) return;
     world.hero.level = world.runtime.progression.level;
     world.hero.xp = world.runtime.progression.xp;
-    world.data.fight = fightOf(world);
+    world.data.fight = saveFight(world);
     run.checkpoint(world.data);
     bus.emit("vault:saved");
   }
@@ -129,6 +134,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], oaths: [], gold: 0 },
       zone: null,
     };
+    paid = null;
     outfit(data, seed);
     saveMeta();
     data.player.hp = buildFor(data, meta).stats.health;
@@ -145,16 +151,20 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     data.deeds ??= { evades: 0 };
     kills = [];
     // Behind a portal the hero has caught their breath.
-    if (data.floorNumber !== floor) delete data.fight;
+    const resumed = data.floorNumber === floor;
+    if (!resumed) delete data.fight;
     const build = buildFor(data, meta);
     const legacy = prepareZone(data, context.floor, build,
       createRng(`${seed}:${floor}:contents`), `${seed}:floor:${floor}`);
     message = legacy ? "Your old run was restored at the zone entrance." : "Find the guardian's arena.";
     world?.dispose();
+    world = null;
     world = createWorld({ data, floor: context.floor, build, bus, rng: createRng(`${seed}:${floor}:combat`) });
     saveTimer = 0;
+    bus.emit("vault:zone:entered", { floor: context.floor, seed: `${seed}:${floor}`, resumed });
+    // Whoever draws them has just cleared the picture.
+    for (const area of world.areas) bus.emit("vault:area:created", { ...area });
     checkpoint();
-    bus.emit("vault:zone:entered", { floor: context.floor, seed: `${seed}:${floor}` });
   } });
   for (const name of ["gameOver", "victory"]) scenes.add(name, { enter(context) {
     state = context.state;
@@ -227,6 +237,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   function finish(victory) {
     world.enemyAttacks.clear();
+    paid = state.seed;
     meta.grant("embers", earnings(), victory ? "victory" : "death");
     unlock("completion", {});
     if (victory) unlock("victory", {});
@@ -236,6 +247,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     settleUp();
     if (victory) run.advanceFloor();
     else run.die({ reason: "defeated" });
+    paid = null;
   }
 
   const earnings = (abandoned = false) => runEmbers({ floor: state.floor, guardians: state.floor - (world.zone.bossDefeated ? 0 : 1),
@@ -247,10 +259,12 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   function abandon() {
     if (!active()) return false;
     world.enemyAttacks.clear();
+    paid = state.seed;
     const embers = earnings(true);
     if (embers) meta.grant("embers", embers, "death");
     settleUp();
     run.die({ reason: "abandoned" });
+    paid = null;
     return true;
   }
 
@@ -367,8 +381,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     firstFloor = 1;
     setAside = false;
     // Read on its own, so that a fault in the permanent progress is never blamed on the run.
-    const progress = store.load("roguelike:meta");
+    const progress = store.load("roguelike:meta"), last = store.load("roguelike:run");
     if (progress) meta.restore(progress);
+    if (progress?.paid && last?.status === "active" && last.seed === progress.paid) store.remove("roguelike:run");
     try {
       const restored = run.restore();
       // A run under way still counts on the tree it began with.
@@ -379,6 +394,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       store.save("roguelike:set-aside", store.load("roguelike:run"));
       store.remove("roguelike:run");
       run = makeRun();
+      world?.dispose();
       state = world = null;
       setAside = true;
       return null;

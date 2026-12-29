@@ -50,7 +50,7 @@ export function frameFight(hero, foes) {
  * itself, for players who asked their system for less motion.
  */
 export function createDirector({ camera, bus, still = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false }) {
-  let zoom = 1, back = 0, scene = null, clock = 0, kick = { x: 0, z: 0, vx: 0, vz: 0 }, held = null, veiled = false;
+  let zoom = 1, back = 0, scene = null, clock = 0, kick = { x: 0, z: 0, vx: 0, vz: 0 }, held = null, veiled = false, wait = 0;
 
   /** 0 at the game's own framing and 1 at the staged one. */
   function share() {
@@ -67,6 +67,7 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
   }
 
   function end() {
+    wait = 0;
     veil(false);
     if (!scene) return;
     scene = null;
@@ -80,11 +81,14 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
     get clock() { return clock; },
     /** The game runs at this share of its speed. While the camera glides back it is already play again. */
     get pace() {
+      if (wait > 0) return 0;
       if (!scene) return 1;
       const { pace, arrive, stay, cut } = SCENES[scene.name];
       return cut || clock < arrive + stay ? pace : 1;
     },
     get offset() { return kick; },
+    /** Holds the game for some seconds, whatever is pressed. Whoever comes back to a fight sees first what is coming. */
+    hold(seconds) { wait = seconds; },
     /** A new place is seen from further off for a moment, and the camera comes down to the hero. */
     arrive() { back = still() ? 0 : ARRIVAL; },
     zoom(metres) { zoom = clamp(zoom + metres / PLAY_VIEW.distance, ZOOM.from, ZOOM.to); },
@@ -123,6 +127,7 @@ export function createDirector({ camera, bus, still = () => globalThis.matchMedi
     update(dt, { hero, aim, moved, foes }) {
       const before = share(), cuts = Boolean(SCENES[scene?.name]?.cut);
       clock += dt;
+      wait = Math.max(0, wait - dt);
       if (cuts) veil(clock < SCENES[scene.name].arrive || clock >= SCENES[scene.name].arrive + SCENES[scene.name].stay);
       if (scene && share() === 0 && clock > SCENES[scene.name].arrive) end();
       for (const [at, speed] of [["x", "vx"], ["z", "vz"]]) {

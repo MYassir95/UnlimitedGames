@@ -52,7 +52,7 @@ The game should hold up next to the best action RPGs, in motion and at full size
   change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.
-  Leaving a fight mends no shield, ends no pause after a blow and readies no skill.
+  Leaving a fight changes nothing in it: it goes on at the same blow, after a moment to look.
   A run that cannot be opened moves to the slot `roguelike:set-aside`, so it never keeps
   the player out of the game. Permanent progress is read apart from it.
   Death and victory end the run permanently.
@@ -117,19 +117,26 @@ from `sim/build.mjs`. The optional world arguments `kinds`, `behaviours`,
 `floorForRun` in `session.mjs` pins the restored layout, treating a missing
 version on a saved zone as 1. New floors use the generator default.
 `sim/zone-state.mjs` migrates rooms, recovers missing kinds with `enemyKind()`
-and checks saved positions. Only `data` goes into the run checkpoint. Focus,
-enemy kinds and the old enemy cooldown field `timer` persist. Paths, waypoints,
-wind-ups, casts, skill cooldowns, status timers, stagger meters, trigger cooldowns,
-wards, shells, prepared hits, shots and areas belong to the current world and disappear on
-reload or zone change. A zone's offers (`zone.offers`), the uses spent of anything limited
-per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with it.
+and checks saved positions. Only `data` goes into the run checkpoint.
+
+`sim/fight.mjs` writes the fight into `data.fight` with each checkpoint and reads it back into a new world, so
+leaving never helps: the clock, enemy attacks, shots, areas, statuses, stagger meters, cooldowns, wards, the guard and
+the pauses of triggers all go on. Only what the player's hands were doing is lost: a path, a swing, a cast and the
+dash of a skill. Whatever gains a clock belongs in there, and `sim/fight.test.mjs` compares a fight left every seventh frame
+with one that was never left. What makes no sense in a save is left out. A new zone starts without a fight. "Continue descent"
+holds a fight for 0.8 seconds (`director.hold`), so nobody is struck before they can see what is coming.
+
+A run is paid for in one write and ended in the next. In between, `paid` in the permanent progress names its seed, so a
+run that is opened again after the second write failed cannot pay twice. A zone's offers (`zone.offers`), the
+uses spent of anything limited per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with it.
 
 ### Content extension points
 
 - `sim/zone-state.mjs` gives a pack member its `kind` when spawning it.
   `ENEMY_ATTACKS[kind]` in `attacks.mjs` supplies `{ behaviour, rest, attacks }`.
   `sim/enemies.mjs` calls `BEHAVIOURS[behaviour]({ world, enemy, state, distance, speed, dt })`
-  from `sim/behaviours.mjs`. Use `state` for transient memory and
+  from `sim/behaviours.mjs`. Use `state` for memory, in plain values because
+  it is saved with the fight, and
   `world.move(enemy, dx, dz, Boolean(enemy.boss))` for collision.
 - `world.hit({ targetId, attackerId, amount, attack, direction, projectileKind, basic, statuses })`
   in `sim/damage.mjs` returns false for a protected target or evade. Only the ids and
@@ -365,6 +372,7 @@ climbs toward the strongest legal build for each class and guardian, assuming ev
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
 deals 98% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
 build tries three slightly different openings and gets the average.
+With `--block` the Warden stands behind the shield whenever a blow comes, and the best build so far deals 91%.
 With `--dodge=3` it answers one blow in three instead, to show how careless a build lets a player be. Which
 one is luck, so a build is tried with each and gets the average. Wards, shells and heals are sized so
 that even the best build then loses more than a quarter of its health to the last guardian.
@@ -398,7 +406,8 @@ needs none. Nothing can be given back while it holds up another node.
   `triggers`, `bonuses` and stats. Eleven small answers to a dodge are therefore one strong answer, the simulation has no
   second set of rules, and `describe.mjs` can put the whole web into a few sentences. A new effect needs a line there,
   words in `describe.mjs`, and a mark in `WEB_SHAPES` (`ui/icons.mjs`).
-- A hardship names what it changes: `enemyHealth`, `enemyDamage`, `enemySpeed`, `guardianPower` or `elites`.
+- A hardship names what it changes: `enemyHealth`, `enemyDamage`, `enemySpeed`, `guardianPower` or `elites`. Each of these
+  elites takes the place of an ordinary enemy, and a pack gets a second one only when every pack has its first.
   `enemyPower` in `sim/enemies.mjs` turns them into numbers for everything that spawns.
 - Raw strength stays small, and holding the shield up never gets better. What pays is dodging, answering, placing and
   timing. `web.test.mjs` guards this, and that the web can be read: nothing overlaps and no link crosses another.
@@ -431,7 +440,8 @@ with an effect of that name works at once. `SHIELD` is fixed. Only a class with 
 - Raised within `timedWindow` seconds of a blow, the shield stops it whole, ends the attack and leaves the enemy open
   (`isOpen`) for `openTime` seconds. The first basic strike on it is a counter, multiplied by `counterDamage`. A new
   press is needed for each one, and tapping quickly gains nothing (`rearm`). A strike or a skill lowers the shield, but never
-  while it still waits for its blow.
+  while it still waits for its blow. It stays down while attack is held and until the swing is over, so holding both buttons
+  is only attacking. A click on an enemy asks for one strike.
 - A timed block counts as a close dodge: it earns the Focus, sets off `evade` triggers and counts for the deeds. Its
   `vault:dodge:evade` carries `blocked: true`, so that it does not look or sound like a roll.
 
@@ -473,7 +483,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:stagger` | Full stagger status after interruption |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
-| `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed }` with the generated zone and scenery seed on entry, `{ floor }` with its number when sealed |
+| `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed, resumed }` with the generated zone, the scenery seed and whether a saved zone goes on, then `vault:area:created` for each of its areas; `{ floor }` with its number when sealed |
 | `vault:scene`, `vault:veil` | `{ name, guardian, floor }` as a staged moment begins and `{ name: null }` as it ends; `{ shut }` when the picture goes dark for a cut and opens again |
 | `vault:item`, `vault:portal`, `vault:outcome` | `{ kind, id }` when an offered item is taken, no payload before a floor change, `{ victory, floor, abandoned }` on the outcome screen |
 | `vault:evaded` | `{ attackerId, attack, x, z }` once per dodge that avoided anything. `vault:dodge:evade` may repeat |

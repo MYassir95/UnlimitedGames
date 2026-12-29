@@ -38,7 +38,7 @@ test("softened blows cost half the health, at once and in every later run, and c
   session.dispose();
 });
 
-test("an explicit saved kind wins, missing kinds migrate once and only durable state resumes", () => {
+test("an explicit saved kind wins, missing kinds migrate once and what is in the air stays there", () => {
   const { session, store } = setup();
   const save = store.load("roguelike:run");
   delete save.data.player.focus;
@@ -66,11 +66,12 @@ test("an explicit saved kind wins, missing kinds migrate once and only durable s
   assert.equal(copy.zone.enemies[1].waypoint, undefined);
   assert.deepEqual(copy, world.data);
   session.restore();
-  assert.equal(session.world.projectiles.length, 0);
-  assert.equal(session.world.areas.length, 0);
-  assert.equal(session.world.statuses.active.size, 0);
+  assert.notEqual(session.world, world);
+  assert.deepEqual(session.world.projectiles, world.projectiles);
+  assert.equal(session.world.areas.length, 1);
+  assert.equal(session.world.statuses.get("hero", "slow").remaining, world.statuses.get("hero", "slow").remaining);
   assert.equal(session.world.hero.focus, 37);
-  assert.equal(session.world.dodge.cooldown, 0);
+  assert.equal(session.world.dodge.cooldown, world.dodge.cooldown);
   assert.deepEqual(session.world.hero, copy.player);
 });
 
@@ -89,16 +90,6 @@ test("leaving a fight mends no shield, readies no skill and ends no silence, but
   session.restore();
   assert.notEqual(session.world, world);
   assert.deepEqual(left(), before);
-  const { fight } = store.load("roguelike:run").data;
-  assert.deepEqual(fight, { shaken: 2, cooldowns: { skill1: 3 }, guard: { points: 12, broken: 1.5 } });
-  // Whatever a save claims, nothing lasts longer than the game lets it.
-  const save = store.load("roguelike:run");
-  save.data.fight = { shaken: 900, cooldowns: { skill1: 900, dance: 4 }, guard: { points: "many", broken: 900 } };
-  store.save("roguelike:run", save);
-  session.restore();
-  const { shield, skills, bonuses } = session.world;
-  assert.deepEqual([shield.points, shield.broken, bonuses.struckAt, Object.keys(skills.cooldowns)], [0, 1.6, 0, ["skill1"]]);
-  assert.equal(skills.cooldowns.skill1, skills.table.skill1.cooldown);
   const { floor, zone, hero } = session.world;
   Object.assign(zone, { bossDefeated: true, arenaLocked: false });
   zone.boss.hp = 0;
@@ -224,5 +215,44 @@ test("an abandoned run pays only for the floors behind it, and counts toward not
     assert.deepEqual(["embers", "falls", "stash"].map((name) => session.meta.getCurrency(name)), [embers, 0, 0]);
     assert.deepEqual(new Set(session.meta.serialize().unlocks), new Set(debts));
     assert.equal(session.abandon(), false);
+  }
+});
+
+test("a finished run pays once, whatever write to the storage fails and however it is opened again", () => {
+  const seed = "paid", embersIn = (text) => JSON.parse(text).slots["roguelike:meta"].currencies.embers;
+  for (const end of ["die", "win", "abandon"]) {
+    const play = (writes) => {
+      const saved = { text: null };
+      let room = Infinity;
+      const storage = { getItem: () => saved.text, setItem(_key, text) { if (--room < 0) throw new Error("full"); saved.text = text; } };
+      const finish = (session) => {
+        const { world } = session, { boss } = world.zone;
+        if (end === "abandon") session.abandon();
+        else if (end === "die") world.hit({ attackerId: boss.id, targetId: "hero", attack: "sweep", amount: 9999 });
+        else {
+          Object.assign(world.zone, { bossDefeated: true, arenaLocked: false });
+          boss.hp = 0;
+          Object.assign(world.hero, worldAt(world.floor.portal ?? world.floor.arena.center));
+          session.nextFloor();
+        }
+        for (let i = 0; i < 60 * 6 && session.active; i++) session.update(STEP, {});
+        return session.active;
+      };
+      const first = createSession({ store: createSaveStore({ storage }) });
+      first.start({ classId: "warden", seed, floor: 2 });
+      room = writes;
+      assert.equal(finish(first), false, `${end} ends the run`);
+      const used = writes - room;
+      room = Infinity;
+      const again = createSession({ store: createSaveStore({ storage }) });
+      again.restore();
+      const reopened = again.active;
+      if (reopened) finish(again);
+      again.saveMeta();
+      return { used, reopened, embers: embersIn(saved.text) };
+    };
+    const whole = play(1e6);
+    assert.ok(whole.embers > 0 && !whole.reopened, `${end} pays`);
+    for (let writes = 0; writes < whole.used; writes++) assert.equal(play(writes).embers, whole.embers, `${end}, after ${writes} of ${whole.used} writes`);
   }
 });

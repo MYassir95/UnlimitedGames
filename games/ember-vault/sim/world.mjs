@@ -3,38 +3,24 @@ import { ENEMY_ATTACKS } from "../attacks.mjs";
 import { createDodge, createHitStop } from "../combat.mjs";
 import { createArea, updateAreas } from "./areas.mjs";
 import { BEHAVIOURS } from "./behaviours.mjs";
-import { createBonuses, SHAKEN } from "./bonuses.mjs";
+import { createBonuses } from "./bonuses.mjs";
 import { connectDamage, hit } from "./damage.mjs";
 import { updateEnemies } from "./enemies.mjs";
 import { createEvents } from "./events.mjs";
+import { clockOf, loadFight } from "./fight.mjs";
 import { addFocus } from "./focus.mjs";
 import { createHazards } from "./hazards.mjs";
 import { createControlState, updateHero } from "./hero.mjs";
 import { createNavigation, revealMap } from "./navigation.mjs";
 import { shoot, updateProjectiles } from "./projectiles.mjs";
-import { createShield, SHIELD } from "./shield.mjs";
+import { createShield } from "./shield.mjs";
 import { createSkills } from "./skills.mjs";
 import { createStatuses } from "./statuses.mjs";
 import { connectTriggers } from "./triggers.mjs";
 
 export const STEP = 1 / 60;
 
-/**
- * What the hero has yet to get over. It is saved with the run, so that leaving and coming back never mends a shield,
- * readies a skill or brings back what a wound has silenced. Enemies begin again at rest, which gives time to look around.
- */
-export function fightOf({ shield, bonuses, skills, time }) {
-  return { shaken: Math.max(0, SHAKEN - (time - bonuses.struckAt)), cooldowns: { ...skills.cooldowns },
-    ...(shield && { guard: { points: shield.points, broken: shield.broken } }) };
-}
-const seconds = (value, most) => (value > 0 ? Math.min(value, most) : 0);
-function resumeFight({ shield, bonuses, skills, time }, { shaken, cooldowns = {}, guard } = {}) {
-  if (shaken > 0) bonuses.struckAt = time - SHAKEN + seconds(shaken, SHAKEN);
-  for (const [slot, left] of Object.entries(cooldowns)) if (skills.table[slot]?.cooldown && left > 0) skills.cooldowns[slot] = seconds(left, skills.table[slot].cooldown);
-  if (shield && guard) Object.assign(shield, { points: seconds(guard.points, shield.points), broken: seconds(guard.broken, SHIELD.broken) });
-}
-
-/** A single zone. Only data is checkpointed. Everything else is rebuilt at entry. */
+/** A single zone. Only `data` is checkpointed, with the fight in it as sim/fight.mjs writes it down. The rest is rebuilt at entry. */
 export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS,
   statuses, skills, actions }) {
   const { player: hero, zone } = data;
@@ -48,11 +34,11 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
   } });
   const world = {
     data, floor, zone, hero, enemies, actors, bus, rng, runtime, kinds, behaviours, build,
-    navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, aim: { x: 0, z: 1 },
+    navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, pace: 0, aim: { x: 0, z: 1 },
     playerAttack: { cooldown: 0, pending: 0 }, enemyAttacks: new Map(), dodge: createDodge(),
     /** Null for whoever carries none. */
     shield: build.hero.shield ? createShield(build.stats.guardPoints) : null,
-    projectiles: [], areas: [], fuses: [], lastBlow: -Infinity, hitStop: createHitStop(), deathTimer: 0, time: 0,
+    projectiles: [], areas: [], fuses: [], lastBlow: -Infinity, hitStop: createHitStop(), deathTimer: 0, time: clockOf(data.fight),
     get stats() { return world.build.stats; },
     hit: (request) => hit(world, request),
     shoot: (spec) => shoot(world, spec),
@@ -99,18 +85,24 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
       if (hero.x !== x || hero.z !== z) revealMap(world);
       return "played";
     },
-    dispose() { disconnectTriggers(); disconnect(); runtime.dispose(); },
+    dispose() { world.triggers?.dispose(); disconnect?.(); runtime.dispose(); },
   };
-  world.statuses = createStatuses(world, statuses);
-  world.skills = createSkills(world, skills);
-  world.bonuses = createBonuses(world);
-  world.hazards = createHazards(world);
-  world.events = createEvents(world);
-  const disconnect = connectDamage(world);
-  const disconnectTriggers = connectTriggers(world, actions);
-  world.setBuild(build);
-  resumeFight(world, data.fight);
-  for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
-  revealMap(world);
+  let disconnect = null;
+  // A save that cannot be opened must leave nothing behind that still listens.
+  try { assemble(); } catch (cause) { world.dispose(); throw cause; }
   return world;
+
+  function assemble() {
+    world.statuses = createStatuses(world, statuses);
+    world.skills = createSkills(world, skills);
+    world.bonuses = createBonuses(world);
+    world.hazards = createHazards(world);
+    world.events = createEvents(world);
+    disconnect = connectDamage(world);
+    world.triggers = connectTriggers(world, actions);
+    world.setBuild(build);
+    loadFight(world, data.fight);
+    for (const enemy of enemies) runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
+    revealMap(world);
+  }
 }

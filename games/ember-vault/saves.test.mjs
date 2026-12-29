@@ -6,6 +6,7 @@ import { ITEMS, META_TREE } from "./data.mjs";
 import { generateLegacyFloor } from "./rules.mjs";
 import { createSession } from "./session.mjs";
 import { worldAt } from "./zone.mjs";
+import { SHAKEN } from "./sim/bonuses.mjs";
 import { STEP } from "./sim/world.mjs";
 
 /** Written by older versions of the game. "shielded" comes from v0.8.0, in the middle of a fight. The others
@@ -98,6 +99,7 @@ test("a run from v0.8.0 keeps its permanent web, its shield and what lay on the 
   assert.deepEqual(world.build.sources.meta.map(({ id }) => id), ["web"]);
   assert.ok(world.hero.hp > 0 && world.hero.hp <= world.stats.health);
   assert.deepEqual([world.hero.level, world.hero.gold, world.hero.nodes, world.hero.items], [data.player.level, data.player.gold, data.player.nodes, data.player.items]);
+  assert.equal(world.hero.hp, data.player.hp, "opening it heals nobody");
   assert.equal(world.shield.points, data.fight.guard.points);
   assert.equal(world.shield.broken, 0);
   assert.deepEqual(world.enemies.map(({ id, hp }) => [id, hp]).slice(0, -1), data.zone.enemies.map(({ id, hp }) => [id, hp]));
@@ -111,6 +113,23 @@ test("a run from v0.8.0 keeps its permanent web, its shield and what lay on the 
   Object.assign(session.world.hero, { x: data.player.x, z: data.player.z });
   for (let i = 0; i < 60; i++) session.update(STEP, { block: true });
   assert.equal(store.load("roguelike:run").status, "active");
+});
+
+test("what a run from v0.8.0 had silenced or spent stays so, and a count that is none never brings a life back", () => {
+  const older = (change) => {
+    const slots = structuredClone(SAVES.shielded);
+    change(slots["roguelike:run"].data, slots["roguelike:meta"]);
+    return open(slots).session;
+  };
+  const silenced = older((data) => { data.fight.passives = { unfocused: 1.5, momentum: 0, rhythm: 0 }; }).world;
+  assert.equal(silenced.bonuses.shaken, true);
+  assert.ok(Math.abs(SHAKEN - (silenced.time - silenced.bonuses.struckAt) - 1.5) < 1e-9);
+  assert.equal(older((data) => { data.fight.passives = { unfocused: 0 }; }).world.bonuses.shaken, false);
+  const { world } = older((data) => { data.player.lastEmberSpent = true; });
+  assert.deepEqual(world.data.spent, { web: 1 });
+  assert.equal(world.hero.lastEmberSpent, undefined);
+  for (const spent of ["bad", 7, null, { web: -3 }, { web: "none" }, { web: 0.5 }]) assert.deepEqual(older((data) => { data.spent = spent; }).world.data.spent ?? {}, {}, JSON.stringify(spent));
+  assert.deepEqual(older((data) => { data.spent = { web: 1 }; }).world.data.spent, { web: 1 });
 });
 
 test("a finished run and its permanent progress load without starting anything", () => {
@@ -135,6 +154,11 @@ test("a run that cannot be opened is set aside, and the permanent progress still
   assert.equal(session.meta.getCurrency("embers"), broken["roguelike:meta"].currencies.embers);
   session.start({ classId: "ranger", seed: "after" });
   assert.equal(session.active, true);
+  // Nothing of the world that failed still listens, so a blow counts once.
+  const { hero } = session.world, { hp } = hero, felt = [];
+  session.bus.on("vault:impact", ({ targetId, amount }) => felt.push([targetId, amount]));
+  session.world.hit({ attackerId: session.world.enemies[0].id, targetId: "hero", attack: "slash", amount: 3 });
+  assert.deepEqual([hp - hero.hp, felt], [3, [["hero", 3]]]);
   session.update(STEP, {});
   session.restore();
   assert.equal(session.setAside, false);

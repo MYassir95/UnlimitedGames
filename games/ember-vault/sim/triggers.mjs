@@ -21,6 +21,16 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
     return STATES[against](world, target) || Boolean(fallen.get(targetId)?.has(against));
   }
 
+  /** Every entry with a name that a save can hold. Two sources may share an id, so the order counts as well. */
+  function named() {
+    const times = new Map();
+    return world.build.entries.flatMap(({ id, triggers = [] }) => {
+      const nth = (times.get(id) ?? 0) + 1;
+      times.set(id, nth);
+      return triggers.map((entry, index) => ({ entry, name: `${id}/${index}/${nth}` }));
+    });
+  }
+
   function fire(on, event) {
     if ((event.depth ?? 0) >= CHAIN_LIMIT) return;
     for (const source of world.build.entries) for (const [index, entry] of (source.triggers ?? []).entries()) {
@@ -81,7 +91,22 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
       const { x, z } = world.actors.get(event.targetId);
       fire("stagger", { ...event, x, z });
     }),
-    bus.on("vault:zone:entered", (event) => fire("enter", event)),
+    // Coming back to a saved run is not entering its zone again.
+    bus.on("vault:zone:entered", (event) => { if (!event.resumed) fire("enter", event); }),
   ];
-  return () => unsubscribe.forEach((stop) => stop());
+  return {
+    save: () => ({ answered, entries: named().filter(({ entry }) => readyAt.get(entry) > world.time || counted.get(entry))
+      .map(({ entry, name }) => ({ name, ready: readyAt.get(entry), count: counted.get(entry) })) }),
+    load(saved) {
+      if (saved?.answered === false) answered = false;
+      const known = new Map(named().map(({ entry, name }) => [name, entry]));
+      for (const { name, ready, count } of Array.isArray(saved?.entries) ? saved.entries : []) {
+        const entry = known.get(name);
+        if (!entry) continue;
+        if (entry.cooldown && Number.isFinite(ready)) readyAt.set(entry, Math.min(ready, world.time + entry.cooldown));
+        if (entry.every && Number.isInteger(count)) counted.set(entry, count % entry.every);
+      }
+    },
+    dispose() { unsubscribe.forEach((stop) => stop()); },
+  };
 }

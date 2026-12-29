@@ -72,6 +72,25 @@ test("a guardian is met in a held scene behind a veil, and play comes back where
   assert.deepEqual(heard.slice(-2).map(([event, { shut, name }]) => [event, shut ?? name]), [["vault:veil", false], ["vault:scene", null]]);
 });
 
+test("coming back to a fight holds it for a moment, also for players who want less motion", () => {
+  for (const still of [false, true]) {
+    const { camera, director, run } = setUp({ still });
+    run(1);
+    const { distance } = camera;
+    director.hold(0.8);
+    run(0.5);
+    director.skip();
+    assert.equal(director.pace, 0);
+    assert.equal(director.scene, null);
+    run(0.35);
+    assert.equal(director.pace, 1);
+    assert.ok(Math.abs(camera.distance - distance) < 0.01, "and the camera stays where it is");
+    director.hold(0.8);
+    director.end();
+    assert.equal(director.pace, 1, "a new zone waits for nobody");
+  }
+});
+
 test("a scene can be cut short, but not by the blow that was already on its way", () => {
   const { director, run } = setUp();
   director.stage("guardian", { x: 6, z: 0 }, { from: hero });

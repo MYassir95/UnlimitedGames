@@ -1,6 +1,7 @@
 import { CLASSES } from "../data.mjs";
 import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
 import { createCinema } from "./cinema.mjs";
+import { inTheFight } from "./director.mjs";
 import { createHud } from "./hud.mjs";
 import { createLessons } from "./lessons.mjs";
 import { createOffers } from "./offers.mjs";
@@ -11,6 +12,9 @@ import { prompt } from "./prompts.mjs";
 import { createSettings } from "./settings.mjs";
 import { createTreeScreens } from "./trees.mjs";
 import { placeName } from "./words.mjs";
+
+/** Seconds before a fight that was left goes on. */
+const BREATH = 0.8;
 
 /** Connects the screens to each other and to the session. Each one lives in its own file and knows only where "back" leads. */
 export function createScreens({ session, controls, presentation, title, version, prepareFloor }) {
@@ -50,6 +54,13 @@ export function createScreens({ session, controls, presentation, title, version,
     ...(sure ? [el("span", {}, "Abandon it for good?"), el("small", {}, `You lose the hero and ${embers ? `bring home ${embers} ${embers === 1 ? "ember" : "embers"}` : "earn no embers"}. Press again.`)] : ["Abandon descent"]));
   }
 
+  function goOn() {
+    resume();
+    display.returnToZone();
+    // A blow may be on its way already.
+    if (inTheFight(session.world).length) presentation.director.hold(BREATH);
+  }
+
   function showTitle({ sure = false } = {}) {
     hud.hidden = true;
     if (!session.active) presentation.showHero("title", preferences.classId);
@@ -58,7 +69,7 @@ export function createScreens({ session, controls, presentation, title, version,
     openScreen("title", { label: title, back: sure ? () => showTitle() : null, class: "title-screen" },
       el("h2", { class: "wordmark metal" }, title), el("span", { class: "rule left" }),
       el("nav", { class: "menu", "aria-label": title },
-        run ? button("Continue descent", () => { resume(); display.returnToZone(); }, { class: "line", data: { start: "" }, "aria-label": `Continue descent: ${about}` }, el("span", {}, "Continue descent"), el("small", {}, about))
+        run ? button("Continue descent", goOn, { class: "line", data: { start: "" }, "aria-label": `Continue descent: ${about}` }, el("span", {}, "Continue descent"), el("small", {}, about))
           : button("Enter the vault", showHome, { class: "line", data: { start: "" } }),
         run ? giveUp(sure, showTitle) : null,
         button("Settings", () => settings.show(showTitle), { class: "line" })),
