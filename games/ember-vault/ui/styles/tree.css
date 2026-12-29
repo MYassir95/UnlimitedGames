@@ -72,6 +72,54 @@
 .far :is(.node:hover, .node:focus, .node.on-path) .node-name { visibility: visible; white-space: nowrap; z-index: 1; }
 .node:hover, .node:focus { z-index: 2; }
 
+/* The web is wide and has many nodes. Its light is painted once instead of filtered for each, which would cost every frame of a drag. */
+.web :is(.tree-links, .tree-links .owned, .outline, .node .icon) { filter: none; }
+.web .node.available .outline { animation: none; }
+.tree.settled .tree-surface { will-change: transform; }
+.web .tree-surface::before { width: 30rem; height: 30rem; margin: -15rem; opacity: .3; }
+.tree-links .ring { fill: none; stroke: #8d7a5a; stroke-width: .06; opacity: .3; }
+.web .tree-links path { stroke: #62584a; stroke-width: .14; }
+.web.far .tree-links path { stroke-width: .24; }
+.web .tree-links .open { stroke: #b99a68; }
+.web .tree-links .owned { stroke: #ffd08a; stroke-width: .34; }
+.web .tree-links .on-path { stroke: var(--ember); stroke-width: .3; }
+.ground { position: absolute; width: 62rem; height: 62rem; margin: -31rem; background: radial-gradient(closest-side, color-mix(in srgb, var(--region) 26%, transparent), color-mix(in srgb, var(--region) 9%, transparent) 55%, transparent); pointer-events: none; }
+.region { position: absolute; display: grid; justify-items: center; gap: .1em; padding: .3em .6em; font-family: var(--display); font-size: min(1.45rem / var(--zoom, 1), 3.4rem); line-height: 1.1; white-space: nowrap; color: color-mix(in srgb, var(--region) 62%, #fff3df); text-shadow: 0 1px 2px #000, 0 0 .5em #000; transform: translate(calc(-50% + var(--out-x) * 50%), calc(-50% + var(--out-y) * 50%)); }
+.region b { font-weight: 400; }
+.region small { font-family: var(--text); font-size: .58em; color: var(--dust); }
+.region:hover, .region:focus-visible { color: #fff3df; text-shadow: 0 0 .5em var(--region), 0 1px 2px #000; }
+.region:focus-visible { outline: 0; box-shadow: inset 0 -.08em 0 var(--ember); }
+.web .node { grid-template-columns: minmax(0, 1fr); width: 7rem; margin: -1.7rem 0 0 -3.5rem; pointer-events: none; }
+.web .node-face { pointer-events: auto; scale: var(--swell, 1); }
+.web .node-face::after { content: ""; position: absolute; z-index: -1; inset: -.5rem; border-radius: 50%; background: radial-gradient(closest-side, #000c 55%, transparent); }
+.web .node.available .node-face::after { background: radial-gradient(closest-side, #f39143b3 50%, transparent); }
+.web .node.owned .node-face::after { inset: -.9rem; background: radial-gradient(closest-side, #ffb45ecc 40%, #f3914333 70%, transparent); }
+.web .node.learnt .node-face::after { background: none; }
+.web .node.minor .node-face { width: 2.7rem; height: 2.7rem; margin-top: .35rem; }
+.web .node.minor .icon { font-size: 1.4rem; }
+.web .node.minor.hardship .icon { font-size: 1.15rem; transform: translateY(-.2rem); }
+.web .node.minor .badge .icon { font-size: .78rem; transform: none; }
+/* Names lie over the nodes around them, and are light enough to leave them readable. */
+.web .node-name { position: relative; z-index: 1; max-width: calc(7.5rem / min(1, var(--zoom, 1))); width: max-content; margin-top: .3rem; background: none; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000, 0 1px 2px #000; }
+.web .node.minor .node-name { visibility: hidden; }
+.web .node.minor:is(:hover, :focus, .sought) .node-name { visibility: visible; }
+/* Prices stand out only where they can be paid. From afar the shape of a node says enough. */
+.web .node.locked .badge { opacity: .55; }
+.far .badge { display: none; }
+.far .node.sought .node-name { visibility: visible; white-space: nowrap; z-index: 1; }
+.searching .node:not(.found) { opacity: .28; }
+.searching .tree-links { opacity: .4; }
+.node.found .face { stroke: #fff3df; stroke-width: 3.4; }
+.node.sought { z-index: 3; }
+.node.sought .node-face::before { content: ""; position: absolute; inset: -.42rem; border: 2px solid #ffb877; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+.search { display: flex; align-items: center; gap: .6rem; width: 17rem; height: 2.4rem; padding: 0 .8rem; color: var(--dust); background: #0b0a09cc; box-shadow: 0 0 0 1px #000, 0 0 0 2px #574c3c, 0 0 0 3px #000; }
+.search:focus-within { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ffb877, 0 0 0 4px #000; }
+.search input { flex: 1; min-width: 0; font: inherit; color: var(--bone); background: none; border: 0; outline: 0; appearance: none; }
+.search input::placeholder { color: var(--dust); opacity: 1; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search output { font-size: .85rem; white-space: nowrap; }
+.purse .places { margin-left: 1.6rem; }
+
 .tree-side { position: absolute; right: 0; top: 4.2rem; bottom: 4rem; width: 20.5rem; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-left: 1px solid #000; background: linear-gradient(to right, #000a, transparent 2.5rem), linear-gradient(#0f0d0bb3, #0b0a09e0), url("../../assets/textures/rock_color.webp") 40% 30% / 34rem; box-shadow: -1px 0 0 #6b5a42, -2px 0 0 #000, -.6rem 0 1.4rem #0009; }
 .tree-card { padding: 1.2rem 1.5rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
 .tree-card header { display: flex; align-items: center; gap: 1.1rem; margin-bottom: 1.1rem; }
@@ -81,6 +129,7 @@
 .tree-card .synergy, .tree-card .aside { margin-top: .5rem; }
 .verdict { display: flex; align-items: center; gap: .6rem; margin-top: .9rem; line-height: 1.35; color: var(--dust); }
 .verdict .icon { font-size: 1.05rem; }
+.verdict .prompt { flex: none; }
 .verdict.available, .verdict.sure { color: var(--bone); font-weight: 600; }
 .verdict.owned { color: var(--bone); }
 .verdict.sure { padding: .8rem .9rem; background: radial-gradient(ellipse 70% 130% at 50% 120%, #ff9d4dcc, transparent), linear-gradient(to bottom, #a34a1c, #6b2a0e); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000; color: #fff7ec; }
@@ -91,6 +140,7 @@
 .path li { white-space: nowrap; }
 .path li:not(:last-child)::after { content: "\203A" / ""; padding: 0 .45rem; color: var(--dust); }
 .path li:last-child { font-weight: 600; }
+.path small { color: var(--dust); }
 .tree-sums { padding: 1rem 1.5rem 1.1rem; background: #0000004d; border-top: 1px solid #6b5a42; box-shadow: 0 -1px 0 #000; }
 .tree-sums h3 { font-family: var(--display); font-size: 1.2rem; color: #f0d6a8; margin-bottom: .5rem; }
 .sums { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4rem; }
@@ -101,6 +151,10 @@
 .sums b { font-size: 1.05rem; font-weight: 500; }
 .sums .changed b { font-weight: 700; }
 .tree-sums .aside { margin-top: .6rem; font-size: .85rem; }
+.tree-sums { max-height: 44vh; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
+.whole { display: grid; gap: .45rem; font-size: .93rem; line-height: 1.4; color: #cfc4af; }
+.returned { display: flex; gap: .7rem; margin-bottom: .9rem; padding: .6rem .8rem; line-height: 1.4; background: linear-gradient(to right, #94401a73, #94401a26); box-shadow: inset 2px 0 0 var(--ember); }
+.returned .icon { flex: none; margin-top: .15rem; color: var(--ember); }
 .tree-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 4rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 0 1.6rem; background: linear-gradient(to bottom, #14110ee6, #0b0a09f2); border-top: 1px solid #000; box-shadow: 0 -1px 0 #6b5a42, 0 -2px 0 #000; }
 .zoom { display: flex; gap: .7rem; }
 .zoom .option:last-child { margin-left: .9rem; }

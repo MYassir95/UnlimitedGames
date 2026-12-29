@@ -79,6 +79,8 @@ export function watchMenuKeys(target) {
     if (!currentScreen().root || event.altKey || event.ctrlKey || event.metaKey) return;
     const way = ARROWS[event.key];
     if (way || event.key === " ") event.stopImmediatePropagation();
+    // In a text field these two move through what was typed.
+    if (focused()?.type === "search" && (way === "left" || way === "right")) return;
     if (way || event.key === "Tab" || !focused() && ["Enter", " "].includes(event.key)) event.preventDefault();
     if (way) moveFocus(way);
     else if (event.key === "Tab") moveTab(event.shiftKey ? -1 : 1);

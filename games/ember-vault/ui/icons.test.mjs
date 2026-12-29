@@ -13,6 +13,13 @@ test("everything the game can show has a drawing of its own", () => {
   }
 });
 
+test("nodes of the web that share a name are drawn by what they do", () => {
+  const of = (id) => iconName(META_TREE.find((node) => node.id === id));
+  assert.notEqual(of("warmth-1"), of("warmth-2"));
+  assert.equal(of("warmth-2"), of("gleaning-1"));
+  assert.equal(of("giant-slayer"), "axe");
+});
+
 test("words are matched whole, so a bowl is not a bow", () => {
   for (const name of ["Rainbow Thing", "Bowline", "Ringing Steel", "Wardenship"]) assert.equal(iconName({ id: "zzz", name }), "stone", name);
   assert.equal(iconName({ id: "zzz", name: "Two Rings" }), "ring");

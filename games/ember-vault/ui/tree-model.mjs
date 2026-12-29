@@ -1,15 +1,44 @@
 /**
- * What a tree says, apart from how it is drawn. Nodes have `id`, `requires`, `x`, `y`, and may have `cost`, `kind`,
- * `exclusive` (one per group) and `skill`. Prerequisites are all needed, not one of them.
+ * What a tree says, apart from how it is drawn. Nodes have `id`, `x`, `y`, and may have `cost`, `kind`, `exclusive` (one
+ * per group) and `skill`. In a tree they have `requires`, and all of it is needed. In a web they have `links` instead: one
+ * owned neighbour is enough, and a `start` needs none.
  */
 export const costOf = (node) => node.cost ?? 1;
+export const isWeb = (tree) => tree.some(({ links }) => links);
 
 /** The owned node that shuts this one out, if any. */
 export const rivalOf = (tree, owned, node) => node.exclusive
   ? tree.find((other) => other.id !== node.id && other.exclusive === node.exclusive && owned.includes(other.id)) ?? null : null;
 
-/** Every node still to be learnt to get here, in an order that works, ending with the node itself. */
-export function pathTo(tree, owned, id) {
+/** Embers that a way round a hardship may cost more. Nobody should be led into one for a small saving. */
+const DETOUR = 4;
+const effort = (node) => costOf(node) + (node.kind === "hardship" ? DETOUR : 0);
+
+/** The cheapest way through a web to every node that is not owned, worked out once for all of them. */
+function waysThrough(web, owned) {
+  const byId = new Map(web.map((node) => [node.id, node])), have = new Set(owned), best = new Map(), open = new Set();
+  const offer = (node, cost, before) => {
+    if (have.has(node.id) || cost >= (best.get(node.id)?.cost ?? Infinity)) return;
+    best.set(node.id, { cost, before });
+    open.add(node);
+  };
+  for (const node of web) if (node.start || node.links.some((id) => have.has(id))) offer(node, effort(node), null);
+  while (open.size) {
+    const next = [...open].reduce((a, b) => best.get(b.id).cost < best.get(a.id).cost ? b : a), { cost } = best.get(next.id);
+    open.delete(next);
+    for (const id of next.links) offer(byId.get(id), cost + effort(byId.get(id)), next);
+  }
+  return (id) => {
+    const path = [];
+    for (let at = best.has(id) ? byId.get(id) : null; at; at = best.get(at.id).before) path.unshift(at);
+    return path;
+  };
+}
+
+/** Returns a function that lists what is still to be learnt for a node, in an order that works, ending with the node itself. */
+export const waysTo = (tree, owned) => isWeb(tree) ? waysThrough(tree, owned) : (id) => pathThrough(tree, owned, id);
+export const pathTo = (tree, owned, id) => waysTo(tree, owned)(id);
+function pathThrough(tree, owned, id) {
   const path = [], seen = new Set();
   (function visit(next) {
     const node = tree.find((entry) => entry.id === next);
@@ -23,11 +52,12 @@ export function pathTo(tree, owned, id) {
 
 /**
  * "owned", "available", "expensive" (open, but short of points), "locked" (something before it is missing) or
- * "excluded" (its rival, or the rival of something before it, was chosen). `can` is the session's own verdict.
+ * "excluded" (its rival, or the rival of something before it, was chosen). `can` is the session's own verdict, and `way`
+ * what `waysTo` returned, for whoever asks about a whole tree.
  */
-export function stateOf(tree, owned, node, can) {
+export function stateOf(tree, owned, node, can, way = waysTo(tree, owned)) {
   if (owned.includes(node.id)) return { state: "owned", path: [], rival: null };
-  const path = pathTo(tree, owned, node.id), shut = path.find((step) => rivalOf(tree, owned, step));
+  const path = way(node.id), shut = path.find((step) => rivalOf(tree, owned, step));
   if (shut) return { state: "excluded", path: [], rival: rivalOf(tree, owned, shut) };
   if (can(node)) return { state: "available", path, rival: null };
   return { state: path.length === 1 ? "expensive" : "locked", path, rival: null };
@@ -38,6 +68,20 @@ export function boundsOf(tree) {
   const xs = tree.map(({ x }) => x), ys = tree.map(({ y }) => y);
   const left = Math.min(...xs), top = Math.min(...ys);
   return { left, top, columns: Math.max(...xs) - left + 1, rows: Math.max(...ys) - top + 1 };
+}
+
+/** Every link once, as pairs of nodes, from the one that comes first. */
+export function linksOf(tree) {
+  const byId = new Map(tree.map((node) => [node.id, node])), web = isWeb(tree);
+  return tree.flatMap((node) => web ? node.links.filter((id) => node.id < id).map((id) => [node, byId.get(id)])
+    : node.requires.filter((id) => byId.has(id)).map((id) => [byId.get(id), node]));
+}
+
+/** The nodes that a search finds: every word in what `textOf` says about them. Null when nothing is searched for. */
+export function matching(tree, search, textOf) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  return tree.filter((node) => { const text = textOf(node).toLowerCase(); return words.every((word) => text.includes(word)); });
 }
 
 /**

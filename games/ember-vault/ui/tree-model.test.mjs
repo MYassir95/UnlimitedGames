@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { META_TREE, RUN_TREE } from "../data.mjs";
 import { nextInDirection } from "./navigation.mjs";
-import { boundsOf, clampView, columnFor, fitView, linkPath, pathTo, stateOf } from "./tree-model.mjs";
+import { boundsOf, clampView, columnFor, fitView, isWeb, linkPath, linksOf, matching, pathTo, stateOf, waysTo } from "./tree-model.mjs";
 
 const tree = [
   { id: "root", requires: [], x: 0, y: 0 },
@@ -34,6 +34,50 @@ test("choosing a rival shuts out a node and everything that needs it", () => {
   assert.equal(state("left", ["root", "right"], 9).rival.id, "right");
   assert.equal(state("crown", ["root", "right"], 9).state, "excluded");
   assert.equal(state("right", ["root", "right"], 9).state, "owned");
+});
+
+const web = [
+  { id: "dawn", links: ["mid", "hard"], start: true, cost: 2 },
+  { id: "dusk", links: ["far"], start: true, cost: 2 },
+  { id: "mid", links: ["dawn", "end"], cost: 5 },
+  { id: "hard", links: ["dawn", "end"], cost: 3, kind: "hardship" },
+  { id: "far", links: ["dusk", "end"], cost: 9 },
+  { id: "end", links: ["mid", "hard", "far"], cost: 1 },
+];
+
+test("in a web one owned neighbour is enough, and the way is the cheapest that takes no detour through a hardship", () => {
+  assert.deepEqual([isWeb(web), isWeb(tree)], [true, false]);
+  assert.deepEqual(ids(pathTo(web, [], "end")), ["dawn", "mid", "end"]);
+  assert.deepEqual(ids(pathTo(web, ["dawn", "hard"], "end")), ["end"], "a hardship that is owned costs nothing more");
+  assert.deepEqual(ids(pathTo(web, ["dusk", "far"], "mid")), ["end", "mid"]);
+  assert.deepEqual(ids(pathTo(web, [], "hard")), ["dawn", "hard"]);
+  assert.deepEqual(pathTo(web, ["dusk"], "dusk"), []);
+  const at = (id, owned, points) => stateOf(web, owned, web.find((entry) => entry.id === id), (entry) => points >= entry.cost && (entry.start || entry.links.some((next) => owned.includes(next)))).state;
+  assert.deepEqual([at("dawn", [], 2), at("dawn", [], 1), at("end", ["dawn"], 9), at("end", ["hard"], 9)], ["available", "expensive", "locked", "available"]);
+  assert.deepEqual(linksOf(web).map((pair) => ids(pair).join("-")).sort(), ["dawn-hard", "dawn-mid", "dusk-far", "end-far", "end-hard", "end-mid"]);
+  assert.equal(linksOf(tree).length, 4);
+});
+
+test("every way through the game's web can be bought step by step", () => {
+  for (const owned of [[], ["counterstep"], ["raised-shield", "shield-step"]]) {
+    const way = waysTo(META_TREE, owned);
+    for (const { id } of META_TREE) {
+      const have = new Set(owned), path = way(id);
+      assert.equal(path.length === 0, have.has(id), id);
+      for (const step of path) {
+        assert.ok(step.start || step.links.some((next) => have.has(next)), `${id} by ${step.id}`);
+        have.add(step.id);
+      }
+    }
+  }
+});
+
+test("a search finds nodes by all of its words, in any order", () => {
+  const words = { dawn: "Health and more", dusk: "Damage while low on health", mid: "Speed" }, text = ({ id }) => words[id] ?? "";
+  assert.deepEqual(ids(matching(web, "health", text)), ["dawn", "dusk"]);
+  assert.deepEqual(ids(matching(web, " HEALTH  dam", text)), ["dusk"]);
+  assert.deepEqual(matching(web, "nothing", text), []);
+  assert.equal(matching(web, "  ", text), null);
 });
 
 test("the whole tree fits its window, centred, and dragging cannot lose it", () => {

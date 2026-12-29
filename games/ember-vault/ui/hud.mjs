@@ -104,7 +104,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   });
   bus.on("vault:last-stand", ({ source, gold: paid }) => {
     const entry = session.world.build.entries.find(({ id }) => id === source);
-    say(`${entry?.name ?? "Something you carry"} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
+    say(`${entry?.name ?? (source === "web" ? "Your last ember" : "Something you carry")} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
   });
 
   /** Runs an element's one-off animation from its start. */

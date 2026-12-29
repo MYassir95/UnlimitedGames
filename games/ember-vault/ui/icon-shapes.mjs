@@ -126,9 +126,16 @@ export const ICON_OF = {
   "warden-guard": "shield", "warden-riposte": "greatsword", "warden-bastion": "last-bastion", "warden-reprisal": "bell", "warden-weight": "hammer", "warden-break": "breach",
   "arcanist-spark": "bolt", "arcanist-flare": "star", "arcanist-pyre": "flame", "arcanist-conflagration": "burst", "arcanist-afterimage": "shade", "arcanist-clarity": "hourglass",
   "ranger-trail": "feather", "ranger-volley": "quiver", "ranger-stalker": "bow", "ranger-longshot": "lens", "ranger-quarry": "target", "ranger-snare": "root",
-  // Permanent tree
-  kindle: "flame", edge: "blade", ordeal: "skull", crucible: "horned", vessel: "vial", mastery: "crown", wayfarer: "boots", "long-view": "eye",
-  gauntlet: "glove", abyss: "moon", provisions: "pack", reliquary: "chest", tollhouse: "scales", "old-debts": "purse", "lean-years": "bowl", tithe: "coin",
+  // Permanent web: the nodes with a name of their own
+  "raised-shield": "shield", "moving-wall": "boots", "shatter-guard": "shock", "turned-blade": "hourglass", "walking-fortress": "last-bastion", "heavier-blows": "hammer", "all-or-nothing": "crack",
+  counterstep: "dagger", "opening-read": "eye", "answering-blow": "blade", "unbroken-rhythm": "chain", "stone-patience": "hourglass", "quick-hands": "glove", flawless: "gem",
+  "light-step": "feather", "blind-side": "knife", "long-stride": "boots", "far-reach": "reach", restless: "wing", "long-hunt": "haste", "shadow-step": "shade",
+  "old-lessons": "tome", "quick-study": "focus", "deep-stock": "scales", "map-of-ashes": "lantern", "heavy-purse": "purse", "guarded-hoard": "chest", "pilgrims-vow": "shrine",
+  reliquary: "chest", tollhouse: "scales", "old-debts": "coin",
+  "first-tithe": "flame", "crowned-foes": "crown", "trophy-hunter": "fang", "risen-guardians": "horned", "giant-slayer": "axe", "no-quarter": "skull", "long-night": "moon", "lean-years": "bowl", tithe: "coin",
+  "bared-blade": "blade", "first-blood": "drop", "finishing-cut": "axe", cornered: "fang", "blood-price": "vial", "hardened-hides": "coat", "burning-low": "coal",
+  "kept-flame": "flame", "banked-coals": "coal", "carrion-warmth": "bowl", "second-breath": "heart", "cold-hearth": "mantle", "thin-air": "feather", "last-ember": "lantern",
+  "shield-step": "dagger", "restless-dead": "wing", "thick-blood": "drop", "split-shields": "helm",
   // Families of items, for one that has nothing closer
   fire: "flame", splinter: "shards", snare: "root", riposte: "dagger", breaker: "crack", gold: "coin", blood: "drop", hunt: "target",
   // Offers, statuses and kinds of entry
