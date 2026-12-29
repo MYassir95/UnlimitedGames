@@ -20,19 +20,20 @@ export function entryLine(entry, build) {
 const skillLine = ({ slot, name, description, cost, ...skill }) => el("li", { class: "entry" }, el("span", { class: `tile ${slot === "ultimate" ? "gilt" : ""}`, "aria-hidden": "true" }, icon({ ...skill, name, skill: slot })),
   el("div", {}, el("b", {}, name), prompt(slot), el("small", {}, `${cost} Focus`), description && el("p", {}, description)));
 
-export function createPause({ session, showTree, showSettings, showTitle }) {
-  return function show() {
+export function createPause({ session, showTree, showSettings, showTitle, giveUp }) {
+  return function show({ sure = false } = {}) {
     const run = buildOf(session), { floor, maxFloors } = session.state, { hero, build } = session.world, { stats } = build;
     const entries = [run.relic, ...run.items, ...run.oaths].filter(Boolean), skills = skillsOf(run.hero.id);
     const measures = [["Health", `${Math.max(0, Math.ceil(hero.hp))} / ${Math.round(stats.health)}`], ["Damage", number(stats.damage)], ["Range", `${number(stats.range)} m`], ["Speed", `${number(stats.speed)} m/s`]];
-    openScreen("menu", { label: "Paused", back: resume, class: "pause-screen veiled" },
+    openScreen("menu", { label: "Paused", back: sure ? () => show() : resume, class: "pause-screen veiled" },
       el("nav", { class: "menu", "aria-label": "Paused" },
         el("h2", { class: "metal" }, "Paused"), el("span", { class: "rule left" }),
         button("Resume", resume, { class: "line", data: { start: "" } }),
         button("Passive tree", showTree, { class: "line", "aria-label": hero.points ? `Passive tree, ${hero.points} to spend` : null }, "Passive tree", hero.points ? el("span", { class: "count" }, hero.points) : null),
         button("Settings", () => showSettings(show), { class: "line" }),
         button("Leave to title", () => { session.checkpoint(); showTitle(); }, { class: "line" }),
-        el("p", { class: "aside" }, "The run is saved as you play.")),
+        giveUp(sure, show),
+        el("p", { class: "aside" }, "Leaving keeps the run as it is. Abandoning ends it.")),
       el("section", { class: "run slab", "aria-label": "This run" },
         el("header", {}, el("span", { class: "medal", "aria-hidden": "true" }, icon(run.hero.id)),
           el("div", {}, el("h3", {}, [run.hero.name, run.subclass?.name].filter(Boolean).join(" · ")), el("p", { class: "aside" }, `${placeName(floor)}, floor ${floor} of ${maxFloors}`)),

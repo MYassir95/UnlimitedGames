@@ -242,6 +242,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:shell:raised", () => play("ward", { rate: 0.8 })),
     bus.on("vault:ward:struck", ({ broken }) => play(broken ? "shatter" : "wardhit")),
     bus.on("vault:shell:broken", () => { play("shatter"); play("gold", { delay: 0.1 }); }),
+    bus.on("vault:gold:lost", () => play("gold", { delay: 0.08, rate: 0.72 })),
     bus.on("vault:last-stand", () => play("laststand")),
     bus.on("vault:skill:refused", () => play("refuse")),
     bus.on("vault:zone:entered", () => play("arrive", { delay: 0.25 })),

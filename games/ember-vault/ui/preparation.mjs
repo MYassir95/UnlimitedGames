@@ -89,7 +89,7 @@ export function createPreparation({ session, presentation, through, showTitle, s
   function show(focus) {
     const hero = CLASSES.find((entry) => entry.id === preferences.classId) ?? CLASSES[0], words = HEROES[hero.id];
     presentation.showHero("hero", hero.id);
-    const embers = meta.getCurrency("embers"), affordable = unspent();
+    const embers = meta.getCurrency("embers"), toSpend = unspent();
     const root = openScreen("home", { label: "Prepare the descent", back: showTitle, focus, class: "prep-screen" },
       el("header", { class: "bar" },
         button("Title", showTitle, { class: "quiet" }, prompt("back"), "Title"),
@@ -106,8 +106,8 @@ export function createPreparation({ session, presentation, through, showTitle, s
         loadout(hero),
         picker(hero),
         el("div", { class: "prep-go" },
-          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${affordable ? `, ${affordable} within reach` : ""}` }, icon("tree"), "Permanent tree",
-            affordable ? el("span", { class: "count" }, affordable) : null),
+          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
+            toSpend ? el("span", { class: "count" }, toSpend) : null),
           button("Begin the descent", () => through(() => { before = {}; session.start(); }, { floor: 1 }), { class: "primary slab gilt" }))));
     root.addEventListener("browse", (event) => {
       // Left and right on the heroes change hero, as in any group of radio buttons.

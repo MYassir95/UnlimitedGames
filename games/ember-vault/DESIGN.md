@@ -462,6 +462,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:shell:raised`, `vault:shell:broken` | `{ gold, source }`, then `{ gold, amount, x, z, source }` when a blow costs gold instead of `amount` health |
 | `vault:prepared`, `vault:prepared:used` | `{ damage, duration, source }` when the next hit is strengthened, `{ damage, targetId, x, z }` when it lands |
 | `vault:gold` | `{ amount, gold, x, z, source }` for gold from an effect |
+| `vault:gold:lost` | `{ amount, gold, x, z }` for gold a blow knocked out of the purse |
 | `vault:last-stand` | `{ source, health, gold, x, z }` when a killing blow is turned aside |
 | `vault:event:start`, `vault:event:end` | `{ id, kind, x, z }` when a seal breaks or a champion wakes, and when the event is over |
 | `vault:event:wave` | The same with `{ wave, of }`, counted from 1, as an ambush sends its next enemies |

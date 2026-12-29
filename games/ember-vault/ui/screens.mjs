@@ -21,7 +21,7 @@ export function createScreens({ session, controls, presentation, title, version,
   const trees = createTreeScreens({ session, play: audio.play });
   const { unspent } = trees;
   const showMenu = () => { if (session.active && !currentScreen().root) showPause(); };
-  const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle });
+  const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle, giveUp });
   const display = createHud({ session, camera: presentation.camera, lessons, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
   const offers = createOffers({ session, taken: display.refresh, play: audio.play });
   const preparation = createPreparation({ session, presentation, through, showTitle, showTree: () => trees.showMetaTree(preparation.show), unspent });
@@ -40,12 +40,15 @@ export function createScreens({ session, controls, presentation, title, version,
   });
 
   /** Giving up a run takes two separate presses: the second half of a double click and a held key do not count. */
-  const giveUp = (sure) => button("Abandon descent", ({ detail }) => {
-    if (detail > 1) return;
-    if (sure) session.abandon();
-    else showTitle({ sure: true });
-  }, { class: "line", on: { keydown: (event) => { if (event.repeat) event.preventDefault(); } } },
-  ...(sure ? [el("span", {}, "Abandon it for good?"), el("small", {}, "Everything it carries is lost. Press again.")] : ["Abandon descent"]));
+  function giveUp(sure, ask) {
+    const embers = sure && session.homecoming;
+    return button("Abandon descent", ({ detail }) => {
+      if (detail > 1) return;
+      if (sure) session.abandon();
+      else ask({ sure: true });
+    }, { class: "line", on: { keydown: (event) => { if (event.repeat) event.preventDefault(); } } },
+    ...(sure ? [el("span", {}, "Abandon it for good?"), el("small", {}, `You lose the hero and ${embers ? `bring home ${embers} ${embers === 1 ? "ember" : "embers"}` : "earn no embers"}. Press again.`)] : ["Abandon descent"]));
+  }
 
   function showTitle({ sure = false } = {}) {
     hud.hidden = true;
@@ -57,7 +60,7 @@ export function createScreens({ session, controls, presentation, title, version,
       el("nav", { class: "menu", "aria-label": title },
         run ? button("Continue descent", () => { resume(); display.returnToZone(); }, { class: "line", data: { start: "" }, "aria-label": `Continue descent: ${about}` }, el("span", {}, "Continue descent"), el("small", {}, about))
           : button("Enter the vault", showHome, { class: "line", data: { start: "" } }),
-        run ? giveUp(sure) : null,
+        run ? giveUp(sure, showTitle) : null,
         button("Settings", () => settings.show(showTitle), { class: "line" })),
       el("p", { class: "foot-prompts", "aria-hidden": "true" }, prompt("browse"), " choose ", prompt("confirm"), " open"));
   }

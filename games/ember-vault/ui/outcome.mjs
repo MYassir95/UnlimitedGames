@@ -60,7 +60,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
   }
 
   function show(victory, floor, abandoned = false) {
-    const run = buildOf(session), time = session.state.data.elapsed ?? null, killer = abandoned ? null : killerName(lastBlow), affordable = unspent();
+    const run = buildOf(session), time = session.state.data.elapsed ?? null, killer = abandoned ? null : killerName(lastBlow), embers = unspent();
     const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
     const gains = [...new Set(unlocked)].map((id) => unlockedThing(id)).filter(Boolean);
     const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
@@ -85,7 +85,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
       !victory && !abandoned && offersMercy(session) ? mercy() : null,
       el("footer", { class: "actions" },
         button("Prepare the next descent", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
-        affordable ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${affordable} within reach` }, icon("tree"), "Spend embers", el("span", { class: "count" }, affordable)) : null));
+        embers ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${embers} in hand` }, icon("tree"), "Spend embers", el("span", { class: "count" }, embers)) : null));
   }
 
   return { show };

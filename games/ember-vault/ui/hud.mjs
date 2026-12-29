@@ -102,6 +102,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     title.replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
     pulse(xp, "full");
   });
+  bus.on("vault:gold:lost", () => pulse(gold.parentElement, "robbed"));
   bus.on("vault:last-stand", ({ source, gold: paid }) => {
     const entry = session.world.build.entries.find(({ id }) => id === source);
     say(`${entry?.name ?? (source === "web" ? "Your last ember" : "Something you carry")} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);

@@ -209,10 +209,10 @@ export function createTreeScreens({ session, play = () => {} }) {
       open({ name: "meta", title: "Permanent tree", currency: "ember", back, read: session.metaTree, balance: () => session.meta.getCurrency("embers"), summary: metaSummary, web: true,
         reset: () => session.metaTree().reset() });
     },
-    /** How many permanent nodes the player could buy right now. Nobody has to be reminded of a hardship. */
+    /** The embers in the purse, or 0 while they buy nothing. Nobody has to be reminded of a hardship. */
     unspent() {
       const { tree, available } = session.metaTree();
-      return tree.filter((node) => node.kind !== "hardship" && available(node)).length;
+      return tree.some((node) => node.kind !== "hardship" && available(node)) ? session.meta.getCurrency("embers") : 0;
     },
   };
 }

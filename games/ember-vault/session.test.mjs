@@ -215,7 +215,9 @@ test("an abandoned run pays only for the floors behind it, and counts toward not
     session.meta.restore({ unlocks: debts, currencies: { embers: 0 } });
     session.start({ classId: "warden", seed: "abandon", floor });
     session.world.hero.gold = 100;
+    assert.equal(session.homecoming, embers);
     assert.equal(session.abandon(), true);
+    assert.equal(session.homecoming, 0);
     assert.equal(session.active, false);
     assert.deepEqual(outcomes, [{ victory: false, floor, abandoned: true }]);
     assert.equal(store.load("roguelike:run").status, "dead");

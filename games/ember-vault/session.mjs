@@ -406,6 +406,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     get setAside() { return setAside; },
     get state() { return state; },
     get active() { return active(); },
+    /** The embers that giving up this run would bring home. */
+    get homecoming() { return active() ? earnings(true) : 0; },
     get world() { return world; },
     get message() { return message; },
     get maxFloors() { return maxFloors(); },

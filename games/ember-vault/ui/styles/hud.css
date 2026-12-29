@@ -123,6 +123,8 @@ body[data-device="pad"] .lesson button { display: none; }
 .progress p { display: flex; align-items: center; gap: .3rem; margin-bottom: .35rem; }
 .progress .gold { display: flex; align-items: center; gap: .3rem; margin-left: auto; }
 .progress .gold .icon { font-size: 1.15rem; color: #d9b878; filter: drop-shadow(0 1px 1px #000); }
+.progress .gold.robbed { animation: robbed .9s ease-out; }
+@keyframes robbed { from { color: #ff6b4a; transform: scale(1.5); } 30% { transform: translateY(.2rem); } }
 .xp { height: .36rem; background: #0b0a09d9; box-shadow: 0 0 0 1px #000, 0 0 0 2px #6b5a42, 0 0 0 3px #000; }
 .xp.full { animation: filled 1.4s ease-out; }
 @keyframes filled { from { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px #ffe3ad, 0 0 1.4rem .3rem #f3a243; } }
