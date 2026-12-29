@@ -1,7 +1,7 @@
 import { CLASSES } from "../data.mjs";
 import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
 import { createCinema } from "./cinema.mjs";
-import { inTheFight } from "./director.mjs";
+import { underThreat } from "./director.mjs";
 import { createHud } from "./hud.mjs";
 import { createLessons } from "./lessons.mjs";
 import { createOffers } from "./offers.mjs";
@@ -58,7 +58,7 @@ export function createScreens({ session, controls, presentation, title, version,
     resume();
     display.returnToZone();
     // A blow may be on its way already.
-    if (inTheFight(session.world).length) presentation.director.hold(BREATH);
+    if (underThreat(session.world)) presentation.director.hold(BREATH);
   }
 
   function showTitle({ sure = false } = {}) {

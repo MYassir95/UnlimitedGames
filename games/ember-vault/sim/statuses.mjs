@@ -1,5 +1,5 @@
 import { cancelPlayerAttack } from "../combat.mjs";
-import { advanceTimer, startTimer } from "./timers.mjs";
+import { advanceTimer, isTimer, startTimer } from "./timers.mjs";
 import { leaveAttack } from "./enemies.mjs";
 
 /** Guardians and champions grow harder to stagger each time they recover. */
@@ -111,13 +111,15 @@ export function createStatuses(world, definitions = STATUSES) {
 
   return {
     active, buildup, apply, get, clear, update,
+    /** Whether something saved that hands out this status can still do so. */
+    isSpec: (spec) => Boolean(definitions[spec?.kind]) && spec.duration >= 0 && ["duration", "damage", "power", "factor"].every((key) => spec[key] === undefined || Number.isFinite(spec[key])),
     save: () => ({ active: [...active.values()].flatMap((group) => [...group.values()]), buildup: [...buildup].map(([id, power]) => ({ id, power, at: lastHeavy.get(id) })) }),
     /** Goes on with what was saved, without announcing any of it again. Anything unknown or unsound is left out. */
     load(saved) {
       const alive = (id) => world.actors.get(id)?.hp > 0, sound = (entry, ...keys) => keys.every((key) => Number.isFinite(entry[key]));
       for (const status of Array.isArray(saved?.active) ? saved.active : []) {
-        if (!alive(status?.targetId) || !definitions[status.kind] || !sound(status, "remaining")) continue;
-        if (definitions[status.kind].interval && !sound(status, "damage", "interval", "untilTick")) continue;
+        if (!alive(status?.targetId) || !definitions[status.kind] || !isTimer(status)) continue;
+        if (definitions[status.kind].interval && !sound(status, "damage", "interval")) continue;
         if (!active.has(status.targetId)) active.set(status.targetId, new Map());
         active.get(status.targetId).set(status.kind, status);
       }

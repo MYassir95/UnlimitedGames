@@ -218,8 +218,8 @@ test("an abandoned run pays only for the floors behind it, and counts toward not
   }
 });
 
-test("a finished run pays once, whatever write to the storage fails and however it is opened again", () => {
-  const seed = "paid", embersIn = (text) => JSON.parse(text).slots["roguelike:meta"].currencies.embers;
+test("a finished run gives everything once, whatever write to the storage fails and however it is opened again", () => {
+  const seed = "paid";
   for (const end of ["die", "win", "abandon"]) {
     const play = (writes) => {
       const saved = { text: null };
@@ -249,10 +249,12 @@ test("a finished run pays once, whatever write to the storage fails and however 
       const reopened = again.active;
       if (reopened) finish(again);
       again.saveMeta();
-      return { used, reopened, embers: embersIn(saved.text) };
+      return { used, reopened, kept: JSON.parse(saved.text).slots["roguelike:meta"] };
     };
-    const whole = play(1e6);
-    assert.ok(whole.embers > 0 && !whole.reopened, `${end} pays`);
-    for (let writes = 0; writes < whole.used; writes++) assert.equal(play(writes).embers, whole.embers, `${end}, after ${writes} of ${whole.used} writes`);
+    const whole = play(1e6), { currencies, unlocks } = whole.kept;
+    assert.ok(currencies.embers > 0 && !whole.reopened, `${end} pays`);
+    assert.equal(currencies.falls ?? 0, end === "die" ? 1 : 0);
+    assert.equal(unlocks.includes("floor:3"), end === "win");
+    for (let writes = 0; writes < whole.used; writes++) assert.deepEqual(play(writes).kept, whole.kept, `${end}, after ${writes} of ${whole.used} writes`);
   }
 });

@@ -6,10 +6,13 @@ import { TRIGGER_ACTIONS } from "./trigger-actions.mjs";
 export const CHAIN_LIMIT = 3;
 /** `lowHealth` fires when a blow takes the hero across this share of health. */
 export const LOW_HEALTH = 0.3;
+/** Seconds that an effect the build no longer has may still be waiting. */
+const LONGEST = 60;
 
 export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
   const { bus, rng, bonuses } = world;
-  const readyAt = new WeakMap(), counted = new WeakMap(), running = new Set(), fallen = new Map();
+  // Kept by name, so giving a passive back and taking it again readies nothing, also across a save.
+  const readyAt = new Map(), counted = new Map(), running = new Set(), fallen = new Map();
   let evadedUntil = -Infinity, answered = true;
 
   /** A dead enemy has already lost its statuses, so what it carried is remembered until its kill has been answered. */
@@ -21,35 +24,39 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
     return STATES[against](world, target) || Boolean(fallen.get(targetId)?.has(against));
   }
 
-  /** Every entry with a name that a save can hold. Two sources may share an id, so the order counts as well. */
+  let known = null, triggers = [];
+  /** Every trigger of the build with a name of its own. Two sources may share an id, so the order counts as well. */
   function named() {
+    const { entries } = world.build;
+    if (known === entries) return triggers;
     const times = new Map();
-    return world.build.entries.flatMap(({ id, triggers = [] }) => {
-      const nth = (times.get(id) ?? 0) + 1;
+    known = entries;
+    return triggers = entries.flatMap((source) => {
+      const { id } = source, nth = (times.get(id) ?? 0) + 1;
       times.set(id, nth);
-      return triggers.map((entry, index) => ({ entry, name: `${id}/${index}/${nth}` }));
+      return (source.triggers ?? []).map((entry, index) => ({ source, entry, use: `${id}/${index}`, name: `${id}/${index}/${nth}` }));
     });
   }
 
   function fire(on, event) {
     if ((event.depth ?? 0) >= CHAIN_LIMIT) return;
-    for (const source of world.build.entries) for (const [index, entry] of (source.triggers ?? []).entries()) {
-      if (entry.on !== on || running.has(entry) || readyAt.get(entry) > world.time + 1e-9 || !matches(entry, event)) continue;
+    for (const { source, entry, use, name } of named()) {
+      if (entry.on !== on || running.has(name) || readyAt.get(name) > world.time + 1e-9 || !matches(entry, event)) continue;
       if (on === "answer" && world.time - bonuses.evadedAt > entry.within) continue;
       if (entry.every) {
-        const count = (counted.get(entry) ?? 0) + 1;
-        counted.set(entry, count % entry.every);
+        const count = (counted.get(name) ?? 0) + 1;
+        counted.set(name, count % entry.every);
         if (count < entry.every) continue;
       }
       if (entry.chance !== undefined && !rng.chance(entry.chance)) continue;
       const action = actions[entry.do];
       if (!action) throw new RangeError(`Unknown trigger action ${entry.do}`);
-      if (!bonuses.spend(`${source.id}/${index}`, entry.perZone)) continue;
-      if (entry.cooldown) readyAt.set(entry, world.time + entry.cooldown);
+      if (!bonuses.spend(use, entry.perZone)) continue;
+      if (entry.cooldown) readyAt.set(name, world.time + entry.cooldown);
       // A triggered hit can fire other entries. It must not re-enter its own chain.
-      running.add(entry);
+      running.add(name);
       try { action(world, entry, event, source); }
-      finally { running.delete(entry); }
+      finally { running.delete(name); }
     }
   }
 
@@ -95,16 +102,16 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
     bus.on("vault:zone:entered", (event) => { if (!event.resumed) fire("enter", event); }),
   ];
   return {
-    save: () => ({ answered, entries: named().filter(({ entry }) => readyAt.get(entry) > world.time || counted.get(entry))
-      .map(({ entry, name }) => ({ name, ready: readyAt.get(entry), count: counted.get(entry) })) }),
+    save: () => ({ answered, evadedUntil, entries: [...new Set([...readyAt.keys(), ...counted.keys()])].filter((name) => readyAt.get(name) > world.time || counted.get(name))
+      .map((name) => ({ name, ready: readyAt.get(name), count: counted.get(name) })) }),
     load(saved) {
       if (saved?.answered === false) answered = false;
-      const known = new Map(named().map(({ entry, name }) => [name, entry]));
-      for (const { name, ready, count } of Array.isArray(saved?.entries) ? saved.entries : []) {
-        const entry = known.get(name);
-        if (!entry) continue;
-        if (entry.cooldown && Number.isFinite(ready)) readyAt.set(entry, Math.min(ready, world.time + entry.cooldown));
-        if (entry.every && Number.isInteger(count)) counted.set(entry, count % entry.every);
+      if (Number.isFinite(saved?.evadedUntil)) evadedUntil = Math.min(saved.evadedUntil, world.time + DODGE.duration);
+      const owned = new Map(named().map(({ entry, name }) => [name, entry]));
+      for (const { name, ready, count } of Array.isArray(saved?.entries) ? saved.entries.filter(Boolean) : []) {
+        const { cooldown = LONGEST, every = Infinity } = owned.get(name) ?? {};
+        if (Number.isFinite(ready)) readyAt.set(name, Math.min(ready, world.time + cooldown));
+        if (Number.isInteger(count) && count > 0 && count < every) counted.set(name, count);
       }
     },
     dispose() { unsubscribe.forEach((stop) => stop()); },

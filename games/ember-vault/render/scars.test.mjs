@@ -70,6 +70,15 @@ test("ground burns for as long as it hurts", () => {
   assert.deepEqual([at(5.1), at(7.4), at(7.6)], [true, true, false]);
 });
 
+test("ground that was already burning when the game was left burns only for what is left", () => {
+  const { scars, fires } = setUp();
+  scars.burn({ ...circle(0, 0), duration: 2.5, remaining: 0.1 }, 1);
+  scars.update(1.05);
+  assert.equal(fires.visible, true);
+  scars.update(1.2);
+  assert.equal(fires.visible, false);
+});
+
 test("every blow that breaks the ground has its mark, and an unknown one leaves none", () => {
   const { scars } = setUp();
   const kinds = [...ITEMS, ...RUN_TREE].flatMap(({ triggers = [], synergies = [] }) => [...triggers, ...synergies.flatMap((synergy) => synergy.triggers ?? [])])

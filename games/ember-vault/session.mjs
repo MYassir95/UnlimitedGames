@@ -41,7 +41,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
   const preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
   const scenes = createSceneManager();
-  let run = makeRun(), state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false, paid = null;
+  let run = makeRun(), stepping = false, unsaved = false, settling = false, state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false, paid = null;
   const active = () => state?.status === "active";
   const maxFloors = () => meta.isUnlocked("floor:3") ? 3 : 2;
   const portal = () => active() && canUsePortal(world.zone, world.hero, world.floor);
@@ -55,10 +55,11 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   /**
-   * A run is paid for in one write and ended in the next. Should the second fail, `paid` still tells which run it was, so
-   * opening it again cannot pay it twice. Ending the run writes the progress once more, without it.
+   * A run is paid for in one write, with all it unlocks, and ended in the next. Should the second fail, `paid` still tells
+   * which run it was, so opening it again cannot pay it twice. Ending the run writes the progress once more, without it.
    */
   function saveMeta() {
+    if (settling) return;
     store.save("roguelike:meta", { ...meta.serialize(), ...(paid && { paid }) });
     store.save("preferences", preferences);
     bus.emit("vault:saved");
@@ -71,11 +72,14 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     saveMeta();
   }
 
+  /** In the middle of a step half of the shots and areas are out of the world's hands, so the save waits for its end. */
   function checkpoint() {
     if (!active()) return;
+    unsaved = stepping;
+    if (stepping) return;
     world.hero.level = world.runtime.progression.level;
     world.hero.xp = world.runtime.progression.xp;
-    world.data.fight = saveFight(world);
+    world.data.fight = { ...saveFight(world), kills };
     run.checkpoint(world.data);
     bus.emit("vault:saved");
   }
@@ -149,7 +153,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     // A run from before today's items finds them from its next floor on.
     if (data.loot !== LOOT_VERSION) Object.assign(data, { loot: LOOT_VERSION, itemPool: itemPool() });
     data.deeds ??= { evades: 0 };
-    kills = [];
+    const before = data.fight?.kills;
     // Behind a portal the hero has caught their breath.
     const resumed = data.floorNumber === floor;
     if (!resumed) delete data.fight;
@@ -161,6 +165,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     world = null;
     world = createWorld({ data, floor: context.floor, build, bus, rng: createRng(`${seed}:${floor}:combat`) });
     saveTimer = 0;
+    // The last kills still count toward a flurry.
+    kills = resumed && Array.isArray(before) ? before.filter((time) => Number.isFinite(time) && time <= world.time) : [];
     bus.emit("vault:zone:entered", { floor: context.floor, seed: `${seed}:${floor}`, resumed });
     // Whoever draws them has just cleared the picture.
     for (const area of world.areas) bus.emit("vault:area:created", { ...area });
@@ -231,20 +237,29 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       world.hero.points += 1;
       deed("level", level);
     }),
-    bus.on("rpg:health:depleted", ({ targetId }) => reward(targetId)),
+    // A fall is saved like a kill, so closing the page cannot take it back.
+    bus.on("rpg:health:depleted", ({ targetId }) => { if (targetId === "hero") checkpoint(); else reward(targetId); }),
     bus.on("vault:enemy:death", checkpoint),
   ];
 
-  function finish(victory) {
+  /** Whatever a run brings home goes into one write, so none of it is lost or given twice. */
+  function payOut(give) {
     world.enemyAttacks.clear();
     paid = state.seed;
-    meta.grant("embers", earnings(), victory ? "victory" : "death");
-    unlock("completion", {});
-    if (victory) unlock("victory", {});
-    if (victory && isHarder(world.stats)) deed("ordeals", 1);
-    if (!victory) deed("falls", meta.grant("falls", 1, "death"));
-    for (const { stash } of metaEntries(meta)) if (stash) meta.grant("stash", Math.min(stash.limit, Math.floor(world.hero.gold * stash.share)), "run-end");
+    settling = true;
+    try { give(); } finally { settling = false; }
     settleUp();
+  }
+
+  function finish(victory) {
+    payOut(() => {
+      meta.grant("embers", earnings(), victory ? "victory" : "death");
+      unlock("completion", {});
+      if (victory) unlock("victory", {});
+      if (victory && isHarder(world.stats)) deed("ordeals", 1);
+      if (!victory) deed("falls", meta.grant("falls", 1, "death"));
+      for (const { stash } of metaEntries(meta)) if (stash) meta.grant("stash", Math.min(stash.limit, Math.floor(world.hero.gold * stash.share)), "run-end");
+    });
     if (victory) run.advanceFloor();
     else run.die({ reason: "defeated" });
     paid = null;
@@ -258,11 +273,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   /** Gives the run up. It pays only for the floors and guardians behind it, so starting over is never a shortcut. */
   function abandon() {
     if (!active()) return false;
-    world.enemyAttacks.clear();
-    paid = state.seed;
     const embers = earnings(true);
-    if (embers) meta.grant("embers", embers, "death");
-    settleUp();
+    payOut(() => { if (embers) meta.grant("embers", embers, "death"); });
     run.die({ reason: "abandoned" });
     paid = null;
     return true;
@@ -405,7 +417,10 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (!active()) return;
     // Runs saved before their time was kept have none, rather than a wrong one.
     if (world.data.elapsed !== undefined) world.data.elapsed += dt;
-    const result = world.update(dt, intent);
+    stepping = true;
+    let result;
+    try { result = world.update(dt, intent); } finally { stepping = false; }
+    if (unsaved) checkpoint();
     if (result === "dead") finish(false);
     if (result === "played") {
       saveTimer += dt;

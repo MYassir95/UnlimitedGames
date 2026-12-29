@@ -120,15 +120,19 @@ version on a saved zone as 1. New floors use the generator default.
 and checks saved positions. Only `data` goes into the run checkpoint.
 
 `sim/fight.mjs` writes the fight into `data.fight` with each checkpoint and reads it back into a new world, so
-leaving never helps: the clock, enemy attacks, shots, areas, statuses, stagger meters, cooldowns, wards, the guard and
-the pauses of triggers all go on. Only what the player's hands were doing is lost: a path, a swing, a cast and the
-dash of a skill. Whatever gains a clock belongs in there, and `sim/fight.test.mjs` compares a fight left every seventh frame
-with one that was never left. What makes no sense in a save is left out. A new zone starts without a fight. "Continue descent"
+leaving never helps: the clock, the row of random numbers, enemy attacks, shots, areas, traps, statuses, stagger
+meters, cooldowns, wards, the guard and the pauses of triggers all go on. Only what the player's hands were doing is lost:
+a path, a swing, a cast and the dash of a skill. Whatever gains a clock belongs in there, and `sim/fight.test.mjs`
+compares fights left at random moments with the same ones never left. A checkpoint asked for in the middle of a step
+waits for its end. What makes no sense in a save is left out on opening, before it can stop the game. A new zone starts without a fight. "Continue descent"
 holds a fight for 0.8 seconds (`director.hold`), so nobody is struck before they can see what is coming.
 
-A run is paid for in one write and ended in the next. In between, `paid` in the permanent progress names its seed, so a
+A run is paid for in one write, with everything it unlocks, and ended in the next. In between, `paid` in the permanent progress names its seed, so a
 run that is opened again after the second write failed cannot pay twice. A zone's offers (`zone.offers`), the
 uses spent of anything limited per zone (`zone.spent`) and the blows taken in it (`zone.blows`) are saved with it.
+
+Two tabs would overwrite each other, because each writes everything it knows. The tab opened last plays on, and any other
+hears of its first write, stops and says so (`ui/one-tab.mjs`).
 
 ### Content extension points
 
@@ -306,6 +310,7 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | `navigation.mjs`, `gamepad.mjs`, `prompts.mjs` | Moving focus by direction, the controller, and the key or button shown for an action |
 | `stage.mjs` | The camera shots behind the title and the preparation |
 | `director.mjs`, `cinema.mjs` | The camera during play, the staged moments, the bars, veil and name drawn over them, and the way from one place to another (`through`) |
+| `one-tab.mjs` | That only the tab opened last writes to the saved progress |
 | `icons.mjs`, `icon-shapes.mjs`, `words.mjs` | The icon set, and what the interface itself says |
 | `styles/` | `forged.css` holds the materials and the rest is one stylesheet per kind of screen; `../style.css` holds the colours, type and controls |
 
@@ -372,7 +377,8 @@ climbs toward the strongest legal build for each class and guardian, assuming ev
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
 deals 98% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
 build tries three slightly different openings and gets the average.
-With `--block` the Warden stands behind the shield whenever a blow comes, and the best build so far deals 91%.
+With `--block` the Warden hides behind the shield, whenever a blow comes or always with a strike to a fixed rhythm, and
+the best build so far deals 96%.
 With `--dodge=3` it answers one blow in three instead, to show how careless a build lets a player be. Which
 one is luck, so a build is tried with each and gets the average. Wards, shells and heals are sized so
 that even the best build then loses more than a quarter of its health to the last guardian.

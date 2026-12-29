@@ -164,7 +164,7 @@ export function createScars({ shared, createArrow, createFlames, random = Math.r
       }
     },
     /** Sets a patch of ground alight for as long as `area` lasts. */
-    burn({ x, z, duration, shape: { radius } }, time) { patches[nextPatch++ % PATCHES] = { x, z, radius, from: time, until: time + duration }; },
+    burn({ x, z, duration, remaining = duration, shape: { radius } }, time) { patches[nextPatch++ % PATCHES] = { x, z, radius, from: time, until: time + remaining }; },
     update(time) {
       for (const [n, patch] of patches.entries()) {
         const { x, z, radius, from, until } = patch, up = Math.min(1, (time - from) * 7, (until - time) * 3);

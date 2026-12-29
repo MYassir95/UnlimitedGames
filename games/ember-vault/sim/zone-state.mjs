@@ -60,8 +60,10 @@ function restorePosition(actor, floor, arenaLocked) {
   Object.assign(actor, best);
 }
 
-/** How often each limited effect was used. Anything but a count would bring lives back. */
-const soundUses = (spent) => Object.fromEntries(Object.entries(Object(spent)).filter(([, uses]) => Number.isInteger(uses) && uses > 0));
+/** More uses than any limit. */
+const USED_UP = 999;
+/** How often each limited effect was used. Whatever is no count there means used up, or damage to a save would bring lives back. */
+const soundUses = (spent) => spent && typeof spent === "object" ? Object.fromEntries(Object.entries(spent).map(([id, uses]) => [id, Number.isInteger(uses) && uses >= 0 ? uses : USED_UP])) : {};
 
 /** Only durable fields belong on data. Paths live in the world, and a fight goes through sim/fight.mjs. */
 export function prepareZone(data, floor, build, rng, seed) {
@@ -79,9 +81,9 @@ export function prepareZone(data, floor, build, rng, seed) {
   }
   const zone = data.zone, { player } = data;
   // v0.8.0 wrote down the last ember with the hero.
+  for (const holder of [data, zone]) if ("spent" in holder) holder.spent = soundUses(holder.spent);
   if (player.lastEmberSpent) data.spent = { ...data.spent, web: 1 };
   delete player.lastEmberSpent;
-  for (const holder of [data, zone]) if (holder.spent) holder.spent = soundUses(holder.spent);
   zone.layoutVersion ??= 1;
   adoptOffers(zone, floor, data.player.items);
   if (!zone.eventStates) prepareEvents({ data, floor, build, rng });

@@ -128,8 +128,8 @@ test("what a run from v0.8.0 had silenced or spent stays so, and a count that is
   const { world } = older((data) => { data.player.lastEmberSpent = true; });
   assert.deepEqual(world.data.spent, { web: 1 });
   assert.equal(world.hero.lastEmberSpent, undefined);
-  for (const spent of ["bad", 7, null, { web: -3 }, { web: "none" }, { web: 0.5 }]) assert.deepEqual(older((data) => { data.spent = spent; }).world.data.spent ?? {}, {}, JSON.stringify(spent));
-  assert.deepEqual(older((data) => { data.spent = { web: 1 }; }).world.data.spent, { web: 1 });
+  for (const spent of ["bad", 7, 0, false, "", null]) assert.deepEqual(older((data) => { data.spent = spent; data.zone.spent = spent; }).world.data.spent, {}, JSON.stringify(spent));
+  for (const uses of [1, -3, "1", "none", 0.5, null]) assert.ok(older((data) => { data.spent = { web: uses }; }).world.data.spent.web >= 1, `${uses} is no life left`);
 });
 
 test("a finished run and its permanent progress load without starting anything", () => {

@@ -46,13 +46,21 @@ export function createHazards(world) {
         const { phase } = hazardPhase(entry.hazard, world.time);
         if (phase === entry.phase) continue;
         entry.phase = phase;
-        // One that was already up when the zone was entered waits for its next beat.
+        // One that was already up when the zone was first entered waits for its next beat.
         entry.struck = phase === "active" ? new Set() : null;
         if (phase !== "idle") world.bus.emit(phase === "warn" ? "vault:hazard:warn" : "vault:hazard:strike", { ...entry.event });
       }
       if (hazards.length) for (const [id, actor] of world.actors) {
         const entry = under(actor);
         if (entry?.struck) strike(entry, id, actor);
+      }
+    },
+    /** Whom each raised plate has struck on this beat. */
+    save: () => hazards.filter(({ struck }) => struck).map(({ hazard: { id }, struck }) => ({ id, struck: [...struck] })),
+    load(saved) {
+      for (const { id, struck } of Array.isArray(saved) ? saved.filter(Boolean) : []) {
+        const entry = hazards.find(({ hazard, phase }) => hazard.id === id && phase === "active");
+        if (entry && Array.isArray(struck)) entry.struck = new Set(struck);
       }
     },
     /** The hazard whose plates this point is on, with its phase, or undefined. */

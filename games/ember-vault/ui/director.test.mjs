@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createArpgCamera } from "../../../template/src/genres/arpg/index.js";
 import { ENEMY_ATTACKS, insideArea, SECOND_PHASE } from "../attacks.mjs";
-import { createDirector, frameFight, inTheFight, PLAY_VIEW, SCENES } from "./director.mjs";
+import { createDirector, frameFight, inTheFight, PLAY_VIEW, SCENES, underThreat } from "./director.mjs";
 
 const STEP = 1 / 60, hero = { x: 0, z: 0 }, rest = { hero, aim: { x: 0, z: 1 }, moved: { x: 0, z: 0 }, foes: [] };
 
@@ -75,6 +75,14 @@ test("whoever is near or shares a sealed arena is part of the fight", () => {
   const world = (arenaLocked) => ({ hero, zone: { arenaLocked }, enemies: [{ x: 3, z: 0, hp: 5 }, { x: 2, z: 0, hp: 0 }, { x: 30, z: 0, hp: 5 }, { x: 12, z: 0, hp: 9, boss: true }] });
   assert.equal(inTheFight(world(false)).length, 1);
   assert.equal(inTheFight(world(true)).length, 2);
+});
+
+test("a fight waits for whoever comes back while anything may strike, also without an enemy near", () => {
+  const calm = { hero, zone: {}, enemies: [], fuses: [], enemyAttacks: new Map(), projectiles: [], areas: [], hazards: { glowing: () => null } };
+  assert.equal(underThreat(calm), false);
+  assert.equal(underThreat({ ...calm, projectiles: [{ team: "hero" }], enemyAttacks: new Map([["one", { windup: 0 }]]) }), false);
+  for (const threat of [{ enemies: [{ x: 3, z: 0, hp: 5 }] }, { fuses: [{}] }, { enemyAttacks: new Map([["loose:one", { windup: 0.02 }]]) },
+    { projectiles: [{ team: "enemy" }] }, { areas: [{ team: "enemy" }] }, { hazards: { glowing: () => "vent" } }]) assert.equal(underThreat({ ...calm, ...threat }), true, Object.keys(threat)[0]);
 });
 
 test("a guardian is met in a held scene behind a veil, and play comes back where it was", () => {
