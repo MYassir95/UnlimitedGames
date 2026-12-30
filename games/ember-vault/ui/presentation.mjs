@@ -80,10 +80,10 @@ export function createPresentation({ session, view }) {
     if (charge === 1 && preferences.highEffects) director.push({ x: dx, z: dz }, 1.8);
   });
   bus.on("vault:skill:land", ({ slot, aim }) => {
-    if (preferences.highEffects) director.push(aim, { skill1: 2.3, skill2: 3.1, ultimate: 4.1 }[slot]);
+    if (preferences.highEffects) director.push(aim, { secondary: 2.3, skill1: 2.3, skill2: 3.1, ultimate: 4.1 }[slot]);
   });
   // What the blows leave behind on the floor.
-  bus.on("vault:area:burst", (area) => view.scars.mark(area.kind, area, visualTime));
+  bus.on("vault:area:burst", (area) => { if (!area.charged || area.lit) view.scars.mark(area.kind, area, visualTime); });
   bus.on("vault:area:created", (area) => {
     if (area.kind !== "burning-ground") return;
     view.scars.mark(area.kind, area, visualTime);

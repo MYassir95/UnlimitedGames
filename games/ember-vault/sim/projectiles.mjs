@@ -1,5 +1,7 @@
 import { advanceProjectile } from "../combat.mjs";
 import { insideArea } from "../attacks.mjs";
+import { setOff } from "./areas.mjs";
+import { drive } from "./skills/targeting.mjs";
 
 export function shoot(world, spec) {
   if (!["hero", "enemy"].includes(spec.team)) throw new RangeError("Expected a projectile team");
@@ -35,6 +37,7 @@ export function updateProjectiles(world, dt) {
     // Spend only the unused part of this step after a contact. Even a very fast
     // piercing shot must trace the rest of the line for walls and other targets.
     let remaining = dt;
+    if (shot.basic && !hostile && setOff(world, shot, shot.speed * dt)) return false;
     do {
       const result = shot.lane ? flyArrow(world, shot, remaining)
         : advanceProjectile(shot, remaining, world.floor, targets, world.zone.arenaLocked);
@@ -44,6 +47,7 @@ export function updateProjectiles(world, dt) {
         amount: shot.damage, direction: { x: shot.dx, z: shot.dz }, knockback: shot.knockback, projectileKind: shot.kind,
         statuses: shot.statuses, basic: shot.basic, rewarded: shot.rewarded, depth: shot.depth,
         ...(hostile && { blockable: { from: { x: world.hero.x - shot.dx, z: world.hero.z - shot.dz }, shot } }) });
+      if (hit && shot.drive) drive(world, result.target, shot);
       if (!shot.pierce || shot.contacts.length >= shot.pierce) return false;
       shot.contacts.push(result.target.id);
       // What an enemy's shield stops earns nothing yet.

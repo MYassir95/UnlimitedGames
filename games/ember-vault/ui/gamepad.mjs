@@ -2,7 +2,7 @@ import { cameraGroundBasis } from "../../../template/src/graphics/camera.js";
 
 /**
  * Standard-layout button numbers for each action. The right thumb can stay on the stick: triggers and bumpers fight.
- * The left trigger holds up a shield, and dodges for a hero without one.
+ * The left trigger is the right mouse button: the shield, or the skill a class has in its place.
  */
 export const PAD_BUTTONS = { attack: [7], dodge: [0, 1], block: [6], skill1: [4], skill2: [5], ultimate: [3], interact: [2], tree: [8] };
 const CONFIRM = 0, BACK = 1, PREVIOUS = 4, NEXT = 5, TREE = 8, OPTIONS = 9, RESET_CAMERA = 11;
@@ -81,8 +81,7 @@ export function createGamepad({ input, menu, onUse = () => {}, getPads = () => g
     if (pressed.includes(OPTIONS)) menu.options();
     if (playing) {
       if (pressed.includes(RESET_CAMERA)) camera.reset();
-      const turn = down(15) - down(14), zoom = down(13) - down(12);
-      if (turn) camera.orbit(turn * dt * 1.8);
+      const zoom = down(13) - down(12);
       if (zoom) camera.zoom(zoom * dt * 14);
       return;
     }

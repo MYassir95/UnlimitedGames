@@ -1,4 +1,4 @@
-import { canStandInZone } from "../../combat.mjs";
+import { canStandInZone, moveFar } from "../../combat.mjs";
 import { insideArena } from "../../zone.mjs";
 import { aimDirection } from "../../aim.mjs";
 
@@ -31,6 +31,20 @@ export function travelHero(world, aim, distance) {
   controls.path = [];
   controls.targetId = null;
   sealArena(world);
+}
+
+/**
+ * Pushes an enemy along a line until something solid stops it, and pins it there. A guardian is not moved, but is
+ * pinned against whatever is as close behind it.
+ */
+export function drive(world, foe, { dx, dz, drive: distance, root, damage, attackerId, attack }) {
+  if (foe.hp <= 0) return;
+  const aim = { x: dx, z: dz }, far = distance * (foe.elite ? 0.6 : 1), end = trace(world, foe, aim, far);
+  const gone = Math.hypot(end.x - foe.x, end.z - foe.z);
+  if (!foe.boss) moveFar(foe, aim, gone, world.move, world.zone.arenaLocked);
+  if (gone > far - 0.05) return;
+  world.bus.emit("vault:pinned", { id: foe.id, x: foe.x, z: foe.z, dx, dz });
+  world.hit({ targetId: foe.id, attackerId, attack, amount: damage, statuses: foe.boss ? [] : [{ kind: "root", duration: root }] });
 }
 
 export function reach(hero, { cursor }, range) {

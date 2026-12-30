@@ -32,10 +32,12 @@ export const SKILL_CLIPS = {
   earthsplitter: ["earthsplitter", 0, 16, 30],
   "last-bastion": ["bastion", 0, 12, 40],
   "rift-step": ["blink", 0, 4, 15],
+  "unstable-orb": ["cast", 1, 12, 29],
   "hollow-star": ["channel", 0, 12, 32],
   // The staff goes up to the sky and comes down with the first of them.
   starfall: ["earthsplitter", 0, 16, 30],
   "draw-shot": ["bow", 3, 15, 30],
+  "pinning-shot": ["bow", 3, 15, 30],
   "fan-of-arrows": ["fan", 0, 10, 23],
   snare: ["snare", 0, 11, 23],
   "arrow-rain": ["rain", 0, 10, 23],

@@ -24,7 +24,7 @@ const READS = 0.14, STUCK = 60 * 45;
 const BRAVE = 0.5;
 /** What someone who dodges would buy between runs, and the prices they would not pay. */
 const ATTENTIVE = { riposte: 20, punish: 40, riposteHeal: 5, health: 1, damage: 6, killHeal: 6, zoneHeal: 60, startPoints: 10, xpGain: 20, noHeal: -99, healCap: -99, damageTaken: -99, offTempo: 40 };
-const SLOTS = ["ultimate", "skill2", "skill1"];
+const SLOTS = ["ultimate", "skill2", "skill1", "secondary"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function playRun({ classId, seed, care, veteran = false, softened = false }) {

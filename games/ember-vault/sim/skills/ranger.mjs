@@ -11,10 +11,10 @@ export const RANGER = {
         ...(full && { pierce: 3, attack: "piercing-shot", statuses: [stagger(14)] }) });
     },
   },
-  skill1: {
-    id: "fan-of-arrows", name: "Fan of Arrows", cost: 20, cooldown: 4, cast: 0.18,
+  secondary: {
+    id: "fan-of-arrows", name: "Fan of Arrows", cost: 12, cooldown: 3, cast: 0.18,
     description: "Loose five arrows in a fan. Get close for several hits on the same enemy.",
-    damage: 0.78, spread: Math.PI / 3,
+    damage: 0.6, spread: Math.PI / 3,
     land(world, cast, skill) {
       const { hero, stats } = world, yaw = Math.atan2(cast.aim.x, cast.aim.z);
       for (let i = -2; i <= 2; i++) {
@@ -24,6 +24,17 @@ export const RANGER = {
           x: hero.x, z: hero.z, dx: Math.sin(angle), dz: Math.cos(angle), speed: 21,
           range: stats.range, damage: stats.damage * skill.damage });
       }
+    },
+  },
+  skill1: {
+    id: "pinning-shot", name: "Pinning Shot", cost: 20, cooldown: 4, cast: 0.22,
+    description: "Drive the first enemy back 3 m. A wall or ledge in its way pins it for 1.2 s and deals the damage again. Guardians stand firm, but a wall behind them still counts.",
+    damage: 1.2, drive: 3, root: 1.2,
+    land(world, cast, skill) {
+      const { hero, stats } = world;
+      world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
+        x: hero.x, z: hero.z, dx: cast.aim.x, dz: cast.aim.z, speed: 25, range: stats.range + 1.5,
+        damage: stats.damage * skill.damage, drive: skill.drive, root: skill.root, statuses: [stagger(30)] });
     },
   },
   skill2: {

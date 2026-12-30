@@ -1,5 +1,5 @@
-/** How the game is framed. Close and low enough to read faces and weapons; fights open the view as far as they need. */
-export const PLAY_VIEW = { yaw: 0, pitch: 0.8, distance: 13.2, fov: 42 };
+/** How the game is framed. High and top-down, and the player cannot turn it; fights open the view as far as they need. */
+export const PLAY_VIEW = { yaw: 0, pitch: 1.02, distance: 15.5, fov: 42 };
 /** How far the player may zoom, as a share of the framing chosen here. */
 const ZOOM = { from: 0.75, to: 1.55 };
 
@@ -25,7 +25,7 @@ const LEAD = { move: 0.7, aim: 0.55, foes: 0.2, most: 1.5 };
 export const SCENES = {
   phase: { pace: 0, arrive: 0.26, stay: 0.75, leave: 0.3, skips: 0.25, shot: { distance: 8.6, pitch: 0.43, height: 1.2 } },
   guardian: { pace: 0, cut: true, arrive: 0.25, stay: 2.6, leave: 0.25, skips: 0.8, shot: { distance: 7.6, pitch: 0.09, height: 1.75, turned: -0.45, push: 0.45 } },
-  triumph: { pace: 0.22, arrive: 0.45, stay: 1.5, leave: 1, shot: { distance: 8.2, pitch: 0.42, height: 1.2, aside: true } },
+  triumph: { pace: 0.22, arrive: 0.5, stay: 1.5, leave: 1, shot: { distance: 8.2, pitch: 0.42, height: 1.2, aside: true } },
   defeat: { pace: 0.4, arrive: 1.1, stay: Infinity, leave: 0, shot: { distance: 6.4, pitch: 0.5, height: 0.6, aside: true } },
 };
 const ease = (t) => t * t * (3 - 2 * t);

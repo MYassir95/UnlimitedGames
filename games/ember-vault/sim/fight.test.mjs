@@ -236,3 +236,25 @@ test("what is saved at a death is the whole step, and quick kills still count af
   session.world.hit({ attackerId: "hero", targetId: third.id, amount: 1e4 });
   assert.equal(session.meta.isUnlocked("relic:jaw"), true, "three within two seconds");
 });
+
+test("an orb in the air can still be set off, and cooldowns stay with the skill that moved to another button", () => {
+  const { session } = facingGuardian(1, "arcanist"), { world } = session, { x, z } = world.hero;
+  world.zone.boss.timer = 50;
+  world.addFocus(100);
+  world.update(STEP, { skill: "skill1", cursor: { x, z: z - 2 } });
+  play(world, 14);
+  const [orb] = world.areas;
+  world.skills.cooldowns.secondary = 2;
+  reload(session);
+  assert.deepEqual(session.world.areas[0].charged, orb.charged);
+  assert.ok(session.world.skills.cooldowns.skill1 > 3);
+  assert.equal(session.world.skills.cooldowns.secondary, 2);
+  const saved = saveFight(world);
+  assert.ok("unstable-orb" in saved.cooldowns);
+  for (const [classId, moved] of [["arcanist", true], ["ranger", true], ["warden", false]]) {
+    const { session: old } = facingGuardian(1, classId);
+    const loaded = createWorld({ data: { ...old.world.data, fight: { ...saveFight(old.world), cooldowns: { skill1: 2.5 } } }, floor: old.world.floor, build: old.world.build, bus: createEventBus(), rng: createRng("other") });
+    assert.equal(loaded.skills.cooldowns[moved ? "secondary" : "skill1"], 2.5, classId);
+    assert.equal(loaded.skills.cooldowns[moved ? "skill1" : "secondary"], undefined, classId);
+  }
+});

@@ -134,7 +134,7 @@ test("every skill and every area has a sound of its own, and a skill's arrows ad
   await start();
   const heard = (name, event) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
   const own = [];
-  for (const { skill1, skill2, ultimate } of Object.values(SKILLS)) for (const { id } of [skill1, skill2, ultimate]) {
+  for (const { basic, ...skills } of Object.values(SKILLS)) for (const { id } of Object.values(skills)) {
     const [cue] = [...heard("vault:skill:land", { skill: id }), ...heard("vault:skill:cast", { skill: id })];
     assert.ok(cue, id);
     own.push(cue);

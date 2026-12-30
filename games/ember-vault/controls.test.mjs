@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getPlayerMovement } from "../../template/src/gameplay/player.js";
-import { createPointerControls, layoutOf, LAYOUTS } from "./controls.mjs";
+import { createPointerControls, layoutOf, LAYOUTS, withAbility } from "./controls.mjs";
 import { withPad } from "./ui/gamepad.mjs";
 
 test("both layouts and four gamepads share the same combat actions", () => {
@@ -98,4 +98,12 @@ test("WASD moves only in the WASD layout", () => {
     const { x, z } = getPlayerMovement(input, 0);
     assert.equal(Math.hypot(x, z) > 0, id === "wasd");
   }
+});
+
+test("the shield's button casts a class ability once per press for a hero without a shield", () => {
+  const pressed = { block: true, blockPressed: true, skill: undefined, dodge: false };
+  assert.equal(withAbility(pressed, { shield: {} }), pressed);
+  assert.deepEqual(withAbility(pressed, { shield: null }), { block: false, blockPressed: false, skill: "secondary", dodge: false });
+  assert.equal(withAbility({ ...pressed, blockPressed: false }, { shield: null }).skill, undefined, "holding it casts nothing more");
+  assert.equal(withAbility({ ...pressed, skill: "ultimate" }, { shield: null }).skill, "ultimate");
 });

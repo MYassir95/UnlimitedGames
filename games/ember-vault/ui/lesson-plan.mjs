@@ -34,7 +34,7 @@ export const LESSONS = [
   { id: "champion", stay: 9, when: ({ champion }) => champion },
   { id: "stagger", stay: 9, when: ({ stagger }) => stagger > 0 },
   { id: "ultimate", stay: 12, when: ({ ultimate }) => ultimate, holds: ({ ultimate }) => ultimate, until: ({ cast }) => cast.has("ultimate") },
-  { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), holds: ({ skill }) => Boolean(skill), until: ({ cast }) => cast.has("skill1") || cast.has("skill2") },
+  { id: "skill", stay: 12, when: ({ skill }) => Boolean(skill), holds: ({ skill }) => Boolean(skill), until: ({ cast }) => ["secondary", "skill1", "skill2"].some((slot) => cast.has(slot)) },
   { id: "points", stay: 14, when: ({ points, fighting, guardian }) => points > 0 && !fighting && !guardian, until: ({ spent }) => spent },
   { id: "basics", stay: Infinity, yields: true, when: () => true, until: ({ walked, struck }) => walked > WALKED && struck },
 ];
@@ -65,7 +65,7 @@ export function createObserver(bus) {
       ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(world.enemyAttacks.get(open)), trap: world.hazards.glowing(hero, TRAP),
       champion: zone.enemies.some((enemy) => enemy.asleep && Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < CHAMPION), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
       stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent, shaken: guardian && world.bonuses.shaken,
-      skill: ["skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
+      skill: ["secondary", "skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
     };
   };
 }

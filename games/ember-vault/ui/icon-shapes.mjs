@@ -15,6 +15,8 @@ export const SHAPES = {
   "rift-step": cut("M23 3L28 16L23 29L18 16Z") + line("M8 6L12 16L8 26L4 16Z", 1.6) + line("M12 16H19", 1.6),
   "hollow-star": cut("M16 1L19.6 12.4L31 16L19.6 19.6L16 31L12.4 19.6L1 16L12.4 12.4ZM16 11.6A4.4 4.4 0 1 0 16 20.4A4.4 4.4 0 1 0 16 11.6Z") + line("M5 5L9 9M27 5L23 9M5 27L9 23M27 27L23 23", 1.6),
   starfall: cut("M9 17L11 22L16 24L11 26L9 31L7 26L2 24L7 22ZM21 12L22.7 16.3L27 18L22.7 19.7L21 24L19.3 19.7L15 18L19.3 16.3Z") + line("M12 19L18 7M24 14L29 4M13 10L16 3", 1.8),
+  "unstable-orb": cut("M16 9A7 7 0 1 0 16 23A7 7 0 1 0 16 9ZM17.5 11L15.5 15.4L19 16.6L14 21.4L15 17.4L12 16Z") + line("M16 2V6M16 26V30M2 16H6M26 16H30M6 6L9 9M23 23L26 26M26 6L23 9M9 23L6 26", 1.8),
+  "pinning-shot": cut("M25 3H30V29H25Z") + line("M2 16H19", 2.2) + cut("M25 16L17 11V21Z") + line("M2 11L6 16L2 21M6 11L10 16L6 21", 1.6),
   "fan-of-arrows": arrow(16, 28, 0, 20) + arrow(14.4, 28, -27, 17) + arrow(17.6, 28, 27, 17) + arrow(12.4, 29, -56, 10) + arrow(19.6, 29, 56, 10),
   snare: line("M4 20A12 8 0 0 0 28 20", 2.4) + cut("M4 20L6 9L10 19L13 8L16 19L19 8L22 19L26 9L28 20L25 22H7Z") + cut("M14 24H18V31H14Z"),
   "arrow-rain": arrow(7, 3, 180, 14) + arrow(16, 9, 180, 14) + arrow(25, 3, 180, 14) + line("M4 30H28", 1.8),
@@ -141,7 +143,7 @@ export const ICON_OF = {
   // Offers, statuses and kinds of entry
   treasure: "chest", shop: "scales", elite: "horned", event: "shrine", ambush: "chest", champion: "crown",
   root: "root", slow: "hourglass", mark: "eye", burn: "flame", stagger: "star", guard: "shield",
-  hardship: "skull", relic: "sigil", skill: "hollow-star", skill1: "hollow-star", skill2: "star", ultimate: "sigil", item: "stone", passive: "stone",
+  hardship: "skull", relic: "sigil", skill: "hollow-star", secondary: "star", skill1: "hollow-star", skill2: "star", ultimate: "sigil", item: "stone", passive: "stone",
   notable: "focus",
   // The basic attacks
   warden: "greatsword", arcanist: "staff", ranger: "bow",
