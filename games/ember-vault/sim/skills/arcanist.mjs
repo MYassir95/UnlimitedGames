@@ -18,12 +18,12 @@ export const ARCANIST = {
   },
   skill1: {
     id: "unstable-orb", name: "Unstable Orb", cost: 20, cooldown: 4, cast: 0.2,
-    description: "Float an orb to the cursor. Hit it with a basic attack to blow it up. Left alone, it only fizzles after 3 s.",
-    range: 5, radius: 2.4, damage: 0.5, charged: 2, arm: 0.35,
+    description: "Float an orb to the cursor. Hit it with a basic attack to blow it up. Catch two enemies or a guardian in the blast to regain 10 Focus. Left alone, it only fizzles after 3 s.",
+    range: 5, radius: 2.4, damage: 0.5, charged: 2.4, arm: 0.35, refund: 10,
     land(world, cast, skill) {
       heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
         { destination: ground(world, cast, skill.range), speed: 4.5, duration: 3, statuses: [],
-          charged: { arm: skill.arm, damage: world.stats.damage * skill.charged, statuses: [stagger(30)] } });
+          charged: { arm: skill.arm, refund: skill.refund, damage: world.stats.damage * skill.charged, statuses: [stagger(30)] } });
     },
   },
   skill2: {

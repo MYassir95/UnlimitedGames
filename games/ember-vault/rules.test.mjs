@@ -117,6 +117,8 @@ test("cursor-directed attacks follow picking after rotation and do not hit throu
     const front = { x: player.x + aim.x * 2, z: player.z + aim.z * 2, hp: 1 };
     const behind = { x: player.x - aim.x, z: player.z - aim.z, hp: 1 };
     assert.equal(selectAimedTarget(floor, player, aim, [behind, front], 4, true), front);
+    const beside = { x: player.x + aim.x + aim.z * 0.8, z: player.z + aim.z - aim.x * 0.8, hp: 1 };
+    assert.equal(selectAimedTarget(floor, player, aim, [beside, front], 4, true), front, "the one pointed at, not the nearer one");
   }
   floor.layers[0].data[4 * 9 + 5] = 2;
   assert.equal(selectAimedTarget(floor, player, { x: 1, z: 0 }, [{ x: 12, z: 8, hp: 1 }], 5, true), undefined);

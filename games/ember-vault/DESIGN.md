@@ -31,7 +31,8 @@ The game should hold up next to the best action RPGs, in motion and at full size
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges, V attacks on the spot, Q and E use skills
   and R uses the ultimate. Right click or F is each class's own move: the Warden holds up
-  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows.
+  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows,
+  as wide at the point aimed at however far that is, so pointing far draws it tight.
   Scroll to zoom and press C to reset it. Nothing the player does turns or tilts the camera.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
@@ -186,15 +187,18 @@ hears of its first write, stops and says so (`ui/one-tab.mjs`).
   with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
   `{ skill: "secondary" | "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
   definition fields including `land`. The table follows the live build. A cast keeps its
-  original definition even through a tree reset. The last tap waits through rolls and casts.
+  original definition even through a tree reset. A press waits half a second for its turn, through a roll, a cast or a stagger, and may also wait out
+  the last 0.3 seconds of a cooldown (`BUFFER` in `sim/hero.mjs`). After that it is forgotten, so nothing goes off late.
   `secondary` is the move on right click, for classes without a shield. It is cheaper and quicker than the others, but
   must not replace the dodge: Rift Step costs Focus, takes five times as long to come back and protects from nothing.
   An area with `charged: { arm, damage, statuses }` bursts at once with those when a basic bolt meets it `arm` seconds
   or more after it appeared, and its burst event then has `lit: true`. Pointing at one sends the bolt there instead of
-  to the nearest enemy (`aimedOrb`). A projectile with `drive` and `root` pushes the
-  first enemy that many metres and pins it if something solid is in the way.
+  to an enemy (`aimedOrb`). Otherwise the enemy closest to the line the player points along is struck, not the nearest. A projectile with `drive` and `root` pushes the
+  first enemy that many metres and pins it if something solid is in the way. `refund` returns that much Focus for
+  a pin, or for a lit burst that catches two enemies or a guardian: both Q skills are cheap for whoever places them well.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
-  on landing. A pending basic blocks casting unless `cancelBasic: true`.
+  on landing. A pending basic blocks casting unless `cancelBasic: true`,
+  which Shield Bash, Last Bastion and Rift Step have, because they answer a danger.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge or raised shield. Runs start empty.
@@ -256,10 +260,21 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   who shoot. The first pack of a run is three husks, so the first fight teaches one thing.
 - `takeTurns` hands out blows by when they land, not by when they begin. At most two warnings run at once on the first
   floor and three below, and there is always time to roll between two of them. Whoever waited longest goes first.
+- A guardian that overreaches stands open and takes 1.4 times the damage (`EXPOSED` in `sim/shield.mjs`), for every class.
+  `overreach` opens it when a blow and all it was chained to touched nobody, `crash` when a wall or the edge of the
+  arena cuts a charge short. So it is worth standing in front of a wall, and worth staying near what was dodged.
+- A chain can depend on the player: `chain: { within, near, far }`. After `reap` the Hollow King strikes the ground
+  around him if the hero stayed close, and all but that ground if not. With `echo` the same place is struck once more,
+  a dodge later. An echo is an attack of its own under `loose:<id>`, with its full warning and its turn in `takeTurns`.
+- In its second half the Gatekeeper charges and charges back, however close the hero stays, the Hollow King's blows echo, and the Vault Heart ends its
+  lines with a ring that only leaves the ground beside it safe.
+- `WAVES` and `PACKS` hold several ranks of equal size for each place, and the seed of the run picks one. Archers and
+  acolytes stand behind a living bulwark within 9 m, so the shield has to be passed or opened first (`takeCover`).
 - A shield (`enemyBlocks`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
   burns or bursts under or behind it gets past, and so does what an item adds to a blow. A Shield Bash opens it at once.
 - Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
-  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
+  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, *leeching* heals by what it takes, and
+  *gravebound* raises each ordinary enemy that falls within 7 m, once, with 40% of its health and nothing to give. So it goes first.
   The affix is part of the name, dyes the cloth (`AFFIX_COLORS`), gives an aura and stands on the bar of the nearest elite.
 - At half its health a guardian shakes off whatever holds or burns it, and its stagger with it. The game holds while it
   strikes the ground, and it goes on with the attacks in `SECOND_PHASE`, so the new pattern is always seen. From then on
@@ -495,7 +510,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
-| `vault:pinned` | `{ id, x, z, dx, dz }` when a Pinning Shot drives an enemy against something solid, before the second damage |
+| `vault:pinned` | `{ id, x, z, dx, dz }` when a Pinning Shot drives an enemy against something solid, before the second damage, or a guardian's charge ends at a wall |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed, resumed }` with the generated zone, the scenery seed and whether a saved zone goes on, then `vault:area:created` for each of its areas; `{ floor }` with its number when sealed |
@@ -515,7 +530,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:shield:raise` | `{ timed, x, z }` when the shield goes up; `timed` when a blow met now would count |
 | `vault:shield:block`, `vault:shield:timed`, `vault:shield:break` | `{ attackerId, attack, amount, x, z, dx, dz, left }` with the hero's facing and the share of guard left. A `vault:impact` with `blocked` follows for what leaks through |
 | `vault:shield:bypass` | The same with `reason`, `"round"` or `"behind"`, when a raised shield could not help |
-| `vault:enemy:open`, `vault:shield:counter` | `{ id, x, z, seconds }` when a timed block leaves an enemy open, `{ targetId, x, z }` when the first strike lands on it. Its `vault:impact` carries `counter` |
+| `vault:enemy:open`, `vault:shield:counter` | `{ id, x, z, seconds }` when a timed block leaves an enemy open or a guardian overreaches, `{ targetId, x, z }` when the first strike lands on it. Its `vault:impact` carries `counter` |
 | `vault:enemy:heal` | `{ id, amount, x, z }` when a leeching elite takes health back |
 | `vault:guardian:phase` | `{ id, phase, floor }` when a guardian falls to half its health |
 | `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |

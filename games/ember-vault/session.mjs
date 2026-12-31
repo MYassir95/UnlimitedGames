@@ -183,7 +183,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const earned = Math.round(enemy.xp * (1 + world.stats.xpGain));
     const { level, xp } = world.runtime.progression.gain(earned, targetId);
     Object.assign(world.hero, { level, xp });
-    const gold = ECONOMY.gold[enemy.boss ? "boss" : enemy.elite ? "elite" : "enemy"];
+    const gold = enemy.returned ? 0 : ECONOMY.gold[enemy.boss ? "boss" : enemy.elite ? "elite" : "enemy"];
     world.hero.gold += gold;
     deed("purse", world.hero.gold);
     const { count, seconds } = UNLOCK_RULES.find((rule) => rule.deed === "flurry");
@@ -194,7 +194,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       world.heal(world.stats.health * Math.max(0, world.stats.guardianHeal), "guardian-defeated");
       unlock("boss", { boss: enemy.id });
       message = "The portal is open.";
-    } else message = `Enemy defeated. +${earned} XP, +${gold} gold.`;
+    } else if (enemy.returned) message = "It stays down this time.";
+    else message = `Enemy defeated. +${earned} XP, +${gold} gold.`;
     // Whoever belongs to an event was guarding its reward and has nothing else.
     if (enemy.elite && !enemy.event) dropSpoils(enemy);
   }
