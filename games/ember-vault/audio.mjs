@@ -259,10 +259,16 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (cue) play(cue);
     })),
     ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z, charged, lit }) => {
-      const cue = AREA_SOUNDS[kind]?.[moment];
-      if (cue) play(cue, { at: { x, z }, gain: charged && !lit ? 0.3 : 1 });
+      const at = { x, z }, cue = lit ? "orbburst" : AREA_SOUNDS[kind]?.[moment];
+      if (cue) play(cue, { at });
+      if (charged && moment === "created") play("orbarm", { at, delay: charged.arm });
     })),
-    bus.on("vault:pinned", ({ x, z }) => play("snareshut", { at: { x, z } })),
+    bus.on("vault:pinned", ({ id, x, z }) => {
+      const at = { x, z };
+      play("pinwall", { at });
+      // A guardian strikes the wall like anyone else, but nothing holds him there.
+      if (!actorOf(id)?.boss) play("pinned", { at, delay: 0.12, rate: pitchOf(id) });
+    }),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
         // The shield has already sounded.

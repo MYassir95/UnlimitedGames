@@ -67,7 +67,7 @@ test("every clip the game asks for is in the repository, and no floor needs a lo
   const files = readdirSync(folder).filter((name) => name.endsWith(".mp3"));
   assert.deepEqual(files.sort(), CLIP_FILES.map((name) => `${name}.mp3`).sort());
   const size = (names) => names.reduce((sum, name) => sum + statSync(new URL(`${name}.mp3`, folder)).size, 0);
-  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4.1e6, "the first floor");
+  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4.4e6, "the first floor");
   for (const place of PLACES.slice(1)) assert.ok(size(filesOf(place)) <= 3.5e6, place.name);
 });
 
@@ -145,6 +145,19 @@ test("every skill and every area has a sound of its own, and a skill's arrows ad
   }
   assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", attack: "fan-of-arrows" }), []);
   assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", charge: 1 }), ["loose"]);
+});
+
+test("the orb tells when it can be shot and whether it was, and only what is held to a wall strains against it", async (t) => {
+  const { bus, start, cues, played, advance, contexts } = setup(t);
+  await start();
+  const heard = (name, event) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const orb = { kind: "unstable-orb", x: 2, z: 0, charged: { arm: 0.35 } };
+  assert.deepEqual(heard("vault:area:created", orb), ["orbarm"]);
+  assert.ok(Math.abs(played[0].when - contexts[0].currentTime - 0.35) < 1e-9, "as it can be shot");
+  assert.deepEqual(heard("vault:area:burst", { ...orb, lit: true }), ["orbburst"]);
+  assert.deepEqual(heard("vault:area:burst", orb), ["orbfizzle"]);
+  assert.deepEqual(heard("vault:pinned", { id: "foe", x: 3, z: 0 }), ["pinwall", "pinned"]);
+  assert.deepEqual(heard("vault:pinned", { id: "boss", x: 0, z: 3 }), ["pinwall"]);
 });
 
 test("dodging, guards, wards and the ground itself are heard", async (t) => {
