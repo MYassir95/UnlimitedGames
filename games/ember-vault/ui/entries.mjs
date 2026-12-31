@@ -39,6 +39,7 @@ export function subclassOf(classId) {
 /** What an unlock id stands for, or null when it is not a thing to show. */
 export function unlocked(id) {
   const [kind, name] = id.split(":");
+  if (id === "floor:3") return { entry: { id, name: "Expeditions", icon: "portal" }, line: "Choose Expedition when preparing your next descent." };
   if (kind === "floor") return { entry: { id, name: `Floor ${name}`, icon: "portal" }, line: "Later runs go one floor deeper." };
   if (kind === "subclass") return { entry: subclassOf(name), line: `A second calling for the ${heroOf(name).name}.` };
   const relic = RELICS.find((entry) => entry.id === id), item = ITEMS.find((entry) => entry.unlock === id);

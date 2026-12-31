@@ -11,7 +11,7 @@ import { createPreparation } from "./preparation.mjs";
 import { prompt } from "./prompts.mjs";
 import { createSettings } from "./settings.mjs";
 import { createTreeScreens } from "./trees.mjs";
-import { placeName } from "./words.mjs";
+import { modeName, placeName } from "./words.mjs";
 
 /** Seconds before a fight that was left goes on. */
 const BREATH = 0.8;
@@ -65,7 +65,7 @@ export function createScreens({ session, controls, presentation, title, version,
     hud.hidden = true;
     if (!session.active) presentation.showHero("title", preferences.classId);
     const run = session.active && { hero: CLASSES.find(({ id }) => id === session.state.data.classId), level: session.world.hero.level, floor: session.state.floor };
-    const about = run && `${run.hero.name}, level ${run.level} · ${placeName(run.floor)}`;
+    const about = run && `${modeName(session.state.data.mode)} · ${run.hero.name}, level ${run.level} · ${placeName(run.floor)}`;
     openScreen("title", { label: title, back: sure ? () => showTitle() : null, class: "title-screen" },
       el("h2", { class: "wordmark metal" }, title), el("span", { class: "rule left" }),
       el("nav", { class: "menu", "aria-label": title },

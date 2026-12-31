@@ -4,7 +4,7 @@ import { button, el, openScreen } from "./elements.mjs";
 import { subclassOf, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { prompt } from "./prompts.mjs";
-import { HEROES, measure } from "./words.mjs";
+import { HEROES, measure, modeName } from "./words.mjs";
 
 const GAUGES = [["Health", "health", (value) => `${value}`], ["Pace", "speed", (value) => `${value} m/s`], ["Reach", "range", (value) => `${value} m`]];
 
@@ -86,6 +86,19 @@ export function createPreparation({ session, presentation, through, showTitle, s
     return el("div", { class: "picker", role: "radiogroup", "aria-label": "Hero" }, prompt("previous"), marks, prompt("next"));
   }
 
+  function modePicker() {
+    return el("div", { class: "mode-picker", role: "group", "aria-label": "Descent mode", "aria-describedby": "mode-note" },
+      ["campaign", "expedition"].map((mode) => {
+        const locked = mode === "expedition" && !session.expeditionsUnlocked;
+        return button(modeName(mode), () => {
+          if (session.mode === mode) return;
+          session.selectMode(mode);
+          show(mode);
+        }, { class: "option", key: mode, disabled: locked, "aria-pressed": String(session.mode === mode) },
+        locked ? icon("lock") : null, modeName(mode));
+      }));
+  }
+
   function show(focus) {
     const hero = CLASSES.find((entry) => entry.id === preferences.classId) ?? CLASSES[0], words = HEROES[hero.id];
     presentation.showHero("hero", hero.id);
@@ -93,12 +106,15 @@ export function createPreparation({ session, presentation, through, showTitle, s
     const root = openScreen("home", { label: "Prepare the descent", back: showTitle, focus, class: "prep-screen" },
       el("header", { class: "bar" },
         button("Title", showTitle, { class: "quiet" }, prompt("back"), "Title"),
+        modePicker(),
         el("div", { class: "prep-embers" },
           el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`),
           button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
             toSpend ? el("span", { class: "count" }, toSpend) : null))),
       el("div", { class: "prep-who" },
-        el("p", { class: "aside" }, `${session.maxFloors} floors lie open`),
+        el("p", { class: "aside", id: "mode-note" }, !session.expeditionsUnlocked
+          ? `Clear all ${session.maxFloors} floors to unlock expeditions.`
+          : session.mode === "campaign" ? "Campaign · The same route each time" : "Expedition · A new route each time"),
         el("h2", { class: "metal" }, hero.name),
         words && el("p", { class: "creed" }, words.creed),
         el("span", { class: "rule left" }),

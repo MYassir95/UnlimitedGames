@@ -39,8 +39,10 @@ The game should hold up next to the best action RPGs, in motion and at full size
   answers, elites carry one of four traits, and a guardian changes its pattern at half its health.
 - Three seeded floors, each with its own layout, light, sound and trap, contain enemy packs,
   treasure, a shop, and a guardian arena. The minimap reveals explored terrain. The arena locks during
-  the fight; the defeated guardian opens a portal to the next zone. Two floors are initially available and a
-  third is unlocked for future runs by winning.
+  the fight; the defeated guardian opens a portal to the next zone. Campaign follows a repeatable three-floor route. Victory opens
+  Expeditions, which roll a new route for each run. Both currently use the same combat and account rewards.
+  Existing winners retain access through the original `floor:3` flag. Unfinished runs without a mode
+  keep their saved floor limit and seed as legacy runs. A mode can only be chosen between runs.
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
   Class and unlocked subclass branches include trade-off keystones. The whole
   run tree can be reset for free. Treasure and elites offer one of three items and

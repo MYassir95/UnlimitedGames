@@ -6,6 +6,12 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
+**Campaign** follows the same route through three floors so you can learn the way.
+Defeat the last guardian and leave through the portal to unlock **Expeditions**.
+Choose an expedition on the preparation screen for a fresh layout each time.
+Both modes currently start a new hero after death and share permanent unlocks.
+Previous winners can already select either mode. An unfinished descent keeps its original length.
+
 **Settings**, on the title screen and in the menu, offers two control layouts, saved
 with your other preferences:
 
@@ -97,7 +103,7 @@ when you open it, and a sleeping champion that guards a rare item. All three can
 The minimap reveals explored terrain: gold marks treasure, green the
 shop, red the arena and blue the open portal. Traps show there too. It faces the same
 way as the picture, so the white player marker moves the way you do.
-Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
+Meta upgrades, subclasses, relics and unlocked modes are available between runs. Browser
 storage checkpoints a run, also in the middle of a fight, and retains meta progression; clearing site data
 erases it. The menu and the title screen also let you abandon a run, which pays embers only for the floors
 already cleared and says how many. A storage warning is displayed if persistent saving is unavailable.

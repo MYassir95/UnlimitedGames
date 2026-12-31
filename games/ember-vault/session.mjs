@@ -39,7 +39,8 @@ const LOOT_VERSION = 3;
 export function floorForRun(options, data) {
   const restoring = data?.zone && data.floorNumber === options.floor;
   const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : undefined;
-  return generateFloor({ ...options, layoutVersion });
+  const seed = data?.route ? `${data.route}:floor:${options.floor}` : options.seed;
+  return generateFloor({ ...options, seed, layoutVersion });
 }
 
 export function createSession({ bus = createEventBus(), store = createSaveStore({ storage: null }) } = {}) {
@@ -48,15 +49,23 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   const scenes = createSceneManager();
   let run = makeRun(), stepping = false, unsaved = false, settling = false, state = null, world = null, message = "", saveTimer = 0, firstFloor = 1, setAside = false, paid = null;
   const active = () => state?.status === "active";
-  const maxFloors = () => meta.isUnlocked("floor:3") ? 3 : 2;
+  // The original two-floor victory already awarded this flag. Respect existing winners.
+  const expeditionsUnlocked = () => meta.isUnlocked("floor:3");
+  const selectedMode = () => preferences.mode === "expedition" && expeditionsUnlocked() ? "expedition" : "campaign";
+  function selectMode(mode) {
+    if (active() || (mode !== "campaign" && !(mode === "expedition" && expeditionsUnlocked()))) return false;
+    preferences.mode = mode;
+    saveMeta();
+    return true;
+  }
   const portal = () => active() && canUsePortal(world.zone, world.hero, world.floor);
   const itemPool = () => ITEMS.filter((item) => !item.unlock || meta.isUnlocked(item.unlock)).map((item) => item.id);
   let kills = [];
 
-  function makeRun(limit = 2) {
+  function makeRun(route = null) {
     return createRoguelikeRun({ bus, saveStore: store, metaProgression: meta, sceneManager: scenes,
-      floorGenerator: (options) => floorForRun(options, run.state?.data),
-      maxFloors: limit, metaCurrency: "embers", metaRewardPerFloor: 0 });
+      floorGenerator: (options) => floorForRun(options, run.state?.data ?? { route }),
+      maxFloors: BOSSES.length, metaCurrency: "embers", metaRewardPerFloor: 0 });
   }
 
   /**
@@ -128,10 +137,12 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (!CLASSES.some((entry) => entry.id === classId)) throw new RangeError("Unknown class");
     if (!Number.isInteger(floor) || floor < 1 || floor > BOSSES.length) throw new RangeError("Unknown floor");
     firstFloor = floor;
-    run = makeRun(Math.max(maxFloors(), floor));
+    const mode = selectedMode();
+    // Keep loot, combat rolls and payout IDs independent of the campaign map.
+    const route = mode === "campaign" && seed === undefined ? "campaign-v1" : null;
     seed = seed === undefined ? `run:${Date.now().toString(36)}` : String(seed);
     const data = {
-      classId,
+      classId, mode, route,
       subclass: preferences.subclass && meta.isUnlocked(`subclass:${classId}`),
       relic: meta.isUnlocked(preferences.relic) ? preferences.relic : "",
       itemPool: itemPool(),
@@ -147,6 +158,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     outfit(data, seed);
     saveMeta();
     data.player.hp = buildFor(data, meta).stats.health;
+    // The kit generates the first floor before it publishes the new run state.
+    run = makeRun(route);
     run.start({ seed, data });
     for (let i = 1; i < floor; i++) run.advanceFloor();
   }
@@ -155,6 +168,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (context.state.floor < firstFloor) return;
     state = context.state;
     const { data, seed, floor } = state;
+    data.mode ??= "legacy";
     // A run from before today's items finds them from its next floor on.
     if (data.loot !== LOOT_VERSION) Object.assign(data, { loot: LOOT_VERSION, itemPool: itemPool() });
     data.deeds ??= { evades: 0 };
@@ -456,7 +470,10 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     get homecoming() { return active() ? earnings(true) : 0; },
     get world() { return world; },
     get message() { return message; },
-    get maxFloors() { return maxFloors(); },
+    selectMode,
+    get mode() { return selectedMode(); },
+    get expeditionsUnlocked() { return expeditionsUnlocked(); },
+    get maxFloors() { return BOSSES.length; },
     /** The sealed chest in reach, or null. */
     get sealed() { return active() ? world.events.sealed : null; },
     get canEnterPortal() { return portal(); },

@@ -3,7 +3,7 @@ import test from "node:test";
 import { CLASSES } from "../data.mjs";
 import { isReward, killerName, offersMercy } from "./outcome.mjs";
 import { choiceState, offerPrompt } from "./offers.mjs";
-import { duration, HEROES, measure, split, tidy } from "./words.mjs";
+import { duration, HEROES, measure, modeName, split, tidy } from "./words.mjs";
 
 test("every hero has words, and its measures are told against the others", () => {
   for (const hero of CLASSES) {
@@ -18,11 +18,15 @@ test("every hero has words, and its measures are told against the others", () =>
 });
 
 test("softer blows are offered once, after three falls and before the first victory", () => {
-  const after = (falls, preferences = {}, maxFloors = 2) => offersMercy({ preferences, state: { maxFloors }, meta: { getCurrency: (name) => name === "falls" ? falls : 0 } });
+  const after = (falls, preferences = {}, expeditionsUnlocked = false) => offersMercy({ preferences, expeditionsUnlocked, state: { maxFloors: 3 }, meta: { getCurrency: (name) => name === "falls" ? falls : 0 } });
   assert.deepEqual([0, 2, 3, 9].map((falls) => after(falls)), [false, false, true, true]);
   assert.equal(after(5, { mercyOffered: true }), false);
   assert.equal(after(5, { softened: true }), false);
-  assert.equal(after(5, {}, 3), false);
+  assert.equal(after(5, {}, true), false);
+});
+
+test("descent names distinguish saved legacy runs from both new modes", () => {
+  assert.deepEqual(["campaign", "expedition", "legacy"].map(modeName), ["Campaign", "Expedition", "Legacy descent"]);
 });
 
 test("times and units read well", () => {

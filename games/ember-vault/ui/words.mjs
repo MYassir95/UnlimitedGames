@@ -1,4 +1,6 @@
 /** What the interface itself says about heroes and places. Items, passives, relics and skills bring their own words. */
+export const modeName = (mode) => ({ campaign: "Campaign", expedition: "Expedition", legacy: "Legacy descent" })[mode] ?? "Campaign";
+
 export const HEROES = {
   warden: {
     creed: "Hold your ground. Break theirs.",

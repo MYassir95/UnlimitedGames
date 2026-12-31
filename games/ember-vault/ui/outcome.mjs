@@ -24,8 +24,8 @@ export function buildOf({ world }) {
 
 /** Falls before the first victory at which softer blows are offered, once. After that the setting speaks for itself. */
 const OFFERED_AFTER = 3;
-export const offersMercy = ({ preferences, meta, state }) => !preferences.softened && !preferences.mercyOffered
-  && meta.getCurrency("falls") >= OFFERED_AFTER && state.maxFloors < BOSSES.length;
+export const offersMercy = ({ preferences, meta, expeditionsUnlocked }) => !preferences.softened && !preferences.mercyOffered
+  && meta.getCurrency("falls") >= OFFERED_AFTER && !expeditionsUnlocked;
 
 /** Listens for what the end of a run brings, which the session announces but does not keep. */
 export function createOutcome({ session, showHome, showTree, unspent }) {

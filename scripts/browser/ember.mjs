@@ -93,6 +93,20 @@ export function checkpoint() {
   return save?.slots['roguelike:run'];
 }
 
+/** The game tells a new player things once. Pictures leave them out, except the one of a lesson. */
+export async function restoreCheckpoint(page, url, staged, { hints = false } = {}) {
+  await page.open(new URL(url).origin);
+  await page.evaluate((run, told) => {
+    const key = 'unlimitedgames:ember-vault';
+    const save = JSON.parse(localStorage.getItem(key));
+    save.slots['roguelike:run'] = run;
+    save.slots.preferences = { ...save.slots.preferences, hints: told };
+    localStorage.setItem(key, JSON.stringify(save));
+  }, staged, hints);
+  await page.open(url);
+  await continueRun(page);
+}
+
 async function inspect(page, hook, classId) {
   const saved = await page.evaluate(checkpoint);
   if (saved?.status !== 'active' || saved.data.classId !== classId) {
@@ -138,6 +152,32 @@ async function exercise(page, hook, classId) {
   return after;
 }
 
+const expedition = /^expedition$/i;
+const disabled = (button) => button.properties.some(({ name, value }) => name === 'disabled' && value.value === true);
+
+// Stage only the cleared final arena in the temporary profile. The portal, unlock and next run use real controls.
+async function checkExpedition(page, url, classId) {
+  const { floorSpots, stageInterface } = await import('./interface.mjs');
+  await startRun(page, true, { classId, floor: 3 });
+  const saved = await page.evaluate(checkpoint);
+  if (saved.floor !== 3 || saved.maxFloors !== 3 || saved.data.mode !== 'campaign') throw new Error('Expected the final campaign floor');
+  const spots = await page.evaluate(floorSpots, saved);
+  await restoreCheckpoint(page, url, stageInterface(saved, 'victory', spots));
+  await page.button(/leave the vault/i);
+  await page.wait('campaign victory', async () => {
+    if (await page.evaluate(() => document.querySelector('#overlay').dataset.screen === 'victory')) return true;
+    await page.press('KeyG');
+    return false;
+  });
+  await page.click(/next descent/i);
+  if (disabled(await page.button(expedition))) throw new Error('Campaign victory did not unlock Expedition');
+  await page.click(expedition);
+  await page.wait('Expedition selection', async () => selected(await page.control(expedition)));
+  await startRun(page, false);
+  const run = await page.evaluate(checkpoint);
+  if (run.status !== 'active' || run.floor !== 1 || run.data.mode !== 'expedition') throw new Error('Expected a new Expedition checkpoint');
+}
+
 export async function smokeVault(page, url) {
   for (const [index, classId] of classes.entries()) {
     if (index) {
@@ -151,9 +191,11 @@ export async function smokeVault(page, url) {
     report(`via ${hook ? 'vaultTest' : 'controls'}`);
     await quality(page, 'low');
     await prepare(page, classId);
+    if (!index && !disabled(await page.button(expedition))) throw new Error('Expedition should start locked');
     await startRun(page, hook, { classId, seed: 'smoke', floor: 1 });
     report('moving, attacking and dodging');
     const run = await exercise(page, hook, classId);
+    if (run.maxFloors !== 3 || run.data.mode !== 'campaign') throw new Error('A fresh campaign must span three floors');
     if (hook && !index) await checkReturn(page);
     report('menu and passive tree');
     await menus(page, index === classes.length - 1);
@@ -170,6 +212,10 @@ export async function smokeVault(page, url) {
     if (index === classes.length - 1) {
       report('abandoning the run');
       await abandon(page);
+      if (hook) {
+        report('winning the campaign and starting an expedition');
+        await checkExpedition(page, url, classId);
+      }
     }
   }
 }

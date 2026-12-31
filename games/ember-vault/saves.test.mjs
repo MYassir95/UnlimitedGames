@@ -180,3 +180,23 @@ test("a room-based run turns its claimed and unclaimed rewards into offers", () 
   assert.deepEqual(session.offers()[0].choices.map((choice) => choice.id), ["cinder"]);
   assert.ok(ITEMS.length > data.itemPool.length);
 });
+
+test("legacy descents retain their original two or three floors through the last portal", () => {
+  for (const fixture of [SAVES.untouched, SAVES.veteran]) {
+    const { session } = open(fixture);
+    const { floor, maxFloors } = fixture["roguelike:run"];
+    for (let current = floor; current <= maxFloors; current++) {
+      session.restore();
+      assert.equal(session.state.data.mode, "legacy");
+      assert.equal(session.state.maxFloors, maxFloors);
+      assert.equal(session.state.floor, current);
+      const { world } = session;
+      Object.assign(world.zone, { bossDefeated: true, arenaLocked: false });
+      world.zone.boss.hp = 0;
+      Object.assign(world.hero, worldAt(world.floor.portal ?? world.floor.arena.center));
+      session.nextFloor();
+    }
+    assert.equal(session.state.status, "victory");
+    session.dispose();
+  }
+});

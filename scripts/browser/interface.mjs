@@ -115,7 +115,7 @@ export function stageInterface(saved, moment, spots) {
 }
 
 /** Runs in the page, which builds the saved floor with the game's own generator. */
-async function floorSpots({ seed, floor, data }) {
+export async function floorSpots({ seed, floor, data }) {
   const load = (file) => import(new URL(file, document.baseURI));
   const [{ floorForRun }, { blocked, worldAt }] = await Promise.all([load('./session.mjs'), load('./zone.mjs')]);
   const built = floorForRun({ seed: `${seed}:floor:${floor}`, floor }, data);

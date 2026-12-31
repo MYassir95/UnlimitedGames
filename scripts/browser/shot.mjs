@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { checkpoint, continueRun, prepare, quality, startRun, title, tree } from './ember.mjs';
+import { checkpoint, restoreCheckpoint, prepare, quality, startRun, title, tree } from './ember.mjs';
 import { skillSlots } from './options.mjs';
 import { homeMoments, shootHome, shootRun } from './interface.mjs';
 
@@ -61,7 +61,7 @@ async function camera(page, { camera, size }) {
 }
 
 // vaultTest has no teleport. Stage only the temporary profile's player position, then
-// use the game's usual restore, combat and renderer. Smoke never writes a checkpoint.
+// use the game's usual restore, combat and renderer.
 export function stageEncounter(saved, moment) {
   const run = structuredClone(saved);
   const { player, zone } = run.data;
@@ -74,18 +74,8 @@ export function stageEncounter(saved, moment) {
   return run;
 }
 
-/** The game tells a new player things once. Pictures leave them out, except the one of a lesson. */
-async function restore(page, url, staged, config, { hints = false } = {}) {
-  await page.open(new URL(url).origin);
-  await page.evaluate((run, told) => {
-    const key = 'unlimitedgames:ember-vault';
-    const save = JSON.parse(localStorage.getItem(key));
-    save.slots['roguelike:run'] = run;
-    save.slots.preferences = { ...save.slots.preferences, hints: told };
-    localStorage.setItem(key, JSON.stringify(save));
-  }, staged, hints);
-  await page.open(url);
-  await continueRun(page);
+async function restore(page, url, staged, config, options) {
+  await restoreCheckpoint(page, url, staged, options);
   await camera(page, config);
 }
 
