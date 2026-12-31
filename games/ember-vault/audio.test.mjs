@@ -198,6 +198,21 @@ test("each kind of enemy warns in its own way, and an arrow is heard where it is
   assert.deepEqual(heard("vault:guardian:phase", { id: "boss", phase: 2, floor: 1 }), ["turn"]);
 });
 
+test("an attack from outside the picture knocks from its side, and a held key does not nag", async (t) => {
+  const { bus, start, frame, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const panOf = ({ to }) => (to.pan ?? to.to.pan).value;
+  frame({ seen: ({ x }) => x < 5 });
+  assert.deepEqual(heard("vault:attack:start", { attackerId: "foe" }), ["windup"]);
+  assert.deepEqual(heard("vault:attack:start", { attackerId: "stranger", x: 12, z: 0 }), ["flank", "windup"]);
+  assert.deepEqual([panOf(played[0]), panOf(played[1])], [-0.95, -0.6], "+x is on the left here");
+  assert.deepEqual(heard("vault:skill:refused", { reason: "focus" }), ["drained"]);
+  advance(0.2);
+  bus.emit("vault:skill:refused", { reason: "cooldown" });
+  assert.deepEqual(cues(), ["drained"]);
+});
+
 test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {
   const { start, frame, looping, played, advance } = setup(t);
   await start();

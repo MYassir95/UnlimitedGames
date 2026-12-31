@@ -2,7 +2,7 @@
  * One-shot sounds. `clips` is the number of recorded variants, `voices` how many may overlap, and `vary` the
  * random pitch range. Every clip is mastered to a similar loudness, so `gain` alone sets the mix. `dry` sounds
  * belong to the menus or bring their own room, so the place adds no echo to them. The music steps back for `duck`
- * seconds to let a heavy blow be heard, and stops for `quiet` seconds.
+ * seconds to let a heavy blow be heard, and stops for `quiet` seconds. A `signal` is as loud from afar, and tells its side more clearly.
  */
 export const CUES = Object.freeze({
   ui: { clips: 2, gain: 0.22, voices: 2, vary: 0.03, dry: true },
@@ -13,6 +13,11 @@ export const CUES = Object.freeze({
   learn: { gain: 0.6, voices: 1, vary: 0.02, dry: true },
   ready: { gain: 0.45, voices: 1, dry: true },
   refuse: { gain: 0.35, voices: 1, dry: true },
+  dodgenow: { gain: 0.62, voices: 2, signal: true, dry: true },
+  flank: { gain: 0.7, voices: 2, vary: 0.03, signal: true, dry: true },
+  primed: { gain: 0.3, voices: 1, dry: true },
+  drained: { gain: 0.5, voices: 1, vary: 0.02, dry: true },
+  faint: { gain: 0.8, voices: 1, duck: 1.2, dry: true },
   levelup: { gain: 0.55, voices: 1, dry: true },
   arrive: { gain: 0.7, voices: 1, dry: true },
   victory: { gain: 0.8, voices: 1, quiet: 6, dry: true },
