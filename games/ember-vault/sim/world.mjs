@@ -44,6 +44,12 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     shoot: (spec) => shoot(world, spec),
     area: (spec) => createArea(world, spec),
     addFocus: (amount) => addFocus(hero, amount),
+    /** What a well-placed skill gives back. */
+    refundFocus(amount) {
+      if (!amount) return;
+      addFocus(hero, amount);
+      bus.emit("vault:focus:returned", { amount });
+    },
     /** Every way the hero recovers health. A build can close it, or close it above a share of full health. */
     heal(amount, source) {
       const { health, noHeal, healCap } = world.stats, room = health * healCap - hero.hp;

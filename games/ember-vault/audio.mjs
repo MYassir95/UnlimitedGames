@@ -258,7 +258,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (!warned) console.warn("Some sound is unavailable; the game continues without it.", error);
       warned = true;
     }),
-    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, x, z }) => {
+    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, again, x, z }) => {
       if (attackerId === "hero") {
         if (classId === "warden") play("swing");
         else if (classId === "ranger") play("draw");
@@ -267,7 +267,8 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       // What lies on the ground after its owner has fallen warns from where it lies.
       const at = seenAt(attackerId, { x, z }), own = boss ? null : FOE_SOUNDS[attack]?.start;
       if (inView && !inView(at)) play("flank", { at });
-      if (own) playOwn(own, at, attackerId, true);
+      if (again) play("echo", { at, warns: true });
+      else if (own) playOwn(own, at, attackerId, true);
       else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId), warns: true });
     }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
@@ -317,8 +318,9 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (cue) play(cue, { at });
       if (charged && moment === "created") play("orbarm", { at, delay: charged.arm });
     })),
-    bus.on("vault:pinned", ({ id, x, z }) => {
+    bus.on("vault:pinned", ({ id, x, z, crash }) => {
       const at = { x, z };
+      if (crash) { play("reel", { at }); return; }
       play("pinwall", { at });
       // A guardian strikes the wall like anyone else, but nothing holds him there.
       if (!actorOf(id)?.boss) play("pinned", { at, delay: 0.12, rate: pitchOf(id) });
@@ -349,7 +351,10 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:enemy:block", ({ ward, x, z }) => play(ward ? "shatter" : "clang", { at: { x, z } })),
     bus.on("vault:enemy:heal", ({ x, z }) => play("leech", { at: { x, z } })),
     bus.on("vault:guardian:phase", ({ id }) => play("turn", { at: seenAt(id), rate: TURN_RATES[actorOf(id)?.kind] ?? 1 })),
-    bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
+    // Raised by its leader, it first lies where it fell; its own fall is over by then.
+    bus.on("vault:enemy:join", ({ id, x, z }) => actorOf(id)?.returned ? play("regrave", { at: { x, z }, delay: 0.45 }) : play("rise", { at: { x, z } })),
+    // After the burst or the wall that earned it, or nobody would hear it.
+    bus.on("vault:focus:returned", () => play("refund", { delay: 0.22 })),
     bus.on("vault:oath", () => play("oath")),
     bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),
     bus.on("vault:hazard:strike", ({ kind, points }) => hearTrap(kind, points)),

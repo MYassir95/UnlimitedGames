@@ -493,7 +493,8 @@ from before that change keep the share of health their boss had left.
 
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its
-wind-up time and position; `vault:attack:strike` follows when that attack hits its
+wind-up time and position, with `again` when a blow returns to the same place;
+`vault:attack:strike` follows when that attack hits its
 area, whether or not the player is in it. `vault:dodge:start` carries position,
 direction and duration, and `vault:dodge:evade` names the attacker and attack that
 a dodge's invulnerability avoided. `vault:projectile:spawn` and
@@ -510,7 +511,8 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
-| `vault:pinned` | `{ id, x, z, dx, dz }` when a Pinning Shot drives an enemy against something solid, before the second damage, or a guardian's charge ends at a wall |
+| `vault:pinned` | `{ id, x, z, dx, dz, crash }` when a Pinning Shot drives an enemy against something solid, before the second damage, or, with `crash`, a guardian's charge ends at a wall |
+| `vault:focus:returned` | `{ amount }` when a well-placed orb or Pinning Shot gives Focus back |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed, resumed }` with the generated zone, the scenery seed and whether a saved zone goes on, then `vault:area:created` for each of its areas; `{ floor }` with its number when sealed |
@@ -675,7 +677,8 @@ every sound and its place in the mix.
 - Drums (`fight-*`) join the music while enemies are near, louder for a pack or an
   elite, and play on for four seconds so two rooms feel like one fight.
 - A guardian is met in silence with a rising breath (`dread`), and his music starts on his first blow. In his second half
-  drums (`turned-*`) join in step with it. His death leaves a silence before the floor's music returns.
+  drums (`turned-*`) join in step with it. The Hollow King's blow that returns to the same place has its own warning (`echo`),
+  which ends as it lands. His death leaves a silence before the floor's music returns.
 - The music steps back for a moment when a heavy blow lands (`duck`). Below 30% health
   a heartbeat is heard, stronger as health runs out.
 - `LOOPS` holds the music, ambience and torch beds. Each file has spare audio around

@@ -5,8 +5,8 @@ the distant sounds and the newer effects in `assets/audio/`, and cut the newer m
 to loops. The game does not load this folder; it is only needed to change a sound.
 
 There are two sets of recipes. `build.py` came first. `build.mjs` makes the orb, the pinning
-shot, the fight signals, the drums of a guardian's second half, and buying and spending; it
-needs only Node.js and FFmpeg.
+shot, the fight signals, the drums of a guardian's second half, buying and spending, a guardian
+reeling at a wall, the King's returning blow, the gravebound and returned Focus; it needs only Node.js and FFmpeg.
 
 For `build.py` you need Python 3.12 or newer with NumPy and SciPy, and FFmpeg on the path. The
 recordings are not stored here. Download the CC0 packs named in

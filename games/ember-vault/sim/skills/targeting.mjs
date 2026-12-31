@@ -43,7 +43,7 @@ export function drive(world, foe, { dx, dz, drive: distance, root, refund = 0, d
   const gone = Math.hypot(end.x - foe.x, end.z - foe.z);
   if (!foe.boss) moveFar(foe, aim, gone, world.move, world.zone.arenaLocked);
   if (gone > far - 0.05) return;
-  world.addFocus(refund);
+  world.refundFocus(refund);
   world.bus.emit("vault:pinned", { id: foe.id, x: foe.x, z: foe.z, dx, dz });
   world.hit({ targetId: foe.id, attackerId, attack, amount: damage, statuses: foe.boss ? [] : [{ kind: "root", duration: root }] });
 }
