@@ -65,7 +65,7 @@ body[data-low]:has(#hud:not([hidden])) .vignette::after { opacity: 1; }
 }
 #error { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); }
 #error:not(:empty) { padding: .6rem 1.2rem; border: 1px solid #a8513f; background: #1c0f0df2; color: var(--bone); text-align: center; }
-#hud:not([hidden]) ~ #error { bottom: auto; top: 6rem; }
+#hud:not([hidden]) ~ #error:not([data-calm]) { bottom: auto; top: 6rem; }
 /* Nothing is wrong: a word at the edge, under the map. */
 #error[data-calm]:not(:empty) { left: auto; right: max(1.2rem, calc((100vw - 195vh) / 2)); bottom: auto; top: 15rem; transform: none; width: 15rem; padding: .5rem .8rem; border-color: #5c4e3b; background: #0f0d0be6; color: #d6ccba; font-size: .88rem; line-height: 1.4; text-align: left; }
 
