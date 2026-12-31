@@ -582,6 +582,22 @@ a few small sparks. Burning ground belongs to the wind-up warnings, which are dr
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
 
+`ability-effects.mjs` draws the skills and statuses, `effect-shapes.mjs` holds their colours and shapes. Each skill has its own:
+
+- **Unstable Orb** draws pale motes in and cracks its shell while it forms. Once a bolt can set it off, white rings turn
+  round it and stay until it goes, so the rings mean "shoot". A lit orb bursts outward, one that runs out just sinks.
+- **Rift Step** leaves an upright tear where it began, dark with violet lips, and shadows along the way.
+- **Pinning Shot** is one heavy steel bolt. The enemy ploughs two furrows, and the shaft stays in it, with a wisp of
+  dust, exactly as long as it is held. Enemies rooted by anything else stand among stakes.
+- **Fan of Arrows** throws no light at the bow, so its five shafts are what is seen.
+- **Focus given back** by a well-placed orb or Pinning Shot runs to the hero as a few pale blue motes.
+- **Statuses** differ in shape, not only in colour: burn licks up the body, slow is frost round the feet, mark is four brackets and
+  root a closed ring with wood or a shaft in it. They show with effects off too, and none of them puts orange on the ground.
+
+`weight.mjs` ranks every blow the hero lands as light, medium, heavy, kill or counter. Sparks and debris, the camera's push, the shake
+and the light in `blast.mjs` all read that rank, so a basic hit stays small and a counter is felt. When many are hit at
+once, later impacts throw less.
+
 ## Camera and staged moments
 
 `PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down (`pitch` 1.02, `distance` 15.5), as
@@ -647,11 +663,15 @@ numbers match the picture.
   ground warnings, which draw after everything else on both quality settings.
 - `scars.mjs` holds what a fight leaves on the floor: broken stone, soot, ash, spent arrows and burning ground.
   `SCARS` says how each blow marks it, by area kind, guardian id or enemy attack. A mark only darkens the stone and its glow is gone
-  within a second, so it never passes for a warning. The oldest go first, so the cost stays the same however long a fight lasts.
+  within a second, so it never passes for a warning. A guardian's new blow clears the soot of its last one there. The oldest go first, so the cost stays the same however long a fight lasts.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
-  the exact edge of the hit, and only its inner side is ragged.
+  the exact edge of the hit, and only its inner side is ragged. Lines that cross share one outline.
+  The heat spreads from the attacker and fills the area as the blow lands. Of several warnings the next to land is on
+  top, and later ones stay darker until their own cue. Above `FULL_HEAT` square metres an area gives off no more light in all
+  than a normal one: only patches of it burn, and less hotly. Warnings stop where the walkable ground does (`setGround`).
+  That is drawing only and changes nothing about who is hit.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.

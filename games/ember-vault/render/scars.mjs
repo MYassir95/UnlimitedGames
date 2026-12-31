@@ -35,8 +35,10 @@ export const SCARS = {
   fallen: { look: "ash", life: 14, scale: 1, dark: 0.62, glow: [0, 0, 0] },
   gatekeeper: { look: "crack", life: 9, scale: 0.92, dark: 0.85, glow: [0, 0, 0] },
   "hollow-king": { look: "crack", life: 7, scale: 0.85, dark: 0.5, glow: [0, 0, 0] },
-  "vault-heart": { look: "scorch", life: 8, scale: 0.92, dark: 0.75, glow: [0.7, 0.2, 0.05] },
+  "vault-heart": { look: "scorch", life: 8, scale: 0.92, dark: 0.6, glow: [0.7, 0.2, 0.05] },
 };
+
+const GUARDIANS = new Set(["gatekeeper", "hollow-king", "vault-heart"]);
 
 const FRAGMENT = `varying vec2 vSpot; varying vec4 vSize, vLook, vGlow; uniform float uTime; ${NOISE} ${HEAT}
 /** How far a point is from the nearest join between broken pieces, and a number for the piece it is on. */
@@ -59,7 +61,7 @@ void main() {
   float rough = noise2(world * 1.4) * 0.6 + noise2(world * 5.0) * 0.4, out01;
   if (line) {
     float along = p.y / vSize.y * 0.5 + 0.5, bent = (noise2(vec2(p.y * 0.9, seed)) - 0.5) * 1.1 + (noise2(vec2(p.y * 3.3, seed + 5.0)) - 0.5) * 0.35;
-    out01 = max(abs(p.x - bent) / vSize.x, max(along * along, (0.04 - along) * 25.0));
+    out01 = max(abs(p.x - bent) / vSize.x, max(along * along, (0.12 - along) * 9.0));
   } else {
     float far = length(p) / vSize.x, side = abs(atan(p.x, p.y));
     out01 = max(max(far, vSize.w > 0.0 ? 1.0 - (far - vSize.w) * 6.0 : 0.0), vSize.z < 3.1 ? (side - vSize.z) * 2.5 + 1.0 : 0.0);
@@ -113,7 +115,7 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
  * flames come from props.mjs, which only a browser can load.
  */
 export function createScars({ shared, createArrow, createFlames, random = Math.random }) {
-  const geometry = new THREE.InstancedBufferGeometry(), values = {};
+  const geometry = new THREE.InstancedBufferGeometry(), values = {}, owners = [];
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.instanceCount = 0;
@@ -147,8 +149,14 @@ export function createScars({ shared, createArrow, createFlames, random = Math.r
     mark(kind, area, time) {
       const style = SCARS[kind];
       if (!style) return;
+      // A guardian's blows fall on the same spot again and again: each one clears the soot of the last, or it would turn black.
+      const { place, look } = values;
+      for (let i = 0; i < geometry.instanceCount; i++) {
+        if (owners[i] === kind && Math.hypot(place.getX(i) - area.x, place.getY(i) - area.z) < 9) look.setW(i, Math.min(look.getW(i), Math.max(0, time - look.getZ(i)) + 1.2));
+      }
       for (const { x, z, dx, dz, width, length, angle, inner } of partsOf(area)) {
         const i = next++ % SCAR_LIMIT;
+        owners[i] = GUARDIANS.has(kind) ? kind : null;
         values.place.setXYZW(i, x, z, dx, dz);
         values.size.setXYZW(i, width * style.scale, length * (angle < 0 ? 1 : style.scale), angle, inner);
         values.look.setXYZW(i, LOOKS[style.look], random(), time, style.life);

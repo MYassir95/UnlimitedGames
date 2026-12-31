@@ -1,5 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
+import { TILE_IDS } from "../../../template/src/procgen/index.js";
 import { overheadHeight, windupState } from "../visuals.mjs";
+import { TILE_SIZE } from "../zone.mjs";
 import { NOISE, SLABS } from "./materials.mjs";
 
 const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
@@ -13,12 +15,21 @@ function arc(radius, from, to, steps, [x, z] = [0, 0]) {
   });
 }
 
-/** Splits an attack shape into pieces: `loops` are its borders, `fans` triangles as [x, z, share of the way to the edge]. */
+/** A straight side in short steps, so that a border can stop where it runs into another piece. */
+const stepped = (loop, step = 0.1) => loop.flatMap(([x, z], i) => {
+  const [nx, nz] = loop[(i + 1) % loop.length], count = Math.ceil(Math.hypot(nx - x, nz - z) / step);
+  return Array.from({ length: count }, (_, k) => [x + (nx - x) * k / count, z + (nz - z) * k / count]);
+});
+
+/**
+ * Splits an attack shape into pieces: `loops` are its borders, `triangles` have corners as [x, z, share of the way to
+ * the edge], and `holds` tells whether a point lies inside a piece that others may cross.
+ */
 function pieces(shape) {
   const fan = (tip, rim) => rim.slice(1).flatMap((point, i) => [[...tip, 0], [...rim[i], 1], [...point, 1]]);
   if (shape.type === "circle") return (shape.points ?? [[0, 0]]).map((point) => {
     const rim = arc(shape.radius, 0, Math.PI * 2, ROUND, point);
-    return { triangles: fan(point, rim), loops: [rim.slice(1)] };
+    return { triangles: fan(point, rim), loops: [rim.slice(1)], holds: (x, z) => Math.hypot(x - point[0], z - point[1]) < shape.radius - 1e-3 };
   });
   if (shape.type === "cone") {
     const rim = arc(shape.radius, -shape.angle / 2, shape.angle / 2, ROUND);
@@ -33,8 +44,37 @@ function pieces(shape) {
     const c = Math.cos(turn), s = Math.sin(turn), half = shape.width / 2;
     const at = (x, z) => [x * c + z * s, z * c - x * s];
     const [a, b, d, e] = [at(-half, 0), at(-half, shape.length), at(half, shape.length), at(half, 0)];
-    return { loops: [[a, b, d, e]], triangles: [[...a, 0], [...b, 1], [...d, 1], [...a, 0], [...d, 1], [...e, 0]] };
+    const holds = (x, z) => Math.abs(x * c - z * s) < half - 1e-3 && x * s + z * c > 1e-3 && x * s + z * c < shape.length - 1e-3;
+    // How far a point lies beyond each side.
+    const sides = [([x, z]) => x * c - z * s - half, ([x, z]) => z * s - x * c - half, ([x, z]) => -x * s - z * c, ([x, z]) => x * s + z * c - shape.length];
+    return { holds, sides, loops: [shape.turns?.length > 1 ? stepped([a, b, d, e]) : [a, b, d, e]], triangles: [[...a, 0], [...b, 1], [...d, 1], [...a, 0], [...d, 1], [...e, 0]] };
   });
+}
+
+/** What is left of triangles outside a piece with straight `sides`, so that ground under crossing lines is lit once. */
+function outside(triangles, sides) {
+  const left = [];
+  for (let i = 0; i < triangles.length; i += 3) {
+    let inner = triangles.slice(i, i + 3);
+    for (const beyond of sides) {
+      const outer = [], rest = [];
+      for (const [j, point] of inner.entries()) {
+        const next = inner[(j + 1) % inner.length], a = beyond(point), b = beyond(next);
+        (a > 0 ? outer : rest).push(point);
+        if (a > 0 === b > 0) continue;
+        const cut = point.map((value, k) => value + (next[k] - value) * a / (a - b));
+        outer.push(cut);
+        rest.push(cut);
+      }
+      for (let k = 2; k < outer.length; k++) {
+        const [[x, z], [bx, bz], [cx, cz]] = [outer[0], outer[k - 1], outer[k]];
+        if (Math.abs((bx - x) * (cz - z) - (cx - x) * (bz - z)) > 1e-6) left.push(outer[0], outer[k - 1], outer[k]);
+      }
+      inner = rest;
+      if (inner.length < 3) break;
+    }
+  }
+  return left;
 }
 
 /**
@@ -62,7 +102,15 @@ function border(loop) {
 /** Ground geometry for an attack shape, facing +z like the shape itself. Its outline is exactly the area that is hit. */
 export function warningGeometry(shape) {
   const parts = pieces(shape), area = new THREE.BufferGeometry(), edge = new THREE.BufferGeometry();
-  const triangles = parts.flatMap((part) => part.triangles), strips = parts.flatMap(({ loops }) => loops.flatMap(border));
+  const triangles = parts.flatMap((part, i) => parts.slice(0, i).reduce((own, { sides }) => sides ? outside(own, sides) : own, part.triangles)), others = (part) => parts.filter((other) => other !== part && other.holds);
+  // Where lines cross, only the outline of them all is drawn, so the safe gaps between them are not lost among borders.
+  const strips = parts.flatMap((part) => part.loops.flatMap((loop) => {
+    const strip = border(loop), rest = others(part);
+    return rest.length ? strip.filter((_, i) => {
+      const [ax, az] = strip[i - i % 6], [bx, bz] = strip[i - i % 6 + 1];
+      return !rest.some(({ holds }) => holds((ax + bx) / 2, (az + bz) / 2));
+    }) : strip;
+  }));
   area.setAttribute("position", new THREE.Float32BufferAttribute(triangles.flatMap(([x, z]) => [x, 0, z]), 3));
   area.setAttribute("share", new THREE.Float32BufferAttribute(triangles.map(([, , share]) => share), 1));
   edge.setAttribute("position", new THREE.Float32BufferAttribute(strips.flatMap(([x, z]) => [x, 0, z]), 3));
@@ -124,29 +172,46 @@ vec2 gapsAt(vec2 p) {
   return max(gaps, vec2(0.8 * (1.0 - smoothstep(0.008, 0.034, split)), 0.7 * (1.0 - smoothstep(0.0, 0.12, split))));
 }`;
 
+/** 1 on ground an actor can reach, 0 inside walls and over the drop, smoothed between tiles as `floorField` does it. */
+const FLOOR = /* glsl */`uniform sampler2D uFloor; uniform vec2 uTiles;
+float floorAt(vec2 p) { vec2 at = p / ${TILE_SIZE.toFixed(1)}, part = fract(at); return smoothstep(0.28, 0.42, texture2D(uFloor, (floor(at) + part * part * (3.0 - 2.0 * part) + 0.5) / uTiles).r); }`;
+
+/** Square metres up to which a warning burns at full strength. A larger one gives off no more light in all. */
+const FULL_HEAT = 60;
+
 export const GROUND = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
   // Heat adds light, alpha only takes light away, so the stone's own detail stays visible in the scorched part.
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
 /**
  * The stone chars and heat rises through its gaps. They only smoulder until the cue to dodge, then they ignite. The
- * burning part spreads out from the attacker and reaches the border at the moment of the hit.
+ * burning part spreads out from the attacker and reaches the border at the moment of the hit. `uWait` holds back a
+ * warning that lands after another one, until its own cue. Below 1, `uQuiet` lets only patches of a large area burn, and
+ * those less hotly, while the rest glows dull red.
  */
 const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
-  uniforms: { ...ground, uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 } },
+  uniforms: { ...ground, uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 }, uWait: { value: 0 }, uQuiet: { value: 1 } },
   vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${PAVING} void main() {
+  fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm, uWait, uQuiet; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${PAVING} ${FLOOR} void main() {
+    float ground = floorAt(vGround);
+    if (ground <= 0.0) discard;
     float ragged = vShare + (noise2(vGround * 2.6) - 0.5) * 0.07 * (1.0 - uFill);
     float reached = 1.0 - smoothstep(uFill - 0.02, uFill + 0.02, ragged), front = reached * smoothstep(uFill - 0.16, uFill, ragged);
     vec2 gaps = gapsAt(vGround);
     float soot = noise2(vGround * 1.3) * 0.6 + noise2(vGround * 5.3 + 3.0) * 0.4;
     float stir = 0.72 + 0.28 * sin(uTime * 4.0 + noise2(vGround * 1.1) * 9.0) * noise2(vGround * 3.1 - uTime * 0.6);
-    float seam = mix(0.27 + 0.13 * uNear, mix(0.5, 0.82, reached) + 0.16 * front, uCued) * stir + 0.2 * uFlash;
-    float warm = mix(0.1 + 0.03 * uNear, mix(0.13, 0.2, reached) + 0.14 * front, uCued) * (1.0 - 0.25 * uCalm);
+    // Ground the heat has not reached yet stays darker, so of several warnings the fullest is the next to land.
+    float early = mix(0.62, 1.0, reached) * (1.0 - 0.35 * uWait);
+    float seam = mix((0.27 + 0.13 * uNear) * early, mix(0.5, 0.82, reached) + 0.16 * front, uCued) * stir + 0.2 * uFlash;
+    float warm = mix((0.1 + 0.03 * uNear) * early * early, mix(0.13, 0.2, reached) + 0.14 * front, uCued) * (1.0 - 0.25 * uCalm);
+    float patchy = noise2(vGround * 0.5 + 20.0) * 0.7 + noise2(vGround * 1.3 + 7.0) * 0.3, share = sqrt(uQuiet);
+    float burning = max(smoothstep(0.0, 0.1, patchy - mix(0.78, 0.3, share)), smoothstep(0.85, 1.0, uQuiet));
+    seam *= mix(0.2, mix(0.72, 1.0, share), burning);
+    warm *= mix(0.3, 1.0, uQuiet) * mix(0.6, 1.0, burning);
     vec3 light = heatOf(seam) * gaps.x + vec3(1.0, 0.115, 0.022) * warm * (0.45 + 0.5 * soot + 1.1 * gaps.y);
     light = dimmed(light + vec3(1.5, 0.6, 0.17) * uFlash * (0.5 + 0.5 * gaps.y), ${WARNING_LIGHT.area});
     float charred = mix(0.4 + 0.1 * uNear, 0.6, uCued) * (1.0 - 0.2 * uCalm) * (0.7 + 0.6 * soot);
-    gl_FragColor = vec4(light, clamp(max(charred, gaps.x * 0.9), 0.0, 0.95));
+    gl_FragColor = vec4(light, clamp(max(charred, gaps.x * 0.9), 0.0, 0.95)) * ground;
     ${WEIGHTED}
   }` });
 
@@ -157,20 +222,23 @@ const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
  * still a third open when the whole crack bursts wide and bright. `uCrowd` keeps ordinary enemies' borders thinner
  * and darker, as several often overlap.
  */
-const edgeMaterial = () => new THREE.ShaderMaterial({ ...GROUND,
-  uniforms: { uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 } },
+const edgeMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
+  uniforms: { uFloor: ground.uFloor, uTiles: ground.uTiles, uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 }, uWait: { value: 0 } },
   vertexShader: "attribute vec2 strip; varying vec2 vStrip; varying vec2 vGround; void main() { vStrip = strip; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} void main() {
+  fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd, uWait; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${FLOOR} void main() {
+    float ground = floorAt(vGround);
+    if (ground <= 0.0) discard;
     float far = abs(vStrip.x * 2.0 - 1.0), run = 1.0 - uGap, seam = max(uCued, step(far, run)), tip = seam * (1.0 - uCued) * smoothstep(run - 0.07, run, far);
     float ragged = noise2(vGround * 3.3) * 0.6 + noise2(vGround * 10.0 + 4.0) * 0.4, inward = vStrip.y * ${EDGE.toFixed(2)};
     float width = mix(mix(0.045, 0.075, seam), mix(0.155, 0.09, uCrowd), uCued) * (0.6 + 0.8 * ragged);
     float core = 1.0 - smoothstep(width * 0.6, width, inward), spill = exp(-inward / mix(0.05, 0.11, uCued)) * (1.0 - smoothstep(0.6, 1.0, vStrip.y));
     float heat = mix(0.36, mix(0.66, mix(0.98, 0.84, uCrowd), uCued), seam) * (0.86 + 0.28 * ragged) + max(0.3 * tip, 0.18 * uFlash);
+    heat *= 1.0 - 0.3 * uWait * (1.0 - uCued);
     float charred = 0.72 * (1.0 - smoothstep(0.35, 1.0, vStrip.y + (ragged - 0.5) * 0.5));
     // White-hot at the cue by its colour rather than by its brightness.
     vec3 line = mix(heatOf(heat), vec3(1.28, 1.02, 0.7), uCued * (1.0 - uCrowd) * (0.7 + 0.3 * uFlash));
     vec3 light = dimmed(line, ${WARNING_LIGHT.edge}) * core + heatOf(heat * 0.6) * spill * 0.4 * (1.0 - core);
-    gl_FragColor = vec4(light, max(core, charred));
+    gl_FragColor = vec4(light, max(core, charred)) * ground;
     ${WEIGHTED}
   }` });
 
@@ -203,9 +271,15 @@ function besideHero(root, up, size, hero, camera, side) {
   return near * (over - lead < -under + lead ? over : under);
 }
 
+function floorMap(width, height, cells) {
+  const map = new THREE.DataTexture(new Uint8Array(cells), width, height, THREE.RedFormat);
+  Object.assign(map, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+  return map;
+}
+
 /** Health bars, the glint over an attacker and the ground warnings. They draw after combat effects so nothing can cover them. */
 export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall = { value: new THREE.Vector3(0, 0, 1) }, uTheme = { value: 0 } } = {}) {
-  const ground = { uArena, uHall, uTheme, uPaving: { value: null }, uLoose: { value: 0 } };
+  const ground = { uArena, uHall, uTheme, uPaving: { value: null }, uLoose: { value: 0 }, uFloor: { value: floorMap(1, 1, [255]) }, uTiles: { value: new THREE.Vector2(1, 1) } };
   const object = new THREE.Group(), entries = [], grounds = [], shapes = new Map(), sides = new Map();
   const bar = new THREE.PlaneGeometry(1, 1);
   const mark = new THREE.ShapeGeometry([
@@ -234,7 +308,7 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     return entry;
   };
   const makeGround = () => {
-    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial(ground)), edge = new THREE.Mesh(undefined, edgeMaterial());
+    const root = new THREE.Group(), area = new THREE.Mesh(undefined, areaMaterial(ground)), edge = new THREE.Mesh(undefined, edgeMaterial(ground));
     area.renderOrder = 30;
     edge.renderOrder = 31;
     root.add(area, edge);
@@ -246,9 +320,10 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
   /** Drawn for every wind-up, whether or not its owner is on screen. */
   function drawGround(attacks, time) {
     let used = 0;
-    for (const state of attacks) {
-      const { active, fill, cueIn, cued, flash } = windupState(state);
-      if (!active) continue;
+    // The next blow to land is drawn last, over the ones that still have time.
+    const next = attacks.filter((state) => windupState(state).active).sort((a, b) => b.windup - a.windup), first = next.at(-1)?.windup;
+    for (const state of next) {
+      const { fill, cueIn, cued, flash } = windupState(state);
       const { x, z, dx, dz, shape } = state.area, drawn = grounds[used++] ?? makeGround();
       if (!shapes.has(shape)) shapes.set(shape, warningGeometry(shape));
       const { area, edge } = shapes.get(shape);
@@ -260,6 +335,11 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       const { uniforms } = drawn.area.material, lines = drawn.edge.material.uniforms;
       uniforms.uFill.value = fill;
       uniforms.uTime.value = time;
+      uniforms.uWait.value = lines.uWait.value = cued ? 0 : Math.min(1, (state.windup - first) / 0.4);
+      uniforms.uQuiet.value = Math.min(1, FULL_HEAT / area.userData.size);
+      const rank = used / (next.length + 1);
+      drawn.area.renderOrder = 30 + rank;
+      drawn.edge.renderOrder = 31 + rank;
       uniforms.uCued.value = lines.uCued.value = Number(cued);
       lines.uGap.value = 1 / 3 + 0.45 * Math.min(1, cueIn / 0.6);
       uniforms.uNear.value = 1 - lines.uGap.value;
@@ -277,6 +357,12 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     setPaving(texture, loose) {
       ground.uPaving.value = texture;
       ground.uLoose.value = Number(loose);
+    },
+    /** Warnings stop where the zone's ground does: nobody can stand in a wall or over the drop. */
+    setGround({ width, height, layers }) {
+      ground.uFloor.value.dispose();
+      ground.uFloor.value = floorMap(width, height, Array.from(layers[0].data, (tile) => tile === TILE_IDS.floor ? 255 : 0));
+      ground.uTiles.value.set(width, height);
     },
     /** `hero` is where the hero is drawn, so that no "!" covers him. */
     update(enemies, camera, attacks = [], time = 0, hero = null) {

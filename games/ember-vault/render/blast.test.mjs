@@ -56,3 +56,11 @@ test("damage over time does not flicker, and a new zone starts dark", () => {
   blast.reset();
   assert.equal(lit().w, 0);
 });
+
+test("the light of a blow follows its weight", () => {
+  const { bus, blast, lit } = setUp();
+  const light = (extra) => { blast.reset(); bus.emit("vault:impact", { ...blow, ...extra }); return lit().w; };
+  const steps = [light({}), light({ attack: "piercing-shot" }), light({ killing: true }), light({ counter: true })];
+  assert.deepEqual(steps, steps.toSorted((a, b) => a - b));
+  assert.equal(new Set(steps).size, 4);
+});
