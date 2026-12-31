@@ -21,10 +21,12 @@ export const BOSSES = [
 export const UNLOCK_RULES = [
   { event: "boss", boss: "gatekeeper", unlock: "item:fang" },
   { event: "boss", boss: "hollow-king", unlock: "item:ward" },
+  { event: "boss", boss: "vault-heart", unlock: "relic:anvil" },
   { event: "floor", floor: 1, unlock: "subclass:{class}" },
   { event: "completion", chance: 0.5, unlock: "relic:ember" },
   { event: "victory", unlock: "floor:3" },
   { event: "deed", deed: "evades", count: 25, unlock: "relic:hourglass" },
+  { event: "deed", deed: "evades", count: 40, unlock: "relic:knot" },
   { event: "deed", deed: "purse", count: 100, unlock: "relic:purse" },
   { event: "deed", deed: "untouched", count: 1, unlock: "relic:feather" },
   { event: "deed", deed: "falls", count: 3, unlock: "relic:nail" },

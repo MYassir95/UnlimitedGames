@@ -382,7 +382,7 @@ into `build.entries`, and the simulation reads only that list.
 
 | Field | Meaning |
 | --- | --- |
-| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `answer` (the first hit after an evade, if it comes `within` so many seconds) |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `lit` (a shot lights the Unstable Orb), `pinned` (the Pinning Shot holds an enemy against a wall), `charge` (the Shield Bash ends), `counter` (a timed block is answered), `answer` (the first hit after an evade, if it comes `within` so many seconds). What `lit` and `charge` set off starts where they happened |
 | `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
 | `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
 | `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
@@ -401,6 +401,12 @@ stop at `MAX_BONUS`. A blow that costs the hero health silences all of them for 
 evade if it says `within`. One that is `perRun` is kept for when nothing else helps. A drawback, such as less
 damage while standing still, counts even while the bonuses are silent.
 
+**Items that change a skill** carry `skill` and `variant`, on the item or on one of its synergies, and set numbers the
+skill reads: `pull` of the Unstable Orb, `pierce` and `drive` of the Pinning Shot, `length` of the Shield Bash. The
+value replaces the skill's own. Together with `lit`, `pinned`, `charge` and `counter` they give each class's Q items
+that ask for a good cast. An item that is only a number should name a habit instead: being behind an attacker, keeping
+moving, striking while an enemy is spent.
+
 **Healing** always goes through `world.heal`, because a build can close it (`noHeal`) or close it above a share
 of full health (`healCap`). A build that changes full health leaves the hero the same share of it.
 
@@ -408,7 +414,7 @@ of full health (`healCap`). A build that changes full health leaves the hero the
 helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
-deals 98% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
+deals 96% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
 build tries three slightly different openings and gets the average.
 With `--block` the Warden hides behind the shield, whenever a blow comes or always with a strike to a fixed rhythm, and
 the best build so far deals 96%.
@@ -423,7 +429,9 @@ numbers, skills or guardians, and put stronger finds into that test.
 `{ id, kind, title?, x, z, closed, choices: [{ id, price, taken }] }`. The treasure and the shop are
 rolled with the zone, an elite's where it falls, with rarity as if one floor deeper. They
 leave out what is owned, already offered in the zone, for another class, or a payoff that nothing in
-the build can set up (`needs`). A family already begun is 1.6 times as likely. Older saves with one
+the build can set up (`needs`). A family already begun is 1.6 times as likely. No offer holds three of one
+family while there is another, and its last choice sees to it that one item builds on what is owned, by family or
+synergy, and that one starts something new. Without both there is nothing to decide. Older saves with one
 treasure and one shop item become offers of one, taken or not as they were left.
 
 **Gold** comes from kills: 3, 12 for an elite, 20 for a guardian. Prices are 25, 40 and 60 by rarity,

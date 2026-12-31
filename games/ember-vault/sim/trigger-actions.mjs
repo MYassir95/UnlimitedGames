@@ -5,9 +5,9 @@ const TURN = Math.PI * 2;
 /** Shards leave from the edge of the enemy they come from, so they cannot hit it again. */
 const CLEAR_OF = { boss: 1.2, elite: 0.9, ordinary: 0.8 };
 
-/** Where the event happened: at the enemy it concerns, otherwise at the hero. */
-function originOf(world, { targetId, x, z }) {
-  if (targetId && targetId !== "hero" && x !== undefined) return { x, z };
+/** Where the event happened: at the enemy or the `place` it concerns, otherwise at the hero. */
+function originOf(world, { targetId, place, x, z }) {
+  if (place || (targetId && targetId !== "hero" && x !== undefined)) return { x, z };
   return { x: world.hero.x, z: world.hero.z };
 }
 

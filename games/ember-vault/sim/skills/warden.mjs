@@ -19,11 +19,11 @@ export const WARDEN = {
   },
   skill1: {
     description: "Charge through enemies, interrupting ordinary attacks and building stagger.",
-    id: "shield-bash", name: "Shield Bash", cost: 20, cooldown: 4, cast: 0.18, movement: true, cancelBasic: true,
-    land(world, { skill, aim }) {
-      world.skills.dash = { aim, speed: 18, remaining: 3.3 };
+    id: "shield-bash", name: "Shield Bash", cost: 20, cooldown: 4, cast: 0.18, movement: true, cancelBasic: true, length: 3.3,
+    land(world, { skill, aim }, { length }) {
+      world.skills.dash = { aim, speed: 18, remaining: length };
       heroArea(world, skill, { type: "line", width: 2, length: 1.1 }, 1.5,
-        { dx: aim.x, dz: aim.z, duration: 0.2, contacts: [], statuses: [stagger(30, 1)] });
+        { dx: aim.x, dz: aim.z, duration: Math.max(0.2, length / 18 + 0.02), contacts: [], statuses: [stagger(30, 1)] });
     },
   },
   skill2: {

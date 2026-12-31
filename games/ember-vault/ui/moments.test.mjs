@@ -24,6 +24,8 @@ test("the whole build is told by what sets it off, and nothing is left out or cu
     if (id === "always") assert.doesNotMatch(text, /^When /, `${name}: ${text}`);
   }
   assert.ok(moments.find(({ id }) => id === "evade").parts.some(({ name, text }) => name === item("candle").name && text.startsWith("You gain 10")));
+  const under = (name) => moments.filter(({ parts }) => parts.some((part) => part.name === name)).map(({ id }) => id);
+  assert.deepEqual(["aegis", "kiln", "piton", "pennon"].map((id) => under(item(id).name)[0]), ["evade", "lit", "pinned", "charge"]);
 });
 
 test("a choice says what it feeds, what feeds it and what it still lacks", () => {

@@ -10,11 +10,15 @@ const number = (value) => String(Number(value.toFixed(1)));
  * beginning once, so the lines under it can leave it out.
  */
 const MOMENTS = [
-  { id: "hit", name: "Each time you hit", icon: "force", sign: /^(On every |When you hit )/, keeps: true },
+  { id: "hit", name: "Each time you hit", icon: "force", sign: /^(On every (\w+ )?hit|When you hit )/, keeps: true },
   { id: "kill", name: "When you kill", icon: "skull", sign: /^When you kill an enemy, /, also: /^When you kill / },
   { id: "dodge", name: "When you dodge", icon: "haste", action: "dodge", sign: /^When you dodge, / },
-  { id: "evade", name: "When you dodge through an attack", icon: "star", action: "dodge", sign: /^When you dodge through an attack, / },
+  { id: "evade", name: "When you dodge through an attack", icon: "star", action: "dodge", sign: /^When you dodge through an attack, /, also: /^On every \w+ dodge through an attack, / },
   { id: "skill", name: "When you use a skill", icon: "focus", sign: /^When you use a skill, / },
+  { id: "lit", name: "When you light your Unstable Orb", icon: "unstable-orb", sign: /^When you light your Unstable Orb, / },
+  { id: "pinned", name: "When you pin an enemy", icon: "pinning-shot", sign: /^When you pin an enemy, / },
+  { id: "charge", name: "When your Shield Bash ends", icon: "shield-bash", sign: /^When your Shield Bash ends, / },
+  { id: "counter", name: "When you counter", icon: "shield", sign: /^When you counter, / },
   { id: "stagger", name: "When you stagger an enemy", icon: "stagger", sign: /^When you stagger an enemy, / },
   { id: "danger", name: "When you are close to death", icon: "heart", sign: /^(When a blow takes you |Once in each zone, a blow that would kill )/, keeps: true },
   { id: "damage", name: "Your damage", icon: "mark", sign: /^You deal /, keeps: true },

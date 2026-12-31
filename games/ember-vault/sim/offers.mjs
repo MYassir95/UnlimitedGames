@@ -10,6 +10,23 @@ export function priceOf(item, floor, factor = 1) {
   return Math.round(ECONOMY.prices[item.rarity] * (1 + ECONOMY.deeper * (floor - 1)) * factor);
 }
 
+const pairs = (item, other) => [[item, other], [other, item]].some(([{ synergies = [] }, { id }]) => synergies.some((synergy) => synergy.with === id));
+/** Whether an item builds on what is owned: its family has been begun, or it has a synergy with something. */
+export const buildsOn = (item, { items, entries }) => items.some(({ family }) => family === item.family) || entries.some((entry) => pairs(item, entry));
+
+/**
+ * What the next choice of an offer is drawn from. No family fills an offer, and its last choice sees to it that there is
+ * something to go on with and something to start: otherwise the offer is no decision.
+ */
+function worthOffering(pool, choices, build, left) {
+  const chosen = choices.map(({ id }) => ITEMS.find((item) => item.id === id));
+  const varied = pool.filter(({ family }) => chosen.filter((item) => item.family === family).length < 2), from = varied.length ? varied : pool;
+  if (left > 1 || !choices.length || !build.items.length) return from;
+  const going = chosen.filter((item) => buildsOn(item, build)).length;
+  const missing = going === 0 ? from.filter((item) => buildsOn(item, build)) : going === chosen.length ? from.filter((item) => !buildsOn(item, build)) : [];
+  return missing.length ? missing : from;
+}
+
 /**
  * Rolls an offer once, for good: it belongs to the saved zone, so opening the game again cannot change it. It leaves out
  * everything owned, everything already on offer in the zone, and everything this class or build has no use for.
@@ -24,7 +41,7 @@ export function createOffer({ data, build, floor, rng, offers = [], id, kind, po
   const count = build.stats.choices + (kind === "shop" ? build.stats.restock : 0);
   while (pool.length && choices.length < count) {
     const certain = choices.length ? [] : pool.filter(({ rarity }) => rarity === sure);
-    const item = pickItem(certain.length ? certain : pool, rng, { floor: floor + rarer, families, luck: build.stats.luck });
+    const item = pickItem(certain.length ? certain : worthOffering(pool, choices, build, count - choices.length), rng, { floor: floor + rarer, families, luck: build.stats.luck });
     pool.splice(pool.indexOf(item), 1);
     choices.push({ id: item.id, price: kind === "shop" ? priceOf(item, floor, build.stats.prices) : 0, taken: false });
   }

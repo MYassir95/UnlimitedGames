@@ -36,7 +36,7 @@ export const RANGER = {
       const { hero, stats } = world;
       world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
         x: hero.x, z: hero.z, dx: cast.aim.x, dz: cast.aim.z, speed: 25, range: stats.range + 1.5,
-        damage: stats.damage * skill.damage, drive: skill.drive, root: skill.root, refund: skill.refund, statuses: [stagger(30)] });
+        damage: stats.damage * skill.damage, pierce: skill.pierce, drive: skill.drive, root: skill.root, refund: skill.refund, statuses: [stagger(30)] });
     },
   },
   skill2: {

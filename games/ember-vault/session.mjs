@@ -28,7 +28,7 @@ const REWARDS = {
 /** Gold for a reward when nothing is left to find. */
 const CONSOLATION = 40;
 /** Raised when items change in a way that an unfinished run should share in. */
-const LOOT_VERSION = 2;
+const LOOT_VERSION = 3;
 
 /** Pin only the restored floor. The next one must use the generator's current default. */
 export function floorForRun(options, data) {

@@ -11,12 +11,12 @@ import { TRIGGER_ACTIONS } from "./sim/trigger-actions.mjs";
 const everything = [...ITEMS, ...RUN_TREE, ...META_TREE, ...RELICS];
 const sources = everything.flatMap((entry) => [entry, ...entry.synergies ?? []]);
 const triggers = sources.flatMap(({ id, triggers: list = [] }) => list.map((entry) => ({ id, entry })));
-const acts = ({ triggers: list, bonuses, lastStand }) => Boolean(list || bonuses || lastStand);
+const acts = ({ triggers: list, bonuses, lastStand, variant }) => Boolean(list || bonuses || lastStand || variant);
 
 test("the ten items and the relic of older saves are still here, and most items change what happens in a fight", () => {
   for (const id of ["cinder", "heart", "boots", "fang", "coal", "mantle", "longbow", "stride", "bloodstone", "ward"]) assert.ok(ITEMS.some((item) => item.id === id), id);
   assert.ok(RELICS.some(({ id }) => id === "relic:ember"));
-  assert.ok(ITEMS.length >= 34 && ITEMS.length <= 40);
+  assert.ok(ITEMS.length >= 34 && ITEMS.length <= 48);
   for (const item of ITEMS) assert.ok(RARITIES.includes(item.rarity) && item.family, item.id);
   for (const rarity of RARITIES) assert.ok(ITEMS.filter((item) => item.rarity === rarity).length >= 8, rarity);
   assert.ok(ITEMS.filter(acts).length >= ITEMS.length * 2 / 3);
@@ -28,7 +28,7 @@ test("the ten items and the relic of older saves are still here, and most items 
 });
 
 test("triggers only use known moments, actions, statuses, states and conditions", () => {
-  const moments = ["hit", "kill", "dodge", "evade", "skill", "stagger", "lowHealth", "enter"];
+  const moments = ["hit", "kill", "dodge", "evade", "skill", "stagger", "lowHealth", "enter", "lit", "pinned", "charge", "counter"];
   for (const { id, entry } of triggers) {
     assert.ok(moments.includes(entry.on), `${id} listens for ${entry.on}`);
     assert.ok(TRIGGER_ACTIONS[entry.do], `${id} does ${entry.do}`);
@@ -42,8 +42,8 @@ test("no trigger can fire damage, healing or gold without a brake", () => {
   const strong = ["area", "shards", "heal", "gold", "ward"];
   for (const { id, entry } of triggers) {
     if (!strong.includes(entry.do)) continue;
-    // Each enemy dies once and each dodge evades once. Hits, plain dodges, skills and staggers need a brake of their own.
-    if (["kill", "evade"].includes(entry.on) && !["heal", "ward"].includes(entry.do)) continue;
+    // Each enemy dies once, each dodge evades once, and the skills behind these moments have a cooldown. Hits, plain dodges, skills and staggers need a brake of their own.
+    if (["kill", "evade", "lit", "pinned", "charge"].includes(entry.on) && !["heal", "ward"].includes(entry.do)) continue;
     assert.ok(entry.cooldown >= 1 || entry.every >= 3 || entry.perZone, `${id} ${entry.on} ${entry.do}`);
   }
 });
@@ -74,7 +74,7 @@ test("nothing is offered that a class cannot use, and payoffs wait for their set
   assert.equal(suitsBuild(item("pitch"), { classId: "arcanist", entries: [] }), false);
   assert.equal(suitsBuild(item("pitch"), { classId: "arcanist", entries: [item("cinder")] }), true);
   assert.equal(suitsBuild(item("net"), { classId: "warden", entries: [item("boots")] }), true);
-  assert.deepEqual(ITEMS.filter(needsSkills).map(({ id }) => id), ["candle", "censer", "phial", "psalter"]);
+  assert.deepEqual(ITEMS.filter(needsSkills).map(({ id }) => id).sort(), ["bodkin", "candle", "censer", "fork", "kiln", "lodestone", "pennon", "phial", "piton", "psalter", "ram", "tether"]);
   for (const { id } of CLASSES) assert.ok(ITEMS.filter((entry) => !entry.unlock && suitsBuild(entry, { classId: id })).length >= 20, `${id} has too little to find at first`);
 });
 
