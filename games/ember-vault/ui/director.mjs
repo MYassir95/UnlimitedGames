@@ -1,3 +1,4 @@
+import { still as reduced } from "./comfort.mjs";
 /** How the game is framed. High and top-down, and the player cannot turn it; fights open the view as far as they need. */
 export const PLAY_VIEW = { yaw: 0, pitch: 1.02, distance: 15.5, fov: 42 };
 /** How far the player may zoom, as a share of the framing chosen here. */
@@ -55,7 +56,7 @@ export function frameFight(hero, foes) {
  * Decides where the camera is and how fast the game runs. `still` switches off everything that moves the picture by
  * itself, for players who asked their system for less motion.
  */
-export function createDirector({ camera, bus, still = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false }) {
+export function createDirector({ camera, bus, still = reduced }) {
   let zoom = 1, back = 0, scene = null, clock = 0, kick = { x: 0, z: 0, vx: 0, vz: 0 }, held = null, veiled = false, wait = 0;
 
   /** 0 at the game's own framing and 1 at the staged one. */

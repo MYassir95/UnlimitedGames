@@ -2,7 +2,7 @@
 #hud { --inset: max(1.2rem, calc((100vw - 195vh) / 2)); position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 .5rem #000b; }
 #hud button { pointer-events: auto; text-shadow: none; }
 /* Cards lie over the fight, and what they change stays in sight. Any other screen has the window to itself. */
-#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, .message, .arrival, .standing, .slots) { visibility: hidden; }
+#hud[data-under]:not([data-under="offer"]), #hud[data-under] :is(.near, .message, .arrival, .standing, .slots, .whisper) { visibility: hidden; }
 /* Bars are cast metal with something alive in them: a worn rim, a dark bed, and light along the top of the fill. */
 .trough { position: relative; height: var(--thick); background: linear-gradient(to bottom, #050404f2, #1a1512e6); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px #6b5a42, 0 0 0 3.5px #000, 0 -1px 0 3px #c9ab7a59, 0 .3rem .9rem #000b; overflow: hidden; }
 .trough i { position: absolute; inset: 0; transform: scaleX(var(--fill)); transform-origin: var(--from, left); }
@@ -10,7 +10,7 @@
 .trough::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, #ffffff52, #ffffff14 34%, transparent 36%, #0000 62%, #00000073); box-shadow: inset 0 0 .5rem #000a; }
 
 /* The rail: health, the four things to press, Focus. Both bars drain toward the hands. */
-.rail { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); display: grid; grid-template-columns: 17rem auto 17rem; align-items: end; gap: 1rem; }
+.rail { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); display: grid; grid-template-columns: 14rem auto 14rem; align-items: end; gap: 1rem; }
 .slots { grid-column: 2; display: flex; align-items: end; gap: .55rem; }
 .bar-health { --thick: 1.15rem; --from: right; }
 .bar-focus { --thick: .75rem; }
@@ -24,6 +24,7 @@
 .trough .lost { background: #f0ddb8; transition: transform .35s ease-in .3s; }
 .bar-focus .lost, body.low-effects .lost { display: none; }
 .bar-health .marks { position: absolute; inset: 0; background: repeating-linear-gradient(to left, transparent 0 calc(25% - 2px), #0009 calc(25% - 2px) 25%); }
+body[data-low] .bar-health .trough { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ff7a5c, 0 0 0 4px #000, 0 0 1.1rem #e2563c99; }
 body[data-low] .bar-health b { color: #ff9d86; }
 body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; font-weight: 650; }
 .bar-focus .fill { background: linear-gradient(to bottom, #dfe8ec, #8fa3ae 50%, #56666f); transition: transform .15s; }
@@ -51,11 +52,14 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot .cost { position: absolute; top: .16rem; right: .3rem; font-size: .74rem; font-weight: 650; line-height: 1.2; color: #d6ccba; }
 .slot[data-state="short"] { --rim: #705336; }
 .slot[data-state="short"] .cost { color: #ffcaa5; }
-/* How much of the cost is there. */
-.slot .funded { position: absolute; left: 0; bottom: 0; width: 100%; height: .22rem; background: #b9bfc2; transform: scaleX(var(--funded, 0)); transform-origin: left; }
-.slot[data-state="ready"] .funded { display: none; }
+/* How much of the cost is there: the slot fills from its foot like a vessel. */
+.slot .funded { position: absolute; inset: 0; background: linear-gradient(to top, #8fa3ae66, #8fa3ae33 94%, #dfe8ecb3 94%); transform: scaleY(var(--funded, 0)); transform-origin: bottom; }
+.slot:is([data-state="ready"], [data-state="casting"]) .funded { display: none; }
+/* Usable again: one flash of light around it. */
+.slot.risen::after { content: ""; position: absolute; inset: -2px; pointer-events: none; box-shadow: 0 0 0 2px #fff1d8, 0 0 1.4rem .2rem #ffdca7b3; animation: kindled .7s ease-out both; }
+@keyframes kindled { from { opacity: 1; transform: scale(1.28); } 35% { opacity: 1; transform: none; } to { opacity: 0; } }
 /* The shield's line is its guard, and it stays in sight. */
-.slot.block .funded { display: block; top: 0; bottom: auto; height: .3rem; background: #9fd0e8; box-shadow: 0 0 .5rem #6fb4d880; transition: transform .1s; }
+.slot.block .funded { display: block; inset: 0 0 auto; height: .4rem; background: #9fd0e8; box-shadow: 0 0 .5rem #6fb4d880; transform: scaleX(var(--funded, 0)); transform-origin: left; transition: transform .1s; }
 .slot.block[data-low] .funded { background: #ff9a4a; box-shadow: 0 0 .5rem #ff7a2c; }
 .slot.block[data-state="casting"] { --rim: #bfe2f2; }
 .slot.block[data-state="cooling"] { --rim: #a03a24; }
@@ -68,28 +72,38 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot.ultimate[data-state="ready"]::after { box-shadow: 0 0 1.3rem .1rem #f3914399; animation: breathe 2.2s ease-in-out infinite; }
 @keyframes flare { from { transform: scale(1); opacity: 1; } to { transform: scale(2.1); opacity: 0; } }
 @keyframes breathe { 50% { opacity: .45; } }
-.refusal { position: absolute; left: 50%; bottom: calc(100% + .45rem); transform: translateX(-50%); padding: .22rem .55rem; font-size: .88rem; font-weight: 650; white-space: nowrap; color: #ffd2b0; background: #12100ef5; box-shadow: 0 0 0 1px #000, 0 0 0 2px #b0632f, 0 0 0 3px #000; opacity: 0; }
-.slot[data-refused] .refusal { opacity: 1; }
+/* Said at the hero's feet, so nothing has to be looked for at the edge of the screen. */
+.whisper { position: absolute; display: flex; align-items: center; gap: .45rem; margin-top: 1.7rem; font-size: 1.02rem; font-weight: 650; line-height: 1; white-space: nowrap; translate: -50% 0; opacity: 0; color: #fff1d8; text-shadow: 0 1px 2px #000, 0 0 .5rem #000, 0 0 .9rem #000; }
+.whisper .icon { font-size: 1.5rem; filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 .3rem #000); }
+.whisper[data-kind="no"] { color: #ffc3a0; }
+.whisper[data-kind="no"].said { animation: denied 1.3s ease-out; }
+.whisper[data-kind="ready"].said { animation: offered .95s ease-out; }
+.whisper[data-kind="ready"] .icon { font-size: 1.9rem; }
+@keyframes denied { 0%, 75% { opacity: 1; } 6%, 18% { transform: translateX(-.25rem); } 12%, 24% { transform: translateX(.25rem); } 30% { transform: none; } to { opacity: 0; } }
+@keyframes offered { 0% { opacity: 0; transform: scale(1.7); } 22%, 60% { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-.4rem); } }
 .slot[data-refused] { animation: refuse .26s linear; }
 @keyframes refuse { 20%, 60% { transform: translateX(-.25rem); } 40%, 80% { transform: translateX(.25rem); } }
 
 /* What holds right now: against the hero in a warm tone, for it in bone. The line under each runs out with it. */
-.standing { position: absolute; left: 50%; bottom: 7.2rem; transform: translateX(-50%); display: grid; justify-items: center; gap: .6rem; }
-.statuses { display: flex; gap: .7rem; }
+/* What holds for the hero stands on the health bar and grows away from the middle, where blows are announced. */
+.vital { position: relative; }
+.standing { position: absolute; right: 0; bottom: calc(100% + .55rem); width: 24rem; }
+.statuses { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: .5rem; }
 .statuses li { position: relative; display: flex; align-items: center; gap: .4rem; padding: .25rem .65rem; font-size: .88rem; font-weight: 600; white-space: nowrap; color: #ffcdb4; background: linear-gradient(to bottom, #2a201af2, #100d0bf2); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5c4e3b, 0 0 0 3px #000; }
 .statuses .good, .statuses .next { color: var(--bone); }
 .statuses .next .icon { color: var(--ember); }
-.statuses :is(.silent, .next)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; transform: scaleX(var(--left, 1)); transform-origin: left; }
+.statuses :is(.silent, .next, .timed)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; transform: scaleX(var(--left, 1)); transform-origin: left; }
 .statuses [data-state="waiting"] { color: var(--dust); }
 .statuses [data-state="waiting"] .icon { color: inherit; }
 .statuses [data-state="broken"] { color: #f0d9a8; }
-/* What a new player is told, once. Its keys stand in the sentence. */
-.lesson { display: flex; align-items: center; gap: 1.2rem; max-width: 31rem; padding: .75rem 1.2rem; line-height: 1.55; text-align: center; background: linear-gradient(to bottom, #2b231cf5, #120e0bf5); box-shadow: 0 0 0 1px #000, 0 0 0 2px #8a7047, 0 0 0 3px #000, 0 .3rem 1.2rem #000b; animation: told .4s ease-out; transition: box-shadow .25s; }
-@keyframes told { from { opacity: 0; transform: translateY(.6rem); } }
-.lesson p { text-wrap: balance; }
+/* What a new player is told, once. It stands at the edge: the middle of the screen is where blows are announced. */
+.lesson { display: grid; justify-items: start; gap: .7rem; width: 16.5rem; margin-top: 1.1rem; padding: .75rem 1rem; line-height: 1.5; background: linear-gradient(to bottom, #2b231cf5, #120e0bf5); box-shadow: 0 0 0 1px #000, 0 0 0 2px #8a7047, 0 0 0 3px #000, 0 .3rem 1.2rem #000b; animation: told .4s ease-out; transition: box-shadow .25s; }
+@keyframes told { from { opacity: 0; transform: translateX(-.6rem); } }
+.lesson[hidden] { display: none; }
+.lesson p { text-wrap: pretty; }
 .lesson b { display: block; font-size: 1.06rem; color: #fff3df; }
 .lesson .prompt { margin: 0 .12rem; }
-.lesson p:has(.step) { display: flex; gap: 1.3rem; white-space: nowrap; }
+.lesson p:has(.step) { display: grid; gap: .3rem; }
 .lesson button { flex: none; padding: .4rem .8rem; background: #332b23; box-shadow: inset 0 0 0 1px #6b5a42; }
 /* Done as told: it lights up for a moment before it goes. */
 .lesson[data-followed] { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.6rem #f3914380; }
@@ -110,10 +124,10 @@ body[data-device="pad"] .lesson button { display: none; }
 .place b { font: 400 1.25rem var(--display); }
 .place small { color: var(--bone); }
 .hud-top-right { position: absolute; right: var(--inset); top: 1.1rem; }
-/* The map has no frame: it lies on the picture like a chart held up to the light, and thins out at its edge. */
-.map { padding: .35rem; background: radial-gradient(closest-side, #0b0a09b8 45%, #0b0a0966 75%, transparent); }
+/* The map lies on a dark plate with the same thin iron edge as the slots, so its lines hold over bright ground. */
+.map { padding: .35rem; background: radial-gradient(ellipse at 50% 40%, #1a161299, #0b0a09c7); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5c4e3b, 0 0 0 3px #000, 0 .3rem .9rem #0009; }
 .minimap { display: block; width: 14.5rem; height: 11.8rem; }
-.hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; gap: .7rem; }
+.hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .items { display: flex; flex-wrap: wrap-reverse; gap: .5rem; padding-left: 3px; }
 .items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: radial-gradient(circle at 50% 28%, #352c23f2, #100d0bf2 78%); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mid), 0 0 0 3px #000, 0 .15rem .5rem #000a; }
 .items .oath { color: #a9e6ef; }
@@ -149,9 +163,19 @@ body[data-device="pad"] .lesson button { display: none; }
 .guardian[data-lesser] .half { display: none; }
 .guardian small { display: block; margin: .15rem 0 .5rem; font-size: .92rem; color: var(--dust); text-shadow: 0 1px 3px #000, 0 0 .6rem #000; }
 .guardian small:empty { display: none; }
-.guardian .stagger { height: .25rem; margin-top: .3rem; background: #0b0a09b3; }
-.guardian .stagger i { display: block; height: 100%; background: var(--bone); transform: scaleX(var(--stagger, 0)); transform-origin: left; }
-.message { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%); max-width: min(38rem, 46vw); padding: .7rem 3.5rem; text-align: center; font-size: 1.05rem; line-height: 1.4; background: radial-gradient(ellipse closest-side, #0a0908e0 40%, #0a090899 70%, transparent); opacity: 1; transition: opacity .5s; }
+/* Its footing: how near the hero's blows are to breaking its stance. */
+.guardian .stagger { height: .5rem; margin-top: .55rem; background: #0b0a09e0; box-shadow: 0 0 0 1px #000, 0 0 0 1.5px #5c4e3b; }
+.guardian .stagger i { display: block; height: 100%; background: linear-gradient(to bottom, #f4ecdb, #a89c86); transform: scaleX(var(--stagger, 0)); transform-origin: left; }
+.guardian[data-footing="failing"] .stagger i { background: linear-gradient(to bottom, #ffd9a0, #d98a3c); }
+.guardian[data-footing="lost"] .stagger { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 1rem #f3914380; }
+.guardian[data-footing="lost"] .stagger i { background: linear-gradient(to bottom, #ffe3ad, var(--ember)); }
+.guardian:not([data-lesser]) .half::after { z-index: 1; }
+.foe-states { display: flex; justify-content: center; gap: .9rem; min-height: 1.3rem; margin-top: .45rem; }
+.foe-states li { display: flex; align-items: center; gap: .3rem; font-size: .88rem; font-weight: 600; color: #e6dbc6; }
+.foe-states .on-stagger { font-size: 1rem; font-weight: 700; color: #ffc58c; }
+.foe-states .on-burn { color: #ffab70; }
+.foe-states .icon { font-size: 1.1rem; }
+.message { position: absolute; left: 50%; top: 5.7rem; transform: translateX(-50%); max-width: min(38rem, 46vw); padding: .7rem 3.5rem; text-align: center; font-size: 1.05rem; line-height: 1.4; background: radial-gradient(ellipse closest-side, #0a0908e0 40%, #0a090899 70%, transparent); opacity: 1; transition: opacity .5s; }
 .message[data-gone], .message:empty { opacity: 0; }
 /* A floor's name, once. High enough to leave the hero clear. */
 .arrival { position: absolute; left: 0; right: 0; top: 17vh; text-align: center; }
@@ -161,16 +185,41 @@ body[data-device="pad"] .lesson button { display: none; }
 .arrival .ascent { animation-duration: 3.2s; }
 .arrival .ascent b { font-size: 3rem; }
 .arrival small { font-size: 1rem; color: var(--bone); }
+.ascended { width: 15rem; text-shadow: 0 1px 3px #000, 0 0 .6rem #000; }
+.ascended .ascent { display: grid; gap: .15rem; animation: arrival 5s ease-out both; }
+.ascended b { font: 400 1.7rem/1.1 var(--display); }
+.ascended .rule { display: none; }
+.ascended small { color: var(--bone); }
 @keyframes arrival { 0% { opacity: 0; transform: translateY(.5rem); } 14%, 68% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }
 
 .near { position: absolute; left: 50%; bottom: 9.6rem; transform: translateX(-50%); }
 .near-button { display: flex; align-items: center; gap: .7rem; padding: .65rem 1.2rem .65rem .8rem; background: radial-gradient(ellipse 80% 90% at 50% 115%, #94401ab3, transparent), linear-gradient(to bottom, #2b2019f5, #120d0af5); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000, 0 0 1.3rem #f3914359; }
 .near-button b { font: 400 1.2rem var(--display); }
 .near-button .prompt { font-size: .9rem; }
-.near:not([hidden]) ~ .standing .lesson { margin-bottom: 3.8rem; }
 
 @media (max-width: 1180px) {
-  .rail { grid-template-columns: 13.5rem auto 13.5rem; gap: .8rem; }
+  .rail { grid-template-columns: 12rem auto 12rem; gap: .8rem; }
   .hud-left { width: 9.4rem; }
   .minimap { width: 12.4rem; height: 10rem; }
+}
+
+/* On a low window the fight needs the room more than its frame does. */
+@media (max-height: 780px) {
+  .hud-left { width: 11rem; }
+  .rail { bottom: 1.15rem; }
+  .bar-health { --thick: .95rem; }
+  .bar-health b { font-size: 1.5rem; }
+  .slot { width: 3.1rem; height: 3.1rem; }
+  .slot .face { font-size: 1.9rem; }
+  .slot.ultimate { width: 3.6rem; height: 3.6rem; }
+  .slot.ultimate .face { font-size: 2.25rem; }
+  .slot:is(#dodge, .block, .secondary) { width: 2.8rem; height: 2.8rem; }
+  .slot:is(#dodge, .block, .secondary) .face { font-size: 1.55rem; }
+  .near { bottom: 8.4rem; }
+  .guardian { --thick: .6rem; top: .7rem; width: min(30rem, 40vw); }
+  .guardian b { font-size: 1.35rem; }
+  .guardian p { margin-bottom: .3rem; }
+  .guardian small { margin: .05rem 0 .3rem; }
+  .guardian .stagger { height: .38rem; margin-top: .45rem; }
+  .foe-states { margin-top: .3rem; }
 }

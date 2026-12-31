@@ -29,6 +29,18 @@
 .card .rule { flex: none; width: 13rem; height: .8rem; margin: .65rem 0 .75rem; background-size: 16rem .8rem; opacity: .85; }
 .card-change { font-size: 1.1rem; line-height: 1.45; text-wrap: pretty; }
 .card-more { margin-top: .5rem; line-height: 1.45; color: #d8cfbe; text-wrap: pretty; }
+/* The measures it moves for this hero, before and after. */
+.changes { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.1rem; }
+.card .changes { margin-top: .7rem; }
+.changes li { display: flex; align-items: baseline; gap: .4rem; animation: none; color: var(--dust); }
+.changes b { font-weight: 500; }
+.changes .to { font-size: 1.1rem; font-weight: 700; }
+.changes i { font-style: normal; font-size: .7rem; }
+.better :is(i, .to) { color: #a9dcb4; }
+.worse :is(i, .to) { color: #ff9e84; }
+/* A tab over the edge of a card that works with what is already carried. */
+.fits { position: absolute; z-index: 1; right: .62rem; top: .62rem; display: flex; align-items: center; gap: .35rem; padding: .3rem .55rem; font-size: .8rem; font-weight: 650; line-height: 1; color: #ffdcb4; background: #5a2710; box-shadow: inset 0 0 0 1px #c9702f; }
+.fits .icon { font-size: .95rem; }
 /* An oath: what it costs stands apart from what it gives, in the red of a wound. */
 .card.oath .rarity { color: #9fdbe4; }
 .card.oath .medal { color: #d5f6fb; }

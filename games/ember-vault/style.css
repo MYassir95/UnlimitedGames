@@ -19,7 +19,7 @@
   --display: "Vault Inscription", Optima, Candara, serif;
   --text: Commissioner, Optima, Candara, "Segoe UI", "Noto Sans", sans-serif;
   /* 16px at 1280x720, growing more slowly than the window. The tighter side decides, so ultrawide screens gain room, not size. */
-  font-size: clamp(14px, calc(6px + min(.78125vw, 1.3889vh)), 30px);
+  font-size: calc(clamp(14px, calc(6px + min(.78125vw, 1.3889vh)), 30px) * var(--size, 1));
   font-family: var(--text);
   word-spacing: .07em;
   background: #08090c;
@@ -65,7 +65,9 @@ body[data-low]:has(#hud:not([hidden])) .vignette::after { opacity: 1; }
 }
 #error { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); }
 #error:not(:empty) { padding: .6rem 1.2rem; border: 1px solid #a8513f; background: #1c0f0df2; color: var(--bone); text-align: center; }
-#hud:not([hidden]) ~ #error { bottom: auto; top: 6rem; }
+#hud:not([hidden]) ~ #error:not([data-calm]) { bottom: auto; top: 6rem; }
+/* Nothing is wrong: a word at the edge, under the map. */
+#error[data-calm]:not(:empty) { left: auto; right: max(1.2rem, calc((100vw - 195vh) / 2)); bottom: auto; top: 15rem; transform: none; width: 15rem; padding: .5rem .8rem; border-color: #5c4e3b; background: #0f0d0be6; color: #d6ccba; font-size: .88rem; line-height: 1.4; text-align: left; }
 
 /* Controls */
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
@@ -99,5 +101,8 @@ button:disabled, [aria-disabled="true"] { cursor: default; }
 .prompt svg { width: 1.1em; height: 1.1em; }
 body[data-device="keys"] .prompt[data-action="previous"], body[data-device="keys"] .prompt[data-action="next"] { display: none; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; } }
+/* Set by the system's setting or the player's own. What is only on screen for the length of its animation holds still instead. */
+.still :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; }
+.still :is(.damage-number, .whisper) { animation-name: held !important; animation-duration: .9s !important; }
+@keyframes held { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 @media (forced-colors: active) { .option[aria-pressed="true"] { outline: 2px solid Highlight; } }

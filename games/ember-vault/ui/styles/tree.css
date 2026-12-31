@@ -11,8 +11,8 @@
 .tree-surface::before { content: ""; position: absolute; left: var(--root-x); top: var(--root-y); width: 50rem; height: 50rem; margin: -25rem; background: url("../../assets/ornaments/seal.svg") center / contain no-repeat; opacity: .11; pointer-events: none; }
 .tree-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .tree-links { filter: drop-shadow(0 1px 0 #000) drop-shadow(0 0 2px #000); }
-.tree-links path { fill: none; stroke: #6a6052; stroke-width: .12; transition: stroke .15s; }
-.tree-links .open { stroke: #cbb48a; }
+.tree-links path { fill: none; stroke: #897b66; stroke-width: .15; transition: stroke .15s; }
+.tree-links .open { stroke: #e6c78f; stroke-width: .19; }
 .tree-links .owned { stroke: #ffd08a; stroke-width: .22; filter: drop-shadow(0 0 .25px #f39143); }
 .tree-links .on-path { stroke: var(--ember); stroke-width: .16; stroke-dasharray: .45 .3; }
 
@@ -49,7 +49,7 @@
 .node.available .node-name { color: var(--bone); }
 .node.expensive .face, .node-mark.expensive .face { stroke: var(--dust); stroke-dasharray: 5 3; }
 .node.expensive .node-face > .icon { color: var(--dust); }
-.node.locked .node-face > .icon, .node.excluded .node-face > .icon { color: #8a8274; }
+.node.locked .node-face > .icon, .node.excluded .node-face > .icon { color: #a59b89; }
 .node.excluded .face, .node-mark.excluded .face { stroke-dasharray: 1.5 4; }
 .node.excluded .node-name { text-decoration: line-through; }
 .node.on-path .face { stroke: var(--ember); stroke-width: 3; stroke-dasharray: 5 3; }
@@ -78,11 +78,11 @@
 .tree.settled .tree-surface { will-change: transform; }
 .web .tree-surface::before { width: 30rem; height: 30rem; margin: -15rem; opacity: .3; }
 .tree-links .ring { fill: none; stroke: #8d7a5a; stroke-width: .06; opacity: .3; }
-.web .tree-links path { stroke: #62584a; stroke-width: .14; }
-.web.far .tree-links path { stroke-width: .24; }
-.web .tree-links .open { stroke: #b99a68; }
-.web .tree-links .owned { stroke: #ffd08a; stroke-width: .34; }
-.web .tree-links .on-path { stroke: var(--ember); stroke-width: .3; }
+.web .tree-links path { stroke: #a3927a; stroke-width: .17; }
+.web.far .tree-links path { stroke-width: .42; }
+.web .tree-links .open, .web.far .tree-links .open { stroke: #e6c78f; stroke-width: .46; }
+.web .tree-links .owned, .web.far .tree-links .owned { stroke: #ffd08a; stroke-width: .6; }
+.web .tree-links .on-path, .web.far .tree-links .on-path { stroke: var(--ember); stroke-width: .42; }
 .ground { position: absolute; width: 62rem; height: 62rem; margin: -31rem; background: radial-gradient(closest-side, color-mix(in srgb, var(--region) 26%, transparent), color-mix(in srgb, var(--region) 9%, transparent) 55%, transparent); pointer-events: none; }
 .region { position: absolute; display: grid; justify-items: center; gap: .1em; padding: .3em .6em; font-family: var(--display); font-size: min(1.45rem / var(--zoom, 1), 3.4rem); line-height: 1.1; white-space: nowrap; color: color-mix(in srgb, var(--region) 62%, #fff3df); text-shadow: 0 1px 2px #000, 0 0 .5em #000; transform: translate(calc(-50% + var(--out-x) * 50%), calc(-50% + var(--out-y) * 50%)); }
 .region b { font-weight: 400; }
@@ -131,8 +131,19 @@
 .verdict .icon { font-size: 1.05rem; }
 .verdict .prompt { flex: none; }
 .verdict.available, .verdict.sure { color: var(--bone); font-weight: 600; }
+.verdict small { margin-left: auto; font-weight: 400; color: var(--dust); }
+.verdict b { color: var(--bone); }
+.verdict .enough { color: #a9dcb4; }
+.tree-card .changes { justify-content: flex-start; margin-top: .7rem; }
 .verdict.owned { color: var(--bone); }
 .verdict.sure { padding: .8rem .9rem; background: radial-gradient(ellipse 70% 130% at 50% 120%, #ff9d4dcc, transparent), linear-gradient(to bottom, #a34a1c, #6b2a0e); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000; color: #fff7ec; }
+.beyond { margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
+.beyond h4 { margin-bottom: .6rem; font-weight: 600; color: #ffd9a0; }
+.beyond li { display: flex; gap: .7rem; }
+.beyond li + li { margin-top: .7rem; }
+.beyond div { min-width: 0; flex: 1; }
+.beyond .cost { float: right; }
+.beyond p { font-size: .9rem; line-height: 1.35; color: var(--dust); }
 .tree-card .terms:empty { display: none; }
 .tree-card .terms { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
 /* The way there reads as one line and wraps between steps, never inside one. */

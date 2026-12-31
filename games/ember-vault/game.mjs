@@ -62,7 +62,8 @@ function openView() {
 
 function notice(text) {
   error.textContent = text;
-  setTimeout(() => { if (error.textContent === text) error.textContent = ""; }, 12000);
+  error.dataset.calm = "";
+  setTimeout(() => { if (error.textContent === text) error.textContent = ""; delete error.dataset.calm; }, 12000);
 }
 
 function warnStorage() {

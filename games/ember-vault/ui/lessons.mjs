@@ -28,14 +28,14 @@ const WORDS = {
   vent: () => [el("b", {}, "Fire rises through these grates."), "They glow before they burn, for you and your enemies alike."],
   shield: () => [el("b", {}, "A raised shield stops what comes from the front."), "Get behind it, or knock it open with a heavy blow."],
   champion: () => [el("b", {}, "A champion sleeps here, over something rare."), "It wakes when you come close or strike it. You can also leave it be."],
-  stagger: () => [el("b", {}, "The thin bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
+  stagger: () => [el("b", {}, "The pale bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
   skill: ({ skills }, preferences, { skill }) => [el("b", {}, `${skills.table[skill].name} is ready. `), prompt(skill), " spends Focus on it. Blows and close dodges earn Focus back."],
   ultimate: ({ skills }) => [el("b", {}, "Your Focus is full. "), prompt("ultimate"), ` spends all of it on ${skills.table.ultimate.name}.`],
   points: () => [el("b", {}, "You have a point to spend. "), prompt("tree"), " opens the passive tree, which lasts for this descent."],
 };
 
 /**
- * Tells a new player each thing once, when it first matters. `root` belongs above the health bar. The keys at the very
+ * Tells a new player each thing once, when it first matters. `root` belongs at the edge of the screen. The keys at the very
  * start wait for "Got it" or for the player to walk and strike; everything after that comes and goes by itself.
  */
 export function createLessons({ session }) {
