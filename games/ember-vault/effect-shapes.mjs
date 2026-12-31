@@ -40,21 +40,20 @@ export function hoop(batch, { x, y, z }, radius, color, { lean = 0, turn = 0, wi
   for (let i = 0; i < steps; i++) batch.band(at(i, radius), at(i, radius - width), opacity, at(i + 1, radius), at(i + 1, radius - width), opacity, color, 1, true);
 }
 
-const TEARS = 7;
-/**
- * A ragged upright tear in the air, always broadside to the camera, which never turns. It is dark inside unless
- * `hollow`, for a tear that would otherwise cover somebody.
- */
-export function tear(batch, { x, z }, { width, height = 2.3, y = 0.05, opacity = 1, seed = 0, hollow = false }) {
-  const edge = (i, side) => {
-    const t = i / TEARS, wide = width * Math.sin(Math.PI * t) ** 0.7 * (0.65 + 0.5 * fixed(seed + i * 2 + side));
-    return { x: x + (fixed(seed + i) - 0.5) * 0.3 * Math.sin(Math.PI * t) + side * wide, y: y + t * height, z };
+const TEARS = 16;
+/** An upright tear in the air, always broadside to the camera, which never turns: dark inside, with light along its lips. */
+export function tear(batch, { x, z }, { width, height = 2.3, y = 0.05, opacity = 1, seed = 0 }) {
+  const at = (i, offset, reach) => {
+    const t = i / TEARS, open = Math.sin(Math.PI * t);
+    return { x: x + 0.16 * Math.sin(t * 5.5 + seed * 1.7) * open + offset * width * open ** 1.2 + reach * Math.sqrt(open), y: y + t * height, z };
   };
-  const inward = (p, by) => ({ ...p, x: p.x - by });
-  if (!hollow) for (let i = 0; i < TEARS; i++) batch.band(edge(i, -1.35), edge(i, 1.35), opacity, edge(i + 1, -1.35), edge(i + 1, 1.35), opacity, VOID, 1);
-  for (const side of [-1, 1]) for (let i = 0; i < TEARS; i++) {
-    const a = edge(i, side), b = edge(i + 1, side);
-    batch.band(inward(a, -side * 0.12), inward(a, side * 0.05), opacity, inward(b, -side * 0.12), inward(b, side * 0.05), opacity, AMETHYST, 1, true);
-    batch.band(inward(a, -side * 0.03), inward(a, side * 0.03), opacity, inward(b, -side * 0.03), inward(b, side * 0.03), opacity, PEARL, 1, true);
+  // A lip runs out to nothing at both ends. The dark is soft at its rim, so it reaches past the lips to fill the tear.
+  const strip = (offsetA, reachA, offsetB, reachB, rgb, solid) => {
+    for (let i = 0; i < TEARS; i++) batch.band(at(i, offsetA, reachA), at(i, offsetB, reachB), opacity, at(i + 1, offsetA, reachA), at(i + 1, offsetB, reachB), opacity, rgb, solid);
+  };
+  strip(-1.5, -0.12, 1.5, 0.12, VOID, 1);
+  for (const side of [-1, 1]) {
+    strip(side, -0.12, side, 0.12, AMETHYST, 0);
+    strip(side, -0.04, side, 0.04, PEARL, 0.4);
   }
 }

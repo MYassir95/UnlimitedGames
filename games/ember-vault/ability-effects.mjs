@@ -34,8 +34,9 @@ export function drawOrb(batch, at, { radius, time, left, arm }) {
   batch.sprite(at.x, y, at.z, 0.8 * beat, 0.8 * beat, AMETHYST, 0.36 * glow);
   batch.sprite(at.x, y, at.z, core, core, PEARL, 0.85 * glow);
   const open = 1 - (1 - Math.min(1, since / 0.16)) ** 3, reach = ORB_REACH * open;
-  hoop(batch, { ...at, y }, reach, PEARL, { lean: 0.55 + 0.3 * Math.sin(time * 1.7), turn: time * 2.2, width: 0.11, opacity: 0.55 + 0.45 * glow });
-  hoop(batch, { ...at, y }, reach * 0.86, AMETHYST, { lean: -0.9, turn: -time * 1.6, width: 0.1, opacity: 0.5 + 0.45 * glow });
+  // One ring always stands open to the camera, which never turns. The other tumbles through it.
+  hoop(batch, { ...at, y }, reach, PEARL, { lean: 0.6 + 0.25 * Math.sin(time * 1.7), turn: 0.5 * Math.sin(time * 2.2), width: 0.14, opacity: 0.55 + 0.45 * glow });
+  hoop(batch, { ...at, y }, reach * 0.86, AMETHYST, { lean: 0.9, turn: -time * 1.6, width: 0.1, opacity: 0.5 + 0.45 * glow });
   for (let i = 0; i < 6; i++) {
     const angle = i * TAU / 6 - time * 1.1, drop = Math.max(0, failing * 1.6 - i * 0.16);
     batch.sprite(at.x + Math.sin(angle) * 0.46, Math.max(0.08, y + 0.2 * Math.sin(i * 2.1 + time * 2) - drop * drop), at.z + Math.cos(angle) * 0.46, 0.05, 0.1, SHARD, 1, 1, null, CHIP, fixed(i), time % 1);
@@ -65,13 +66,19 @@ export function drawOrbBurst(batch, area) {
   }
 }
 
+/** A soft upright gap of light behind the hero, who stays dark and whole in front of it. */
+function slit(batch, { x, z }, open) {
+  batch.sprite(x, 1.3, z + 0.45, 0.14 + 0.4 * open, 1.7, AMETHYST, 0.6 * open, 0, UP);
+  batch.sprite(x, 1.3, z + 0.45, 0.03 + 0.06 * open, 1.5, PEARL, 0.5 * open, 0, UP);
+}
+
 /** The way out: a tear where the hero stood, dark shapes along the path and a slit that closes behind whoever arrives. */
 export function drawRiftCast(batch, pose, age) {
-  tear(batch, { x: pose.x, z: pose.z - 0.3 }, { width: 0.1 + 0.25 * age, height: 2.4, opacity: 0.4 + 0.6 * age, hollow: true });
+  slit(batch, pose, 0.3 + 0.7 * age);
 }
 
 export function drawRiftTravel(batch, from, pose, left) {
-  tear(batch, { x: pose.x, z: pose.z - 0.35 }, { width: 0.32 * left, height: 2.4, opacity: left, seed: 5, hollow: true });
+  slit(batch, pose, left);
   for (let i = 1; i <= 4; i++) {
     const u = i / 5, fade = Math.max(0, Math.min(1, left * 1.7 - 0.7 * (1 - u))) * 0.75;
     const x = from.x + (pose.x - from.x) * u, z = from.z + (pose.z - from.z) * u;
@@ -146,7 +153,7 @@ export function drawPinned(batch, { x, z, dx, dz, part }) {
   }
 }
 
-const COLD = [0.5, 0.64, 0.82], FROST = [0.68, 0.84, 1], FIRE = [[1, 0.36, 0.09], [1, 0.72, 0.36]];
+const BONE = [0.62, 0.58, 0.5], COLD = [0.5, 0.6, 0.72], FROST = [0.68, 0.84, 1], FIRE = [[1, 0.36, 0.09], [1, 0.72, 0.36]];
 
 function burning(batch, { x, z }, size, time, strength) {
   for (let i = 0; i < 5; i++) {
@@ -161,7 +168,7 @@ function burning(batch, { x, z }, size, time, strength) {
 function slowed(batch, { x, z }, size, time, strength) {
   for (let i = 0; i < 6; i++) {
     const angle = i * TAU / 6 + time * 0.5, far = 0.42 * size;
-    batch.sprite(x + Math.sin(angle) * far, 0.3 * size, z + Math.cos(angle) * far, 0.36 * size, 0.3 * size, COLD, 0.7 * strength, 1, null, 1, fixed(i), 0.2 + 0.1 * Math.sin(time + i));
+    batch.sprite(x + Math.sin(angle) * far, 0.3 * size, z + Math.cos(angle) * far, 0.36 * size, 0.3 * size, COLD, 0.5 * strength, 1, null, 1, fixed(i), 0.2 + 0.1 * Math.sin(time + i));
     batch.sprite(x + Math.sin(angle + 0.5) * far * 0.8, 0.22 * size, z + Math.cos(angle + 0.5) * far * 0.8, 0.045 * size, (0.18 + 0.1 * fixed(i)) * size, FROST, strength, 1,
       { x: Math.sin(angle + 0.5) * 0.4, y: 1, z: Math.cos(angle + 0.5) * 0.4 }, SPLINTER, fixed(i + 5));
   }
@@ -188,7 +195,7 @@ export function drawStatuses(batch, world, { poseOf, alpha, pins, seen }) {
     if (slow) slowed(batch, at, size, time, fading(slow));
     if (root) {
       const left = root.remaining / root.duration, pin = pins.get(foe.id);
-      arc(batch, at, 0.78 * size, SILVER, { left, width: 0.12, opacity: 0.9 });
+      arc(batch, at, 0.78 * size, BONE, { left, width: 0.09, opacity: 0.8 });
       if (pin) {
         // The shot stands in the wall behind, and shivers for a moment.
         const shiver = Math.max(0, 1 - (root.duration - root.remaining) / 0.35) * 0.12 * Math.sin(time * 70);

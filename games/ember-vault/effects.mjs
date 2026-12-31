@@ -34,7 +34,7 @@ const STYLES = {
   }),
   arcanist: styled({
     dust: { ...dust, count: 4, speed: [0.9, 2.4], size: [0.2, 0.56], life: [0.4, 0.75], color: "#8f83ab", opacity: 0.52 },
-    flash: { size: [0.4, 0.8], life: [0.13, 0.13], color: "#b79cff", opacity: 0.8 },
+    flash: { size: [0.36, 0.7], life: [0.12, 0.12], color: "#b79cff", opacity: 0.6 },
     sparks: { ...motes, size: [0.046, 0.012], count: 20 },
   }),
   hero: styled({
@@ -456,7 +456,9 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
     if (shot.attack === "pinning-shot") drawPinFlight(batch, shot);
     else if (shot.attack === "fan-of-arrows") {
       arrow(batch, { x, y, z }, axis);
-      batch.sprite(x - dx * 1.05, y, z - dz * 1.05, 0.028, 0.6, SILVER, 0.26, 0, axis);
+      // The air behind an arrow starts at the bow, not behind the archer.
+      const wake = Math.min(0.6, (Math.hypot(x - pose.x, z - pose.z) - 1) / 2);
+      if (wake > 0) batch.sprite(x - dx * (0.45 + wake), y, z - dz * (0.45 + wake), 0.028, wake, SILVER, 0.26, 0, axis);
     } else if (shot.charge === 1) batch.sprite(x - dx * 0.8, y, z - dz * 0.8, 0.07, 1.2, SILVER, 0.8, 0, axis);
   }
 }
@@ -784,19 +786,21 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         return;
       }
       const size = sizeOf(targetId), boss = Boolean(actorOf(targetId)?.boss), grown = boss ? 1.45 : 1;
-      const weight = blows.of({ attack, killing, counter }), small = weight === "light" || weight === "medium";
+      const walled = attack === "pinning-shot" && pins.has(targetId);
+      // The wall has its own burst, so the blow that comes with it leaves the pinned enemy in sight.
+      const weight = blows.of({ attack, killing, counter }), small = weight === "light" || weight === "medium", bright = weight === "light" ? 0.6 : small ? 0.8 : walled ? 0.4 : 1.15;
       if (attack === "pinning-shot" && direction) skids.set(targetId, { from: { x: seen.x, z: seen.z }, age: 0, next: 0 });
       const dx = direction?.x ?? 0, dz = direction?.z ?? 0;
       const at = { x: seen.x - dx * 0.36 * size, y: projectileKind ? 1.05 : 1.2 * Math.min(1.3, size), z: seen.z - dz * 0.36 * size, scale: grown };
       const away = { x: dx, y: 0.12, z: dz };
-      particles.emit(style.flash, { ...at, scale: grown * (small ? 0.8 : 1.1) });
-      if (style.cut) particles.emit(style.cut, { ...at, scale: grown * (killing ? 1.3 : small ? 0.85 : 1.15), direction: { x: -dz + dx * 0.3, y: -0.7, z: dx + dz * 0.3 } });
+      particles.emit(style.flash, { ...at, scale: grown * bright });
+      if (style.cut) particles.emit(style.cut, { ...at, scale: grown * (killing ? 1.3 : bright), direction: { x: -dz + dx * 0.3, y: -0.7, z: dx + dz * 0.3 } });
       // Small blows give way as the air fills up, so a crowd never disappears behind its own sparks.
-      const matter = WEIGHTS[weight].matter * (boss ? 1.4 : 1) * (small ? 1 - 0.5 * particles.size / EFFECT_LIMITS.particles : 1);
+      const matter = WEIGHTS[weight].matter * (boss ? 1.4 : 1) * (small ? 1 - 0.5 * particles.size / EFFECT_LIMITS.particles : walled ? 0.4 : 1);
       for (const thrown of [style.dust, style.chips, style.sparks]) {
         if (thrown) particles.emit(thrown, { ...at, direction: away, count: Math.max(1, Math.round(thrown.count * matter)) });
       }
-      if (weight === "heavy" && direction) {
+      if (weight === "heavy" && direction && !walled) {
         particles.emit(HEAVY.lance, { ...at, direction: away });
         particles.emit(HEAVY.wake, { x: seen.x + dx * 0.5 * size, y: 0.3, z: seen.z + dz * 0.5 * size, direction: { x: dx, y: 0.15, z: dz }, scale: grown });
       }

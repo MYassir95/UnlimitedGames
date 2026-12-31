@@ -535,12 +535,12 @@ that would read as another warning.
 
 - **Unstable Orb** draws pale motes in and cracks its shell while it forms. Once a bolt can set it off, white rings turn
   round it and stay until it goes, so the rings mean "shoot". A lit orb bursts outward, one that runs out just sinks.
-- **Rift Step** leaves an upright violet tear where it began and pale slivers along the way.
+- **Rift Step** leaves an upright tear where it began, dark with violet lips, and shadows along the way.
 - **Pinning Shot** is one heavy steel bolt. The enemy ploughs two furrows, and the shaft stays in it, with a wisp of
   dust, exactly as long as it is held. Enemies rooted by anything else stand among stakes.
 - **Fan of Arrows** throws no light at the bow, so its five shafts are what is seen.
-- **Statuses** differ in shape, not only in colour: burn licks up the body, slow is frost round the feet, mark hangs over the head and root
-  is wood or a shaft. They show with effects off too, and none of them puts orange on the ground.
+- **Statuses** differ in shape, not only in colour: burn licks up the body, slow is frost round the feet, mark is four brackets and
+  root a closed ring with wood or a shaft in it. They show with effects off too, and none of them puts orange on the ground.
 
 `weight.mjs` ranks every blow the hero lands as light, medium, heavy, kill or counter. Sparks and debris, the camera's push, the shake
 and the light in `blast.mjs` all read that rank, so a basic hit stays small and a counter is felt. When many are hit at
