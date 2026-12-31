@@ -24,6 +24,8 @@ test("the camera steps back for a fight and comes in again after it", () => {
   assert.equal(frameFight(hero, [{ x: 40, z: 0 }]).back, frameFight(hero, [{ x: 90, z: 0 }]).back, "it goes only so far");
   const guardian = frameFight(hero, [{ x: 0, z: 6, boss: true }, { x: 5, z: 0 }]);
   assert.ok(guardian.back > 3 && guardian.z > 0.5 && guardian.x === 0, "a guardian matters more than those around it");
+  const near = { x: 0, z: 2, boss: true };
+  assert.ok(frameFight(hero, [{ ...near, phase: 2 }]).back > frameFight(hero, [near]).back + 3, "its second half marks more ground");
   const { camera, run } = setUp();
   run(3, { ...rest, foes: [{ x: 9, z: 0 }] });
   assert.ok(camera.distance > PLAY_VIEW.distance + 3);

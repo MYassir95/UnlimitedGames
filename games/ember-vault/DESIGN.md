@@ -537,7 +537,7 @@ that would read as another warning.
 close as it can be while a fight still fits. It always looks the same way: only scenes turn or tilt it, and they give it back. The view leans towards the movement, the aim and the nearest
 enemies, and steps back as far as a fight needs. A guardian's lines run through the hero and far beyond him, so with one
 the camera stands a little further back, keeps the hero above the middle and leans towards the guardian only once it is
-further off. At the usual zoom, whatever a guardian marks within 6 metres of the hero, and every line up to 9.5 metres to
+further off. In its second half, when the marks cross the arena, the camera stands further back still. At the usual zoom, whatever a guardian marks within 6 metres of the hero, and every line up to 9.5 metres to
 its far end, stays clear of the health bar and the skills. Only the far ends of longer lines and cones may leave the
 picture. `director.test.mjs` checks this for every guardian's attack at 16:9 and 16:10. The player's zoom
 scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
@@ -581,6 +581,8 @@ numbers match the picture.
 - Light leads the eye. `sunAt()` in `materials.mjs` lets the sun through in slow pools and never takes it off the
   fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
   grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
+  Beyond the fight sun and sky sink into dusk (`fightAt()`), while torchlight keeps its strength.
+- Seen from above, a figure is its head and shoulders, so they catch the light and the legs fall away into the ground.
 - `blast.mjs` lets a blow light everything around it for a moment, through two uniforms and not a lamp, so it
   costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.
 - `silhouette.mjs` draws the hero's outline through an enemy that stands in front. Enemies mark their pixels in
@@ -607,6 +609,10 @@ numbers match the picture.
   clips, frames and weapon reach per figure, and `SWINGS` the motion of each enemy attack; `motion.mjs` reads and blends them.
 - Figures follow the game and never lead it. Feet follow distance covered, attacks and
   falls follow their progress, and the strike reaches forward when damage lands.
+- Weight is added to the clips in code. A key's third value lets the clip gather speed on the way there or settle into it.
+  `BODY` says how the body coils and drives through each kind of blow, over planted feet. Being hit throws the body away
+  from the attacker. The rules end a blow before a heavy weapon is back on guard, so its clip runs on for `RECOVERY`,
+  and the next blow, dodge or step takes over at any time.
 - The body always faces the aim at once; the legs catch up. Standing still, the feet stay
   planted until the body has turned too far, then step round one after the other. Moving,
   the hips swing toward the movement and each step is laid along the ground covered.

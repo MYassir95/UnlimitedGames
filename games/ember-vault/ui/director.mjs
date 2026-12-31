@@ -9,8 +9,9 @@ const ENGAGED = 10, ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
  * A guardian towers over everyone and marks lines that run through the hero and far beyond him. So the camera always
  * stands `least` metres further back, keeps the hero `lift` higher, and looks at the ground between the two only once
  * the guardian is more than `beside` metres away: up close, the space to dodge into is on the hero's other side.
+ * In its second half the marks reach right across the arena, so the camera stands at least `turned` metres back.
  */
-const GUARDIAN = { room: 1, back: 0.95, least: 2, farthest: 7, beside: 2.5, foes: 0.38, lift: 0.45, aim: 0, most: 4.5 };
+const GUARDIAN = { room: 1, back: 0.95, least: 2, turned: 5.5, farthest: 8, beside: 2.5, foes: 0.38, lift: 0.45, aim: 0, most: 4.5 };
 /** The hero stands a little above the middle, because the health and skills cover the bottom of the screen. */
 const LIFT = 0.55;
 /** How many metres further back the camera starts in a new place. */
@@ -39,7 +40,7 @@ export function frameFight(hero, foes) {
   if (guardian) {
     const x = guardian.x - hero.x, z = guardian.z - hero.z, gap = Math.hypot(x, z);
     const lean = gap > GUARDIAN.beside ? GUARDIAN.foes * (1 - GUARDIAN.beside / gap) : 0;
-    return { back: clamp((gap - GUARDIAN.room) * GUARDIAN.back, GUARDIAN.least, GUARDIAN.farthest), x: x * lean, z: z * lean - GUARDIAN.lift, aim: GUARDIAN.aim, most: GUARDIAN.most };
+    return { back: clamp((gap - GUARDIAN.room) * GUARDIAN.back, guardian.phase === 2 ? GUARDIAN.turned : GUARDIAN.least, GUARDIAN.farthest), x: x * lean, z: z * lean - GUARDIAN.lift, aim: GUARDIAN.aim, most: GUARDIAN.most };
   }
   let farthest = 0, x = 0, z = 0;
   for (const foe of foes) {

@@ -369,7 +369,7 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
         if (!action.loop) heave(body, t / 0.4, (t - 0.4) / 0.24, weight);
         if (figure.arrow) named.weapon.scale.setScalar(clip === "snare" || (t >= 0.5 && (clip === "fan" || clip === "rain" || clip === "bow")) ? 1e-3 : 1);
       }
-      const reeling = pose.hit > 0 ? Math.min(1, (1 - pose.hit) * 6) * pose.hit * (attackWeight > 0 ? 0.35 : 1) * (figure.flinch ?? 1) : 0;
+      const reeling = pose.hit > 0 ? Math.min(1, (1 - pose.hit) * 6) * pose.hit * (1 - 0.65 * attackWeight) * (figure.flinch ?? 1) : 0;
       // Blow after blow, the arms stay up rather than starting over each time.
       flinch = first ? reeling : flinch + clamp(reeling - flinch, -dt * 6, dt * 24);
       if (flinch > 0) puppet.lay("hit", (1 - pose.hit) * 8, [0, flinch, flinch * 0.7], false);
