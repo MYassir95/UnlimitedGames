@@ -424,9 +424,10 @@ test("a struck figure is brightest at the blow and fades out instead of switchin
 });
 
 test("enemies pressing in on the hero are dimmer, and those further off keep their light", () => {
-  assert.ok(crowdLight(0) < 0.75);
-  assert.ok(crowdLight(2) > crowdLight(1.3));
-  assert.equal(crowdLight(3), 1);
+  assert.ok(crowdLight(1.5) < 0.6);
+  assert.ok(crowdLight(2.5) > crowdLight(1.7));
+  assert.equal(crowdLight(3.5), 1);
+  assert.equal(crowdLight(1, 0.5), 1, "one about to strike is lit");
 });
 
 test("the leg that lunged in a swing steps back instead of snapping home when the rules are done", () => {

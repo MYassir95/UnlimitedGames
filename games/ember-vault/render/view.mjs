@@ -109,7 +109,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       const drawnWith = [materials.figure(source, { hostile, toMetres, affix, molten }), materials.glow(affix?.light ?? glow, { molten, toMetres })];
       const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, materials: drawnWith });
       if (hostile) drawnWith.forEach(markEnemy);
-      else drawnWith.push(view.silhouette = addSilhouette(view));
+      else drawnWith.push(view.silhouette = addSilhouette(view, high ? 1 : 0.55));
       actors.set(id, view);
       scene.add(view.object);
     }
@@ -198,12 +198,15 @@ export function createVaultView(canvas, { onProgress } = {}) {
     if (!seen) { if (known) known.object.visible = false; return false; }
     const view = known ?? actorFor(id, actor, kind, hostile), dissolve = Math.max(0, (pose.death - 0.5) / 0.5);
     if (actor?.boss && actor.phase === 2) view.turnedAt ??= state.time;
+    // Eased, so nobody blinks as they step in or strike.
+    view.crowd = view.crowd === undefined ? crowd : view.crowd + (crowd - view.crowd) * Math.min(1, Math.max(0, state.time - view.shownAt) * 9);
+    view.shownAt = state.time;
     const fury = view.turnedAt === undefined ? 0 : Math.min(1, (state.time - view.turnedAt) / TURNS) * (1 - pose.death);
     for (const { material: { userData: { uniforms } } } of view.meshes) {
       // Low has no sparks or slash trails to mark a hit, so there the figure itself lights up more.
       uniforms.uFlash.value = flash * (high ? 0.65 : 1);
       uniforms.uDissolve.value = dissolve;
-      if (uniforms.uCrowd) uniforms.uCrowd.value = crowd;
+      if (uniforms.uCrowd) uniforms.uCrowd.value = view.crowd;
       if (fury) uniforms.uFury?.value.set(FIGURES[kind].glow).multiplyScalar(fury);
     }
     view.update(pose, state);
@@ -306,7 +309,8 @@ export function createVaultView(canvas, { onProgress } = {}) {
             closest = gap;
             Object.assign(lastBlow, { x: -line.x, z: -line.z });
           }
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, crowd: enemy.boss ? 1 : crowdLight(gap), action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          const windup = gesture?.progress ?? windupState(attack).progress;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, crowd: enemy.boss ? 1 : crowdLight(gap, windup), action: actionOf(enemy.id, enemyPose), windup, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

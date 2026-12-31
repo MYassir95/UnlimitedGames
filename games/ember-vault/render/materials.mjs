@@ -131,7 +131,7 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   float lit = clamp(dot(normal, normalize(vec3(-0.5, 0.55, 0.67))) * 0.6 + 0.4, 0.0, 1.0);
   outgoingLight += diffuseColor.rgb * uKey * lit * lit;
   outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.85"} * ${cloth};
-  outgoingLight *= uCrowd;
+  outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.3, 0.59, 0.11))), outgoingLight, 0.4 + 0.6 * uCrowd) * uCrowd;
   // Brightest along the outline, so a struck figure keeps its shape and its own colours.
   float edge = 1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0);
   outgoingLight += uFlash * (outgoingLight * 0.65 + vec3(1.0, 0.72, 0.5) * (0.025 + 0.65 * edge * edge * edge));`;
