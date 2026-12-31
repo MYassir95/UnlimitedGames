@@ -130,13 +130,13 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 
 /* Pause */
 .pause-screen { background: linear-gradient(to right, #060505f0, #060505b8 45%, #060505cc); }
-.pause-screen .menu { position: absolute; left: var(--margin); top: 11vh; width: 19rem; }
+.pause-screen .menu { position: absolute; left: var(--margin); top: 8vh; width: 19rem; }
 .pause-screen .menu h2 { font-family: var(--display); font-size: 3.3rem; line-height: 1.15; }
 .pause-screen .menu > .rule { margin: .2rem 0 1.2rem; }
 .pause-screen .menu .aside { margin-top: 1.4rem; line-height: 1.45; }
 .pause-screen .line small { line-height: 1.4; }
 .pause-screen .line .count { font-family: var(--text); align-self: center; }
-.run.slab { position: absolute; left: calc(var(--margin) + 21rem); right: 3.4rem; top: 11vh; max-height: calc(89vh - 2.5rem); max-width: 60rem; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 1.4rem; padding: 1.8rem 1.4rem 1.6rem 2.1rem; }
+.run.slab { position: absolute; left: calc(var(--margin) + 21rem); right: 3.4rem; top: 8vh; max-height: calc(92vh - 2.5rem); max-width: 60rem; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 1rem; height: calc(92vh - 2.5rem); padding: 1.5rem 1.4rem 1.4rem 2.1rem; }
 .run header { display: flex; align-items: center; gap: 1.1rem; padding-right: .7rem; }
 .run header .medal { width: 4.4rem; height: 4.4rem; font-size: 2.6rem; }
 .run h3 { font-family: var(--display); font-size: 1.8rem; line-height: 1.2; }
@@ -152,6 +152,23 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .measures dd { font-size: 1.35rem; font-weight: 650; white-space: nowrap; }
 .holdings { display: grid; align-content: start; gap: 1.6rem; padding: .3rem .7rem .3rem .3rem; margin-left: -.3rem; overflow: auto; scrollbar-width: thin; scrollbar-color: #6b6459 transparent; }
 .holdings:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px #f3914380; }
+/* The parts of a build, one at a time. */
+.tabs { display: flex; gap: 1.6rem; border-bottom: 1px solid #6b5a4280; margin-right: .7rem; }
+.tab { position: relative; display: flex; align-items: baseline; gap: .5rem; padding: .3rem .1rem .55rem; font-family: var(--display); font-size: 1.2rem; color: var(--dust); }
+.tab small { font-family: var(--text); font-size: .85rem; }
+.tab:hover, .tab:focus-visible, .tab[aria-pressed="true"] { color: #fff3df; }
+.tab[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: linear-gradient(to right, #ffd9a0, var(--ember) 45%, #a4430f); }
+/* Everything one action sets off, side by side under it. */
+.moments { columns: 21rem 2; column-gap: 2rem; }
+.moment { break-inside: avoid; margin-bottom: 1.1rem; }
+.moment h5 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .35rem; padding-bottom: .3rem; font-size: 1rem; font-weight: 650; color: #ffd9a0; border-bottom: 1px solid #6b5a4266; }
+.moment h5 .prompt { font-size: .7rem; }
+.moment h5 .icon { font-size: 1.2rem; }
+.tally { margin-left: auto; font-size: .9rem; color: var(--ember); }
+.moment li { padding: .2rem 0 .2rem .8rem; line-height: 1.4; color: #e2d8c5; border-left: 2px solid #6b5a4280; }
+.moment li + li { margin-top: .25rem; }
+.moment small { color: var(--dust); white-space: nowrap; }
+.moment small::before { content: "\2014\00a0"; }
 .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr)); align-content: start; gap: 1.2rem 1.8rem; }
 .entries.skills { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 .entry { display: grid; grid-template-columns: auto 1fr; gap: .9rem; align-items: start; }
@@ -219,6 +236,6 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
   .prep-foot, .outcome-body, .settings-body { grid-template-columns: 1fr; }
   .outcome-body { min-height: auto; }
   .pause-screen .foot-prompts { display: none; }
-  .run.slab { max-height: none; }
+  .run.slab { height: auto; max-height: none; }
   .descent { flex-wrap: wrap; }
 }

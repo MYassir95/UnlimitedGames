@@ -56,8 +56,8 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot .funded { position: absolute; inset: 0; background: linear-gradient(to top, #8fa3ae66, #8fa3ae33 94%, #dfe8ecb3 94%); transform: scaleY(var(--funded, 0)); transform-origin: bottom; }
 .slot:is([data-state="ready"], [data-state="casting"]) .funded { display: none; }
 /* Usable again: one flash of light around it. */
-.slot.risen::after { content: ""; position: absolute; inset: -2px; pointer-events: none; box-shadow: 0 0 0 2px #fff1d8, 0 0 1.4rem .2rem #ffdca7b3; animation: risen .7s ease-out both; }
-@keyframes risen { from { opacity: 1; transform: scale(1.28); } 35% { opacity: 1; transform: none; } to { opacity: 0; } }
+.slot.risen::after { content: ""; position: absolute; inset: -2px; pointer-events: none; box-shadow: 0 0 0 2px #fff1d8, 0 0 1.4rem .2rem #ffdca7b3; animation: kindled .7s ease-out both; }
+@keyframes kindled { from { opacity: 1; transform: scale(1.28); } 35% { opacity: 1; transform: none; } to { opacity: 0; } }
 /* The shield's line is its guard, and it stays in sight. */
 .slot.block .funded { display: block; inset: 0 0 auto; height: .4rem; background: #9fd0e8; box-shadow: 0 0 .5rem #6fb4d880; transform: scaleX(var(--funded, 0)); transform-origin: left; transition: transform .1s; }
 .slot.block[data-low] .funded { background: #ff9a4a; box-shadow: 0 0 .5rem #ff7a2c; }

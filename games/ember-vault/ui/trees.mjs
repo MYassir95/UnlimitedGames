@@ -4,6 +4,8 @@ import { createTreeView, stateMark } from "../tree-view.mjs";
 import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { buildWith, termsIn, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
+import { bondsOf, statChanges } from "./moments.mjs";
+import { statChange } from "./offers.mjs";
 import { prompt, promptText } from "./prompts.mjs";
 import { costOf, matching } from "./tree-model.mjs";
 import { KIND_WORDS, tidy } from "./words.mjs";
@@ -60,18 +62,20 @@ export function createTreeScreens({ session, play = () => {} }) {
 
     function drawCard(node, state) {
       if (!node) { card.replaceChildren(); return; }
-      const entry = wordsFor(node, web ? undefined : buildWith(session, { node: node.id })), cost = costOf(node), have = balance();
+      const after = web ? null : buildWith(session, { node: node.id }), entry = wordsFor(node, after ?? undefined), cost = costOf(node), have = balance();
       const price = plural(cost, currency), path = state.path, total = path.reduce((sum, step) => sum + costOf(step), 0);
       const kind = node.skill ? KIND_WORDS.skill : KIND_WORDS[node.kind] ?? KIND_WORDS.passive, { places } = read(), free = web ? places.most - places.used : Infinity;
       const filling = path.filter((step) => step.kind !== "hardship").length, crowded = web && filling > free;
       const sure = (text) => el("p", { class: "verdict sure" }, prompt("confirm"), text);
+      const { world } = session, fresh = !web && state.state !== "owned", changes = fresh ? statChanges(world.build, after) : [];
+      const bonds = fresh ? bondsOf(node, world.build, world.data, entry.synergies.filter(({ active }) => active).map(({ text }) => text).join(" ")) : [];
       const rivals = tree.filter((other) => node.exclusive && other.exclusive === node.exclusive && other !== node).map(({ name: other }) => other);
       const verdict = {
         owned: () => pending === node.id ? sure(`Press again to give it back for ${price}.`) : [el("p", { class: "verdict owned" }, icon("check"), "Learned"),
           web && el("p", { class: "aside" }, read().returnable(node) ? [prompt("confirm"), ` Give it back for ${price}`] : "It holds up what lies beyond it. Give that back first.")],
-        available: () => el("p", { class: "verdict available" }, prompt("confirm"), `Learn for ${price}`),
-        expensive: () => el("p", { class: "verdict" }, icon("lock"), crowded ? `All ${places.most} places are taken. Give something back to make room.` : `Costs ${price}. You have ${have}.`),
-        locked: () => [el("p", { class: "verdict" }, icon("lock"), `Locked. ${plural(total, currency)} from here:`),
+        available: () => el("p", { class: "verdict available" }, prompt("confirm"), `Learn for ${price}`, el("small", {}, `leaves ${have - cost}`)),
+        expensive: () => el("p", { class: "verdict" }, icon(web ? "flame" : "tree"), crowded ? `All ${places.most} places are taken. Give something back to make room.` : `${plural(cost - have, `more ${currency}`)} needed. It costs ${cost}, and you have ${have}.`),
+        locked: () => [el("p", { class: "verdict" }, icon("lock"), el("span", {}, "Locked. The way here costs ", el("b", { class: have >= total ? "enough" : "" }, plural(total, currency)), `, and you have ${have}.`)),
           el("ol", { class: "path" }, steps(path).map(({ name: step, times }) => el("li", {}, step, times > 1 ? el("small", {}, ` ×${times}`) : null))),
           crowded && el("p", { class: "aside" }, `It takes ${plural(filling, "place")}, and ${free} of ${places.most} ${free === 1 ? "is" : "are"} free.`)],
         excluded: () => el("p", { class: "verdict" }, icon("cross"), `Shut out by ${state.rival.name}. Reset the tree to choose again.`),
@@ -80,11 +84,12 @@ export function createTreeScreens({ session, play = () => {} }) {
       card.replaceChildren(
         el("header", {}, el("span", { class: `medal ${state.state === "owned" ? "gilt" : ""}`, "aria-hidden": "true" }, icon(node)), el("div", {}, el("small", {}, web ? [regionOf(node).name, node.kind && kind].filter(Boolean).join(" · ") : kind), el("h3", {}, node.name))),
         ...entry.lines.map((line, index) => el("p", { class: index ? "aside" : "change" }, worded(line))),
+        ...changes.length ? [el("ul", { class: "changes" }, changes.map(statChange))] : [],
         ...entry.classId && entry.classId !== hero ? [el("p", { class: "aside" }, "Only the Warden carries a shield.")] : [],
         ...[verdict()].flat().filter(Boolean),
         ...web && node.kind === "hardship" ? [el("p", { class: "aside" }, "A hardship takes none of your places.")] : [],
         ...rivals.length ? [el("p", { class: "aside" }, state.state === "owned" ? `Shuts out ${rivals.join(" and ")}.` : `Only one of these can be learnt: ${[node.name, ...rivals].join(", ")}.`)] : [],
-        ...entry.synergies.map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(text)))),
+        ...[...entry.synergies, ...bonds].map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(text)))),
         el("dl", { class: "terms" }, termsIn(entry.lines, 1).map(({ word, text }) => el("div", {}, el("dt", {}, word), el("dd", {}, text)))));
       card.scrollTop = 0;
     }
