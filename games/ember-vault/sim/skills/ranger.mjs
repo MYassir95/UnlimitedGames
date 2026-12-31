@@ -1,5 +1,5 @@
 import { fireBasic } from "./ranged.mjs";
-import { ground, heroArea, stagger } from "./targeting.mjs";
+import { ground, heroArea, reach, stagger } from "./targeting.mjs";
 
 export const RANGER = {
   basic: {
@@ -13,12 +13,14 @@ export const RANGER = {
   },
   secondary: {
     id: "fan-of-arrows", name: "Fan of Arrows", cost: 12, cooldown: 3, cast: 0.18,
-    description: "Loose five arrows in a fan. Get close for several hits on the same enemy.",
-    damage: 0.6, spread: Math.PI / 3,
+    description: "Loose five arrows. Point close to spread them wide around you, or far to draw them tight on one enemy.",
+    damage: 0.6, spread: Math.PI / 3, width: 2.4,
     land(world, cast, skill) {
       const { hero, stats } = world, yaw = Math.atan2(cast.aim.x, cast.aim.z);
+      // As wide at the point aimed at, however far that is.
+      const spread = Math.min(skill.spread, 2 * Math.atan2(skill.width / 2, reach(hero, cast, stats.range)));
       for (let i = -2; i <= 2; i++) {
-        const angle = yaw + i * skill.spread / 4;
+        const angle = yaw + i * spread / 4;
         // The first arrow mustn't push the victim out of the other four.
         world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
           x: hero.x, z: hero.z, dx: Math.sin(angle), dz: Math.cos(angle), speed: 21,

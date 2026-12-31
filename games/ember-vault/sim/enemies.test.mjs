@@ -104,9 +104,11 @@ test("a charge that ends at the wall leaves the Gatekeeper reeling, and one with
     assert.equal(events.some(({ event }) => event === "pinned"), wall);
     assert.equal(current().opened > 2, wall);
   }
-  const { run, names } = bout(1, "rush", { phase: 2, hero: { z: z + 5 } });
-  run(2);
-  assert.deepEqual(names("attack:start").slice(0, 2), ["rush", "return"]);
+  for (const away of [2, 5]) {
+    const { run, names } = bout(1, "rush", { phase: 2, hero: { z: z + away } });
+    run(2);
+    assert.deepEqual(names("attack:start").slice(0, 2), ["rush", "return"], `from ${away} m`);
+  }
 });
 
 test("the Hollow King answers where the hero stands, and his last blow echoes once in the same place", () => {

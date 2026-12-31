@@ -81,8 +81,8 @@ export const ENEMY_ATTACKS = {
 export const SECOND_PHASE = {
   gatekeeper: { behaviour: "chase", rest: 0.3, attacks: [
     { id: "split", swing: "smash", windup: 0.9, track: 0.45, recovery: 0.85, reach: 24, damage: 2,
-      shape: { type: "line", length: 14, width: 2.4, turns: [-25 * DEGREE, 0, 25 * DEGREE] } },
-    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 0.2, from: 4, reach: 24, damage: 1.9,
+      shape: { type: "line", length: 11, width: 2.4, turns: [-35 * DEGREE, 0, 35 * DEGREE] } },
+    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 0.2, reach: 24, damage: 1.9,
       leap: 7, crash: 2.6, chain: "return", shape: { type: "line", length: 9.5, width: 2.8 } },
     { id: "return", swing: "cleave", windup: 0.85, track: 0.45, recovery: 1.05, reach: 0, damage: 1.9,
       leap: 7, crash: 2.6, overreach: 1.6, shape: { type: "line", length: 9.5, width: 2.8 } },

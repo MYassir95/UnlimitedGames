@@ -470,15 +470,15 @@ test("piercing shots trace the whole step even after contact and cannot pass thr
   assert.equal(world.projectiles.length, 0);
 });
 
-test("Fan of Arrows overlaps all five at point blank and only the centre arrow at distance", () => {
-  for (const z of [9, 12]) {
+test("Fan of Arrows lands all five at point blank, and tightens on a distant enemy only when pointed that far", () => {
+  for (const [z, point, count] of [[9, 9, 5], [13, 9, 1], [13, 13, 3]]) {
     const world = practice("ranger", z);
     const shots = record(world, "projectile:spawn"), hits = record(world, "impact");
-    cast(world, "secondary");
+    cast(world, "secondary", { x: 8, z: point });
     play(world, 55);
     assert.equal(shots.length, 5);
-    assert.ok(Math.abs(shots[0].dx + 0.5) < 1e-8 && Math.abs(shots[4].dx - 0.5) < 1e-8);
-    assert.equal(hits.length, z === 9 ? 5 : 1);
+    if (point === 9) assert.ok(Math.abs(shots[0].dx + 0.5) < 1e-8 && Math.abs(shots[4].dx - 0.5) < 1e-8);
+    assert.equal(hits.length, count, `enemy at ${z}, pointing at ${point}`);
     assert.ok(hits.every((hit) => hit.amount === world.stats.damage * 0.6));
     assert.equal(world.hero.focus, 88);
   }

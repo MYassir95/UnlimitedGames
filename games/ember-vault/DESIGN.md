@@ -31,7 +31,8 @@ The game should hold up next to the best action RPGs, in motion and at full size
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges, V attacks on the spot, Q and E use skills
   and R uses the ultimate. Right click or F is each class's own move: the Warden holds up
-  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows.
+  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows,
+  as wide at the point aimed at however far that is, so pointing far draws it tight.
   Scroll to zoom and press C to reset it. Nothing the player does turns or tilts the camera.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
@@ -265,7 +266,7 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 - A chain can depend on the player: `chain: { within, near, far }`. After `reap` the Hollow King strikes the ground
   around him if the hero stayed close, and all but that ground if not. With `echo` the same place is struck once more,
   a dodge later. An echo is an attack of its own under `loose:<id>`, with its full warning and its turn in `takeTurns`.
-- In its second half the Gatekeeper charges and charges back, the Hollow King's blows echo, and the Vault Heart ends its
+- In its second half the Gatekeeper charges and charges back, however close the hero stays, the Hollow King's blows echo, and the Vault Heart ends its
   lines with a ring that only leaves the ground beside it safe.
 - `WAVES` and `PACKS` hold several ranks of equal size for each place, and the seed of the run picks one. Archers and
   acolytes stand behind a living bulwark within 9 m, so the shield has to be passed or opened first (`takeCover`).
