@@ -57,6 +57,12 @@ export function createReadiness() {
   };
 }
 
+/** What a trial still asks. The bar shows how much of it is left. */
+export function trialState({ kind, share, seconds, failing, flame, left, wave, of }) {
+  if (kind === "vigil") return { name: "The last vigil", trait: failing ? "Back into the light" : `Hold the light: ${seconds}`, left: failing ? flame : 1 - share };
+  return { name: "The unbroken ring", trait: `Wave ${wave} of ${of}. One blow ends it`, left: Math.min(1, left / 5) };
+}
+
 /** A guardian's bar: how much is left, whether the second phase has begun, and how close it is to being staggered. */
 export function guardianState({ name, hp, maxHp, phase }, stagger = 0, limit = 100) {
   const share = Math.max(0, Math.min(1, hp / maxHp));

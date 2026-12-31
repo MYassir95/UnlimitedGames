@@ -346,8 +346,8 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       play("gold", { delay: 0.3, gain: boss ? 1.6 : 1 });
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { if (ownerId === "hero") play("levelup", { delay: 0.2 }); }),
-    bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" ? "wake" : "unseal", { at: { x, z } })),
-    bus.on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
+    bus.on("vault:event:start", ({ kind, x, z }) => play(kind === "champion" || kind === "bell" ? "wake" : "unseal", { at: { x, z } })),
+    bus.on("vault:event:end", ({ kind, x, z, lost }) => { if (lost) play("shatter", { at: { x, z } }); else if (kind !== "shrine") play("chest", { at: { x, z }, delay: 0.5 }); }),
     bus.on("vault:enemy:block", ({ ward, x, z }) => play(ward ? "shatter" : "clang", { at: { x, z } })),
     bus.on("vault:enemy:heal", ({ x, z }) => play("leech", { at: { x, z } })),
     bus.on("vault:guardian:phase", ({ id }) => play("turn", { at: seenAt(id), rate: TURN_RATES[actorOf(id)?.kind] ?? 1 })),

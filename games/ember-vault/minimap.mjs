@@ -101,6 +101,10 @@ const HAZARD_COLOR = { idle: "#d67a3a", warn: "#ffde77", active: "#ff4634" };
 const EVENT_MARK = {
   shrine: { color: "#74e8fa", points: [[0, -5], [4, 0], [0, 5], [-4, 0]] },
   ambush: { color: "#d0a1ff", points: [[-4, -3.5], [4, -3.5], [4, 3.5], [-4, 3.5]] },
+  // A ring with a gap, a flame and a bell.
+  ring: { color: "#e9e2d2", points: [[-4, -2], [-2, -4], [2, -4], [4, -2], [4, 2], [2, 4], [-2, 4], [-4, 2]] },
+  vigil: { color: "#ffab5c", points: [[0, -6], [3, -1], [3, 2], [0, 4], [-3, 2], [-3, -1]] },
+  bell: { color: "#9fc6a4", points: [[-1.5, -5], [1.5, -5], [2.6, 0], [4.5, 3.5], [-4.5, 3.5], [-2.6, 0]] },
   champion: { color: "#ffe19c", points: [[-5, -3], [-2, -1], [0, -5], [2, -1], [5, -3], [3, 3], [-3, 3]] },
 };
 

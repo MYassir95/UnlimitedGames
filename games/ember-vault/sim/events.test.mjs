@@ -223,3 +223,143 @@ test("nobody walks through a chest, a shrine or the merchant's stall, and enemie
     assert.ok(Math.hypot(chaser.x - world.hero.x, chaser.z - world.hero.z) < 1.4, `${chaser.x - place.x}, ${chaser.z - place.z}`);
   }
 });
+
+/** A trial that has been accepted, with the hero beside it. Its first enemies are up after one step. */
+function accepted(kind, options) {
+  const found = at(kind, options), { session, event, place } = found;
+  goTo(session, kind === "ring" ? place : beside(place));
+  const { title, note } = session.sealed;
+  assert.ok(title && note, "the terms are there before anything is accepted");
+  assert.equal(session.world.zone.eventStates[event.id], undefined);
+  assert.equal(session.breakSeal(event.id), true);
+  step(session);
+  return { ...found, stateOf: (one = session) => one.world.zone.eventStates[event.id], prize: (one = session) => one.world.zone.offers.find(({ id }) => id === `reward:${event.id}`) };
+}
+const floorOf = { ring: 2, vigil: 2, bell: 1 };
+const blow = ({ world }) => world.hit({ attackerId: "hazard", targetId: "hero", amount: 1 });
+/** Time in which nobody strikes or falls, wherever the hero stands. */
+const wait = (session, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP; i++) { each(); for (const enemy of session.world.zone.enemies) enemy.rise = 1; session.world.hero.hp = session.world.stats.health; step(session); } };
+
+test("an unbroken ring pays for two waves without a blow, and nothing after one", () => {
+  for (const struck of [false, true]) {
+    const { session, event, stateOf, prize } = accepted("ring", { floor: floorOf.ring }), log = heard(session, "vault:event:end");
+    for (const enemy of guards(session, event)) slay(session, enemy);
+    step(session);
+    assert.equal(session.world.events.trial.wave, 2);
+    const second = guards(session, event).filter(({ hp }) => hp > 0);
+    assert.ok(second.length >= 3 && second.every(({ elite }) => !elite));
+    if (struck) blow(session);
+    step(session);
+    assert.equal(stateOf(), struck ? "used" : "active");
+    assert.ok(second.every(({ hp }) => hp > 0), "whoever it called stays to fight");
+    for (const enemy of second) slay(session, enemy);
+    step(session);
+    assert.equal(stateOf(), "used");
+    assert.equal(Boolean(prize()), !struck);
+    if (!struck) assert.ok(prize().choices.some(({ id }) => ITEMS.find((item) => item.id === id)?.rarity !== "common"));
+    assert.equal(log.length, 1);
+    assert.equal(session.world.events.trial, null);
+    assert.equal(session.sealed, null, "there is no second try");
+  }
+});
+
+test("a vigil lasts as long as its light, which burns down without the hero and recovers with them", () => {
+  const { session, place, event, stateOf, prize } = accepted("vigil", { floor: floorOf.vigil }), near = beside(place), far = { x: place.x, z: place.z - 5 };
+  const stay = (point) => () => goTo(session, point);
+  wait(session, 5, stay(near));
+  const { share } = session.world.events.trial;
+  assert.ok(Math.abs(share - 0.25) < 0.02);
+  wait(session, 2, stay(far));
+  assert.equal(session.world.events.trial.failing, true);
+  assert.ok(Math.abs(session.world.events.trial.share - share) < 0.01, "time outside does not count");
+  wait(session, 2.5, stay(near));
+  wait(session, 2.5, stay(far));
+  assert.equal(stateOf(), "active", "the light had recovered");
+  wait(session, 13.5, stay(near));
+  assert.equal(stateOf(), "used");
+  assert.ok(prize() && Math.hypot(prize().x - place.x, prize().z - place.z) > 1, "the prize lies beside the brazier");
+  assert.ok(guards(session, event).length >= 3);
+
+  const other = accepted("vigil", { floor: floorOf.vigil });
+  wait(other.session, 3.2, () => goTo(other.session, far));
+  assert.equal(other.stateOf(), "used");
+  assert.equal(other.prize(), undefined);
+});
+
+test("every blow in a vigil dims its light: one can be made good, two in a row cannot", () => {
+  for (const pause of [2.5, 0.2]) {
+    const { session, place, stateOf, prize } = accepted("vigil", { floor: floorOf.vigil });
+    const safe = () => goTo(session, beside(place));
+    wait(session, 1, safe);
+    blow(session);
+    wait(session, pause, safe);
+    assert.equal(stateOf(), "active");
+    blow(session);
+    wait(session, 0.1, safe);
+    assert.equal(stateOf(), pause > 1 ? "active" : "used");
+    assert.equal(prize(), undefined);
+  }
+});
+
+test("a vigil never runs out of enemies, and none of its waves share a name", () => {
+  const { session, place, event } = accepted("vigil", { floor: floorOf.vigil });
+  wait(session, 16, () => { goTo(session, beside(place)); for (const enemy of guards(session, event)) if (enemy.hp > 0) slay(session, enemy); });
+  const all = guards(session, event).map(({ id }) => id);
+  assert.ok(all.length >= 9 && all.length <= 16, `${all.length} enemies`);
+  assert.equal(new Set(all).size, all.length);
+});
+
+test("a tolled bell gives the next pack a leader, and the reward lies where it falls", () => {
+  const { session, event, stateOf, prize } = accepted("bell", { floor: floorOf.bell }), { world } = session, [leader, ...more] = guards(session, event);
+  assert.equal(more.length, 0);
+  assert.ok(leader.elite && leader.affix && !world.hazards.under(leader));
+  assert.ok(world.zone.enemies.some(({ id, x, z }) => id.startsWith("pack-") && Math.hypot(x - leader.x, z - leader.z) < 9));
+  assert.ok(world.zone.enemies.every((enemy) => enemy === leader || Math.hypot(enemy.x - leader.x, enemy.z - leader.z) > 1.8));
+  blow(session);
+  wait(session, 1);
+  assert.equal(stateOf(), "active");
+  const { x, z } = leader;
+  slay(session, leader);
+  step(session);
+  assert.equal(stateOf(), "used");
+  assert.ok(Math.hypot(prize().x - x, prize().z - z) < 1);
+  assert.equal(world.zone.offers.filter(({ kind }) => kind === "elite").length, 0);
+});
+
+test("a bell that nobody is left to hear says so, and calls up its own pack", () => {
+  const { session, event, place } = at("bell", { floor: floorOf.bell });
+  goTo(session, beside(place));
+  const { note } = session.sealed;
+  for (const enemy of session.world.zone.enemies) slay(session, enemy);
+  goTo(session, beside(place));
+  assert.notEqual(session.sealed.note, note);
+  session.breakSeal(event.id);
+  step(session);
+  assert.equal(guards(session, event).length, 4);
+  assert.equal(guards(session, event).filter(({ elite }) => elite).length, 1);
+});
+
+test("every trial goes on where it was saved, also in a damaged save", () => {
+  for (const kind of ["ring", "vigil", "bell"]) {
+    const { session, store, event, place, prize } = accepted(kind, { floor: floorOf[kind] });
+    if (kind === "vigil") wait(session, 4, () => goTo(session, beside(place)));
+    session.checkpoint();
+    const again = createSession({ store });
+    again.restore();
+    assert.equal(again.world.zone.eventStates[event.id], "active");
+    assert.deepEqual(again.world.zone.trials, session.world.zone.trials);
+    assert.deepEqual(guards(again, event).map(({ id }) => id), guards(session, event).map(({ id }) => id));
+    if (kind === "ring") { blow(again); step(again); assert.equal(prize(again), undefined); }
+    if (kind === "vigil") { wait(again, 16.2, () => goTo(again, beside(place))); assert.ok(prize(again)); }
+    if (kind === "bell") { slay(again, guards(again, event)[0]); step(again); assert.ok(prize(again)); }
+
+    const hurt = createSession({ store });
+    session.checkpoint();
+    hurt.restore();
+    hurt.world.zone.trials = {};
+    hurt.world.zone.trials[event.id] = { kept: null };
+    goTo(hurt, beside(place));
+    step(hurt);
+    assert.equal(hurt.world.zone.eventStates[event.id], "active");
+  }
+});

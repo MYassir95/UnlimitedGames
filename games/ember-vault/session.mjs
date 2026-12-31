@@ -24,7 +24,12 @@ const OFFER_TITLES = { treasure: "Treasure", shop: "Merchant", elite: "Spoils", 
 const REWARDS = {
   ambush: { title: "The sealed chest", rarer: 2, text: "The chest is open." },
   champion: { title: "The champion's hoard", rarer: 2, sure: "rare", text: "What it guarded is yours." },
+  ring: { title: "The ring's prize", rarer: 3, sure: "rare", text: "Untouched. The ring pays what it owes." },
+  vigil: { title: "The vigil's gift", rarer: 2, sure: "rare", text: "The light held. Take what it kept." },
+  bell: { title: "The bell's due", rarer: 2, sure: "rare", text: "It answered the bell, and left its due." },
 };
+const BEGINS = { champion: "It wakes.", ambush: "The seal breaks. They are coming.", ring: "Let nothing touch you.", vigil: "Stay in the light.", bell: "Something further on has heard it." };
+const LOST = { ring: "The ring is broken. It pays nothing now.", vigil: "The light is out. It pays nothing now." };
 /** Gold for a reward when nothing is left to find. */
 const CONSOLATION = 40;
 /** Raised when items change in a way that an unfinished run should share in. */
@@ -210,8 +215,13 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     message = "The elite left something behind.";
   }
 
-  function rewardEvent({ id, kind, x, z }) {
+  function rewardEvent({ id, kind, x, z, lost }) {
     if (!REWARDS[kind]) return;
+    if (lost) {
+      message = LOST[kind];
+      checkpoint();
+      return;
+    }
     const { data, zone, floor, build, hero } = world, { text, ...reward } = REWARDS[kind];
     const offer = createOffer({ data, build, floor: floor.floor, offers: zone.offers, ...reward,
       rng: createRng(`${state.seed}:${floor.floor}:event:${id}`), id: `reward:${id}`, kind: "event", point: { x, z } });
@@ -223,7 +233,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   const unsubscribe = [
     bus.on("vault:event:start", ({ kind }) => {
-      message = kind === "champion" ? "It wakes." : "The seal breaks. They are coming.";
+      message = BEGINS[kind];
       checkpoint();
     }),
     bus.on("vault:event:wave", ({ wave }) => { if (wave > 1) message = "More of them are coming."; }),

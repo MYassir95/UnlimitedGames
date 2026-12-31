@@ -142,7 +142,7 @@ export const ICON_OF = {
   // Families of items, for one that has nothing closer
   fire: "flame", splinter: "shards", snare: "root", riposte: "dagger", breaker: "crack", gold: "coin", blood: "drop", hunt: "target",
   // Offers, statuses and kinds of entry
-  treasure: "chest", shop: "scales", elite: "horned", event: "shrine", ambush: "chest", champion: "crown",
+  treasure: "chest", shop: "scales", elite: "horned", event: "shrine", ambush: "chest", champion: "crown", ring: "ring", vigil: "lantern", bell: "bell",
   root: "root", slow: "hourglass", mark: "eye", burn: "flame", stagger: "star", guard: "shield",
   hardship: "skull", relic: "sigil", skill: "hollow-star", secondary: "star", skill1: "hollow-star", skill2: "star", ultimate: "sigil", item: "stone", passive: "stone",
   notable: "focus",

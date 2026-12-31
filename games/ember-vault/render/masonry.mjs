@@ -307,10 +307,10 @@ export function buildThrone(masonry, base, { foot = -7 } = {}) {
  * One rib of a fallen dome. It rises from the rim and curves inwards over `lean` metres before it breaks off.
  * +z faces the room.
  */
-export function buildRib(masonry, base, { reach = 1, radius = 11, foot = -6, wide = 1.15 }) {
-  const { rng } = masonry, steps = Math.max(4, Math.round(reach * radius / 0.56));
+export function buildRib(masonry, base, { reach = 1, radius = 11, foot = -6, wide = 1.15, pier = Infinity }) {
+  const { rng } = masonry, steps = Math.max(1, Math.round(reach * radius / 0.56));
   footing(masonry, base, 2.3, 2.5, foot);
-  buildPier(masonry, local(base, 0, 0, -0.75), { foot, height: 2.6 + reach * 2.2, wide: 1.5, reach: 1.5, step: 1.5 });
+  buildPier(masonry, local(base, 0, 0, -0.75), { foot, height: Math.min(pier, 2.6 + reach * 2.2), wide: 1.5, reach: 1.5, step: 1.5 });
   for (const y of [0.32, 0.94]) for (const side of [-1, 1]) masonry.block(local(base, side * 0.5, y, 0), [0.98, 0.62, 1.7 - y * 0.2], { tone: 1.05, wear: 0.07 });
   for (let i = 0; i < steps; i++) {
     const angle = (i + 0.5) / steps * reach, loose = i > steps - 3 ? 1 : 0.15, z = radius - Math.cos(angle) * radius, y = 1.25 + Math.sin(angle) * radius;

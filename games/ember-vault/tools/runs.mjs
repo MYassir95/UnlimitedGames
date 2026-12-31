@@ -19,6 +19,7 @@ import { insideArea } from "../attacks.mjs";
 import { BOSSES, CLASSES, ITEMS } from "../data.mjs";
 import { createSession } from "../session.mjs";
 import { STEP } from "../sim/world.mjs";
+import { TERMS, VIGIL } from "../sim/trials.mjs";
 import { worldAt } from "../zone.mjs";
 import { weave } from "./builds.mjs";
 
@@ -49,6 +50,8 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
     const from = attack === "afterburn" ? "afterburn" : affix ? `${kind} (${affix})` : kind;
     floors.at(-1).lost[from] = (floors.at(-1).lost[from] ?? 0) + amount / session.world.stats.health;
   });
+  const trials = [];
+  session.bus.on("vault:event:end", ({ kind, lost = false }) => { if (TERMS[kind]) trials.push({ kind, lost }); });
   const share = () => session.world.hero.hp / session.world.stats.health;
   session.start({ classId, seed });
 
@@ -57,7 +60,9 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   function choose() {
     const { zone, navigation, hero, floor } = world, seen = (point) => navigation.routeTo(point).length || (away(point, hero) < 3 ? 0 : Infinity);
     const foes = zone.enemies.filter(({ hp }) => hp > 0), offers = zone.offers.filter(({ closed, kind, choices }) => !closed && (kind !== "shop" || choices.some(({ taken, price }) => !taken && price <= hero.gold)));
-    const chests = (floor.events ?? []).filter(({ id, kind }) => kind === "ambush" && !zone.eventStates[id] && share() > BRAVE).map(({ cell }) => worldAt(cell));
+    const chests = (floor.events ?? []).filter(({ id, kind }) => (kind === "ambush" || TERMS[kind]) && !zone.eventStates[id] && share() > BRAVE).map(({ cell }) => worldAt(cell));
+    const vigil = (floor.events ?? []).find(({ id, kind }) => kind === "vigil" && zone.eventStates[id] === "active");
+    if (vigil) return { point: worldAt(vigil.cell), stay: true };
     const [near] = foes.map((point) => ({ point, foe: true, far: seen(point) })).concat([...offers, ...chests].map((point) => ({ point, far: seen(point) + 2 })))
       .filter(({ far }) => far < Infinity).sort((a, b) => a.far - b.far);
     return near ?? { point: worldAt(floor.arena.center) };
@@ -93,16 +98,16 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
     const fighting = near && away(near, hero) < 9 && world.navigation.routeTo(near).length < 9, foe = fighting ? near : goal.foe ? goal.point : null;
     const due = [...enemyAttacks].some(([id, { windup, area, attack, detached }]) => windup > 0 && windup < READS && area && read.get(`${detached ?? id} ${attack.id}`) && insideArea({ ...area, shape: area.shape ?? attack.shape }, hero));
     const plate = world.hazards.under(hero), leave = plate?.phase === "warn" && read.get(plate.id);
-    const target = foe ?? goal.point, close = foe && away(foe, hero) < stats.range * 0.8;
+    const target = goal.stay && away(goal.point, hero) > VIGIL.radius - 1.5 ? goal.point : foe ?? goal.point, close = foe && away(foe, hero) < stats.range * 0.8;
     const [next] = controls.path, ahead = next && { x: hero.x + (next.x - hero.x) / (away(next, hero) || 1) * 0.5, z: hero.z + (next.z - hero.z) / (away(next, hero) || 1) * 0.5 };
-    const wait = close || (ahead && !leave && world.hazards.deters(hero, ahead.x, ahead.z));
-    session.update(STEP, { cursor: target, attack: Boolean(foe) && hands, dodge: due || leave, skill: close && !due ? skill : null, holdGround: Boolean(wait),
+    const wait = (goal.stay ? target !== goal.point || away(target, hero) < 2 : close) || (ahead && !leave && world.hazards.deters(hero, ahead.x, ahead.z));
+    session.update(STEP, { cursor: foe ?? target, attack: Boolean(foe) && hands, dodge: due || leave, skill: close && !due ? skill : null, holdGround: Boolean(wait),
       walkTo: wait || (controls.path.length && steps % 20) ? null : target, portal: Boolean(goal.portal) });
     if (skill && !world.skills.canCast(skill)) skill = null;
   }
   const { state } = session, end = session.world;
   const result = { classId, care, won: state?.status === "victory" || (!session.active && end.hero.hp > 0), stuck: session.active, floor: floors.length, by: end.hero.hp > 0 ? null : last,
-    guardian: end.zone.arenaLocked, level: end.hero.level, items: [...end.hero.items], gold: end.hero.gold, offers: [...seen.values()], left: share(), floors };
+    guardian: end.zone.arenaLocked, level: end.hero.level, items: [...end.hero.items], gold: end.hero.gold, offers: [...seen.values()], left: share(), floors, trials };
   session.dispose();
   return result;
 }
@@ -121,6 +126,8 @@ function report(results, care) {
         + `${percent(died.length / there.length)} fall here${died.length ? ` (${percent(died.filter(({ guardian }) => guardian).length / died.length)} of them to the guardian)` : ""}`);
       console.log(`    health lost to ${Object.entries(lost).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([kind, amount]) => `${kind} ${percent(amount)}`).join(", ")}`);
     }
+    const tried = runs.flatMap(({ trials }) => trials), won = (kind) => tried.filter((trial) => trial.kind === kind).map(({ lost }) => Number(!lost));
+    console.log(`  trials won: ${Object.keys(TERMS).map((kind) => `${kind} ${percent(mean(won(kind)))} of ${won(kind).length}`).join(", ")}`);
   }
 }
 

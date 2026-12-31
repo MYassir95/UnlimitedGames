@@ -4,6 +4,7 @@ import { suitsBuild } from "../rules.mjs";
 import { blocked, cellAt, worldAt } from "../zone.mjs";
 import { AFFIXES, createEnemy, enemyPower, nameElite } from "./enemies.mjs";
 import { WAVES } from "./packs.mjs";
+import { createTrials } from "./trials.mjs";
 
 /** The next wave comes when this many of the last are left, so there is no lull to wait for. */
 const STRAGGLERS = 1;
@@ -49,11 +50,13 @@ export function createEvents(world) {
 
   function start(event) {
     states[event.id] = "active";
+    trials.start(event);
     tell("start", event);
   }
-  function finish(event) {
+  /** `more` may say that a trial was `lost`, or that its reward lies somewhere else. */
+  function finish(event, more) {
     states[event.id] = "used";
-    tell("end", event);
+    tell("end", event, more);
   }
 
   /** Open ground around the chest that the hero can walk to, as spread out as it can be and never on a trap. */
@@ -75,16 +78,17 @@ export function createEvents(world) {
     return chosen;
   }
 
-  function raise(event, wave) {
-    const waves = WAVES[floor.floor], ranks = world.rng.pick(waves[wave]);
+  function raise(event, wave, of = WAVES[floor.floor].length) {
+    const waves = WAVES[floor.floor], ranks = world.rng.pick(waves[wave % of]);
     for (const [i, point] of places(event, ranks.length).entries()) {
       const kind = ranks[i], enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, kind, elite: kind === "elite", point, level: floor.floor, power: enemyPower(world.stats) });
       if (enemy.elite) nameElite(enemy, floor.floor, world.rng.pick(AFFIXES));
       world.join({ ...enemy, event: event.id, wave, rise: RISE + i * 0.12, timer: 0.3 + i * 0.25 });
     }
-    tell("wave", event, { wave: wave + 1, of: waves.length });
+    tell("wave", event, { wave: wave + 1, of });
   }
 
+  const trials = createTrials(world, { foes, raise, places, finish });
   const RULES = {
     ambush(event) {
       const all = foes(event), left = all.filter(({ hp }) => hp > 0).length;
@@ -101,7 +105,7 @@ export function createEvents(world) {
   return {
     update() {
       for (const event of events) {
-        if (states[event.id] === "active") RULES[event.kind]?.(event);
+        if (states[event.id] === "active") (RULES[event.kind] ?? trials.update)(event);
         else if (event.kind === "champion" && !states[event.id]) {
           const [champion] = foes(event);
           if (!champion || !(champion.hp < champion.maxHp || (away(champion) < WAKES && clearLine(floor, champion, hero)))) continue;
@@ -110,14 +114,22 @@ export function createEvents(world) {
         }
       }
     },
-    /** The sealed chest within reach that has not been touched, or null. Only the player breaks a seal. */
+    /** The sealed chest or the trial within reach that has not been touched, or null. Only the player begins one. */
     get sealed() {
-      return events.find((event) => event.kind === "ambush" && !states[event.id] && away(event) < event.radius) ?? null;
+      const event = events.find((entry) => !states[entry.id] && away(entry) < entry.radius && (entry.kind === "ambush" || trials.terms(entry)));
+      return event ? { ...event, ...trials.terms(event) } : null;
+    },
+    /** The trial that is going on and what the hero needs to know of it, or null. */
+    get trial() {
+      for (const event of events) {
+        const progress = states[event.id] === "active" && trials.progress(event);
+        if (progress) return progress;
+      }
+      return null;
     },
     begin(id) {
-      const event = this.sealed;
-      if (event?.id !== id) return false;
-      start(event);
+      if (this.sealed?.id !== id) return false;
+      start(events.find((event) => event.id === id));
       return true;
     },
     /** A shrine is spent once an oath is sworn at it. */
