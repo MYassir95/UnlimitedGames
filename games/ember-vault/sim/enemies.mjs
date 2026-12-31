@@ -1,9 +1,9 @@
 import { aimDirection } from "../aim.mjs";
 import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
-import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
+import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, RISE, updateEnemyAttack } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
-import { isOpen } from "./shield.mjs";
+import { exposeEnemy, isOpen } from "./shield.mjs";
 
 const STRENGTH = {
   archer: { hp: 0.8, speed: 1.65 },
@@ -15,7 +15,13 @@ const STRENGTH = {
   champion: { hp: 5, damage: 1.5, xp: 40 },
 };
 
-export const AFFIXES = ["swift", "warded", "burning", "leeching"];
+/** Metres a charge must fall short of its length to count as running into something. */
+const CRASH = 1.2;
+
+export const AFFIXES = ["swift", "warded", "burning", "leeching", "gravebound"];
+
+/** A gravebound leader calls back whoever falls this near to it, once each, with this share of its health. */
+export const GRAVEBOUND = { radius: 7, health: 0.4, after: 0.7 };
 const CHAMPION_AFFIX = ["swift", "warded", "leeching"];
 
 const ELITES = ["Gate Sergeant", "Court Knight", "Vault Keeper"];
@@ -64,6 +70,16 @@ export function enemyBlocks(world, enemy, { direction, statuses, status, overTim
   return true;
 }
 
+/** Ordinary enemies climb out again while their leader stands: strike it first, or fight them away from it. */
+export function callBack(world, fallen) {
+  if (fallen.boss || fallen.elite || fallen.returned || fallen.kind === "bearer") return;
+  const near = (enemy) => Math.hypot(enemy.x - fallen.x, enemy.z - fallen.z) < GRAVEBOUND.radius;
+  if (!world.enemies.some((enemy) => enemy.affix === "gravebound" && enemy.hp > 0 && !enemy.asleep && near(enemy))) return;
+  const { id, kind, x, z, damage, speed, event, wave } = fallen, hp = fallen.maxHp * GRAVEBOUND.health;
+  world.join({ id: `${id}-again`, kind, x, z, hp, maxHp: hp, damage, speed, xp: 0, elite: false, returned: true,
+    rise: RISE + GRAVEBOUND.after, timer: 0.5, ...(event && { event, wave }) });
+}
+
 /** A loose arrow or a lit basket keeps its warning even if the owner falls. */
 export function leaveAttack(world, enemy) {
   const { enemyAttacks, kinds, fuses } = world, state = enemyAttacks.get(enemy.id);
@@ -88,6 +104,14 @@ function fire(world, enemy, { attack, area }) {
     ...(projectile.flight && { lane: { ...area }, range: projectile.range - start }) });
 }
 
+/** Whether something solid stopped a charge well short of where it was going. */
+function crashed(world, enemy, { attack, area, fromX, fromZ }) {
+  if (!attack.crash || world.statuses.get(enemy.id, "root")) return false;
+  if (attack.leap - Math.hypot(enemy.x - fromX, enemy.z - fromZ) < CRASH) return false;
+  world.bus.emit("vault:pinned", { id: enemy.id, x: enemy.x, z: enemy.z, dx: area.dx, dz: area.dz });
+  return true;
+}
+
 function strike(world, enemy, state) {
   const { attack, area } = state;
   world.lastBlow = world.time;
@@ -100,10 +124,12 @@ function strike(world, enemy, state) {
   if (enemy.affix === "burning" && attack !== AFTERBURN) {
     world.fuses.push({ enemy, attack: AFTERBURN, x: world.hero.x, z: world.hero.z });
   }
+  if (attack.echo && !state.detached) world.fuses.push({ enemy, attack, x: area.x, z: area.z });
   if (areaHits(world.floor, area, world.hero)) {
     const before = world.hero.hp;
     const hit = world.hit({ targetId: "hero", attackerId: enemy.id, attack: attack.id, amount,
       blockable: { from: [{ x: area.x, z: area.z }, { x: enemy.x, z: enemy.z }], shape: attack.shape } });
+    if (hit || world.hero.hp < before) state.clean = false;
     if (enemy.affix === "leeching" && enemy.hp > 0 && world.hero.hp < before) {
       const weak = enemy.hp;
       world.runtime.health.heal(enemy.id, before - world.hero.hp, "leeching");
@@ -112,6 +138,8 @@ function strike(world, enemy, state) {
     }
     if (hit && attack.shove) moveFar(world.hero, { x: area.dx, z: area.dz }, attack.shove, world.move, world.zone.arenaLocked);
   }
+  const open = state.attack && state.clean && !state.detached && enemy.hp > 0 ? (crashed(world, enemy, state) ? attack.crash : attack.overreach) : 0;
+  if (open) exposeEnemy(world, enemy, state, open);
   if (attack.friendlyFire) {
     state.spent = true;
     for (const other of world.enemies) {

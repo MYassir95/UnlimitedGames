@@ -7,7 +7,11 @@
  * `swing` names the animation in render/figures.mjs. Optional:
  * - `at: "target"` places the shape on the player instead of on the enemy.
  * - `leap` carries the enemy that many metres forward just before the hit, or onto the shape with `leap: "target"`.
- * - `chain` names the attack that follows at once, whatever the distance.
+ * - `chain` names the attack that follows at once, whatever the distance. `{ within, near, far }` names two, and where
+ *   the hero stands decides: up to `within` metres away it is `near`.
+ * - `overreach` leaves a guardian open for that many seconds when this blow, and all it was chained to, touched nobody.
+ * - `crash` does the same when a wall or the edge of the arena cuts its `leap` short.
+ * - `echo` strikes the same place once more, a dodge later.
  * - `projectile.flight` is part of the warning. Release before impact, keeping the locked line until contact.
  *
  * Shapes are in metres, facing +z. A player whose position is inside is hit, and the warning draws the same shape:
@@ -54,20 +58,20 @@ export const ENEMY_ATTACKS = {
   ] },
   gatekeeper: { behaviour: "chase", rest: 0.45, attacks: [
     { id: "sweep", swing: "cleave", windup: 0.8, track: 0.3, recovery: 0.95, reach: 3.2, damage: 1.6, shape: { type: "cone", radius: 3.8, angle: 170 * DEGREE } },
-    { id: "slam", swing: "smash", windup: 0.9, track: 0.65, recovery: 1.15, reach: 5.5, damage: 2, shape: { type: "line", length: 6.5, width: 2.6 } },
-    { id: "charge", swing: "cleave", windup: 1, track: 0.5, recovery: 1.25, from: 4, reach: 24, damage: 1.8, leap: 8, shape: { type: "line", length: 9.5, width: 2.4 } },
+    { id: "slam", swing: "smash", windup: 0.9, track: 0.65, recovery: 1.15, reach: 5.5, damage: 2, overreach: 1.6, shape: { type: "line", length: 6.5, width: 2.6 } },
+    { id: "charge", swing: "cleave", windup: 1, track: 0.5, recovery: 1.25, from: 4, reach: 24, damage: 1.8, leap: 8, crash: 2.6, shape: { type: "line", length: 9.5, width: 2.4 } },
   ] },
   "hollow-king": { behaviour: "chase", rest: 0.4, attacks: [
     { id: "cleave", swing: "cleave", windup: 0.7, track: 0.25, recovery: 0.2, reach: 3.6, damage: 1.4, chain: "stomp", shape: { type: "cone", radius: 4.2, angle: 200 * DEGREE } },
-    { id: "stomp", swing: "smash", windup: 0.65, track: 0, recovery: 1.1, reach: 0, damage: 1.5, shape: { type: "circle", radius: 3.2 } },
+    { id: "stomp", swing: "smash", windup: 0.65, track: 0, recovery: 1.1, reach: 0, damage: 1.5, overreach: 1.6, shape: { type: "circle", radius: 3.2 } },
     { id: "fan", swing: "smash", windup: 0.85, track: 0.35, recovery: 1, reach: 9, damage: 1.7, shape: { type: "line", length: 10, width: 1.5, turns: [-34 * DEGREE, 0, 34 * DEGREE] } },
     { id: "ring", swing: "smash", windup: 0.95, track: 0, recovery: 1, reach: 7, damage: 1.7, shape: { type: "ring", inner: 2.6, outer: 7.5 } },
-    { id: "leap", swing: "smash", windup: 0.95, track: 0.45, recovery: 1.1, from: 4.5, reach: 24, damage: 1.8, at: "target", leap: "target", shape: { type: "circle", radius: 2.7 } },
+    { id: "leap", swing: "smash", windup: 0.95, track: 0.45, recovery: 1.1, from: 4.5, reach: 24, damage: 1.8, overreach: 1.6, at: "target", leap: "target", shape: { type: "circle", radius: 2.7 } },
   ] },
   "vault-heart": { behaviour: "chase", rest: 0.35, attacks: [
     { id: "pound", swing: "pound", windup: 0.7, track: 0, recovery: 0.9, reach: 3.4, damage: 1.5, shape: { type: "circle", radius: 3.9 } },
     { id: "cross", swing: "pound", windup: 0.85, track: 0.35, recovery: 0.2, reach: 11, damage: 1.5, chain: "saltire", shape: { type: "line", length: 11, width: 2, turns: [0, 90 * DEGREE, 180 * DEGREE, 270 * DEGREE] } },
-    { id: "saltire", swing: "pound", windup: 0.75, track: 0, recovery: 1.1, reach: 0, damage: 1.5, shape: { type: "line", length: 11, width: 2, turns: [45 * DEGREE, 135 * DEGREE, 225 * DEGREE, 315 * DEGREE] } },
+    { id: "saltire", swing: "pound", windup: 0.75, track: 0, recovery: 1.1, reach: 0, damage: 1.5, overreach: 1.6, shape: { type: "line", length: 11, width: 2, turns: [45 * DEGREE, 135 * DEGREE, 225 * DEGREE, 315 * DEGREE] } },
     { id: "burst", swing: "pound", windup: 0.9, track: 0.4, recovery: 0.95, reach: 24, damage: 1.6, at: "target", shape: { type: "circle", radius: 1.6, points: [[0, 0], [0, 4], [3.8, 1.24], [2.35, -3.24], [-2.35, -3.24], [-3.8, 1.24]] } },
     { id: "wave", swing: "pound", windup: 0.95, track: 0.4, recovery: 1.15, reach: 11, damage: 1.8, shape: { type: "cone", radius: 11, angle: 80 * DEGREE } },
   ] },
@@ -77,33 +81,43 @@ export const ENEMY_ATTACKS = {
 export const SECOND_PHASE = {
   gatekeeper: { behaviour: "chase", rest: 0.3, attacks: [
     { id: "split", swing: "smash", windup: 0.9, track: 0.45, recovery: 0.85, reach: 24, damage: 2,
-      shape: { type: "line", length: 14, width: 2.4, turns: [-25 * DEGREE, 0, 25 * DEGREE] } },
-    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 1.05, from: 4, reach: 24, damage: 1.9,
-      leap: 7, shape: { type: "line", length: 9.5, width: 2.8 } },
+      shape: { type: "line", length: 11, width: 2.4, turns: [-35 * DEGREE, 0, 35 * DEGREE] } },
+    { id: "rush", swing: "cleave", windup: 0.8, track: 0.4, recovery: 0.2, reach: 24, damage: 1.9,
+      leap: 7, crash: 2.6, chain: "return", shape: { type: "line", length: 9.5, width: 2.8 } },
+    { id: "return", swing: "cleave", windup: 0.85, track: 0.45, recovery: 1.05, reach: 0, damage: 1.9,
+      leap: 7, crash: 2.6, overreach: 1.6, shape: { type: "line", length: 9.5, width: 2.8 } },
     { id: "backswing", swing: "cleave", windup: 0.75, track: 0.3, recovery: 0.9, reach: 4, damage: 1.8,
       shape: { type: "cone", radius: 4.7, angle: 240 * DEGREE } },
   ] },
   "hollow-king": { behaviour: "chase", rest: 0.35, attacks: [
     { id: "descent", swing: "smash", windup: 0.95, track: 0.4, recovery: 0.25, reach: 24, damage: 1.8,
       at: "target", leap: "target", chain: "rebound", shape: { type: "circle", radius: 3 } },
-    { id: "rebound", swing: "smash", windup: 0.75, track: 0, recovery: 0.95, reach: 0, damage: 1.65,
+    { id: "rebound", swing: "smash", windup: 0.75, track: 0, recovery: 0.95, reach: 0, damage: 1.65, overreach: 2.2, echo: true,
       shape: { type: "ring", inner: 2.3, outer: 10 } },
     { id: "reap", swing: "cleave", windup: 0.7, track: 0.25, recovery: 0.2, reach: 5, damage: 1.65,
-      chain: "crush", shape: { type: "cone", radius: 5.3, angle: 240 * DEGREE } },
-    { id: "crush", swing: "smash", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.75,
+      chain: { within: 3.4, near: "crush", far: "rebound" }, shape: { type: "cone", radius: 5.3, angle: 240 * DEGREE } },
+    { id: "crush", swing: "smash", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.75, overreach: 2.2, echo: true,
       shape: { type: "circle", radius: 4.2 } },
   ] },
   "vault-heart": { behaviour: "chase", rest: 0.3, attacks: [
     { id: "fracture", swing: "pound", windup: 0.85, track: 0.35, recovery: 0.2, reach: 24, damage: 1.75,
       shape: { type: "line", length: 16, width: 1.9, turns: [0, 60, 120, 180, 240, 300].map((a) => a * DEGREE) }, chain: "rupture" },
-    { id: "rupture", swing: "pound", windup: 0.75, track: 0, recovery: 1, reach: 0, damage: 1.7,
-      shape: { type: "line", length: 16, width: 1.9, turns: [30, 90, 150, 210, 270, 330].map((a) => a * DEGREE) } },
+    { id: "rupture", swing: "pound", windup: 0.75, track: 0, recovery: 0.2, reach: 0, damage: 1.7,
+      shape: { type: "line", length: 16, width: 1.9, turns: [30, 90, 150, 210, 270, 330].map((a) => a * DEGREE) }, chain: "collapse" },
+    { id: "collapse", swing: "pound", windup: 0.75, track: 0, recovery: 1.1, reach: 0, damage: 1.7, overreach: 2,
+      shape: { type: "ring", inner: 3.2, outer: 13 } },
     { id: "eruption", swing: "pound", windup: 0.95, track: 0.35, recovery: 0.9, reach: 24, damage: 1.8, at: "target",
       shape: { type: "circle", radius: 2, points: [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]] } },
     { id: "inferno", swing: "pound", windup: 0.85, track: 0.35, recovery: 1, reach: 12, damage: 1.85,
       shape: { type: "cone", radius: 13, angle: 120 * DEGREE } },
   ] },
 };
+
+/** The attack that follows this one when the hero stands `distance` metres away, or undefined. */
+export function chainedAttack({ chain }, attacks, distance) {
+  const name = chain?.within ? (distance <= chain.within ? chain.near : chain.far) : chain;
+  return name && attacks.find(({ id }) => id === name);
+}
 
 /** Recover a missing kind when opening a save from before kinds were stored. */
 export function enemyKind(enemy) {

@@ -74,9 +74,33 @@ function chase(args) {
   else approach(args);
 }
 
+/** How far a shooter looks for a shield to stand behind, and how far off the line behind it is close enough. */
+const COVER = { within: 9, slack: 0.45 };
+
+/** Step behind a shield bearer, so a shot at the back rank has to go round it or through it. Returns whether there is one. */
+function takeCover(args, near, far) {
+  const { world, enemy, distance } = args, { hero } = world;
+  let shield, closest = COVER.within;
+  for (const other of world.enemies) {
+    const away = length(other, enemy);
+    if (other.kind === "bulwark" && other.hp > 0 && !(other.rise > 0) && away < closest && length(other, hero) < far - 1) [shield, closest] = [other, away];
+  }
+  if (!shield) return false;
+  const front = length(shield, hero), hold = Math.min(far - 0.3, Math.max(near, front + 1.6, distance));
+  if (front < 0.5) return false;
+  const x = hero.x + (shield.x - hero.x) * hold / front - enemy.x, z = hero.z + (shield.z - hero.z) * hold / front - enemy.z;
+  const off = Math.hypot(x, z);
+  if (off <= COVER.slack) return true;
+  const px = enemy.x + x / off * 0.45, pz = enemy.z + z / off * 0.45;
+  if (!canStandInZone(world.floor, px, pz) || world.hazards.deters(enemy, px, pz)) return false;
+  walk(args, x, z, off);
+  return true;
+}
+
 function keepRange(args, near, far) {
   const { state, lane, distance, dt } = args;
   if (!lane || distance > far) return approach(args);
+  if (takeCover(args, near, far)) return;
   // One short retreat per cast. After that, hold the distance or give ground sideways.
   state.retreat ??= 0.9;
   if (distance < near && state.retreat > 0) {

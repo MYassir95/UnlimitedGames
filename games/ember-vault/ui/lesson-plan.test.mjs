@@ -72,6 +72,7 @@ test("a shield is explained to whoever has one, and an open enemy before anythin
   assert.equal(setUp(all("block")).run(1, { fighting: true }), null);
   assert.equal(setUp(all("block")).run(1, { fighting: true, warden: true }), "block");
   assert.equal(setUp().run(1, { fighting: true, warden: true, open: true }), "counter");
+  assert.equal(setUp().run(1, { fighting: true, exposed: true }), "overreach");
   assert.equal(setUp(all("round")).run(1, { bypassed: "round" }), "round");
   assert.equal(setUp(all("behind")).run(1, { bypassed: "behind" }), "behind");
 });

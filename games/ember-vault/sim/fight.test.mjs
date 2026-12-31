@@ -123,9 +123,12 @@ test("whole packs, their waves and the luck of the zone go on as they would have
       Object.assign(session.world.hero, { x: at.x + 2.2, z: at.z, hp: 1e6 });
       session.breakSeal(chest.id);
       let next = 9;
-      run(session, 14, ({ time, zone, hero }) => {
+      run(session, 14, ({ time, zone, hero, runtime }) => {
         // Whoever comes up falls again a little later, so that the next wave comes.
-        for (const enemy of zone.enemies) if (enemy.event && enemy.hp > 0 && !(enemy.rise > 0) && Math.floor(time) % 3 === 2) enemy.hp = Math.min(enemy.hp, 0.001);
+        for (const enemy of zone.enemies) if (enemy.event && enemy.hp > 0 && !(enemy.rise > 0) && Math.floor(time) % 3 === 2) {
+          enemy.hp = Math.min(enemy.hp, 0.001);
+          runtime.health.register({ id: enemy.id, maxHealth: enemy.maxHp, health: enemy.hp });
+        }
         hero.hp = 1e6;
         return { move: { x: Math.sin(time), z: Math.cos(time) } };
       }, () => { if (leaving && --next <= 0) { next = rng.int(1, 40); reload(session); } });

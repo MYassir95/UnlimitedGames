@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSaveStore } from "../../../template/src/core/save-store.js";
 import { createSession } from "../session.mjs";
-import { AFFIXES } from "./enemies.mjs";
+import { AFFIXES, createEnemy } from "./enemies.mjs";
 import { play, record, room } from "./fixtures.mjs";
 import { packModels, WAVES } from "./packs.mjs";
 
@@ -42,7 +42,8 @@ test("formations are seeded, teach one threat at a time and preserve every rank 
     }
     assert.ok(rosters.size > 1);
     assert.deepEqual(seen, allowed);
-    assert.deepEqual(WAVES[floor].map((wave) => wave.length), [[3, 4], [3, 4, 4], [4, 4, 5]][floor - 1]);
+    for (const wave of WAVES[floor]) assert.equal(new Set(wave.map((ranks) => ranks.length)).size, 1);
+    assert.deepEqual(WAVES[floor].map(([ranks]) => ranks.length), [[3, 4], [3, 4, 4], [4, 4, 5]][floor - 1]);
   }
   assert.deepEqual(all, new Set(AFFIXES));
 });
@@ -85,6 +86,36 @@ test("a ward only catches the first blow of a wind-up, and breaks again on the n
   play(world, 120);
   assert.equal(strike(), false);
   assert.equal(enemy.hp, 95);
+});
+
+test("a gravebound leader raises whoever falls beside it once, and nobody once it is dead or far away", () => {
+  for (const [far, dead, back] of [[2, false, true], [9, false, false], [2, true, false]]) {
+    const { world, enemy } = duel("gravebound"), slay = (id) => world.hit({ targetId: id, attackerId: "hero", amount: 1000 });
+    const fallen = createEnemy({ id: "fallen", kind: "husk", point: { x: enemy.x, z: enemy.z + far }, level: 1 });
+    world.join({ ...fallen, event: "chest", wave: 1 });
+    if (dead) slay(enemy.id);
+    slay("fallen");
+    const again = world.actors.get("fallen-again");
+    assert.equal(Boolean(again), back);
+    if (!back) continue;
+    assert.ok(again.rise > 1 && again.hp < fallen.hp / 2 && !again.xp && again.event === "chest" && again.wave === 1);
+    slay("fallen-again");
+    assert.ok(!world.actors.get("fallen-again-again"));
+  }
+});
+
+test("archers and acolytes step behind a shield, where an arrow at them meets it first", () => {
+  for (const kind of ["archer", "acolyte"]) for (const shield of [true, false]) {
+    const world = room(), { hero } = world;
+    world.enemies[0].hp = 0;
+    Object.assign(hero, { x: 8, z: 6 });
+    world.join({ ...createEnemy({ id: "back", kind, point: { x: 11, z: 13 }, level: 2 }), timer: 99 });
+    if (shield) world.join({ ...createEnemy({ id: "wall", kind: "bulwark", point: { x: 8, z: 10 }, level: 2 }), speed: 0, timer: 99 });
+    play(world, 300);
+    const { x, z } = world.actors.get("back"), off = Math.abs(x - 8);
+    if (shield) assert.ok(off < 0.6 && z > 11, `${kind} at ${x}, ${z}`);
+    else assert.ok(off > 0.6 || z < 11);
+  }
 });
 
 test("burning lights the ground after a miss and leaves another full dodge", () => {

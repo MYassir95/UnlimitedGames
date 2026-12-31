@@ -14,6 +14,7 @@ export const AFFIX_COLORS = {
   warded: { light: "#7fcfff", cloth: "#3f5f78" },
   burning: { light: "#ff7a2c", cloth: "#a8411c" },
   leeching: { light: "#ff2f52", cloth: "#5c1220" },
+  gravebound: { light: "#9db98a", cloth: "#3b4336" },
 };
 
 /**

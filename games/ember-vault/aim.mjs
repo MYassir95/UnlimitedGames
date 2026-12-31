@@ -6,6 +6,12 @@ export function aimDirection(origin, target, fallback = { x: 0, z: 1 }) {
   return length > 0.001 ? { x: x / length, z: z / length } : fallback;
 }
 
+/** What the player points at comes before what merely stands nearer, unless it is hardly off the line. */
+const offLine = (player, { x, z }, enemy) => {
+  const dx = enemy.x - player.x, dz = enemy.z - player.z;
+  return Math.abs(dx * z - dz * x) + Math.hypot(dx, dz) * 0.2;
+};
+
 export function selectAimedTarget(zone, player, direction, enemies, range, arenaLocked) {
   return enemies.filter((enemy) => {
     if (enemy.hp <= 0 || (enemy.boss && !arenaLocked)) return false;
@@ -17,5 +23,5 @@ export function selectAimedTarget(zone, player, direction, enemies, range, arena
       if (floorField(zone, player.x + x * i / steps, player.z + z * i / steps) < 0.5) return false;
     }
     return true;
-  }).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+  }).sort((a, b) => offLine(player, direction, a) - offLine(player, direction, b))[0];
 }

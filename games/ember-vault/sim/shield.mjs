@@ -43,6 +43,8 @@ export const SHIELD = Object.freeze({
 export const GUARD_LOW = 0.35;
 /** Share of the hero's damage in a shot that is sent back. */
 const RETURNED = 1.5;
+/** Everything the hero does to a guardian that overreached counts this many times. */
+export const EXPOSED = 1.4;
 
 export function createShield(points = GUARD.guardPoints) {
   return { points, raised: false, elapsed: 0, timed: false, parried: false, wanted: 0, rearm: 0, broken: 0, rest: 0 };
@@ -119,8 +121,15 @@ export function meetBlow(state, { damage, from, hero, facing, shape }, tuning = 
 
 /** A timed block ends the attack, with anything chained to it, and leaves the enemy open. */
 export function openEnemy(state, seconds) {
-  Object.assign(state, { opened: Math.max(seconds, state.recovery), counter: true,
+  Object.assign(state, { opened: Math.max(seconds, state.recovery), counter: true, exposed: false,
     attack: null, area: null, windup: 0, recovery: 0, leap: 0 });
+}
+
+/** A guardian whose blows all missed has overreached. Nothing doubles as a counter here, but every class can use it. */
+export function exposeEnemy(world, enemy, state, seconds) {
+  openEnemy(state, seconds);
+  Object.assign(state, { counter: false, exposed: true });
+  world.bus.emit("vault:enemy:open", { id: enemy.id, x: enemy.x, z: enemy.z, seconds: state.opened });
 }
 
 export const isOpen = (state) => state?.opened > 0;
