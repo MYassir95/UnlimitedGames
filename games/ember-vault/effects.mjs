@@ -1,6 +1,9 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
 import { RISE } from "./combat.mjs";
+import { drawOrb, drawOrbBurst, drawPinCast, drawPinFlight, drawPinned, drawRift, drawRiftBurst, drawRiftCast, drawRiftTravel, drawSkid, drawStagger, drawStatuses } from "./ability-effects.mjs";
+import { AMETHYST, arc, BURST, PEARL, SHAFT, SILVER, SPLINTER, STEEL, TAU, UP, VOID } from "./effect-shapes.mjs";
 import { actorSize, projectileHeight } from "./visuals.mjs";
+import { weighBlows, WEIGHTS } from "./weight.mjs";
 import { STEP } from "./sim/world.mjs";
 import { GUARD_LOW, inTimedWindow, isOpen, SHIELD, shieldState } from "./sim/shield.mjs";
 
@@ -194,6 +197,22 @@ const GUARDS = {
     sparks: { ...sparks, count: 18, speed: [9, 20], spread: 0.8, life: [0.3, 0.6], size: [0.034, 0.012], jitter: 0.2, lead: 0.16 },
   }),
 };
+/** A heavy blow goes through its target: a pale line, and dust driven out behind it. */
+const HEAVY = styled({
+  lance: { size: [0.06, 0.012], aspect: 15, life: [0.13, 0.13], spread: 0, color: "#f6ead2", opacity: 0.8 },
+  wake: { ...dust, count: 6, speed: [2.6, 5.5], spread: 0.45, size: [0.2, 0.8], life: [0.35, 0.65], opacity: 0.62 },
+});
+const STUN = styled({
+  sparks: { ...sparks, speed: [3, 7], spread: 3.1, life: [0.25, 0.5], size: [0.03, 0.01], lift: 1.5, color: "#fff2d4", cool: "#8f7a55" },
+  dust: { ...dust, speed: [1.2, 2.6], spread: 3.1, lift: 0.1, size: [0.2, 0.62], opacity: 0.55 },
+});
+/** Set off, the orb throws violet shards. Going out, it lets grey smoke sink and a few motes with it. */
+const ORB = styled({
+  shards: { ...motes, count: 34, speed: [5, 13], spread: 3.2, life: [0.3, 0.7], size: [0.055, 0.014], gravity: 5, lift: 1.6, color: "#e6d8ff", cool: "#5c3aa8", opacity: 1 },
+  smoke: { ...dust, count: 7, speed: [1.5, 3.4], spread: 3.2, size: [0.3, 1], life: [0.45, 0.85], color: "#8f83ab", opacity: 0.5 },
+  fizzle: { ...motes, count: 6, speed: [0.2, 0.7], spread: 3.2, life: [0.4, 0.8], gravity: 2.4, lift: 0, color: "#a898c8" },
+  sigh: { ...dust, count: 4, speed: [0.2, 0.6], spread: 1.4, size: [0.16, 0.5], life: [0.5, 0.9], lift: 0.5, color: "#77718a", opacity: 0.4 },
+});
 /** Where the shield is held while its drawn place is not known: metres in front of the hero and above the ground. */
 const HELD = { ahead: 0.55, up: 1.15 };
 /** Seconds for the shield to come up and to go down again, and for the arm to drive a blow back. */
@@ -214,13 +233,13 @@ const MAX_STRIKE_SPOTS = 22;
 /** Traps farther from the hero than this are off the screen. */
 const TRAP_SEEN = 16;
 
-const STEEL = [0.55, 0.85, 1];
-const AMETHYST = [0.72, 0.53, 1];
-const SILVER = [0.58, 1, 0.83];
-const PEARL = [0.96, 0.9, 1];
-const VOID = [0.012, 0.004, 0.03];
 const WARM = [1, 0.62, 0.24], RED = [1, 0.24, 0.14], IVORY = [1, 0.95, 0.84];
-const UP = { x: 0, y: 1, z: 0 };
+/** Seconds that a cast is still seen for after it lands. */
+const RELEASE = 0.22;
+/** What a cast throws up at the hero's feet. Skills that send something out keep it low, so what they send is seen. */
+const CAST_SPARKS = { secondary: 8, skill1: 8, skill2: 14, ultimate: 28, "fan-of-arrows": 0, "pinning-shot": 4, "unstable-orb": 4 };
+/** Seconds that a furrow and a broken stance are seen for, and that a driven enemy throws up dust. */
+const SKID = 0.6, SKID_DUST = 0.2, STAGGER = 0.36;
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
   "rift-step": "arcanist", "unstable-orb": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
@@ -235,32 +254,6 @@ const FRONTS = {
   "ash-burst": { color: [0.62, 0.58, 0.54], width: 0.6, opacity: 0.75 },
 };
 const FLAME = [[1, 0.42, 0.1], [1, 0.74, 0.34]], SHADOW = [0.05, 0.04, 0.08];
-const TAU = Math.PI * 2;
-/** Seconds that a burst is seen for. */
-const BURST = 0.32;
-
-// No fill. The faint rim stays put while the brighter part counts down.
-function arc(batch, center, radius, color, { yaw = 0, span = TAU, y = 0.1, width = 0.13, left = 1, opacity = 0.82 } = {}) {
-  const steps = Math.ceil(44 * span / TAU);
-  let a, b;
-  for (let i = 0; i <= steps; i++) {
-    const angle = yaw + (i / steps - 0.5) * span;
-    const at = (r) => ({ x: center.x + Math.sin(angle) * r, y, z: center.z + Math.cos(angle) * r });
-    const c = at(radius), d = at(radius - width);
-    const value = opacity * (i > left * steps ? 0.22 : 1);
-    if (i) batch.band(a, b, value, c, d, value, color, 1, true);
-    a = c;
-    b = d;
-  }
-}
-
-function rift(batch, at, scale) {
-  batch.sprite(at.x, 1.08, at.z, 0.65 * scale, 1.5, AMETHYST, 0.68, 0, UP);
-  for (const sign of [-1, 1]) {
-    const axis = { x: sign * scale * 0.15, y: 1, z: 0 };
-    batch.sprite(at.x, 1.08, at.z, 0.07 * scale, 1.6, PEARL, 0.98, 0, axis);
-  }
-}
 
 /** Bands of light close round a warded elite as it raises its weapon. One blow breaks them. */
 function drawWards(batch, world, poseOf, alpha) {
@@ -324,15 +317,6 @@ function starfall(batch, area) {
   }
 }
 
-/** A solid light, unlike the Hollow Star. It is dim until a bolt can set it off, and shivers as its time runs out. */
-function orb(batch, at, { radius, time, left, ready }) {
-  const y = 1.15, size = (ready ? 0.34 : 0.2) + 0.03 * Math.sin(time * (left < 0.3 ? 40 : 9));
-  arc(batch, at, radius, AMETHYST, { left, opacity: ready ? 0.8 : 0.4 });
-  batch.sprite(at.x, y, at.z, size * 2, size * 2, AMETHYST, ready ? 0.5 : 0.35);
-  batch.sprite(at.x, y, at.z, size, size, PEARL, ready ? 0.8 : 0.4);
-  if (ready) arc(batch, at, 0.7, PEARL, { width: 0.06, y, opacity: 0.75 });
-}
-
 function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
   if (cast?.skill === "starfall") {
     for (let i = 0; i < 6; i++) {
@@ -343,17 +327,8 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
     }
   }
   if (cast?.skill === "hollow-star") hollow(batch, pose, 1.5 - age * 0.5, age, 0.15 + age * 0.35);
-  if (cast?.skill === "rift-step") rift(batch, pose, 0.4 + age);
-  if (release?.skill === "rift-step") {
-    const left = release.life / 0.22;
-    rift(batch, pose, left);
-    for (let i = 0; i < 7; i++) {
-      const t = i / 7, y = 0.5 + (i * 3 % 7) * 0.18;
-      const at = (u) => ({ x: release.x + (pose.x - release.x) * u, z: release.z + (pose.z - release.z) * u });
-      const a = at(t * (1 - left)), b = at(1 - t * left);
-      batch.band({ ...a, y }, { ...a, y: y + 0.08 }, 0.1, { ...b, y }, { ...b, y: y + 0.08 }, left, AMETHYST, 1, true);
-    }
-  }
+  if (cast?.skill === "rift-step") drawRiftCast(batch, pose, age);
+  if (release?.skill === "rift-step") drawRiftTravel(batch, release, pose, release.life / RELEASE);
   for (const area of world.areas) {
     if (area.kind === "starfall") starfall(batch, area);
     if (area.kind === "hollow-star") {
@@ -365,15 +340,13 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
     if (area.kind === "unstable-orb") {
       const { previous = area, remaining, duration, shape, charged } = area, time = duration - remaining;
       const at = { x: area.x + (previous.x - area.x) * (1 - alpha), z: area.z + (previous.z - area.z) * (1 - alpha) };
-      orb(batch, at, { radius: shape.radius, time, left: remaining / duration, ready: time >= charged.arm });
+      drawOrb(batch, at, { radius: shape.radius, time, left: remaining / duration, arm: charged.arm });
     }
-    if (area.kind !== "rift-step") continue;
-    const left = area.remaining / area.duration;
-    arc(batch, area, area.shape.radius, AMETHYST, { left });
-    rift(batch, area, 0.55 + left);
-    arc(batch, area, 0.3 + left * 1.2, PEARL, { width: 0.08, y: 0.22 });
+    if (area.kind === "rift-step") drawRift(batch, area);
   }
   for (const area of bursts) {
+    if (area.kind === "unstable-orb") { drawOrbBurst(batch, area); continue; }
+    if (area.kind === "rift-step") { drawRiftBurst(batch, area); continue; }
     const left = area.life / BURST;
     if (area.kind === "starfall") {
       for (let i = 0; i < 8; i++) {
@@ -381,7 +354,7 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
         batch.sprite(area.x + x, 1.2, area.z + z, 0.15 * left, 2.6, AMETHYST, left, 0, { x, y: 1.6, z });
       }
     }
-    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: area.charged && !area.lit ? left * 0.35 : left, width: 0.3 });
+    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
     batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
   }
 }
@@ -397,7 +370,7 @@ function trap(batch, at, radius, height, twist, opacity) {
   }
 }
 
-const SHAFT = [0.47, 0.32, 0.2];
+const ASHWOOD = [0.8, 0.74, 0.6];
 const RAIN_AXIS = { x: -0.5, y: 1, z: 0.22 };
 
 // Keep each arrow embedded for a fraction of a beat before it fades. The same
@@ -422,10 +395,16 @@ function arrowRain(batch, area, time, fade = 1) {
   }
 }
 
+/** One arrow of the fan: pale wood and a bright head, both lit by the scene, so five of them stay five. */
+function arrow(batch, { x, y, z }, axis, opacity = 1) {
+  batch.sprite(x, y, z, 0.042, 0.5, ASHWOOD, opacity, 1, axis, SPLINTER, 0.3);
+  batch.sprite(x + axis.x * 0.44, y, z + axis.z * 0.44, 0.085, 0.17, SILVER, opacity, 1, axis, SPLINTER, 0.6);
+}
+
 function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, release) {
   const rain = cast ?? release;
   if (rain?.skill === "arrow-rain") {
-    const loft = cast ? age * 0.7 : 0.7 + 4 * (1 - release.life / 0.22);
+    const loft = cast ? age * 0.7 : 0.7 + 4 * (1 - release.life / RELEASE);
     for (let i = -2; i <= 2; i++) {
       const side = i * (0.08 + loft * 0.09);
       const x = rain.aim.x + side * rain.aim.z, z = rain.aim.z - side * rain.aim.x;
@@ -434,9 +413,7 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
         0.055, 0.45 + loft * 0.28, SILVER, 0.95 - Math.abs(i) * 0.14, 0, axis);
     }
   }
-  if (cast?.skill === "pinning-shot") {
-    batch.sprite(pose.x + cast.aim.x * 0.9, 1.3, pose.z + cast.aim.z * 0.9, 0.1, 0.5 + age * 2, SILVER, 0.96, 0, { x: cast.aim.x, y: 0, z: cast.aim.z });
-  }
+  if (cast?.skill === "pinning-shot") drawPinCast(batch, pose, cast.aim, age);
   if (cast?.skill === "snare") {
     const at = { x: pose.x + cast.aim.x * 0.8, z: pose.z + cast.aim.z * 0.8 };
     trap(batch, at, 0.4, 0.65 + age * 0.5, age, 1);
@@ -455,25 +432,17 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
   for (const area of bursts) {
     const left = area.life / BURST;
     if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
-    if (area.kind === "pinned") trap(batch, area, 0.95, 0.3, 0, left);
     if (area.kind === "arrow-rain") {
       arrowRain(batch, { ...area, interval: 0.5 }, area.duration + BURST - area.life, left);
       arc(batch, area, area.shape.radius * (1 - left ** 3), SILVER, { opacity: left, width: 0.22 });
     }
-  }
-  for (const foe of world.enemies) {
-    const mark = world.statuses.get(foe.id, "mark");
-    if (!mark) continue;
-    const y = world.statuses.get(foe.id, "root") ? 0.38 : 0.16;
-    for (let i = 0; i < 4; i++) arc(batch, foe, foe.boss ? 1.15 : 0.66, SILVER,
-      { y, yaw: i * TAU / 4, span: 0.68, opacity: Math.min(1, mark.remaining * 3) });
   }
   if (cast?.skill === "fan-of-arrows") {
     const yaw = Math.atan2(cast.aim.x, cast.aim.z);
     for (let i = -2; i <= 2; i++) {
       const angle = yaw + i * world.skills.table.secondary.spread / 4;
       const x = Math.sin(angle), z = Math.cos(angle), distance = 1.4 - age * 0.48;
-      batch.sprite(pose.x + distance * x, 1.25, pose.z + distance * z, 0.065, 0.62, SILVER, 0.96, 0, { x, y: 0, z });
+      arrow(batch, { x: pose.x + distance * x, y: 1.25, z: pose.z + distance * z }, { x, y: 0, z }, Math.min(1, age * 4));
     }
   }
   const { charge } = world.playerAttack;
@@ -483,9 +452,12 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
     if (bow) batch.sprite(bow.x, bow.y, bow.z, 0.11 + charge * 0.25, 0.11 + charge * 0.25, SILVER, charge);
   }
   for (const shot of projectiles) {
-    if (shot.charge !== 1 && !["fan-of-arrows", "pinning-shot"].includes(shot.attack)) continue;
-    batch.sprite(shot.x - shot.dx * 0.8, projectileHeight(shot), shot.z - shot.dz * 0.8,
-      0.085, 1.2, SILVER, 0.98, 0, { x: shot.dx, y: 0, z: shot.dz });
+    const { x, z, dx, dz } = shot, y = projectileHeight(shot), axis = { x: dx, y: 0, z: dz };
+    if (shot.attack === "pinning-shot") drawPinFlight(batch, shot);
+    else if (shot.attack === "fan-of-arrows") {
+      arrow(batch, { x, y, z }, axis);
+      batch.sprite(x - dx * 1.05, y, z - dz * 1.05, 0.028, 0.6, SILVER, 0.26, 0, axis);
+    } else if (shot.charge === 1) batch.sprite(x - dx * 0.8, y, z - dz * 0.8, 0.07, 1.2, SILVER, 0.8, 0, axis);
   }
 }
 
@@ -625,6 +597,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   /** How far the shield is up, the arm driving a blow back or knocked back by one, and how long each enemy lies open. */
   let brace = 0, drive = 0, jolt = 0;
   const opened = new Map();
+  /** The way each pinned enemy was driven, the furrows behind the driven ones and who has just lost its footing. */
+  const pins = new Map(), skids = new Map(), staggers = new Map();
+  const blows = weighBlows(bus);
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -665,16 +640,16 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
 
   const unsubscribe = [
     bus.on("vault:projectile:spawn", (shot) => {
-      if (shot.kind === "ranger" && shot.basic && shot.team === "hero") release = { skill: "draw-shot", life: 0.22 };
+      if (shot.kind === "ranger" && shot.basic && shot.team === "hero") release = { skill: "draw-shot", life: RELEASE };
     }),
     bus.on("vault:skill:land", (cast) => {
-      release = { ...cast, life: 0.22 };
+      release = { ...cast, life: RELEASE };
       if (!enabled) return;
       const { x, z, aim, classId, slot } = cast;
-      const count = { secondary: 8, skill1: 8, skill2: 14, ultimate: 28 }[slot];
+      const count = CAST_SPARKS[cast.skill] ?? CAST_SPARKS[slot];
       const at = { x, y: 0.28, z, direction: { x: aim.x, y: 0.85, z: aim.z }, count };
       particles.emit(STYLES[classId].sparks, { ...at, y: 1.2 });
-      particles.emit(STYLES[classId].dust, { ...at, count: count / 2 });
+      particles.emit(STYLES[classId].dust, { ...at, count: Math.max(2, count / 2) });
       if (slot === "ultimate") {
         for (let i = 0; i < 16; i++) {
           const dx = Math.sin(i * TAU / 16), dz = Math.cos(i * TAU / 16);
@@ -691,18 +666,25 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (area.team !== "hero" || !style) return;
       bursts.push({ ...area, life: BURST });
       if (!enabled) return;
+      if (area.charged) {
+        const at = { x: area.x, y: 1.15, z: area.z };
+        for (const style of area.lit ? [ORB.shards, ORB.smoke] : [ORB.fizzle, ORB.sigh]) particles.emit(style, at);
+        if (!area.lit) return;
+      }
       for (const { ahead, side } of strikeSpots(area.shape, 12, random)) {
         const at = { x: area.x + area.dx * ahead + area.dz * side, y: 0.14, z: area.z + area.dz * ahead - area.dx * side };
         particles.emit(style.dust, { ...at, count: 1 });
         particles.emit(style.chips ?? style.sparks, { ...at, count: 2 });
       }
     }),
-    bus.on("vault:pinned", ({ x, z, dx, dz }) => {
-      bursts.push({ kind: "pinned", x, z, life: BURST });
+    bus.on("vault:pinned", ({ id, x, z, dx, dz }) => {
+      pins.set(id, { dx, dz });
+      bursts.push({ kind: "pinned", x, z, dx, dz, life: BURST });
       if (!enabled) return;
       const at = { x: x + dx * 0.5, y: 1, z: z + dz * 0.5, direction: { x: -dx, y: 0.6, z: -dz } };
-      particles.emit(STYLES.stone.dust, { ...at, count: 8 });
-      particles.emit(STYLES.stone.chips ?? STYLES.stone.dust, { ...at, count: 8 });
+      particles.emit(STYLES.stone.dust, { ...at, count: 10 });
+      particles.emit(STYLES.stone.chips, { ...at, count: 14 });
+      particles.emit(STYLES.stone.sparks, { ...at, count: 8 });
     }),
     on("vault:attack:start", ({ attackerId, classId }) => {
       if (attackerId !== "hero" || classId !== "warden") return;
@@ -746,6 +728,14 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       const { x, y, z } = shieldAt(blow), at = { x, y, z, direction: { x: -blow.dx * 0.4, y: 0.6, z: -blow.dz * 0.4 } };
       for (const style of Object.values(GUARDS.break)) particles.emit(style, at);
     }),
+    on("vault:stagger", ({ targetId }) => {
+      const foe = targetId !== "hero" && poseOf(targetId);
+      if (!foe) return;
+      const size = sizeOf(targetId), at = { x: foe.x, y: 1.25 * size, z: foe.z };
+      staggers.set(targetId, STAGGER);
+      particles.emit(STUN.sparks, { ...at, count: actorOf(targetId)?.boss ? 20 : 9 });
+      particles.emit(STUN.dust, { ...at, y: 0.12, scale: size, count: actorOf(targetId)?.boss ? 10 : 4 });
+    }),
     bus.on("vault:enemy:open", ({ id, seconds }) => opened.set(id, seconds)),
     on("vault:attack:strike", ({ attackerId, boss, area: { x, z, dx, dz, shape } }) => {
       const style = (boss && STYLES.strike[attackerId]) || STYLES.strike[boss ? "gatekeeper" : "ordinary"];
@@ -760,7 +750,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     on("vault:projectile:spawn", ({ team, kind, attack, x, z, dx, dz }) => {
       const direction = { x: dx, y: 0, z: dz }, weapon = team === "enemy" || attack === "returned" ? null : weaponOf();
       if (kind === "ranger") {
-        particles.emit(STYLES.release.ranger, { ...(weapon?.bow ?? { x: x + dx * 0.45, y: 1.3, z: z + dz * 0.45 }), direction });
+        particles.emit(STYLES.release.ranger, { ...(attack === "fan-of-arrows" && { count: 1 }), ...(weapon?.bow ?? { x: x + dx * 0.45, y: 1.3, z: z + dz * 0.45 }), direction });
       } else {
         const origin = weapon ? { ...weapon.at(weapon.reach) } : { x, y: 1.6, z };
         particles.emit(STYLES.release.bloom, origin);
@@ -793,18 +783,22 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         particles.emit(style.sparks, { x: seen.x, y: 1.1, z: seen.z, count: 5 });
         return;
       }
-      const size = sizeOf(targetId);
-      const boss = Boolean(actorOf(targetId)?.boss);
-      const scale = (boss ? 1.45 : 1) * (killing ? 1.3 : 1);
+      const size = sizeOf(targetId), boss = Boolean(actorOf(targetId)?.boss), grown = boss ? 1.45 : 1;
+      const weight = blows.of({ attack, killing, counter }), small = weight === "light" || weight === "medium";
+      if (attack === "pinning-shot" && direction) skids.set(targetId, { from: { x: seen.x, z: seen.z }, age: 0, next: 0 });
       const dx = direction?.x ?? 0, dz = direction?.z ?? 0;
-      const at = { x: seen.x - dx * 0.36 * size, y: projectileKind ? 1.05 : 1.2 * Math.min(1.3, size), z: seen.z - dz * 0.36 * size, scale };
+      const at = { x: seen.x - dx * 0.36 * size, y: projectileKind ? 1.05 : 1.2 * Math.min(1.3, size), z: seen.z - dz * 0.36 * size, scale: grown };
       const away = { x: dx, y: 0.12, z: dz };
-      particles.emit(style.flash, { ...at, scale: boss ? 1.45 : 1 });
-      if (style.cut) particles.emit(style.cut, { ...at, direction: { x: -dz + dx * 0.3, y: -0.7, z: dx + dz * 0.3 } });
+      particles.emit(style.flash, { ...at, scale: grown * (small ? 0.8 : 1.1) });
+      if (style.cut) particles.emit(style.cut, { ...at, scale: grown * (killing ? 1.3 : small ? 0.85 : 1.15), direction: { x: -dz + dx * 0.3, y: -0.7, z: dx + dz * 0.3 } });
+      // Small blows give way as the air fills up, so a crowd never disappears behind its own sparks.
+      const matter = WEIGHTS[weight].matter * (boss ? 1.4 : 1) * (small ? 1 - 0.5 * particles.size / EFFECT_LIMITS.particles : 1);
       for (const thrown of [style.dust, style.chips, style.sparks]) {
-        if (!thrown) continue;
-        particles.emit(thrown, { ...at, direction: away, scale: boss ? 1.45 : 1,
-          count: Math.round(thrown.count * (boss ? 1.4 : 1) * (killing ? 1.6 : 1)) });
+        if (thrown) particles.emit(thrown, { ...at, direction: away, count: Math.max(1, Math.round(thrown.count * matter)) });
+      }
+      if (weight === "heavy" && direction) {
+        particles.emit(HEAVY.lance, { ...at, direction: away });
+        particles.emit(HEAVY.wake, { x: seen.x + dx * 0.5 * size, y: 0.3, z: seen.z + dz * 0.5 * size, direction: { x: dx, y: 0.15, z: dz }, scale: grown });
       }
       if (killing) particles.emit(STYLES.finish, { ...at, direction: away });
       if (!counter) return;
@@ -844,7 +838,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         for (const style of Object.values(STYLES.trap[kind])) particles.emit(style, { x, y: 0.12, z, direction: { x: 0, y: 1, z: 0 } });
       }
     }),
-    bus.on("vault:enemy:death", ({ id }) => opened.delete(id)),
+    bus.on("vault:enemy:death", ({ id }) => { opened.delete(id); pins.delete(id); }),
     on("vault:enemy:death", ({ id }) => deaths.set(id, { landed: false, next: 0.2 })),
   ];
 
@@ -921,6 +915,17 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     }
   }
 
+  /** Whoever a heavy shot drives back is dragged through the dust. */
+  function updateSkid(id, skid, dt) {
+    skid.age += dt;
+    const pose = poseOf(id);
+    if (!pose || skid.age >= SKID) { skids.delete(id); return; }
+    if (skid.age > SKID_DUST || skid.age < skid.next) return;
+    skid.next += 0.04;
+    const x = pose.x - skid.from.x, z = pose.z - skid.from.z;
+    if (Math.hypot(x, z) > 0.3) particles.emit(STYLES.dodge.scuff, { x: pose.x, y: 0.1, z: pose.z, direction: { x: -x, y: 0.4, z: -z }, count: 3 });
+  }
+
   /** Dust under the feet along the roll, and a heavier puff where it ends. */
   function updateRoll(dt) {
     const hero = poseOf("hero");
@@ -956,7 +961,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       if (guard && !pose.attack && (!release || release.skill === "last-bastion")) {
         return { skill: "last-bastion", loop: true, progress: ((guard.duration - guard.remaining) * 24 + 12) % 40 / 40 };
       }
-      if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / 0.44) };
+      if (release) return { skill: release.skill, progress: Math.max(0.5, 1 - (release.life + lag) / (2 * RELEASE)) };
       if (world.playerAttack.chain === 3 && pose.attack > 0) return { skill: "cleave", progress: 1 - pose.attack };
       if (brace > 0) return { skill: "shield-up", loop: true, progress: STANCE - 0.18 * jolt / JOLT, weight: brace };
       return null;
@@ -967,8 +972,11 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       drive = Math.max(0, drive - dt);
       jolt = Math.max(0, jolt - dt);
       brace = world?.shield?.raised ? Math.min(1, brace + dt / BRACE.up) : Math.max(0, brace - dt / BRACE.down);
+      for (const id of pins.keys()) if (world && !world.statuses.get(id, "root")) pins.delete(id);
       if (!enabled) return;
       particles.update(dt);
+      for (const [id, skid] of skids) updateSkid(id, skid, dt);
+      for (const [id, left] of staggers) left > dt ? staggers.set(id, left - dt) : staggers.delete(id);
       // Once the weapon starts back the sweep fades fast, so it never hangs in the air away from the blade.
       swing.update(swinging ? dt : dt * 3);
       if (swinging) {
@@ -987,7 +995,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       batch.begin(viewProjection);
       if (world?.hero.hp > 0) {
         const hero = poseOf("hero", alpha) ?? world.hero;
-        const cast = world.skills.casting, own = bursts.filter(({ kind }) => !FRONTS[kind]);
+        const cast = world.skills.casting, own = bursts.filter(({ kind }) => !FRONTS[kind] && kind !== "pinned");
         const age = cast ? 1 - cast.remaining / cast.duration : 0;
         if (world.data.classId === "warden") {
           drawWarden(batch, world, hero, cast, age, own);
@@ -995,6 +1003,16 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         }
         if (world.data.classId === "arcanist") drawArcanist(batch, world, hero, cast, age, release, own, alpha);
         if (world.data.classId === "ranger") drawRanger(batch, world, hero, weaponOf()?.bow, projectiles, cast, age, own, release);
+        for (const area of bursts) if (area.kind === "pinned") drawPinned(batch, { ...area, part: 1 - area.life / BURST });
+        for (const [id, { from, age: since }] of skids) {
+          const to = poseOf(id, alpha);
+          if (to) drawSkid(batch, { from, to, size: sizeOf(id), part: since / SKID });
+        }
+        for (const [id, left] of staggers) {
+          const at = poseOf(id, alpha);
+          if (at) drawStagger(batch, { x: at.x, z: at.z, size: sizeOf(id), part: 1 - left / STAGGER });
+        }
+        drawStatuses(batch, world, { poseOf, alpha, pins, seen: TRAP_SEEN });
         drawEffectsOfItems(batch, world.areas, bursts);
         drawWards(batch, world, poseOf, alpha);
       }
@@ -1031,6 +1049,9 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       risers.clear();
       patches.clear();
       auras.clear();
+      pins.clear();
+      skids.clear();
+      staggers.clear();
       swinging = false;
       roll = ascent = null;
       brace = drive = jolt = 0;
@@ -1042,6 +1063,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     },
     dispose() {
       for (const stop of unsubscribe) stop();
+      blows.dispose();
       this.reset();
     },
     get size() { return particles.size; },

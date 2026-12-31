@@ -10,6 +10,7 @@ import { planAlcoves } from "../render/scenery.mjs";
 import { createSmoothing } from "../render/smoothing.mjs";
 import { generateFloor } from "../rules.mjs";
 import { actorSize, HIT_FLASH } from "../visuals.mjs";
+import { weighBlows, WEIGHTS } from "../weight.mjs";
 import { worldAt } from "../zone.mjs";
 import { showDamageNumber } from "./damage-numbers.mjs";
 import { createDirector, inTheFight, PLAY_VIEW } from "./director.mjs";
@@ -25,6 +26,7 @@ export function createPresentation({ session, view }) {
   const camera = createArpgCamera({ ...PLAY_VIEW, far: 300, smoothing: 7 }), director = createDirector({ camera, bus });
   const smoothing = createSmoothing(), shake = createScreenShake(bus);
   const animations = new Map(), flashes = new Map();
+  const blows = weighBlows(bus);
   const idle = { enemyAttacks: new Map(), dodge: createDodge(), projectiles: [] };
   const stage = createStage();
   let visualTime = 0, previousTime = 0, hall = null, threshold = null, roar = null, framed = null;
@@ -82,6 +84,9 @@ export function createPresentation({ session, view }) {
   bus.on("vault:skill:land", ({ slot, aim }) => {
     if (preferences.highEffects) director.push(aim, { secondary: 2.3, skill1: 2.3, skill2: 3.1, ultimate: 4.1 }[slot]);
   });
+  bus.on("vault:pinned", ({ dx, dz }) => {
+    if (preferences.highEffects) { director.push({ x: dx, z: dz }, 4); bus.emit("vfx:shake", { magnitude: 0.26, duration: 0.22 }); }
+  });
   // What the blows leave behind on the floor.
   bus.on("vault:area:burst", (area) => { if (!area.charged || area.lit) view.scars.mark(area.kind, area, visualTime); });
   bus.on("vault:area:created", (area) => {
@@ -103,20 +108,21 @@ export function createPresentation({ session, view }) {
     if (attackerId === "hero") animations.get("hero").trigger("attack");
   });
   bus.on("vault:attack:swing", ({ attackerId }) => animations.get(attackerId)?.trigger("attack"));
-  bus.on("vault:impact", ({ targetId, attackerId, amount, killing, direction, overTime, blocked, counter }) => {
+  bus.on("vault:impact", ({ targetId, attackerId, amount, attack, killing, direction, overTime, blocked, counter }) => {
     // Behind the shield the hero stands firm, and only what leaks through is told.
     const target = actorOf(targetId), held = blocked === "block" && !killing;
     if (targetId === "hero" && killing) director.stage("defeat", target, { from: actorOf(attackerId) });
+    const { push, shake } = WEIGHTS[blows.of({ attack, killing, counter })];
     if (!overTime && preferences.highEffects) {
       const from = targetId === "hero" ? actorOf(attackerId) : null, far = from && Math.hypot(target.x - from.x, target.z - from.z);
-      director.push(far ? { x: (target.x - from.x) / far, z: (target.z - from.z) / far } : direction, targetId === "hero" ? held ? 2.2 : 5 : counter ? 4.6 : killing || amount >= 25 ? 3.4 : 1.7);
+      director.push(far ? { x: (target.x - from.x) / far, z: (target.z - from.z) / far } : direction, targetId === "hero" ? held ? 2.2 : 5 : push);
     }
     if (!held) {
       animations.get(targetId)?.trigger("hit");
       flashes.set(targetId, visualTime + HIT_FLASH);
     }
-    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? held ? 0.12 : 0.2 : counter ? 0.38
-      : 0.1 + (target.hp <= 0 ? 0.08 : 0) + (target.boss ? 0.06 : 0), duration: 0.2 });
+    if (!overTime && preferences.highEffects) bus.emit("vfx:shake", { magnitude: targetId === "hero" ? held ? 0.12 : 0.2
+      : shake + (target.boss && !counter ? 0.06 : 0), duration: 0.2 });
     if (preferences.numbers !== false) showDamageNumber({ camera, view, target, amount, kind: targetId === "hero" ? held ? "leaked" : "taken" : counter ? "counter" : overTime ? "lasting" : killing || amount >= 25 ? "heavy" : "dealt" });
   });
 
