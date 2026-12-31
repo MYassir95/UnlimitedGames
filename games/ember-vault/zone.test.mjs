@@ -1,21 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { canStandInZone, DODGE } from "./combat.mjs";
 import { floorForRun } from "./session.mjs";
 import { TILE_SIZE, blocked, generateZone, hazardPhase, insideArena, worldAt } from "./zone.mjs";
 
 const themes = ["gate", "court", "vault"], dangers = ["ledge", "blades", "vent"];
-const run = (seed, floor) => generateZone({ seed: `${seed}:floor:${floor}`, floor });
+const run = (seed, floor, layoutVersion) => generateZone({ seed: `${seed}:floor:${floor}`, floor, layoutVersion }), trials = ["ring", "vigil", "bell"];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
-test("only the saved floor retains its layout, new runs and descents use layout 3", () => {
+test("only the saved floor retains its layout, new runs and descents use layout 4", () => {
   const first = { seed: "before:floor:1", floor: 1 };
-  assert.equal(floorForRun(first).layoutVersion, 3);
-  for (const version of [undefined, 1, 2, 3]) {
+  assert.equal(floorForRun(first).layoutVersion, 4);
+  for (const version of [undefined, 1, 2, 3, 4]) {
     const data = { floorNumber: 1, zone: { layoutVersion: version } };
     assert.deepEqual(floorForRun(first, data), generateZone({ ...first, layoutVersion: version ?? 1 }));
-    assert.equal(floorForRun({ seed: "before:floor:2", floor: 2 }, data).layoutVersion, 3);
+    assert.equal(floorForRun({ seed: "before:floor:2", floor: 2 }, data).layoutVersion, 4);
   }
 });
 
@@ -37,9 +38,10 @@ test("hazards count progress within a phase and strike exactly on the boundary",
 test("runs draw different event pairs even when floors are regenerated independently", () => {
   const first = new Set();
   for (let seed = 0; seed < 300; seed++) {
-    const pairs = new Set();
+    const pairs = new Set(), tried = [];
     for (const floor of [1, 2, 3]) {
-      const { events } = run(seed, floor), kinds = events.map((e) => e.kind);
+      const { events } = run(seed, floor), kinds = events.filter(({ id }) => id !== "trial").map((e) => e.kind);
+      tried.push(...events.filter(({ id }) => id === "trial").map((e) => e.kind));
       assert.ok(kinds.length >= 1 && kinds.length <= 2);
       assert.ok(kinds.every((kind) => ["shrine", "ambush", "champion"].includes(kind)));
       assert.equal(new Set(kinds).size, kinds.length);
@@ -49,6 +51,8 @@ test("runs draw different event pairs even when floors are regenerated independe
       pairs.add(kinds.sort().join(","));
     }
     assert.equal(pairs.size, 3);
+    assert.deepEqual([...tried].sort(), [...trials].sort(), "each trial once in a run");
+    assert.notEqual(tried[1], "bell", "no pack is left behind the Court's");
   }
   assert.equal(first.size, 3);
 });
@@ -107,17 +111,20 @@ function checkGround(zone, label) {
       }
     }
   }
-  if (floor === 1) assert.ok(reflected / queue.length < 0.4 && wide < 180, label);
-  if (floor === 2) assert.ok(reflected / queue.length > 0.95 && wide > 200, label);
+  if (floor === 1) assert.ok(reflected / queue.length < 0.4 && wide < (zone.layoutVersion > 3 ? 220 : 180), label);
+  if (floor === 2) assert.ok(reflected / queue.length > (zone.layoutVersion > 3 ? 0.85 : 0.95) && wide > 200, label);
   if (floor === 3) {
-    // An unbroken shaft at least 18 m across, with both routes open.
-    for (let y = 12; y <= 23; y++) for (let x = 21; x <= 29; x++) assert.ok(blocked(zone, x, y), label);
-    for (const side of [-1, 1]) assert.ok(queue.some((i) => Math.floor(i / width) === 18 && (i % width - 25) * side > 0));
+    // An unbroken shaft, with both routes open. Since layout 4 one island hangs in it, with a bridge from the entrance and from each side.
+    const axis = (width - 1) / 2, alone = zone.layoutVersion > 3 && events.find(({ id }) => id === "trial").cell;
+    for (let y = 12; y <= 23; y++) for (let x = axis - 4 - (alone ? 2 : 0); x <= axis + 4 + (alone ? 2 : 0); x++) {
+      assert.ok(blocked(zone, x, y) || (alone && (distance({ x, y }, alone) <= 5 || (Math.abs(x - axis) <= 1 && y < alone.y) || Math.abs(y - alone.y) <= 2)), label);
+    }
+    for (const side of [-1, 1]) assert.ok(queue.some((i) => Math.floor(i / width) === 18 && (i % width - axis) * side > 5));
   }
   const points = [treasure, shop, ...events.map((event) => event.cell), ...encounters.flatMap((p) => p.cells)];
   assert.equal(new Set(points.map(key)).size, points.length);
-  // Chests, a shrine and the stall stand on their cells, with room to walk all the way round. A champion only stands guard.
-  const standing = [treasure, shop, ...events.filter(({ kind }) => kind !== "champion").map(({ cell }) => cell)], around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x, y]));
+  // Chests, a shrine and the stall stand on their cells, with room to walk all the way round. A champion only stands guard, and a ring is empty.
+  const standing = [treasure, shop, ...events.filter(({ kind }) => kind !== "champion" && kind !== "ring").map(({ cell }) => cell)], around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x, y]));
   for (const cell of standing) for (const [dx, dy] of around) {
     const { x, z } = worldAt({ x: cell.x + dx, y: cell.y + dy });
     assert.equal(canStandInZone(zone, x, z), Boolean(dx || dy), label);
@@ -157,14 +164,26 @@ function checkGround(zone, label) {
 }
 
 for (const floor of [1, 2, 3]) test(`${themes[floor - 1]} has a distinct, reproducible layout with safe routes and dodge space`, () => {
-  const shapes = new Set();
-  for (let seed = 0; seed < 300; seed++) {
-    const zone = run(seed, floor);
-    assert.equal(zone.layoutVersion, 3);
-    assert.equal(zone.theme, themes[floor - 1]);
-    assert.deepEqual(zone, run(seed, floor));
-    shapes.add(zone.layers[0].data.join(""));
-    checkGround(zone, zone.metadata.seed);
+  for (const version of [3, 4]) {
+    const shapes = new Set();
+    for (let seed = 0; seed < 300; seed++) {
+      const zone = run(seed, floor, version);
+      assert.equal(zone.layoutVersion, version);
+      assert.equal(zone.theme, themes[floor - 1]);
+      assert.deepEqual(zone, run(seed, floor, version));
+      shapes.add(zone.layers[0].data.join(""));
+      checkGround(zone, zone.metadata.seed);
+    }
+    assert.ok(shapes.size > 200);
   }
-  assert.ok(shapes.size > 200);
+});
+
+test("the floors of older saves are the same to the last tile", () => {
+  // Written down before layout 4 was added.
+  const known = ["d4034044a81fd762", "1e0c8c1666894344", "fa90a4f9247d46e0"];
+  for (const floor of [1, 2, 3]) {
+    const hash = createHash("sha256");
+    for (let seed = 0; seed < 100; seed++) hash.update(JSON.stringify(run(seed, floor, 3)));
+    assert.equal(hash.digest("hex").slice(0, 16), known[floor - 1]);
+  }
 });

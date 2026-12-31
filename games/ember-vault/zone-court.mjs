@@ -41,6 +41,14 @@ export function hollowCourt(options) {
     tile(x, y, TILE_IDS.wall);
     pillars.push(cell(x, y));
   }
+  if (zone.layoutVersion > 3) {
+    // A side chapel off the choir, with a second door to the transept before it. The other side fell long ago.
+    const side = rng.pick([-1, 1]), crypt = cell(axis + side * 13, choir);
+    rect(axis + side * 7, choir, 4, 1);
+    rect(crypt.x, Math.round((second + choir) / 2), 1, Math.ceil((choir - second) / 2));
+    room(crypt, 4, (x, y) => Math.abs(x) + Math.abs(y) <= 6);
+    reward("trial", crypt);
+  }
   const dais = cell(axis, choir);
   room(dais, 4, (x, y) => Math.abs(x) + Math.abs(y) <= 6);
   pack(dais, "guard", 0, 1, true);

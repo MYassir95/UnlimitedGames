@@ -1,7 +1,10 @@
 import { createRng, TILE_IDS } from "../../template/src/procgen/index.js";
 import { cell, planZone } from "./zone-plan.mjs";
 
-/** The ravine doubles back at three broad shelves. Each outside bend hides a reward. */
+/**
+ * The ravine doubles back at three broad shelves. Each outside bend hides a reward. Since layout 4 a goat path joins the
+ * first and last of these behind the second shelf, by way of a trial.
+ */
 export function brokenGate(options) {
   const rng = createRng(`${options.seed}:ravine`), side = rng.pick([-1, 1]);
   const start = cell(22 + rng.int(-2, 2), 5), bends = [];
@@ -40,7 +43,7 @@ export function brokenGate(options) {
     }
   };
   shelf(start, 3);
-  const rewards = rng.shuffle(["shop", "treasure", "event"]);
+  const rewards = rng.shuffle(["shop", "treasure", "event"]), pockets = [];
   bends.forEach((point, i) => {
     const out = i === 1 ? -side : side;
     const pocket = cell(22 + out * 17, point.y + rng.int(-2, 2));
@@ -49,11 +52,19 @@ export function brokenGate(options) {
     pack(point, i === 2 ? "guard" : "path", 0, 1, i === 2);
     trail(point, pocket, rng.pick([-1, 1]) * 1.5);
     shelf(pocket, 4);
+    if (i !== 1) pockets.push(pocket);
     const kind = rewards[i];
     // What can be taken lies at the back, behind whoever guards it.
     reward(kind, kind === "event" ? pocket : cell(pocket.x, pocket.y + 3));
     if (kind !== "event") pack(pocket, "pocket", out, 0);
   });
+  if (zone.layoutVersion > 3) {
+    const [upper, lower] = pockets, yard = cell(22 + side * 14, Math.round((upper.y + lower.y) / 2));
+    trail(upper, yard, side * 1.5);
+    trail(yard, lower, side * 1.5);
+    shelf(yard, 5);
+    reward("trial", yard);
+  }
   trail(last, arena, 0, side);
   // A disc grazing a cell centre on the outside of a curve can leave a one-tile spur.
   const { width, layers } = zone, ground = layers[0].data;

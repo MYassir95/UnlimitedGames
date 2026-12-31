@@ -836,7 +836,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(EVENT.ring, { x, y: 0.12, z });
       particles.emit(kind === "champion" ? EVENT.wake : EVENT.seal, { x, y: 0.9, z });
     }),
-    on("vault:event:end", ({ kind, x, z }) => { if (kind !== "shrine") particles.emit(kind === "champion" ? EVENT.wake : EVENT.seal, { x, y: 0.6, z }); }),
+    on("vault:event:end", ({ kind, x, z, lost }) => { if (kind !== "shrine" && !lost) particles.emit(kind === "champion" ? EVENT.wake : EVENT.seal, { x, y: 0.6, z }); }),
     on("vault:hazard:strike", ({ kind, points }) => {
       const hero = poseOf("hero");
       for (const { x, z } of points) {

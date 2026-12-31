@@ -15,8 +15,8 @@ export function worldAt(cell) {
   return { x: cell.x * TILE_SIZE, z: cell.y * TILE_SIZE };
 }
 
-/** How much room each solid thing takes. A champion stands in the middle of its event itself. */
-const ROOM = { shrine: 1.6, ambush: 1.3, treasure: 1.15, shop: 1.6 };
+/** How much room each solid thing takes. A champion stands in the middle of its event itself, and a ring is empty. */
+const ROOM = { shrine: 1.6, ambush: 1.3, vigil: 0.8, bell: 1.3, treasure: 1.15, shop: 1.6 };
 const standing = new WeakMap();
 /** Everything in a zone that cannot be walked through: its chests, its shrine and the merchant's stall. */
 function thingsIn(zone) {
@@ -66,13 +66,13 @@ export function generateClassicZone({ seed, floor }) {
   return zone;
 }
 
-export function generateZone({ seed, floor, layoutVersion = 3 }) {
+export function generateZone({ seed, floor, layoutVersion = 4 }) {
   if (layoutVersion === 1) return generateClassicZone({ seed, floor });
   if (layoutVersion === 2) return generateCaveZone({ seed, floor });
-  if (layoutVersion === 3) {
+  if (layoutVersion === 3 || layoutVersion === 4) {
     const generate = [brokenGate, hollowCourt, vault][floor - 1];
     if (!generate) throw new RangeError(`Unknown floor ${floor}`);
-    return generate({ seed, floor });
+    return generate({ seed, floor, layoutVersion });
   }
   throw new RangeError(`Unknown zone layout ${layoutVersion}`);
 }

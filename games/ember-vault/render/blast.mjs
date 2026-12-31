@@ -57,7 +57,7 @@ export function createBlast({ bus, poseOf, actorOf }) {
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { const hero = ownerId === "hero" && poseOf("hero"); if (hero) flash("ascend", hero); }),
     bus.on("vault:oath", () => { const hero = poseOf("hero"); if (hero) flash("swear", hero); }),
-    ...["vault:event:start", "vault:event:end"].map((type) => bus.on(type, ({ kind, x, z }) => { if (kind !== "shrine") flash(kind === "champion" ? "wake" : "seal", { x, z }); })),
+    ...["vault:event:start", "vault:event:end"].map((type) => bus.on(type, ({ kind, x, z, lost }) => { if (kind !== "shrine" && !lost) flash(kind === "champion" ? "wake" : "seal", { x, z }); })),
     bus.on("vault:hazard:strike", ({ kind, points }) => {
       const hero = kind === "vent" && poseOf("hero"), near = (point) => Math.hypot(point.x - hero.x, point.z - hero.z);
       const [nearest] = hero ? [...points].sort((a, b) => near(a) - near(b)) : [];

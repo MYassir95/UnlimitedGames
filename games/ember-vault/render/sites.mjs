@@ -2,12 +2,13 @@ import * as THREE from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { createRng } from "../../../template/src/procgen/index.js";
 import { worldAt } from "../zone.mjs";
+import { VIGIL } from "../sim/trials.mjs";
 import { NOISE } from "./materials.mjs";
 import { createFlames, GLOW, OUTPUT, painted, place } from "./props.mjs";
 
 /** What each place glows with, and as a light on everything around it. Only events are carved into the paving. */
-const LIGHT = { shrine: "#63dfeb", ambush: "#c198ff", champion: "#ffd27a", treasure: "#ffb347", shop: "#ffb066" };
-const CARVED = ["shrine", "ambush", "champion"];
+const LIGHT = { shrine: "#63dfeb", ambush: "#c198ff", champion: "#ffd27a", ring: "#e6dcc4", vigil: "#ffb066", bell: "#a9c9a0", treasure: "#ffb347", shop: "#ffb066" };
+const CARVED = ["shrine", "ambush", "champion", "ring", "vigil", "bell"];
 /** Seconds the lid takes to swing open, how far it goes, and how near the hero is when an unsealed one opens. */
 const LID = { time: 0.7, open: 1.9, near: 3.6 };
 
@@ -294,6 +295,78 @@ function createStall({ shared, iron, wood, wax, cloth, high, rng }) {
   return { group, flames: [lights], lamp: new THREE.Vector3(-0.7, 1.9, -0.55), pose() {} };
 }
 
+/** The seal is this far across at a scale of one, in metres from its middle to the outer groove. */
+const GROOVE = 2.4;
+const joined = (parts) => mergeGeometries(parts.map((geometry) => geometry.index ? geometry.toNonIndexed() : geometry));
+
+/** Stones on a circle, each a little out of line. */
+const circleOf = (rng, count, radius, [w, h, d]) => Array.from({ length: count }, (_, i) => {
+  const angle = i / count * Math.PI * 2, away = radius + (rng.next() - 0.5) * 0.12, tilt = () => (rng.next() - 0.5) * 0.08;
+  return place(new THREE.BoxGeometry(w * (0.86 + rng.next() * 0.14), h, d), Math.sin(angle) * away, h * (0.1 + rng.next() * 0.3), Math.cos(angle) * away, tilt(), angle + tilt(), tilt());
+});
+
+/** A kerb without a gap and candles on it, all burning. They go out together when somebody is struck. */
+function createRingOfCandles({ shared, stone, wax, rng }) {
+  const group = new THREE.Group(), radius = 3.7, candles = [], wicks = [];
+  group.add(solid(joined(circleOf(rng, 24, radius, [0.94, 0.2, 0.42])), stone));
+  for (let i = 0; i < 24; i++) for (let j = rng.int(0, 2); j > 0; j--) {
+    const angle = (i + rng.next() * 0.7) / 24 * Math.PI * 2, away = radius + (rng.next() - 0.5) * 0.2, tall = 0.1 + rng.next() * 0.2, x = Math.sin(angle) * away, z = Math.cos(angle) * away;
+    candles.push(turned([[0, tall], [0.035, tall], [0.042, 0.03], [0.09, 0.012], [0.09, 0]], "#cbbf9f", x, 0.17, z));
+    wicks.push({ x, y: 0.15 + tall, z });
+  }
+  group.add(solid(joined(candles), wax));
+  const lights = createFlames(wicks, shared, { high: false, size: 0.26 });
+  group.add(lights);
+  return { group, flames: [lights], lamp: new THREE.Vector3(0, 1.6, -0.5), carved: radius - 0.5, pose(time, state, full, away, trial) { lights.visible = !trial?.lost; } };
+}
+
+/** A brazier on three legs. Pale stones mark how far its light will reach. */
+function createVigil({ shared, stone, iron, high, rng }) {
+  const group = new THREE.Group(), parts = [];
+  group.add(solid(joined([stepGeometry(0.78, 0.16, 0), ...circleOf(rng, 18, VIGIL.radius, [0.7, 0.14, 0.3])]), stone));
+  parts.push(turned([[0, 0.02], [0.2, 0], [0.42, 0.12], [0.52, 0.3], [0.56, 0.31], [0.55, 0.36], [0.47, 0.35], [0.36, 0.2], [0, 0.16]], "#4d4238", 0, 0.92, 0));
+  for (let i = 0; i < 3; i++) {
+    const angle = i / 3 * Math.PI * 2 + 0.5, x = Math.sin(angle), z = Math.cos(angle);
+    parts.push(rod([x * 0.52, 0.14, z * 0.52], [x * 0.3, 0.74, z * 0.3], 0.035, "#3a3432"), rod([x * 0.3, 0.74, z * 0.3], [x * 0.52, 1.24, z * 0.52], 0.03, "#3a3432"));
+  }
+  for (let i = 0; i < 18; i++) {
+    const angle = i * 2.4, away = 0.42 * Math.sqrt(i / 18);
+    parts.push(painted(place(new THREE.IcosahedronGeometry(0.09 + rng.next() * 0.04, 0), Math.sin(angle) * away, 1.17 + rng.next() * 0.04, Math.cos(angle) * away, i, i * 2, 0), i % 3 ? "#17130f" : "#3a2116"));
+  }
+  group.add(solid(joined(parts), iron));
+  const flames = createFlames([{ x: 0, y: 1.16, z: 0 }, { x: 0.14, y: 1.14, z: -0.12, scale: 0.7 }, { x: -0.16, y: 1.14, z: -0.06, scale: 0.75 }], shared, { high, size: 1.5, power: 0.6 });
+  group.add(flames);
+  return { group, flames: [flames], lamp: new THREE.Vector3(0, 2.4, -0.6), carved: VIGIL.radius, pose(time, state, full, away, trial) {
+    const burns = state === "active" ? Math.max(0.12, (trial?.flame ?? VIGIL.alone) / VIGIL.alone) : state === "used" && !trial?.lost ? 0.7 : 0;
+    flames.visible = burns > 0;
+    flames.scale.y = 0.35 + 0.65 * burns;
+  } };
+}
+
+/** A bell in a frame of old beams, hung low enough to be rung by hand. */
+function createBell({ stone, iron, wood }) {
+  const group = new THREE.Group(), swing = new THREE.Group(), beams = [];
+  group.add(solid(stepGeometry(1.2, 0.18, 0), stone));
+  for (const side of [-1, 1]) {
+    beams.push(box(0.2, 2.1, 0.2, "#4f3420", side * 0.86, 1.2, 0), box(0.2, 0.16, 1.2, "#5b3c26", side * 0.86, 0.26, 0));
+    for (const end of [-1, 1]) beams.push(rod([side * 0.86, 0.3, end * 0.52], [side * 0.86, 1.25, end * 0.06], 0.055, "#4a3120"));
+  }
+  beams.push(box(2.3, 0.22, 0.24, "#5b3c26", 0, 2.28, 0));
+  group.add(solid(joined(beams), wood));
+  swing.add(solid(joined([turned([[0, 0], [0.12, 0], [0.24, -0.08], [0.3, -0.3], [0.35, -0.62], [0.5, -0.86], [0.52, -0.94], [0.46, -0.93], [0.31, -0.66], [0.24, -0.3], [0, -0.12]], "#6f6a44"),
+    rod([0, 0.16, 0], [0, -0.04, 0], 0.06, "#3a3432"), rod([0, -0.1, 0], [0, -0.92, 0], 0.025, "#3a3432"), painted(place(new THREE.SphereGeometry(0.085, 10, 8), 0, -0.95, 0), "#3a3432")]), iron));
+  swing.position.y = 2.02;
+  group.add(swing);
+  let rung = -Infinity, before = null;
+  return { group, lamp: new THREE.Vector3(0, 1.9, -1.4), pose(time, state) {
+    // One that was rung before the zone was drawn hangs still.
+    if (state === "active" && before === "waiting") rung = time;
+    before = state ?? "waiting";
+    const since = time - rung;
+    swing.rotation.x = since < 9 ? 0.55 * Math.sin(since * 3.4) * Math.exp(-since * 0.4) : 0;
+  } };
+}
+
 /** The pack of someone who will not need it, under a shaft of light that shows it across a room. */
 export function createSpoils({ shared, iron, cloth, ring }) {
   const group = new THREE.Group(), glow = new THREE.Color("#f0a93c"), leather = "#5e3f28", dark = "#3b2719";
@@ -347,7 +420,7 @@ function createChallengers({ iron, rng }) {
   return { group, lamp: new THREE.Vector3(0, 1.3, 0), pose() {} };
 }
 
-const BUILD = { shrine: createShrine, ambush: createChest, champion: createChallengers, treasure: createChest, shop: createStall };
+const BUILD = { shrine: createShrine, ambush: createChest, champion: createChallengers, ring: createRingOfCandles, vigil: createVigil, bell: createBell, treasure: createChest, shop: createStall };
 
 /**
  * A place of a zone with something solid on it: an event, the treasure or the merchant. `update` gets the state from the
@@ -355,13 +428,13 @@ const BUILD = { shrine: createShrine, ambush: createChest, champion: createChall
  */
 export function createSite({ id, kind, cell }, seed, { shared, ...stuff }) {
   const color = LIGHT[kind], point = worldAt(cell), { seal, strength } = CARVED.includes(kind) ? createSeal(color, shared) : {};
-  const { group, lamp, flames = [], pose } = BUILD[kind]({ kind, shared, color, rng: createRng(`${seed}:${id}:site`), ...stuff });
+  const { group, lamp, flames = [], carved, pose } = BUILD[kind]({ kind, shared, color, rng: createRng(`${seed}:${id}:site`), ...stuff });
   if (seal) group.add(seal);
-  seal?.scale.divideScalar(group.scale.x);
+  seal?.scale.multiplyScalar((carved ?? GROOVE) / GROOVE / group.scale.x);
   group.position.set(point.x, 0, point.z);
-  Object.assign(group.userData, { color, lamp: lamp.add(group.position), flames, update(time, { state, full = false, away = Infinity }) {
+  Object.assign(group.userData, { color, lamp: lamp.add(group.position), flames, update(time, { state, full = false, away = Infinity, trial }) {
     if (seal) strength.value = state === "used" ? 0 : state === "active" ? 2.4 + 0.5 * Math.sin(time * 5) : 1;
-    pose(time, state, full, away);
+    pose(time, state, full, away, trial);
   } });
   return group;
 }

@@ -15,6 +15,7 @@ import { insideArea } from "../attacks.mjs";
 import { BOSSES, CLASSES } from "../data.mjs";
 import { createSession } from "../session.mjs";
 import { STEP } from "../sim/world.mjs";
+import { TERMS, VIGIL } from "../sim/trials.mjs";
 import { worldAt } from "../zone.mjs";
 import { weave } from "./builds.mjs";
 
@@ -52,7 +53,9 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   function choose() {
     const { zone, navigation, hero, floor } = world, seen = (point) => navigation.routeTo(point).length || (away(point, hero) < 3 ? 0 : Infinity);
     const foes = zone.enemies.filter(({ hp }) => hp > 0), offers = zone.offers.filter(({ closed, kind, choices }) => !closed && (kind !== "shop" || choices.some(({ taken, price }) => !taken && price <= hero.gold)));
-    const chests = (floor.events ?? []).filter(({ id, kind }) => kind === "ambush" && !zone.eventStates[id] && share() > BRAVE).map(({ cell }) => worldAt(cell));
+    const chests = (floor.events ?? []).filter(({ id, kind }) => (kind === "ambush" || TERMS[kind]) && !zone.eventStates[id] && share() > BRAVE).map(({ cell }) => worldAt(cell));
+    const vigil = (floor.events ?? []).find(({ id, kind }) => kind === "vigil" && zone.eventStates[id] === "active");
+    if (vigil && away(worldAt(vigil.cell), hero) > VIGIL.radius - 1) return { point: worldAt(vigil.cell) };
     const [near] = foes.map((point) => ({ point, foe: true, far: seen(point) })).concat([...offers, ...chests].map((point) => ({ point, far: seen(point) + 2 })))
       .filter(({ far }) => far < Infinity).sort((a, b) => a.far - b.far);
     return near ?? { point: worldAt(floor.arena.center) };

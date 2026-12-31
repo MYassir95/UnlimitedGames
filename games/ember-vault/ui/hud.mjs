@@ -4,7 +4,7 @@ import * as zones from "../zone.mjs";
 import { drawMinimap } from "../minimap.mjs";
 import { SLOTS } from "./contracts.mjs";
 import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
-import { createReadiness, guardianState, guardState, refusalWords, skillState } from "./hud-state.mjs";
+import { createReadiness, guardianState, guardState, refusalWords, skillState, trialState } from "./hud-state.mjs";
 import { icon } from "./icons.mjs";
 import { offerPrompt, SEALED } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
@@ -195,6 +195,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   /** The guardian of the floor, a champion that is awake, or whoever leads the pack. */
   function drawGuardian(world) {
     const { zone, events, statuses: effects } = world;
+    if (events.trial && !zone.arenaLocked) return drawTrial(events.trial);
     const boss = zone.arenaLocked && !zone.bossDefeated && zone.boss.hp > 0 ? zone.boss : events.champion ?? eliteNear(world);
     set.foeHidden(!boss);
     if (!boss) return;
@@ -207,6 +208,20 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     set.foeStagger(String(stagger));
     set.foeSecond(second && Boolean(boss.boss));
     set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second && boss.boss ? ", second phase" : ""}`);
+  }
+
+  /** A trial takes the place of its enemies' names: what must be done, and how far it is. */
+  function drawTrial(trial) {
+    const { name, trait, left } = trialState(trial);
+    set.foeHidden(false);
+    set.foeLesser(true);
+    if (title.firstChild) title.replaceChildren();
+    set.foeName(name);
+    set.foeTrait(trait);
+    set.foeFill(share(left));
+    set.foeStagger("0");
+    set.foeSecond(false);
+    set.foeLabel(`${name}: ${trait}`);
   }
 
   function say(text) {
@@ -241,7 +256,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     const [offerNear] = session.offers();
     near = offerNear ?? (session.sealed ? { ...session.sealed, sealed: true } : null) ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
     const last = session.state.floor === session.state.maxFloors;
-    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : near.sealed ? SEALED : offerPrompt(near);
+    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : near.sealed ? { ...SEALED, ...(near.title && { title: near.title, note: near.note }) } : offerPrompt(near);
     const seen = near ? `${name}|${note}` : "";
     if (seen === offerSeen) return;
     offerSeen = seen;

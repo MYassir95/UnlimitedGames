@@ -3,9 +3,9 @@ import { cell, planZone } from "./zone-plan.mjs";
 
 /** Two routes around the shaft meet on the last island, outside the dome's lock. */
 export function vault(options) {
-  const rng = createRng(`${options.seed}:pit`), axis = 25;
+  const rng = createRng(`${options.seed}:pit`), wide = options.layoutVersion > 3 ? 2 : 0, axis = 25 + wide;
   const start = cell(axis, 5), join = cell(axis, rng.int(30, 32)), arena = cell(axis, join.y + 13);
-  const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 51, start, arena);
+  const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 51 + 2 * wide, start, arena);
   zone.metadata.ways = [];
   const island = (point, r = 4) => {
     const cut = rng.int(2, Math.min(3, r - 1));
@@ -21,13 +21,14 @@ export function vault(options) {
   };
   island(start, 3);
   island(join);
-  const rewards = rng.shuffle(["treasure", "shop"]);
+  const rewards = rng.shuffle(["treasure", "shop"]), mids = [];
   for (const side of [-1, 1]) {
     const at = (out, y) => cell(axis + side * out, y);
-    const head = at(rng.int(11, 13), rng.int(5, 6)), mid = at(rng.int(9, 10), rng.int(17, 18));
-    const tail = at(rng.int(11, 13), join.y + rng.int(-1, 1)), spur = at(20, mid.y + rng.int(-2, 2));
+    const head = at(rng.int(11, 13) + wide, rng.int(5, 6)), mid = at(rng.int(9, 10) + wide, rng.int(17, 18));
+    const tail = at(rng.int(11, 13) + wide, join.y + rng.int(-1, 1)), spur = at(20 + wide, mid.y + rng.int(-2, 2));
     for (const point of [head, mid, tail]) island(point);
     island(spur, 3);
+    mids.push(mid);
     bridge(start, head, true);
     bridge(head, mid, false);
     bridge(mid, spur, true);
@@ -51,6 +52,15 @@ export function vault(options) {
       if (p !== tail) way.push(cell(p.x + turn * (1 - offset), p.y + 3));
     }
     zone.metadata.ways.push([...way, join, arena]);
+  }
+  if (wide) {
+    // An island hangs in the middle of the shaft, in sight from the first step. It joins both routes, so nobody has to
+    // go all the way back for what lies on the other.
+    const heart = cell(axis, 18);
+    island(heart);
+    bridge(start, heart, false);
+    for (const mid of mids) bridge(heart, mid, true);
+    reward("trial", heart);
   }
   bridge(join, arena, false);
   pack(join, "guard", rng.pick([-1, 1]), 0, true);
