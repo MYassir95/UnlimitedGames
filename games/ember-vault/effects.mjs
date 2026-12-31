@@ -506,9 +506,9 @@ function drawShield(batch, world, pose, brace, poseOf, alpha) {
   }
   for (const foe of world.enemies) {
     const state = foe.hp > 0 && world.enemyAttacks.get(foe.id);
-    if (!isOpen(state) || !state.counter) continue;
+    if (!isOpen(state) || !(state.counter || state.exposed)) continue;
     const at = poseOf(foe.id, alpha) ?? foe, left = Math.min(1, state.opened / stats.openTime);
-    arc(batch, at, 0.8 * actorSize(foe) + 0.5 * left, IVORY, { left, width: 0.16, opacity: 0.95 });
+    arc(batch, at, 0.8 * actorSize(foe) + 0.5 * left, IVORY, { left, width: state.counter ? 0.16 : 0.08, opacity: state.counter ? 0.95 : 0.7 });
   }
 }
 

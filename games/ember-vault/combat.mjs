@@ -1,4 +1,4 @@
-import { insideArea } from "./attacks.mjs";
+import { chainedAttack, insideArea } from "./attacks.mjs";
 import { floorField, insideArena, standsInTheWay } from "./zone.mjs";
 
 /** Seconds an enemy takes to climb out of the ground. It cannot act yet, but it can be struck. */
@@ -102,7 +102,7 @@ export function moveFar(actor, direction, distance, move, arenaBound) {
 }
 
 export function createEnemyAttack(cooldown = 0) {
-  return { cooldown, attack: null, area: null, windup: 0, recovery: 0, leap: 0, last: -1, animated: false, opened: 0, counter: false };
+  return { cooldown, attack: null, area: null, windup: 0, recovery: 0, leap: 0, last: -1, animated: false, opened: 0, counter: false, exposed: false, clean: false };
 }
 
 /** True from the start of a wind-up until the enemy may move again. */
@@ -123,6 +123,7 @@ function aimArea(state, enemy, target) {
 
 function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
   const { area } = state;
+  if (!keepFacing) state.clean = true;
   Object.assign(state, { attack, windup: attack.windup, recovery: 0, leap: 0, animated: false,
     area: { x: enemy.x, z: enemy.z, dx: area?.dx ?? 0, dz: area?.dz ?? 1, shape: attack.shape } });
   const x = target.x - enemy.x, z = target.z - enemy.z, distance = Math.hypot(x, z);
@@ -133,12 +134,12 @@ function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
 /**
  * Runs one enemy's attack. Returns "start" when a wind-up begins, "swing" when the blow itself starts,
  * "impact" at the instant the area is hit, and null otherwise. `state.leap` is then the distance still to cover.
- * An enemy opened by a timed block (sim/shield.mjs) only waits.
+ * An enemy standing open (sim/shield.mjs) only waits.
  */
 export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
   if (state.opened > 0) {
     state.opened = Math.max(0, state.opened - dt);
-    if (state.opened === 0) Object.assign(state, { counter: false, cooldown: rest });
+    if (state.opened === 0) Object.assign(state, { counter: false, exposed: false, cooldown: rest });
     return null;
   }
   state.cooldown = Math.max(0, state.cooldown - dt);
@@ -151,12 +152,13 @@ export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, can
     state.animated = true;
     const { leap } = state.attack;
     state.leap = leap === "target" ? Math.hypot(state.area.x - enemy.x, state.area.z - enemy.z) : leap ?? 0;
+    if (state.attack.crash) Object.assign(state, { fromX: enemy.x, fromZ: enemy.z });
     return "swing";
   }
   if (state.attack) {
     state.recovery -= dt;
     if (state.recovery > 0) return null;
-    const next = attacks.find(({ id }) => id === state.attack.chain);
+    const next = chainedAttack(state.attack, attacks, Math.hypot(target.x - enemy.x, target.z - enemy.z));
     if (next) { beginEnemyAttack(state, next, enemy, target, true); return "start"; }
     Object.assign(state, { attack: null, area: null, cooldown: rest });
     return null;

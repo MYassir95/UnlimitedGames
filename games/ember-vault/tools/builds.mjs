@@ -128,7 +128,8 @@ export function fight(build, floor, { answers = () => false, tap = 0, seconds = 
   const world = arena(build, floor, opening), { hero, zone: { boss } } = world;
   let blows = 0, warned = false, left = hero.hp;
   for (let i = 0; i < seconds / STEP && hero.hp > 0 && boss.hp > 0; i++) {
-    const attack = world.enemyAttacks.get(boss.id), due = attack?.windup > 0 && attack.windup < 0.16;
+    // The next blow to land, which may be an echo of the last.
+    const [attack] = [...world.enemyAttacks.values()].filter(({ windup }) => windup > 0).sort((a, b) => a.windup - b.windup), due = attack?.windup > 0 && attack.windup < 0.16;
     if (due && !warned) blows++;
     warned = due;
     left = hero.hp;

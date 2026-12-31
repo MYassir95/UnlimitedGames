@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEnemyAttack, DODGE, DODGE_CUE, canStandInZone, updateEnemyAttack } from "../combat.mjs";
-import { ENEMY_ATTACKS, SECOND_PHASE } from "../attacks.mjs";
+import { chainedAttack, ENEMY_ATTACKS, insideArea, SECOND_PHASE } from "../attacks.mjs";
 import { arena, plain } from "../tools/builds.mjs";
 import { windupState } from "../visuals.mjs";
 import { createEnemy } from "./enemies.mjs";
 import { play, record, room } from "./fixtures.mjs";
+import { EXPOSED } from "./shield.mjs";
 import { STEP } from "./world.mjs";
 
 const distances = { archer: 8, acolyte: 7, bulwark: 2, stalker: 6, bearer: 2.5 };
@@ -49,12 +50,95 @@ test("each guardian drops the unfinished blow at half health and starts its own 
     assert.ok(world.hero.hp < world.stats.health);
     for (const attack of SECOND_PHASE[boss.kind].attacks) {
       assert.ok(attack.windup > DODGE_CUE && attack.windup - attack.track > DODGE.invulnerable);
-      if (attack.chain) {
-        const next = SECOND_PHASE[boss.kind].attacks.find((a) => a.id === attack.chain);
+      for (const next of [0, Infinity].map((distance) => chainedAttack(attack, SECOND_PHASE[boss.kind].attacks, distance)).filter(Boolean)) {
         assert.ok(next.windup + attack.recovery > DODGE.cooldown);
       }
     }
   }
+});
+
+/** A guardian at (24, 24) or wherever `at` puts it, about to use the attack named. The hero is untouchable while `evading`. */
+function bout(floor, id, { hero, at, phase } = {}) {
+  const world = arena(plain("ranger"), floor), { boss } = world.zone;
+  if (phase) boss.phase = phase;
+  Object.assign(boss, at);
+  Object.assign(world.hero, { x: boss.x, z: boss.z + 3, ...hero });
+  const { attacks } = phase ? SECOND_PHASE[boss.kind] : ENEMY_ATTACKS[boss.kind], index = attacks.findIndex((attack) => attack.id === id);
+  boss.timer = 0;
+  world.enemyAttacks.set(boss.id, { ...createEnemyAttack(), last: index - 1 });
+  const events = record(world, "attack:start", "attack:strike", "enemy:open", "pinned");
+  const run = (seconds, evading = true) => {
+    for (let i = 0; i < seconds / STEP; i++) {
+      if (evading) Object.assign(world.dodge, { elapsed: 0, dx: 0, dz: 0 });
+      world.update(STEP, {});
+    }
+  };
+  return { world, boss, events, run, names: (event) => events.filter((entry) => entry.event === event).map(({ attack }) => attack), current: () => world.enemyAttacks.get(boss.id) };
+}
+
+test("a guardian whose blow touches nobody stands open to every class, and one that lands does not", () => {
+  for (const evading of [true, false]) {
+    const { world, boss, run, current } = bout(1, "slam");
+    run(1, evading);
+    assert.equal(Boolean(current().exposed), evading);
+    assert.equal(world.hero.hp === world.stats.health, evading);
+    if (!evading) continue;
+    assert.ok(!current().counter, "the heavy counter stays the shield's");
+    const before = boss.hp;
+    world.hit({ targetId: boss.id, attackerId: "hero", amount: 10 });
+    assert.ok(Math.abs(before - boss.hp - 10 * EXPOSED) < 1e-6);
+    run(1.7);
+    assert.ok(!current().exposed && !(current().opened > 0));
+  }
+  const first = bout(2, "cleave");
+  first.run(0.8, false);
+  first.run(0.8);
+  assert.ok(!first.current().exposed, "a chain has to be answered from its first blow");
+});
+
+test("a charge that ends at the wall leaves the Gatekeeper reeling, and one with room does not", () => {
+  const { x, z } = arena(plain("ranger"), 1).zone.boss;
+  for (const wall of [true, false]) {
+    const from = z + (wall ? 7 : -4), { run, current, events } = bout(1, "charge", { at: { x, z: from }, hero: { x, z: from + 4.3 } });
+    run(1.05);
+    assert.equal(events.some(({ event }) => event === "pinned"), wall);
+    assert.equal(current().opened > 2, wall);
+  }
+  const { run, names } = bout(1, "rush", { phase: 2, hero: { z: z + 5 } });
+  run(2);
+  assert.deepEqual(names("attack:start").slice(0, 2), ["rush", "return"]);
+});
+
+test("the Hollow King answers where the hero stands, and his last blow echoes once in the same place", () => {
+  for (const [away, answer] of [[2.5, "crush"], [4.5, "rebound"]]) {
+    const { world, boss, events, run, names, current } = bout(2, "reap", { phase: 2 });
+    Object.assign(world.hero, { x: boss.x, z: boss.z + away });
+    run(1.75);
+    assert.deepEqual(names("attack:strike"), ["reap", answer]);
+    assert.ok(current().exposed);
+    run(1);
+    assert.deepEqual(names("attack:strike"), ["reap", answer, answer]);
+    const [, blow, echo] = events.filter(({ event }) => event === "attack:strike");
+    assert.deepEqual([echo.area.x, echo.area.z], [blow.area.x, blow.area.z]);
+    assert.ok(current().opened > 0.8, "there is time left to strike after the echo");
+    run(1.5);
+    assert.equal(names("attack:strike").filter((name) => name === answer).length, 2);
+  }
+  const { world, boss, run, names } = bout(2, "descent", { phase: 2 });
+  run(2);
+  world.hit({ targetId: boss.id, attackerId: "hero", amount: 1e6 });
+  const struck = names("attack:strike").length;
+  run(1.5);
+  assert.equal(names("attack:strike").length, struck, "his echoes die with him");
+});
+
+test("near the Vault Heart one step to the side answers each beat of its second half", () => {
+  const { attacks } = SECOND_PHASE["vault-heart"], shape = (id) => attacks.find((attack) => attack.id === id).shape;
+  const at = (degrees, far) => ({ x: Math.sin(degrees * Math.PI / 180) * far, z: Math.cos(degrees * Math.PI / 180) * far });
+  const hits = (id, point) => insideArea({ x: 0, z: 0, dx: 0, dz: 1, shape: shape(id) }, point);
+  assert.ok(hits("fracture", at(0, 2.6)) && !hits("fracture", at(30, 2.6)));
+  assert.ok(hits("rupture", at(30, 2.6)) && !hits("rupture", at(0, 2.6)));
+  assert.ok(!hits("collapse", at(0, 2.6)) && hits("collapse", at(0, 4)));
 });
 
 function duel(kind, distance = distances[kind]) {

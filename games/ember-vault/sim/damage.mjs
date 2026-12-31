@@ -1,7 +1,7 @@
 import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
 import { FOCUS } from "./focus.mjs";
 import { enemyBlocks, leaveAttack } from "./enemies.mjs";
-import { shieldBlow, takeCounter } from "./shield.mjs";
+import { EXPOSED, isOpen, shieldBlow, takeCounter } from "./shield.mjs";
 
 /**
  * Every damage source, including shots and ground effects, goes through the same dodge and health rules.
@@ -32,8 +32,10 @@ export function hit(world, request) {
       if (met?.result) Object.assign(blow, { blocked: met.result, amount: met.amount });
       blow.amount = world.bonuses.taken(blow);
     } else if (attackerId === "hero") {
-      if (request.basic && takeCounter(world.enemyAttacks.get(targetId))) blow.counter = true;
+      const stance = world.enemyAttacks.get(targetId);
+      if (request.basic && takeCounter(stance)) blow.counter = true;
       blow.amount = world.bonuses.dealt(blow, target);
+      if (isOpen(stance) && stance.exposed) blow.amount *= EXPOSED;
       // Trading blows with a guardian gives up the opening, without slowing the controls.
       if (target.boss && world.bonuses.shaken) blow.amount *= 0.4;
     }
@@ -75,6 +77,9 @@ export function connectDamage(world) {
       }
       leaveAttack(world, actors.get(targetId));
       if (actors.get(targetId)?.boss) {
+        // Its echoes fall silent with it.
+        enemyAttacks.delete(`loose:${targetId}`);
+        world.fuses = world.fuses.filter(({ enemy }) => enemy.id !== targetId);
         zone.bossDefeated = true;
         zone.arenaLocked = false;
       }
