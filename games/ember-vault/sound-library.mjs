@@ -51,7 +51,8 @@ export const CUES = Object.freeze({
   fall: { clips: 2, gain: 0.45, voices: 3, vary: 0.08, rank: "little" },
   step: { clips: 6, gain: 0.22, voices: 3, vary: 0.07, rank: "little" },
   gold: { clips: 3, gain: 0.2, voices: 2, vary: 0.05, rank: "little" },
-  bossdeath: { gain: 1, voices: 1 },
+  bossdeath: { gain: 1, voices: 1, quiet: 3.5 },
+  dread: { gain: 0.85, voices: 1, dry: true },
   seal: { gain: 0.9, voices: 1 },
   portal: { gain: 0.7, voices: 1 },
   unseal: { gain: 0.85, voices: 1, duck: 1.6 },
@@ -149,6 +150,7 @@ export const FOE_SOUNDS = Object.freeze({
 const ambience = { gain: 1.1 };
 const music = { gain: 1.35, channel: "music", fadeIn: 4, fadeOut: 1.5 };
 const fight = { gain: 0.75, channel: "music", fadeIn: 0.9, fadeOut: 6 };
+const turned = { gain: 0.5, channel: "music", fadeIn: 1, fadeOut: 3 };
 const guardian = { gain: 0.52, channel: "music", fadeIn: 0.8, fadeOut: 4 };
 
 /** Loops hold extra sound on both sides of the loop points, so MP3 padding never reaches the seam. */
@@ -168,6 +170,10 @@ export const LOOPS = Object.freeze({
   "guardian-gate": { length: 72, ...guardian },
   "guardian-court": { length: 96, ...guardian },
   "guardian-vault": { length: 5443201 / 44100, ...guardian },
+  // Drums for his second half. Each fits his music a whole number of times and plays in step with it.
+  "turned-gate": { length: 12, follows: "guardian-gate", ...turned },
+  "turned-court": { length: 12, follows: "guardian-court", ...turned },
+  "turned-vault": { length: 5443201 / 44100 / 9, follows: "guardian-vault", ...turned },
 });
 
 /** The floors in order. Each has its own beds, trap, distant sounds and echo: a ravine, a stone hall and a pit. */
@@ -180,7 +186,7 @@ export const PLACES = Object.freeze([
 /** The files of one cue. */
 export const clipsOf = (cue) => CUES[cue].clips ? Array.from({ length: CUES[cue].clips }, (_, index) => `${cue}-${index + 1}`) : [cue];
 /** What is only heard in one place, in the order it is needed there. */
-export const filesOf = ({ name, trap }) => [`ambience-${name}`, `${trap}-warn`, trap, `music-${name}`, `fight-${name}`, `guardian-${name}`, ...clipsOf(`far-${name}`)];
+export const filesOf = ({ name, trap }) => [`ambience-${name}`, `${trap}-warn`, trap, `music-${name}`, `fight-${name}`, `guardian-${name}`, `turned-${name}`, ...clipsOf(`far-${name}`)];
 
 const everything = [...Object.keys(CUES).flatMap(clipsOf), ...Object.keys(LOOPS)];
 const local = new Set(PLACES.flatMap(filesOf));

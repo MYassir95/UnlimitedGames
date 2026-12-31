@@ -339,6 +339,49 @@ test("music changes when the arena seals and when the guardian dies", async (t) 
   assert.equal(cues().filter((cue) => cue === "seal").length, 1);
 });
 
+test("a guardian is met in silence, and his music comes in on his first blow", async (t) => {
+  const { bus, start, frame, looping, cues, played } = setup(t);
+  await start();
+  frame();
+  frame({ boss: true, scene: "guardian" });
+  assert.deepEqual(looping().filter((name) => name.startsWith("guardian")), []);
+  assert.equal(cues().filter((cue) => cue === "dread").length, 1);
+  bus.emit("vault:attack:strike", { attackerId: "boss", boss: true });
+  assert.ok(looping().includes("guardian-gate"), "not a frame late");
+  frame({ boss: true, scene: "guardian" });
+  frame({ boss: true });
+  assert.equal(played.filter(({ buffer }) => buffer.name === "guardian-gate").length, 1);
+});
+
+test("skipping the meeting starts the music and cuts the rise short", async (t) => {
+  const { start, frame, looping, played } = setup(t);
+  await start();
+  frame();
+  frame({ boss: true, scene: "guardian" });
+  frame({ boss: true });
+  assert.ok(looping().includes("guardian-gate"));
+  assert.equal(played.find(({ buffer }) => buffer.name === "dread").playing, false);
+});
+
+test("a guardian's second half adds drums in step with his music, and his death a silence", async (t) => {
+  const { bus, start, frame, looping, played, advance } = setup(t), boss = { id: "boss", boss: true, x: 0, z: 3 };
+  await start();
+  frame();
+  frame({ boss: true, foes: [{ ...boss, phase: 1 }] });
+  advance(31.5);
+  frame({ boss: true, foes: [{ ...boss, phase: 1 }] });
+  assert.ok(!looping().includes("turned-gate"));
+  frame({ boss: true, foes: [{ ...boss, phase: 2 }] });
+  const { offset } = played.find(({ buffer }) => buffer.name === "turned-gate");
+  assert.ok(Math.abs(offset - 0.1 - 7.5) < 0.05, `${offset}`);
+  bus.emit("vault:enemy:death", { id: "boss", x: 0, z: 3 });
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate"]);
+  advance(4);
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
+});
+
 test("menus quieten the loops, and stingers hold the music back", async (t) => {
   const { audio, start, frame, played, looping, advance } = setup(t);
   await start();

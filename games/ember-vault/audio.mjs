@@ -82,6 +82,8 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
   let refusedAt = -Infinity;
   let inView = null;
   let heat = 0;
+  /** A guardian is being shown: silence under the camera, and his music waits for the blow with which he greets. */
+  let greeting = false;
   let farAt = FAR.first;
   let requested = false;
   let settled = null;
@@ -219,9 +221,15 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (!voice.handle) return false;
     voices.push(voice);
     lastPlayed.set(cue, time);
-    if (settings.quiet) quietUntil = time + settings.quiet;
+    if (settings.quiet) quietUntil = Math.max(quietUntil, time + settings.quiet);
     if (settings.duck) duckUntil = Math.max(duckUntil, time + settings.duck);
     return true;
+  }
+
+  /** The guardian's music comes in at once, on his first blow. */
+  function meet() {
+    greeting = false;
+    setBed(`guardian-${place.name}`, 1, { fadeIn: 0.12 });
   }
 
   const signals = createFightSignals(play);
@@ -263,6 +271,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId), warns: true });
     }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
+      if (boss && greeting) meet();
       const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite), own = FOE_SOUNDS[attack];
       if (boss) play("slam", { at });
       else if (own) { if (own.strike) playOwn(own.strike, at, attackerId); }
@@ -354,18 +363,24 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       offset: LOOP_START, ...options, gain: gain * options.gain });
   }
 
-  /** Plays exactly these loops, each at its level. Whatever else is playing fades out. */
-  function setBeds(wanted) {
+  /** Plays exactly these loops, each at its level. Whatever else is playing fades out, within `fadeOut` seconds if given. */
+  function setBeds(wanted, { fadeOut = Infinity } = {}) {
     for (const name of [...beds.keys()]) if (!(name in wanted)) setBed(name, 0);
-    for (const name in wanted) setBed(name, wanted[name]);
+    for (const name in wanted) setBed(name, wanted[name], LOOPS[name].channel === "music" ? { fadeOut: Math.min(fadeOut, LOOPS[name].fadeOut) } : {});
   }
 
-  function setBed(name, amount) {
-    const settings = LOOPS[name];
+  /** The second drum of a guardian's fight starts in step with his music, whenever that began. */
+  function inStep(name) {
+    const { length, follows } = LOOPS[name], lead = follows && beds.get(follows);
+    return lead ? LOOP_START + Math.max(0, system.getTime() - lead.voice.startedAt) % length : LOOP_START;
+  }
+
+  function setBed(name, amount, fades = {}) {
+    const settings = { ...LOOPS[name], ...fades };
     const bed = beds.get(name);
     if (!bed) {
       if (amount <= 0) return;
-      const voice = startLoop(name, { gain: amount, fadeIn: settings.fadeIn ?? 1.5 });
+      const voice = startLoop(name, { gain: amount, offset: inStep(name), fadeIn: settings.fadeIn ?? 1.5 });
       if (voice) beds.set(name, { voice, amount });
     } else if (amount <= 0) {
       bed.voice.stop(settings.fadeOut ?? 1);
@@ -477,27 +492,37 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       falling.clear();
       traps.clear();
       sealed = null;
+      greeting = false;
       foot = null;
     },
     /**
      * Call once per drawn frame, including while paused or during hit-stop. `foes` are the enemies close enough to
      * fight and `health` is the hero's share of it. `world` holds the rules of the fight, and `seen` tells whether a
-     * point is in the picture.
+     * point is in the picture. `scene` is the name of the staged moment on the screen, if any.
      */
-    frame({ x, z, yaw, boss = false, paused = false, foes = [], health = 1, world = null, seen = null }) {
+    frame({ x, z, yaw, boss = false, paused = false, foes = [], health = 1, world = null, seen = null, scene = null }) {
       inView = seen;
       listener = { x, z, right: cameraGroundBasis(yaw).right };
-      if (sealed === false && boss) play("seal");
+      if (sealed === false && boss) {
+        play("seal");
+        greeting = scene === "guardian";
+        if (greeting) play("dread");
+      } else if (greeting && scene !== "guardian") {
+        // Cut short by the player, or his blow never came.
+        voices.find(({ cue }) => cue === "dread")?.handle.stop(0.15);
+        meet();
+      }
       sealed = boss;
       const scale = paused ? MENU_LEVEL : 1;
       const time = system.getTime(), music = time < quietUntil ? 0 : time < duckUntil ? scale * DUCKED : scale;
       if (!paused) updateHeat(time, foes, boss);
-      const { name } = place;
+      const { name } = place, second = foes.some((foe) => foe.boss && foe.phase === 2), silent = greeting || time < quietUntil;
+      const guardian = boss && !greeting ? music : 0;
       comeBack(time);
       setBeds({ [`ambience-${name}`]: scale, [`music-${name}`]: boss ? 0 : music,
-        [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: boss ? music : 0,
+        [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: guardian * (second ? 1.15 : 1), [`turned-${name}`]: second ? guardian : 0,
         // In steps, so the browser is not handed a new level with every point of health.
-        heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 });
+        heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 }, silent ? { fadeOut: 0.9 } : {});
       updateTorches(scale);
       if (!paused) {
         if (world) signals.update(world, { time, health, fighting: foes.length > 0 });

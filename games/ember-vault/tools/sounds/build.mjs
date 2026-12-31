@@ -104,7 +104,7 @@ const primed = () => layers(0.26, [0, low(gear("belt-buckle-02", 0.95, 0.09), 42
 /** Not enough Focus: a breath that finds nothing. */
 const drained = () => room(layers(0.5,
   [0, tone(247, 104, 0.42, 0.13, 0.11, 0.012), 0.8], [0, tone(370, 156, 0.4, 0.09, 0.11, 0.012), 0.3],
-  [0, reversed(breath(0.36, 91, 400, 1700)), 0.5]), { wet: 0.18, tail: 0.25 });
+  [0, reversed(breath(0.36, 91, 900, 3600)), 0.95]), { wet: 0.18, tail: 0.25 });
 /** Health is low: the breath goes out of the hero over two heavy heartbeats. */
 const faint = () => room(layers(1.15,
   [0, boom(56, 0.1, 0.5), 1], [0.02, low(metal("wood_hit_09", 0.5, 0.3), 700), 0.5],
@@ -119,6 +119,40 @@ const dread = () => {
     [0, rising(tone(110, 41, length, 9, 1.1, 0.05), 1.2), 0.9],
     [0, rising(high(reversed(own("guardbreak", 0.4, 1.5 * 0.4)), 200), 2), 0.4],
     [0, rising(low(reversed(metal("metal_sheet_02", 0.4, 0.6)), 1500), 1.6), 0.5]), 0.05, 0.05);
+};
+
+// --- The guardian's second half: drums over his music, each in step with it ---
+
+/** Three rounds are made and the second is kept, so it runs on smoothly from its end to its start. */
+function round(length, wet, strokes) {
+  const thrice = [0, 1, 2].flatMap((turn) => strokes.map(([at, signal, gain]) => [at + turn * length, signal, gain])), lead = samples(0.1);
+  const made = room(layers(length * 3 + 0.8, ...thrice), { wet, tail: 0.5, size: 0.8 }), start = samples(length);
+  return made.slice(start - lead, start + samples(length) + lead);
+}
+const drum = (frequency, rate) => layers(0.7, [0, boom(frequency, 0.13, 0.65), 1], [0, low(metal("wood_slam_02", rate, 0.4), 1600), 0.7]);
+/** The gate: a march. Three uneven strokes to the bar, iron between them, and a roll into every fourth. */
+const turnedGate = () => {
+  const beat = 0.75, big = drum(58, 0.5), small = drum(82, 0.7), iron = low(rpg("chain_02", 0.7, 0.3), 3500);
+  return round(12, 0.25, [0, 1, 2, 3].flatMap((bar) => {
+    const at = (eighth) => bar * 3 + eighth * beat / 2;
+    return [[at(0), big, 1], [at(3), small, 0.55], [at(6), big, 0.8], [at(2), iron, 0.12], [at(5), iron, 0.16], ...bar === 3 ? [6.5, 7, 7.33, 7.67].map((eighth, i) => [at(eighth), small, 0.3 + 0.12 * i]) : []];
+  }));
+};
+/** The court: a slow, heavy tread with a blade drawn over stone behind it. */
+const turnedCourt = () => {
+  const beat = 0.75, start = 1.003, step = drum(50, 0.42), answer = drum(74, 0.62), blade = low(metal("metal_slam_01", 0.45, 0.6), 2600);
+  return round(12, 0.4, Array.from({ length: 8 }, (_, i) => i).flatMap((i) => {
+    const at = start + i * 2 * beat;
+    return [[at, step, i % 2 ? 0.8 : 1], [at + beat, answer, 0.35], [at + beat * 1.5, answer, 0.5], ...i % 4 === 3 ? [[at + beat, blade, 0.3]] : []];
+  }));
+};
+/** The vault: a heart that beats without a bar, swelling and sinking. */
+const turnedVault = () => {
+  const length = 5443201 / 44100 / 9, pulse = length / 40, beat = drum(46, 0.38), after = drum(62, 0.5);
+  return round(length, 0.35, Array.from({ length: 20 }, (_, i) => i).flatMap((i) => {
+    const swell = 0.75 + 0.25 * Math.sin(2 * Math.PI * (i - 3) / 10), at = 0.144 + i * 2 * pulse;
+    return [[at, beat, swell], [at + pulse, after, swell * 0.5]];
+  }));
 };
 
 // --- Menus ---
@@ -137,6 +171,7 @@ const SOUNDS = Object.fromEntries([
   ...each("pin", [1, 2], -11, 64, pin), ...each("pinwall", [1, 2], -10, 64, pinWall), ...each("pinned", [1, 2], -15, 48, pinned),
   ...each("rift", [2, 3], -13, 48, rift), ...each("riftburst", [2, 3], -10, 56, riftBurst), ...each("fan", [2, 3], -12, 64, fan),
   ["dodgenow", [-15, 64, dodgeNow]], ["flank", [-13, 48, flank]], ["primed", [-17, 48, primed]], ["drained", [-16, 48, drained]], ["faint", [-12, 48, faint]],
+  ["turned-gate", [-13, 40, turnedGate]], ["turned-court", [-13, 40, turnedCourt]], ["turned-vault", [-13, 40, turnedVault]],
   ["dread", [-11, 48, dread]], ["buy", [-16, 64, buy]], ...each("spend", [1, 2], -15, 56, spend),
 ]);
 
