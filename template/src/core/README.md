@@ -2,7 +2,7 @@
 
 The core owns browser plumbing and stable primitives, not game rules or presentation. `main.js` composes it with role modules.
 
-- `createGameLoop({ update, render, fixedStep })` runs fixed updates in seconds, caps catch-up work, then renders with an interpolation factor. Call `start()`/`stop()`.
+- `createGameLoop({ update, render, fixedStep })` runs fixed updates in seconds, caps catch-up work, then renders with an interpolation factor. Call `start()`/`stop()`. An exception in either function costs that step or picture, not the loop; each different error is reported once as an uncaught error, or to `onError` if you pass one.
 - `createSceneManager()` registers scene objects (`enter`, `update`, `render`, `exit`) and changes the active scene by name. The original `change()` behavior remains and replaces the full stack; `push(name, context, { pauseBelow = true, transition })`, `pop(context, { transition })`, and `replace(name, context, options)` add overlay stacks. Transition can be a duration in seconds or `{ duration, onProgress }`; progress is reported from 0 to 1.
 - `createInput(canvas, { bus, getSize, bindings, screenToWorld, getGamepads })` preserves `isDown(key)`, `wasPressed(key)`, and the logical-coordinate `pointer.x` / `pointer.y` / `deltaX` / `deltaY` API. It also exposes timestamped `events`, `isActionDown(action)`, `wasActionPressed(action)`, `setBindings(bindings)`, `bind(action, binding)`, `getBindings()`, gamepad buttons and axes, and screen/world pointer coordinates; call `endFrame()` and `dispose()`.
 - `createAssetLoader()` loads and caches images, JSON, and audio bytes; failures reject.

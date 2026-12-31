@@ -50,6 +50,42 @@ test("game loop advances in fixed steps and cancels its scheduled frame", () => 
   assert.equal(loop.running, false);
 });
 
+test("game loop outlives an exception, reports it once and stops when told to during an update", () => {
+  const frames = new Map(), errors = [], broken = new Error("broken update");
+  let ids = 0, time = 0, updates = 0, renders = 0, act = () => {};
+  const loop = createGameLoop({
+    update: () => { updates += 1; act(); },
+    render: () => { renders += 1; },
+    fixedStep: 0.01,
+    requestFrame(next) { frames.set(ids += 1, next); return ids; },
+    cancelFrame: (id) => frames.delete(id),
+    onError: (error) => errors.push(error),
+  });
+  const next = (elapsed) => {
+    assert.equal(frames.size, 1, "exactly one frame is waiting");
+    const [[id, frame]] = frames;
+    frames.delete(id);
+    frame(time += elapsed);
+  };
+
+  loop.start();
+  next(0);
+  act = () => { throw broken; };
+  for (let i = 0; i < 3; i += 1) next(30);
+  assert.deepEqual([updates, renders], [3, 4], "a failed step is dropped, not tried again, and the picture goes on");
+  assert.deepEqual(errors, [broken]);
+  act = () => {};
+  next(10);
+  assert.equal(updates, 4, "no steps were saved up while it failed");
+
+  act = () => { loop.stop(); loop.start(); };
+  next(10);
+  act = () => loop.stop();
+  next(0);
+  next(30);
+  assert.deepEqual([updates, renders, frames.size], [6, 7, 0]);
+});
+
 test("scene manager exits the old scene before entering the next", () => {
   const calls = [];
   const scenes = createSceneManager();
