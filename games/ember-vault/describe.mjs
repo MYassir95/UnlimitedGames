@@ -226,7 +226,12 @@ export function describe(entry, { build } = {}) {
   const unlocks = ITEMS.filter((item) => item.unlock === `meta:${entry.id}`).map((item) => item.name);
   if (entry.region) return { name: entry.name, kind: entry.kind ?? "passive", lines: linesFor({ ...webEntry([entry]), unlocks }), synergies: [],
     ...(Object.keys(entry.effects).some((key) => Object.hasOwn(GUARD, key)) && { classId: "warden" }) };
-  if (OATHS.includes(entry)) return { name: entry.name, kind: "oath", icon: entry.family, lines: linesFor(entry.boon), price: linesFor(entry.price), synergies: [] };
+  if (OATHS.includes(entry)) {
+    const lines = entry.id === "oath:ember"
+      ? [`${signed(entry.boon.effects.rewardMultiplier, percent)} embers from this floor onward. Swear before the guardian falls.`]
+      : linesFor(entry.boon);
+    return { name: entry.name, kind: "oath", icon: entry.family, lines, price: linesFor(entry.price), synergies: [] };
+  }
   const kind = entry.rarity ? "item" : RELICS.includes(entry) ? "relic" : entry.kind ?? "passive";
   return { name: entry.name, kind, ...(entry.rarity && { rarity: entry.rarity }), ...(entry.family && { icon: entry.family }),
     lines: linesFor({ ...entry, unlocks }), synergies: synergiesFor(entry, build) };
@@ -249,7 +254,7 @@ export const TERMS = {
 };
 
 const DEED = {
-  evades: ({ count }) => `Dodge through ${count} attacks in one run.`,
+  evades: ({ count }) => `Avoid ${count} attacks with dodges or timed blocks in one run.`,
   purse: ({ count }) => `Carry ${count} gold at once.`,
   untouched: () => "Defeat a guardian without being struck in its arena.",
   falls: ({ count }) => `Fall in ${count} runs.`,

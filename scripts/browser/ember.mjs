@@ -51,6 +51,20 @@ export async function tree(page) {
   await page.button(close);
 }
 
+async function checkReturn(page) {
+  const before = await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    return window.vaultTest.snapshot().time;
+  });
+  await page.button(resume);
+  if (await page.evaluate(() => window.vaultTest.snapshot().time) !== before) throw new Error('Fight advanced while paused');
+  await page.click(resume);
+  await page.wait('simulation after cached return', () => page.evaluate((time) => window.vaultTest.snapshot().time > time, before));
+}
+
 async function menus(page, high) {
   await page.press('Escape');
   await page.button(resume);
@@ -140,6 +154,7 @@ export async function smokeVault(page, url) {
     await startRun(page, hook, { classId, seed: 'smoke', floor: 1 });
     report('moving, attacking and dodging');
     const run = await exercise(page, hook, classId);
+    if (hook && !index) await checkReturn(page);
     report('menu and passive tree');
     await menus(page, index === classes.length - 1);
     if (index === classes.length - 1) await page.canvas();

@@ -73,6 +73,8 @@ const HELD = ["root", "slow"];
 export function suitsBuild(item, { classId, entries = [] }) {
   if (item.classes && !item.classes.includes(classId)) return false;
   if (needsSkills(item) && !hasSkills(classId)) return false;
+  if (entries.some((entry) => entry.noHeal) && item.triggers?.length && item.triggers.every((trigger) => trigger.do === "heal")
+    && !item.bonuses && !item.effects && !item.lastStand && !item.variant) return false;
   if (!item.needs) return true;
   const kinds = entries.flatMap(({ triggers = [] }) => triggers.flatMap(({ status, statuses = [] }) => [status, ...statuses]))
     .filter(Boolean).map(({ kind }) => kind);

@@ -299,10 +299,11 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   function drawMap() {
     const { data, floor, aim, time } = session.world, { player, zone } = data;
     const phases = zones.hazardPhase && floor.hazards?.map((hazard) => zones.hazardPhase(hazard, time).phase).join();
-    const seen = `${player.x.toFixed(2)} ${player.z.toFixed(2)} ${aim.x.toFixed(2)} ${aim.z.toFixed(2)} ${camera.yaw.toFixed(3)} ${zone.explored.length} ${zone.bossDefeated} ${phases} ${zone.eventStates ? JSON.stringify(zone.eventStates) : ""}`;
+    const leader = session.world.events.bellLeader;
+    const seen = `${leader?.x.toFixed(1)} ${leader?.z.toFixed(1)} ${player.x.toFixed(2)} ${player.z.toFixed(2)} ${aim.x.toFixed(2)} ${aim.z.toFixed(2)} ${camera.yaw.toFixed(3)} ${zone.explored.length} ${zone.bossDefeated} ${phases} ${zone.eventStates ? JSON.stringify(zone.eventStates) : ""}`;
     if (seen === mapSeen) return;
     mapSeen = seen;
-    drawMinimap(map, { floor, yaw: camera.yaw, explored: zone.explored, bossDefeated: zone.bossDefeated, player, aim, hazardTime: time, eventStates: zone.eventStates });
+    drawMinimap(map, { floor, leader, yaw: camera.yaw, explored: zone.explored, bossDefeated: zone.bossDefeated, player, aim, hazardTime: time, eventStates: zone.eventStates });
   }
 
   function refresh() {

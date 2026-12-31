@@ -339,7 +339,7 @@ function createVigil({ shared, stone, iron, high, rng }) {
   return { group, flames: [flames], lamp: new THREE.Vector3(0, 2.4, -0.6), carved: VIGIL.radius, pose(time, state, full, away, trial) {
     const burns = state === "active" ? Math.max(0.12, (trial?.flame ?? VIGIL.alone) / VIGIL.alone) : state === "used" && !trial?.lost ? 0.7 : 0;
     flames.visible = burns > 0;
-    flames.scale.y = 0.35 + 0.65 * burns;
+    flames.userData.setStrength(0.35 + 0.65 * burns);
   } };
 }
 

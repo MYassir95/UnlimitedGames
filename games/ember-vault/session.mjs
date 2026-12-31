@@ -28,7 +28,7 @@ const REWARDS = {
   vigil: { title: "The vigil's gift", rarer: 2, sure: "rare", text: "The light held. Take what it kept." },
   bell: { title: "The bell's due", rarer: 2, sure: "rare", text: "It answered the bell, and left its due." },
 };
-const BEGINS = { champion: "It wakes.", ambush: "The seal breaks. They are coming.", ring: "Let nothing touch you.", vigil: "Stay in the light.", bell: "Something further on has heard it." };
+const BEGINS = { champion: "It wakes.", ambush: "The seal breaks. They are coming.", ring: "Let nothing touch you.", vigil: "Stay in the light.", bell: "Follow the green marker. Defeat the bell’s champion." };
 const LOST = { ring: "The ring is broken. It pays nothing now.", vigil: "The light is out. It pays nothing now." };
 /** Gold for a reward when nothing is left to find. */
 const CONSOLATION = 40;
@@ -118,7 +118,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       player.gold += gold;
       player.points += points;
       if (!item) continue;
-      const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId }));
+      const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId, entries }));
       const found = pickItem(fitting, createRng(`${seed}:outfit${player.items.length || ""}`));
       if (found) player.items.push(found.id);
     }
@@ -277,7 +277,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   const earnings = (abandoned = false) => runEmbers({ floor: state.floor, guardians: state.floor - (world.zone.bossDefeated ? 0 : 1),
-    multiplier: world.stats.rewardMultiplier, abandoned });
+    multiplier: world.stats.rewardMultiplier, abandoned, beforeOath: world.data.beforeOath });
   /** Whether anything the player chose makes enemies stronger, faster or better led. */
   const isHarder = (stats) => stats.elites > 0 || [false, true].some((guardian) => Object.values(enemyPower(stats, guardian)).some((power) => power > 1));
 
@@ -309,7 +309,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const distance = ({ x, z }) => Math.hypot(hero.x - x, hero.z - z);
     return zone.offers.filter((offer) => !offer.closed && distance(offer) < REACH).sort((a, b) => distance(a) - distance(b))
       .map(({ id, kind, title = OFFER_TITLES[kind], choices }) => ({ id, kind, title, mode: OATHS.some((oath) => oath.id === choices[0]?.id) ? "swear" : kind === "shop" ? "buy" : "pick",
-        choices: choices.map((choice) => ({ ...choice, entry: [...ITEMS, ...OATHS].find((entry) => entry.id === choice.id), affordable: hero.gold >= choice.price })) }));
+        choices: choices.filter((choice) => !zone.bossDefeated || choice.id !== "oath:ember")
+          .map((choice) => ({ ...choice, entry: [...ITEMS, ...OATHS].find((entry) => entry.id === choice.id), affordable: hero.gold >= choice.price })) }))
+      .filter((offer) => offer.choices.length);
   }
 
   function takeOffer(offerId, choiceId) {
@@ -333,6 +335,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const { hero } = world;
     hero.oaths = [...hero.oaths ?? [], id];
     hero.points += boon.grant?.points ?? 0;
+    // Older runs without this record keep the payout they were promised.
+    if (boon.effects?.rewardMultiplier) world.data.beforeOath = { floors: state.floor - 1, bonus: boon.effects.rewardMultiplier };
   }
 
   /** Breaks the seal of the chest in reach. Its guards come at once. */

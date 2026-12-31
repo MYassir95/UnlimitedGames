@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CLASSES, ITEMS, LEGACY_META_TREE, META_TREE, RELICS, RUN_TREE } from "./data.mjs";
-import { ECONOMY, RARITIES } from "./loot-data.mjs";
+import { ECONOMY, OATHS, RARITIES } from "./loot-data.mjs";
 import { needsSkills, runTreeFor, suitsBuild } from "./rules.mjs";
 import { CONDITIONS, STATES } from "./sim/bonuses.mjs";
 import { priceOf } from "./sim/offers.mjs";
@@ -102,4 +102,13 @@ test("a floor's gold buys one or two of the shop's three items, not all of them"
     assert.ok(earned >= price("uncommon"), `floor ${floor} affords one uncommon item`);
     assert.ok(earned < price("common") + price("uncommon") + price("rare"), `floor ${floor} never affords a mixed shop`);
   }
+});
+
+test("Cold Hearth excludes healing-only gear and oaths, but leaves mixed rewards available", () => {
+  const context = { classId: "warden", entries: [{ noHeal: true }] };
+  for (const reward of [ITEMS.find(({ id }) => id === "leech"), OATHS.find(({ id }) => id === "oath:hunger").boon]) {
+    assert.equal(suitsBuild(reward, { classId: "warden" }), true);
+    assert.equal(suitsBuild(reward, context), false);
+  }
+  assert.equal(suitsBuild(ITEMS.find(({ id }) => id === "bloodstone"), context), true);
 });

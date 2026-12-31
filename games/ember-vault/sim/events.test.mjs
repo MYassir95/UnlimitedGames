@@ -312,6 +312,7 @@ test("a vigil never runs out of enemies, and none of its waves share a name", ()
 test("a tolled bell gives the next pack a leader, and the reward lies where it falls", () => {
   const { session, event, stateOf, prize } = accepted("bell", { floor: floorOf.bell }), { world } = session, [leader, ...more] = guards(session, event);
   assert.equal(more.length, 0);
+  assert.equal(world.events.bellLeader, leader);
   assert.ok(leader.elite && leader.affix && !world.hazards.under(leader));
   assert.ok(world.zone.enemies.some(({ id, x, z }) => id.startsWith("pack-") && Math.hypot(x - leader.x, z - leader.z) < 9));
   assert.ok(world.zone.enemies.every((enemy) => enemy === leader || Math.hypot(enemy.x - leader.x, enemy.z - leader.z) > 1.8));
@@ -322,6 +323,7 @@ test("a tolled bell gives the next pack a leader, and the reward lies where it f
   slay(session, leader);
   step(session);
   assert.equal(stateOf(), "used");
+  assert.equal(world.events.bellLeader, null);
   assert.ok(Math.hypot(prize().x - x, prize().z - z) < 1);
   assert.equal(world.zone.offers.filter(({ kind }) => kind === "elite").length, 0);
 });

@@ -59,7 +59,7 @@ export function createReadiness() {
 
 /** What a trial still asks. The bar shows how much of it is left. */
 export function trialState({ kind, share, seconds, failing, flame, left, wave, of }) {
-  if (kind === "vigil") return { name: "The last vigil", trait: failing ? "Back into the light" : `Hold the light: ${seconds}`, left: failing ? flame : 1 - share };
+  if (kind === "vigil") return { name: "The last vigil", trait: `${failing ? "Return to light" : "Hold"} · ${seconds}s left · Flame ${Math.ceil(flame * 100)}%`, left: 1 - share };
   return { name: "The unbroken ring", trait: `Wave ${wave} of ${of}. One blow ends it`, left: Math.min(1, left / 5) };
 }
 

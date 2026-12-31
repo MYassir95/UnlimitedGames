@@ -119,6 +119,12 @@ export function createEvents(world) {
       const event = events.find((entry) => !states[entry.id] && away(entry) < entry.radius && (entry.kind === "ambush" || trials.terms(entry)));
       return event ? { ...event, ...trials.terms(event) } : null;
     },
+    /** Follow the marked enemy even after saving and returning to the floor. */
+    get bellLeader() {
+      const bell = events.find(({ kind, id }) => kind === "bell" && states[id] === "active");
+      const leader = bell && world.actors.get(bell.id + "-leader");
+      return leader?.hp > 0 ? leader : null;
+    },
     /** The trial that is going on and what the hero needs to know of it, or null. */
     get trial() {
       for (const event of events) {

@@ -147,7 +147,7 @@ function drawSites(ctx, floor, found, at, scale, hazardTime, eventStates) {
   ctx.restore();
 }
 
-export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player, aim, hazardTime = 0, eventStates }) {
+export function drawMinimap(canvas, { floor, leader, yaw, explored, bossDefeated, player, aim, hazardTime = 0, eventStates }) {
   const width = canvas.clientWidth || 190, height = canvas.clientHeight || 170, density = Math.min(2, globalThis.devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
     canvas.width = Math.round(width * density);
@@ -202,6 +202,22 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
   const [x, y] = at(player.x / TILE_SIZE, player.z / TILE_SIZE);
   ctx.save();
   ctx.translate(x, y);
+  // Point toward a distant leader without revealing unexplored rooms.
+  if (leader) {
+    const [tx, ty] = at(leader.x / TILE_SIZE, leader.z / TILE_SIZE);
+    ctx.save();
+    ctx.rotate(Math.atan2(ty - y, tx - x));
+    ctx.translate(Math.min(16, Math.max(10, Math.hypot(tx - x, ty - y))), 0);
+    ctx.beginPath();
+    ctx.moveTo(4, 0); ctx.lineTo(-3, 4); ctx.lineTo(-1, 0); ctx.lineTo(-3, -4);
+    ctx.closePath();
+    ctx.fillStyle = "#98ffac";
+    ctx.strokeStyle = "#0b090a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.rotate(Math.atan2(b * aim.x + d * aim.z, a * aim.x + c * aim.z));
   ctx.beginPath();
   ctx.moveTo(6.5, 0); ctx.lineTo(-4.5, 4.3); ctx.lineTo(-2.4, 0); ctx.lineTo(-4.5, -4.3);

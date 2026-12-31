@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEventBus } from "../../../template/src/core/event-bus.js";
+import { openEnemy, takeCounter } from "../sim/shield.mjs";
 import { createSession } from "../session.mjs";
 import { BREAK, createLessonPlan, createObserver, LEARNT, LEAST, LESSONS } from "./lesson-plan.mjs";
 
@@ -77,6 +78,29 @@ test("a shield is explained to whoever has one, and an open enemy before anythin
   assert.equal(setUp(all("behind")).run(1, { bypassed: "behind" }), "behind");
 });
 
+test("a timed block immediately replaces its lesson and a missed counter can return during the break", () => {
+  const { run, seen } = setUp({ dodge: true });
+  const fight = { fighting: true, warden: true, timed: 0, counters: 0 };
+  assert.equal(run(0.5, fight), "block");
+  const opening = { ...fight, timed: 1, open: true };
+  assert.equal(run(STEP, opening), "counter");
+  assert.equal(seen.block, true);
+  assert.equal(run(STEP, { ...opening, open: false }), null);
+  assert.equal(seen.counter, undefined);
+  assert.equal(run(STEP, opening), "counter");
+  assert.equal(run(STEP, { ...opening, counters: 1 }), null);
+  assert.equal(seen.counter, true);
+  assert.equal(run(STEP, opening), null);
+});
+
+test("interrupting a dodge lesson for a counter leaves the dodge lesson available", () => {
+  const { run, seen } = setUp();
+  assert.equal(run(1, { fighting: true }), "dodge");
+  assert.equal(run(STEP, { fighting: true, open: true }), "counter");
+  assert.equal(seen.dodge, undefined);
+  assert.equal(run(BREAK + 0.1, { fighting: true }), "dodge");
+});
+
 test("points wait for quiet", () => {
   const { run } = setUp(all("points"));
   assert.equal(run(5, { points: 1, fighting: true }), null);
@@ -100,6 +124,22 @@ test("each floor's trap is explained when it first glows nearby", () => {
   assert.equal(run(1, { trap: "vent" }), "vent");
 });
 
+test("only a living enemy with an unspent shield counter prompts a basic attack", () => {
+  const bus = createEventBus(), session = createSession({ bus }), observe = createObserver(bus);
+  session.start({ classId: "warden", seed: "lessons" });
+  const { world } = session, enemy = world.enemies.find(({ boss }) => !boss);
+  const state = { recovery: 0 };
+  world.enemyAttacks.set(enemy.id, state);
+  openEnemy(state, 1.5);
+  bus.emit("vault:enemy:open", { id: enemy.id });
+  assert.equal(observe(world).open, true);
+  takeCounter(state);
+  assert.equal(observe(world).open, false);
+  openEnemy(state, 1.5);
+  enemy.hp = 0;
+  assert.equal(observe(world).open, false);
+});
+
 test("the facts come from the run itself", () => {
   const bus = createEventBus(), session = createSession({ bus }), observe = createObserver(bus);
   session.start({ classId: "warden", seed: "lessons" });
@@ -117,6 +157,8 @@ test("the facts come from the run itself", () => {
   Object.assign(hero, { x: enemy.x + 1, z: enemy.z });
   assert.equal(observe(world).fighting, true);
   assert.equal(facts0.warden, true);
+  bus.emit("vault:evaded", { blocked: true });
+  assert.equal(observe(world).evades, 0, "blocking does not teach rolling");
   bus.emit("vault:evaded", {});
   bus.emit("vault:shield:bypass", { reason: "round" });
   bus.emit("vault:skill:land", { slot: "skill2" });

@@ -15,7 +15,7 @@ const WORDS = {
   },
   dodge: () => [el("b", {}, "The ground shows where a blow will land."), "Press ", prompt("dodge"), " as it falls to roll through unhurt and gain Focus."],
   block: () => [el("b", {}, "Your shield stops blows marked by a line or a wedge."), "Hold ", prompt("block"), " toward them. Raise it just as the blow falls and the enemy stands open."],
-  counter: () => [el("b", {}, "It stands open. Strike now!"), "The first blow on an open enemy does three times the damage."],
+  counter: ({ stats }) => [el("b", {}, "Counter now!"), `Your first basic attack deals ${Number(stats.counterDamage.toFixed(2))}× damage.`],
   overreach: () => [el("b", {}, "It hit nothing and stands open. Strike now!"), "Until it recovers, everything you do to it counts 40% more."],
   round: () => [el("b", {}, "That blow went under your shield."), "Round marks strike out of the ground. Dodge those with ", prompt("dodge"), "."],
   behind: () => [el("b", {}, "That blow came from behind your shield."), "It covers only the side you face, as the arc at your feet shows."],
@@ -78,7 +78,10 @@ export function createLessons({ session }) {
     /** Off tells nothing more. On again starts over, for whoever wants to hear it all once more. */
     set(on) {
       preferences.hints = on;
-      if (on) preferences.lessons = {};
+      if (on) {
+        preferences.lessons = {};
+        bus.emit("vault:lessons:reset");
+      }
       clear();
     },
   };
