@@ -93,7 +93,10 @@ export function createPreparation({ session, presentation, through, showTitle, s
     const root = openScreen("home", { label: "Prepare the descent", back: showTitle, focus, class: "prep-screen" },
       el("header", { class: "bar" },
         button("Title", showTitle, { class: "quiet" }, prompt("back"), "Title"),
-        el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`)),
+        el("div", { class: "prep-embers" },
+          el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`),
+          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
+            toSpend ? el("span", { class: "count" }, toSpend) : null))),
       el("div", { class: "prep-who" },
         el("p", { class: "aside" }, `${session.maxFloors} floors lie open`),
         el("h2", { class: "metal" }, hero.name),
@@ -106,8 +109,6 @@ export function createPreparation({ session, presentation, through, showTitle, s
         loadout(hero),
         picker(hero),
         el("div", { class: "prep-go" },
-          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
-            toSpend ? el("span", { class: "count" }, toSpend) : null),
           button("Begin the descent", () => through(() => { before = {}; session.start(); }, { floor: 1 }), { class: "primary slab gilt" }))));
     root.addEventListener("browse", (event) => {
       // Left and right on the heroes change hero, as in any group of radio buttons.

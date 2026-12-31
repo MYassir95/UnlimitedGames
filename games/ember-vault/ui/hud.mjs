@@ -74,8 +74,8 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
     el("div", { class: "hud-left" }, ascent, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
     whisper, offer,
-    el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
-    el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
+    el("div", { class: "rail" }, el("div", { class: "vital" }, standing.root, health.root), el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
+    el("div", { class: "hud-right" }, treeButton, menuButton));
 
   const set = {
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),

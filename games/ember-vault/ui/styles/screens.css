@@ -52,6 +52,7 @@
 /* Preparation: the hero stands in the scene, so the middle stays clear. */
 .prep-screen { --edge: max(1.6rem, calc((100vw - 104rem) / 2)); --words: calc(var(--edge) + 21.5rem); background: linear-gradient(to right, var(--falloff)), linear-gradient(to left, var(--falloff)), linear-gradient(to top, #070707f2, #070707b3 9rem, #0707074d 12rem, #0707071a 14.5rem, transparent 17rem); }
 .prep-screen > .bar { padding: 0 var(--edge); left: 0; }
+.prep-embers { display: flex; align-items: center; gap: 1.4rem; }
 .prep-who { position: absolute; left: var(--edge); top: 5rem; width: 21.5rem; }
 .prep-who h2 { font-family: var(--display); font-size: 4.1rem; line-height: 1.1; margin: 0 0 .1rem; }
 .creed { font-family: var(--display); font-size: 1.3rem; line-height: 1.35; margin-bottom: .55rem; color: #ffb473; text-shadow: 0 1px 3px #000; }
@@ -66,7 +67,7 @@
 .gauge.trough { --thick: .5rem; margin: .15rem 3px .2rem; }
 .gauge.trough i { background: linear-gradient(to bottom, #f9e4b8, #c79a56 55%, #8a6330); transform: scaleX(var(--share)); transform-origin: left; transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
 .gauge.trough::after { background: linear-gradient(to bottom, #ffffff40, transparent 45%), repeating-linear-gradient(to right, transparent 0 calc(10% - 2px), #0a0807 calc(10% - 2px) 10%); }
-.prep-skills { position: absolute; right: var(--edge); top: 5rem; width: 20.5rem; display: grid; gap: 1.35rem; padding-top: 1.3rem; }
+.prep-skills { position: absolute; right: var(--edge); top: 5rem; width: 20.5rem; max-height: calc(100vh - 11.5rem); display: grid; gap: 1.2rem; padding: .6rem .3rem .3rem; overflow: auto; scrollbar-width: thin; }
 .skill-line { display: grid; grid-template-columns: auto 1fr; gap: 1rem; }
 .skill-line h3 { display: flex; align-items: center; justify-content: space-between; font-family: var(--display); font-size: 1.25rem; margin-bottom: .25rem; }
 .skill-line p { line-height: 1.45; color: #d8cfbe; }
