@@ -1,6 +1,6 @@
 import { aimDirection } from "../aim.mjs";
 import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
-import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, updateEnemyAttack } from "../combat.mjs";
+import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, RISE, updateEnemyAttack } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
 import { exposeEnemy, isOpen } from "./shield.mjs";
@@ -18,7 +18,10 @@ const STRENGTH = {
 /** Metres a charge must fall short of its length to count as running into something. */
 const CRASH = 1.2;
 
-export const AFFIXES = ["swift", "warded", "burning", "leeching"];
+export const AFFIXES = ["swift", "warded", "burning", "leeching", "gravebound"];
+
+/** A gravebound leader calls back whoever falls this near to it, once each, with this share of its health. */
+export const GRAVEBOUND = { radius: 7, health: 0.4, after: 0.7 };
 const CHAMPION_AFFIX = ["swift", "warded", "leeching"];
 
 const ELITES = ["Gate Sergeant", "Court Knight", "Vault Keeper"];
@@ -65,6 +68,16 @@ export function enemyBlocks(world, enemy, { direction, statuses, status, overTim
   world.hitStop.impact();
   world.bus.emit("vault:enemy:block", { id: enemy.id, ward, x: enemy.x + x * 0.55, z: enemy.z + z * 0.55, dx: x, dz: z });
   return true;
+}
+
+/** Ordinary enemies climb out again while their leader stands: strike it first, or fight them away from it. */
+export function callBack(world, fallen) {
+  if (fallen.boss || fallen.elite || fallen.returned || fallen.kind === "bearer") return;
+  const near = (enemy) => Math.hypot(enemy.x - fallen.x, enemy.z - fallen.z) < GRAVEBOUND.radius;
+  if (!world.enemies.some((enemy) => enemy.affix === "gravebound" && enemy.hp > 0 && !enemy.asleep && near(enemy))) return;
+  const { id, kind, x, z, damage, speed, event, wave } = fallen, hp = fallen.maxHp * GRAVEBOUND.health;
+  world.join({ id: `${id}-again`, kind, x, z, hp, maxHp: hp, damage, speed, xp: 0, elite: false, returned: true,
+    rise: RISE + GRAVEBOUND.after, timer: 0.5, ...(event && { event, wave }) });
 }
 
 /** A loose arrow or a lit basket keeps its warning even if the owner falls. */

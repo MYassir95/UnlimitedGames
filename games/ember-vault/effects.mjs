@@ -147,6 +147,10 @@ const AFFIXES = {
     wisp: { ...motes, count: 1, speed: [0.1, 0.4], spread: 1.2, life: [0.6, 1.1], size: [0.045, 0.012], gravity: 1.2, lift: 0.2, jitter: 0.3, color: "#ff5570", cool: "#5a0a1a", opacity: 1 },
     haze: { ...dust, count: 1, speed: [0.1, 0.3], spread: 1.2, size: [0.24, 0.6], life: [0.5, 0.9], lift: 0.2, jitter: 0.24, color: "#3a0d16", opacity: 0.42 },
   }),
+  gravebound: styled({
+    earth: { ...dust, count: 1, speed: [0.1, 0.4], spread: 1.4, size: [0.2, 0.7], life: [0.7, 1.3], lift: 0.5, jitter: 0.4, color: "#4a4b3c", opacity: 0.4 },
+    mote: { ...motes, count: 1, speed: [0.05, 0.3], spread: 1.2, life: [0.7, 1.3], size: [0.036, 0.01], gravity: -0.6, lift: 0.4, jitter: 0.4, color: "#b9cda4", cool: "#43553a", opacity: 0.9 },
+  }),
   warded: styled({
     mote: { ...motes, count: 1, speed: [0.05, 0.3], spread: 1.4, life: [0.6, 1.2], size: [0.036, 0.01], lift: 0.8, jitter: 0.42, color: "#d2efff", cool: "#2f6f9a", opacity: 1 },
   }),

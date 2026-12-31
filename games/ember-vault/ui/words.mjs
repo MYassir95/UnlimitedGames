@@ -40,6 +40,7 @@ export const AFFIX_WORDS = {
   warded: "Its ward stops the first blow of each attack",
   burning: "Sets fire to the ground where you stood",
   leeching: "Heals from the wounds it deals",
+  gravebound: "Raises whoever falls near it, once",
 };
 
 export const KIND_WORDS = { notable: "Notable", keystone: "Keystone", hardship: "Hardship", skill: "Skill variant", passive: "Passive" };

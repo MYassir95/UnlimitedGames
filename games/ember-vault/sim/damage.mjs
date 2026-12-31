@@ -1,6 +1,6 @@
 import { isAttacking, isInvulnerable, knockback } from "../combat.mjs";
 import { FOCUS } from "./focus.mjs";
-import { enemyBlocks, leaveAttack } from "./enemies.mjs";
+import { callBack, enemyBlocks, leaveAttack } from "./enemies.mjs";
 import { EXPOSED, isOpen, shieldBlow, takeCounter } from "./shield.mjs";
 
 /**
@@ -76,6 +76,7 @@ export function connectDamage(world) {
         return;
       }
       leaveAttack(world, actors.get(targetId));
+      callBack(world, actors.get(targetId));
       if (actors.get(targetId)?.boss) {
         // Its echoes fall silent with it.
         enemyAttacks.delete(`loose:${targetId}`);
