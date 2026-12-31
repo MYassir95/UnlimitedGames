@@ -155,6 +155,36 @@ const turnedVault = () => {
   }));
 };
 
+// --- What the fights add ---
+
+/** The Gatekeeper's charge ends at a wall: iron and stone at once, then he staggers and fights for breath. */
+const reel = () => room(layers(1.7,
+  [0, metal("metal_slam_01", 0.55, 0.6), 0.9],
+  [0, boom(58, 0.14, 0.8), 1],
+  [0, decay(band(noise(0.4, 111), 400, 3600), 0.05), 0.5],
+  [0.05, rpg("stones_02", 0.6, 0.7), 0.4],
+  [0.42, low(take("80-cc0-creature-sfx", "grunt_03", 0.5, 0.5), 2200), 0.6],
+  [0.62, boom(66, 0.07, 0.4), 0.55], [0.62, rpg("chain_02", 0.7, 0.4), 0.35],
+  [1.02, boom(60, 0.07, 0.4), 0.4], [1.04, rpg("chain_01", 0.65, 0.4), 0.25]), { wet: 0.22, tail: 0.5 });
+/** The King's blow comes back. A toll says so at once, then the blow runs backwards into its repeat, 0.75 s later. */
+const echo = () => {
+  const length = 0.75, swell = reversed(own("slam-1", 0.8, 0.55 * 0.8));
+  return fade(layers(length,
+    [0, bell(311, 0.7, 0.2, 0.002), 0.9], [0, iron(622, 0.4, 0.09), 0.4], [0.17, bell(233, 0.55, 0.2, 0.002), 0.8],
+    [length - swell.length / RATE, swell, 0.55]), 0.001, 0.02);
+};
+/** The fallen gets up: its last breath drawn back in, earth and iron moving under it. */
+const regrave = (i) => room(layers(1.15,
+  [0, reversed(low(take("80-cc0-creature-sfx", i === 1 ? "monster_02" : "monster_05", 0.62, 0.45), 2400)), 0.75],
+  [0, tone(62 + 6 * i, 104 + 8 * i, 1, 0.5, 0.4, 0.1), 0.5],
+  [0.12, low(rpg(`stones_0${2 + i}`, 0.6, 0.5), 3000), 0.55],
+  [0.5, rpg(`stones_0${i}`, 0.7, 0.4), 0.4], [0.66, rpg(`chain_0${1 + i}`, 0.75, 0.35), 0.3]), { wet: 0.24, tail: 0.4 });
+/** Focus comes back: `drained` turned upwards, in a third of the time. */
+const refund = (i) => layers(0.24,
+  [0, tone(233 + 14 * i, 415 + 25 * i, 0.22, 0.09, 0.05, 0.008), 0.7],
+  [0, tone(349 + 21 * i, 622 + 37 * i, 0.2, 0.06, 0.05, 0.008), 0.25],
+  [0, breath(0.12, 121 + i, 1200, 4200), 0.35]);
+
 // --- Menus ---
 
 /** Coins counted out onto the counter. */
@@ -172,6 +202,7 @@ const SOUNDS = Object.fromEntries([
   ...each("rift", [2, 3], -13, 48, rift), ...each("riftburst", [2, 3], -10, 56, riftBurst), ...each("fan", [2, 3], -12, 64, fan),
   ["dodgenow", [-15, 64, dodgeNow]], ["flank", [-13, 48, flank]], ["primed", [-17, 48, primed]], ["drained", [-16, 48, drained]], ["faint", [-12, 48, faint]],
   ["turned-gate", [-13, 40, turnedGate]], ["turned-court", [-13, 40, turnedCourt]], ["turned-vault", [-13, 40, turnedVault]],
+  ["reel", [-9, 56, reel]], ["echo", [-11, 56, echo]], ...each("regrave", [1, 2], -12, 48, regrave), ...each("refund", [1, 2], -18, 48, refund),
   ["dread", [-11, 48, dread]], ["buy", [-16, 64, buy]], ...each("spend", [1, 2], -15, 56, spend),
 ]);
 

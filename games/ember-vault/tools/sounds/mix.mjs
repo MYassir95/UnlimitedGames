@@ -45,7 +45,7 @@ function recorder() {
   return { played, clock, Context };
 }
 
-/** Everyone fights on without falling, and the pack is refilled, so the noise never lets up. */
+/** Everyone fights on without falling, a guardian through both his patterns, and the pack is refilled, so the noise never lets up. */
 async function record({ classId, floor, pack }) {
   const world = arena(plain(classId), floor), { hero, zone, bus } = world, { played, clock, Context } = recorder(), rng = createRng("mix");
   const target = new EventTarget(), full = hero.hp;
@@ -77,7 +77,7 @@ async function record({ classId, floor, pack }) {
     world.update(STEP, { cursor: foe, attack: true, dodge: due, skill: ["ultimate", "skill2", "skill1", "secondary"].find((slot) => world.skills.canCast(slot)), holdGround: near, walkTo: near || !foe ? null : { x: foe.x, z: foe.z } });
     hero.hp = Math.max(hero.hp, full * 0.6);
     hero.focus = Math.max(hero.focus, 40);
-    if (!pack) zone.boss.hp = Math.max(zone.boss.hp, zone.boss.maxHp * 0.6);
+    if (!pack) zone.boss.hp = Math.max(zone.boss.hp, zone.boss.maxHp * (world.time < SECONDS / 2 ? 0.6 : 0.3));
     walked += Math.hypot(hero.x - from.x, hero.z - from.z);
     steps = Math.floor(walked / 0.9);
     clock.time = world.time;
@@ -130,7 +130,7 @@ function measure({ played, asked }) {
       const mine = band(all, from, to), rest = bands[i].slice(start, start + span).map((value, at) => value - mine[at]);
       return db(rms(mine, 0, span)) - db(rms(rest, 0, span));
     }));
-    const cue = /^(dodgenow|flank)$/.test(name) ? name : "windup";
+    const cue = /^(dodgenow|flank|echo)$/.test(name) ? name : "windup";
     kinds.set(cue, [...kinds.get(cue) ?? [], over]);
   }
   const blocks = Array.from({ length: SECONDS * 20 }, (_, i) => Math.max(...total.slice(i * RATE / 20, (i + 1) * RATE / 20).map(Math.abs)));
