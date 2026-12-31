@@ -13,6 +13,8 @@ export const CUES = Object.freeze({
   item: { gain: 0.6, voices: 1, dry: true },
   learn: { gain: 0.6, voices: 1, vary: 0.02, dry: true },
   ready: { gain: 0.45, voices: 1, dry: true },
+  buy: { gain: 0.55, voices: 1, vary: 0.02, dry: true },
+  spend: { clips: 2, gain: 0.55, voices: 2, vary: 0.02, dry: true },
   refuse: { gain: 0.35, voices: 1, dry: true },
   dodgenow: { gain: 0.62, voices: 2, signal: true, dry: true },
   flank: { gain: 0.7, voices: 2, vary: 0.03, signal: true, dry: true },
