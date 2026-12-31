@@ -1,18 +1,22 @@
 /**
  * Plays whole descents without a screen, to see how hard they are for players of different skill.
  *
- *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened]
+ *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened] [--items]
  *
  * The player clears each floor, takes a random offer and a random passive, and reads a warned blow in time as often as
  * `care` says. It never plans ahead, holds its attack four fifths of the time and forgets its skills now and then, so
  * its results are for comparing one change with another, not a forecast.
+ *
+ * With `--items` it also says how often each item is offered, and how much further a run comes with it than one that was
+ * offered it and took something else. The choice is a throw of the dice, so nothing but the item tells the two apart.
+ * Every item can be found then, whatever would have to be unlocked first.
  */
 import { availableParallelism } from "node:os";
 import { pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createRng } from "../../../template/src/procgen/index.js";
 import { insideArea } from "../attacks.mjs";
-import { BOSSES, CLASSES } from "../data.mjs";
+import { BOSSES, CLASSES, ITEMS } from "../data.mjs";
 import { createSession } from "../session.mjs";
 import { STEP } from "../sim/world.mjs";
 import { worldAt } from "../zone.mjs";
@@ -27,10 +31,11 @@ const ATTENTIVE = { riposte: 20, punish: 40, riposteHeal: 5, health: 1, damage: 
 const SLOTS = ["ultimate", "skill2", "skill1", "secondary"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function playRun({ classId, seed, care, veteran = false, softened = false }) {
-  const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map();
+export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false }) {
+  const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map(), seen = new Map();
   session.meta.unlock("floor:3");
   if (veteran) for (const id of weave(ATTENTIVE)) session.meta.unlock(`meta:${id}`);
+  if (everything) for (const { unlock } of ITEMS) if (unlock) session.meta.unlock(unlock);
   session.soften(softened);
   let last = null;
   bus.on("vault:zone:entered", () => floors.push({ lost: {}, seconds: 0 }));
@@ -62,6 +67,11 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
     if (open.length) buy(rng.pick(open));
     const [offer] = session.offers();
     const wanted = offer?.choices.filter(({ taken, affordable }) => !taken && affordable);
+    if (offer) {
+      const id = `${session.state.floor} ${offer.id}`, was = seen.get(id);
+      seen.set(id, { kind: offer.kind, floor: session.state.floor, gold: was?.gold ?? session.world.hero.gold, choices: offer.choices.map((choice) => choice.id),
+        price: was?.price ?? Math.min(...offer.choices.map(({ price }) => price)), owned: was?.owned ?? [...session.world.hero.items] });
+    }
     if (wanted?.length) session.takeOffer(offer.id, rng.pick(wanted).id);
     else if (session.sealed && share() > BRAVE) session.breakSeal(session.sealed.id ?? session.sealed);
   }
@@ -92,7 +102,7 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   }
   const { state } = session, end = session.world;
   const result = { classId, care, won: state?.status === "victory" || (!session.active && end.hero.hp > 0), stuck: session.active, floor: floors.length, by: end.hero.hp > 0 ? null : last,
-    guardian: end.zone.arenaLocked, level: end.hero.level, items: end.hero.items.length, left: share(), floors };
+    guardian: end.zone.arenaLocked, level: end.hero.level, items: [...end.hero.items], gold: end.hero.gold, offers: [...seen.values()], left: share(), floors };
   session.dispose();
   return result;
 }
@@ -114,10 +124,31 @@ function report(results, care) {
   }
 }
 
+/** How far a run came, from 0 to 3 floors, with the last one won counting as cleared. */
+const reached = (run) => run.won ? run.floors.length : run.floors.length - 1 + (run.guardian ? 0.5 : 0);
+
+function reportItems(results) {
+  const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+  for (const { id: classId } of CLASSES) {
+    const runs = results.filter((run) => run.classId === classId), offers = runs.flatMap((run) => run.offers.filter(({ choices: [id] }) => ITEMS.some((item) => item.id === id))), bought = runs.flatMap((run) => run.offers.filter(({ kind }) => kind === "shop"));
+    console.log(`\n${classId}: ${(offers.length / runs.length).toFixed(1)} offers a run, ${mean(runs.map(({ items }) => items.length)).toFixed(1)} items, level ${mean(runs.map(({ level }) => level)).toFixed(1)}, ${mean(runs.map(({ gold }) => gold)).toFixed(0)} gold left. `
+      + `At the merchant: ${[1, 2, 3].map((floor) => { const there = bought.filter((offer) => offer.floor === floor); return there.length ? `${mean(there.map(({ gold }) => gold)).toFixed(0)} gold` : "-"; }).join(", ")}`);
+    const kin = (offer) => new Set(offer.choices.map((id) => ITEMS.find((item) => item.id === id).family)).size;
+    const fits = (offer) => offer.choices.some((id) => offer.owned.some((other) => ITEMS.find((item) => item.id === id).family === ITEMS.find((item) => item.id === other).family));
+    console.log(`  offers of one item ${mean(offers.map(({ choices }) => Number(choices.length < 2))).toFixed(2)}, with two of a family ${mean(offers.map((offer) => Number(kin(offer) < offer.choices.length))).toFixed(2)}, `
+      + `with something for a family begun ${mean(offers.filter(({ owned }) => owned.length).map((offer) => Number(fits(offer)))).toFixed(2)}`);
+    const rows = ITEMS.map(({ id }) => {
+      const had = runs.filter((run) => run.offers.some(({ choices }) => choices.includes(id))), took = had.filter(({ items }) => items.includes(id)), left = had.filter(({ items }) => !items.includes(id));
+      return { id, share: had.length / runs.length, took: took.length, gain: took.length && left.length ? mean(took.map(reached)) - mean(left.map(reached)) : NaN };
+    }).filter(({ share }) => share).sort((a, b) => b.gain - a.gain);
+    console.log(`  ${rows.map(({ id, share, took, gain }) => `${id} ${gain > 0 ? "+" : ""}${gain.toFixed(2)} (${took}, in ${Math.round(share * 100)}%)`).join("\n  ")}`);
+  }
+}
+
 if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [count = 30] = process.argv.slice(2).filter((word) => !word.startsWith("--")).map(Number);
-  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened");
-  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened })))), results = [];
+  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened"), everything = process.argv.includes("--items");
+  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened, everything })))), results = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: "play" }), give = () => jobs.length ? worker.postMessage(jobs.shift()) : resolve(worker.terminate());
     worker.on("message", (result) => { results.push(result); give(); });
@@ -125,4 +156,5 @@ if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process
     give();
   })));
   for (const care of cares) report(results, care);
+  if (process.argv.includes("--items")) reportItems(results);
 } else if (workerData === "play") parentPort.on("message", (job) => parentPort.postMessage(playRun(job)));
