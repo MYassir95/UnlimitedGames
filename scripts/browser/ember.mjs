@@ -169,6 +169,8 @@ async function checkExpedition(page, url, classId) {
     await page.press('KeyG');
     return false;
   });
+  // The outcome appears before the portal transition accepts a new descent.
+  await page.wait('final portal to reopen', () => page.evaluate(() => !document.querySelector('.cinema-veil.shut')));
   await page.click(/next descent/i);
   if (disabled(await page.button(expedition))) throw new Error('Campaign victory did not unlock Expedition');
   await page.click(expedition);
@@ -209,7 +211,8 @@ export async function smokeVault(page, url) {
       throw new Error(`Wrong ${classId} position after reload`);
     }
     await page.canvas();
-    if (index === classes.length - 1) {
+    // Exercise the extra floor loads on Low. The last class still checks High through reload.
+    if (!index) {
       report('abandoning the run');
       await abandon(page);
       if (hook) {

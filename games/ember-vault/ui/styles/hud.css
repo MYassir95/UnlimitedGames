@@ -22,7 +22,7 @@
 .bar-health .fill, .guardian .fill { background: linear-gradient(to bottom, #e2563c, #b02a1f 45%, #6d1410); }
 /* What a blow took stays visible for a moment, then follows. */
 .trough .lost { background: #f0ddb8; transition: transform .35s ease-in .3s; }
-.bar-focus .lost, body.low-effects .lost { display: none; }
+.bar-focus .lost, body.low-effects .trough .lost { display: none; }
 .bar-health .marks { position: absolute; inset: 0; background: repeating-linear-gradient(to left, transparent 0 calc(25% - 2px), #0009 calc(25% - 2px) 25%); }
 body[data-low] .bar-health .trough { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ff7a5c, 0 0 0 4px #000, 0 0 1.1rem #e2563c99; }
 body[data-low] .bar-health b { color: #ff9d86; }
