@@ -62,7 +62,8 @@ export const ITEMS = [
   { id: "quiver", name: "Split Shafts", rarity: "common", family: "splinter", classes: ["arcanist", "ranger"],
     triggers: [{ on: "hit", every: 4, do: "shards", like: "shot", count: 2, share: 0.5, range: 5 }] },
   { id: "hook", name: "Butcher's Hook", rarity: "common", family: "splinter", classes: ["warden"],
-    triggers: [{ on: "kill", do: "area", kind: "shockwave", radius: 2.6, share: 0.6 }] },
+    triggers: [{ on: "kill", do: "area", kind: "shockwave", radius: 2.6, share: 0.6 }],
+    synergies: [{ with: "bell", triggers: [{ on: "kill", do: "status", status: slow(2), radius: 2.6 }] }] },
   { id: "rosary", name: "Glass Rosary", rarity: "rare", family: "splinter",
     triggers: [{ on: "dodge", cooldown: 1.6, do: "shards", around: true, count: 6, share: 0.35, range: 4.5 }],
     synergies: [{ with: "mirror", triggers: [{ on: "evade", do: "shards", around: true, count: 6, share: 0.35, range: 4.5 }] }] },
@@ -121,7 +122,8 @@ export const ITEMS = [
     triggers: [{ on: "kill", do: "gold", amount: 1 }], bonuses: [{ when: "gold", per: 10, damage: 0.02, most: 0.1 }],
     synergies: [{ with: "aegis", triggers: [{ on: "kill", do: "gold", amount: 2 }] }] },
   { id: "bowl", name: "Beggar's Bowl", rarity: "common", family: "gold", unlock: "meta:tollhouse",
-    triggers: [{ on: "evade", cooldown: 1, do: "gold", amount: 2, perZone: 15 }] },
+    triggers: [{ on: "evade", cooldown: 1, do: "gold", amount: 2, perZone: 15 }],
+    synergies: [{ with: "tollknife", triggers: [{ on: "evade", do: "empower", damage: 0.4, duration: 3 }] }] },
   { id: "coin", name: "Ferryman's Coin", rarity: "uncommon", family: "gold", unlock: "meta:tollhouse",
     lastStand: { gold: 35, health: 0.05, perZone: 1, within: 10 } },
   { id: "aegis", name: "Gilded Shell", rarity: "rare", family: "gold", unlock: "meta:tollhouse",
@@ -142,7 +144,8 @@ export const ITEMS = [
 
   // Focus: skills feed the blade, and the blade feeds skills.
   { id: "candle", name: "Vigil Candle", rarity: "common", family: "focus",
-    triggers: [{ on: "evade", do: "focus", amount: 10 }] },
+    triggers: [{ on: "evade", do: "focus", amount: 10 }],
+    synergies: [{ with: "psalter", triggers: [{ on: "evade", do: "cooldowns", seconds: 1 }] }] },
   { id: "censer", name: "Iron Censer", rarity: "uncommon", family: "focus",
     triggers: [{ on: "skill", do: "empower", damage: 0.5, duration: 4 }] },
   { id: "phial", name: "Bottled Breath", rarity: "uncommon", family: "focus",
@@ -155,11 +158,14 @@ export const ITEMS = [
 
   // Hunt: stay clear, stay quick, choose the target.
   { id: "lens", name: "Marksman's Glass", rarity: "common", family: "hunt", classes: ["arcanist", "ranger"],
-    bonuses: [{ when: "far", from: 3.5, damage: 0.2 }] },
+    bonuses: [{ when: "far", from: 4.2, damage: 0.3 }] },
   { id: "spurs", name: "Rider's Spurs", rarity: "common", family: "hunt",
-    triggers: [{ on: "kill", do: "status", status: haste(1.35, 2.5), target: "hero" }] },
+    triggers: [{ on: "kill", do: "status", status: haste(1.35, 2.5), target: "hero" }], bonuses: [{ when: "moving", damage: 0.15 }] },
   { id: "surcoat", name: "White Surcoat", rarity: "uncommon", family: "hunt",
-    bonuses: [{ when: "unhurt", seconds: 8, damage: 0.2 }] },
+    bonuses: [{ when: "recovering", damage: 0.3 }] },
+  { id: "backbiter", name: "Backbiter", rarity: "common", family: "riposte",
+    bonuses: [{ when: "behind", damage: 0.4 }],
+    synergies: [{ with: "boots", triggers: [{ on: "evade", do: "status", status: haste(1.3, 2), target: "hero" }] }] },
   { id: "brand", name: "Hunter's Brand", rarity: "uncommon", family: "hunt",
     triggers: [{ on: "evade", do: "status", status: mark(1.3, 4) }],
     synergies: [{ with: "ranger-stalker", triggers: [{ on: "kill", against: "mark", do: "status", status: mark(1.3, 4), radius: 6, nearest: 1 }] }] },
@@ -182,6 +188,10 @@ export const RELICS = [
   { id: "relic:shroud", name: "Penitent's Shroud", family: "blood", start: { item: "rare" }, effects: { healthShare: -0.2 } },
   { id: "relic:primer", name: "Scholar's Primer", family: "focus", start: { points: 2 }, effects: { prices: 0.4 } },
   { id: "relic:jaw", name: "Wolf's Jaw", family: "hunt", bonuses: [{ when: "crowd", radius: 4, damage: 0.1, most: 0.4 }] },
+  { id: "relic:anvil", name: "Cracked Anvil", family: "breaker",
+    triggers: [{ on: "stagger", do: "cooldowns", seconds: 3 }] },
+  { id: "relic:knot", name: "Hangman's Knot", family: "snare",
+    triggers: [{ on: "skill", do: "status", status: slow(2, 0.6), radius: 4 }] },
 ];
 
 /**

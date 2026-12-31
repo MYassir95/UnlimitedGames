@@ -77,7 +77,7 @@ const reach = ({ share, radius }) => `${ofDamage(share)} within ${number(radius)
 const DO = {
   status({ status, target, radius, nearest, on }) {
     if (target === "hero") return `you ${many(status)}`;
-    const other = ["dodge", "lit", "charge"].includes(on) ? "" : "other ";
+    const other = ["dodge", "lit", "charge", "skill"].includes(on) ? "" : "other ";
     if (nearest === 1) return `the nearest ${other}enemy within ${number(radius)} m ${one(status)}`;
     if (radius) return `${nearest ? `the nearest ${nearest} ` : ""}${other}enemies within ${number(radius)} m ${many(status)}`;
     return `${on === "evade" ? "the attacker" : "that enemy"} ${one(status)}`;
