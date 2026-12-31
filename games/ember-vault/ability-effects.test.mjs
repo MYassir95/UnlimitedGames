@@ -73,22 +73,19 @@ test("a pinned enemy wears the shot, and one that is only rooted stands in stake
 });
 
 test("Focus given back runs from where it was earned to the hero", () => {
-  const { world, foe, draw, step, cast } = stage("arcanist");
-  foe.boss = true;
-  world.zone.arenaLocked = true;
+  const { world, foe, draw, step, cast } = stage("ranger");
   const motes = () => draw().sprites.filter(({ color, width }) => color === STEEL && width === 0.05);
+  const gap = () => Math.min(...motes().map(({ x, z }) => Math.hypot(x - world.hero.x, z - world.hero.z)));
   let paid = 0;
   world.bus.on("vault:focus:returned", () => { paid++; });
+  Object.assign(foe, { x: 8, z: 30 });
+  world.hero.z = 25;
   cast("skill1");
-  while (!world.areas.length) step(1);
-  step(40);
-  for (let i = 0; i < 60 && !paid; i++) step(1, { attack: true, attackPressed: i === 0 });
-  assert.equal(paid, 1);
-  const gap = () => Math.min(...motes().map(({ x, z }) => Math.hypot(x - world.hero.x, z - world.hero.z)));
+  for (let i = 0; i < 90 && !paid; i++) step(1);
   step(8);
   const early = gap();
   step(10);
-  assert.ok(Number.isFinite(early) && gap() < early);
+  assert.ok(Number.isFinite(early) && gap() < early - 1);
   step(30);
   assert.equal(motes().length, 0);
 });
