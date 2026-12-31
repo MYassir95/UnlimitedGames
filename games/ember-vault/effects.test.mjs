@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { ENEMY_ATTACKS, insideArea } from "./attacks.mjs";
-import { createCombatEffects, EFFECT_LIMITS, strikeSpots } from "./effects.mjs";
+import { createCombatEffects, EFFECT_LIMITS, FIELD_STYLES, strikeSpots } from "./effects.mjs";
 
 const still = { x: 0, z: 0, yaw: 0, speed: 0, forward: 0, strafe: 0, stride: 0, attack: 0, hit: 0, death: 0 };
 
@@ -228,4 +228,17 @@ test("a crowded fight stays within the particle limit and still shows the newest
   hit({ targetId: "hero", attackerId: "foe" });
   assert.equal(effects.size, EFFECT_LIMITS.particles);
   assert.ok(draw().sprites.some((s) => s.x < 1.5));
+});
+
+test("the burst of every kind of area, and the blows it deals, can be drawn", () => {
+  for (const kind of Object.keys(FIELD_STYLES)) {
+    const { bus, effects, draw, hit } = setup();
+    assert.doesNotThrow(() => {
+      bus.emit("vault:area:burst", { kind, team: "hero", x: 0, z: 0, dx: 0, dz: 1, shape: { type: "circle", radius: 3.5 } });
+      assert.ok(effects.size > 0);
+      hit({ attack: kind });
+      effects.update(1 / 60);
+      draw();
+    }, kind);
+  }
 });

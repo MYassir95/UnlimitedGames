@@ -110,7 +110,7 @@ const STYLES = {
     finish: { ...dust, count: 3, speed: [0.6, 1.6], size: [0.2, 0.7], life: [0.45, 0.8], color: "#6a625a", opacity: 0.42 },
     fall: { ...dust, count: 7, speed: [0.7, 1.7], spread: 1.45, size: [0.2, 0.62], life: [0.45, 0.8], jitter: 0.12 },
     embers: { speed: [0.1, 0.4], spread: 1.2, life: [0.5, 0.9], size: [0.03, 0.01], lift: 1.2, drag: 0.6, jitter: 0.22, color: "#ffbf7d", cool: "#7a2a12", opacity: 0.9 },
-    ash: { form: "chip", solid: 1, speed: [0.1, 0.45], spread: 1.4, life: [0.7, 1.2], size: [0.034, 0.02], lift: 0.8, drag: 0.7, jitter: 0.25, color: "#4a4541", opacity: 0.85 },
+    flake: { form: "chip", solid: 1, speed: [0.1, 0.45], spread: 1.4, life: [0.7, 1.2], size: [0.034, 0.02], lift: 0.8, drag: 0.7, jitter: 0.25, color: "#4a4541", opacity: 0.85 },
   }),
 };
 /** Gaining a level: light stands on the hero for a moment, and embers rise out of the ground around it. */
@@ -221,7 +221,7 @@ const PEARL = [0.96, 0.9, 1];
 const VOID = [0.012, 0.004, 0.03];
 const WARM = [1, 0.62, 0.24], RED = [1, 0.24, 0.14], IVORY = [1, 0.95, 0.84];
 const UP = { x: 0, y: 1, z: 0 };
-const FIELD_STYLES = {
+export const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
   "rift-step": "arcanist", "unstable-orb": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
   snare: "ranger", "arrow-rain": "ranger",
@@ -917,7 +917,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     if (pose.death >= state.next) {
       state.next += 0.1;
       particles.emit(STYLES.embers, { ...along(0.4 + random() * 1.1), scale: size, count: size > 1.2 ? 3 : 1 });
-      particles.emit(STYLES.ash, { ...along(0.3 + random() * 1.1), scale: size, count: size > 1.2 ? 4 : 2 });
+      particles.emit(STYLES.flake, { ...along(0.3 + random() * 1.1), scale: size, count: size > 1.2 ? 4 : 2 });
     }
   }
 
