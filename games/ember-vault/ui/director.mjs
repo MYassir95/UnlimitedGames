@@ -6,10 +6,11 @@ const ZOOM = { from: 0.75, to: 1.55 };
 /** An enemy this near shares the frame. `ROOM` is how far away one may stand before the camera steps back for it. */
 const ENGAGED = 10, ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
 /**
- * A guardian towers over everyone, so the camera makes room for its height and looks at the ground between the two. It
- * keeps enough ground around the hero in view to see every way out of a mark, clear of the health bar and the skills.
+ * A guardian towers over everyone and marks lines that run through the hero and far beyond him. So the camera always
+ * stands `least` metres further back, keeps the hero `lift` higher, and looks at the ground between the two only once
+ * the guardian is more than `beside` metres away: up close, the space to dodge into is on the hero's other side.
  */
-const GUARDIAN = { room: 1, back: 0.95, farthest: 7, foes: 0.38, aim: 0, most: 4.5 };
+const GUARDIAN = { room: 1, back: 0.95, least: 2, farthest: 7, beside: 2.5, foes: 0.38, lift: 0.45, aim: 0, most: 4.5 };
 /** The hero stands a little above the middle, because the health and skills cover the bottom of the screen. */
 const LIFT = 0.55;
 /** How many metres further back the camera starts in a new place. */
@@ -36,8 +37,9 @@ const clamp = (value, from, to) => Math.min(to, Math.max(from, value));
 export function frameFight(hero, foes) {
   const guardian = foes.find(({ boss }) => boss);
   if (guardian) {
-    const x = guardian.x - hero.x, z = guardian.z - hero.z;
-    return { back: clamp((Math.hypot(x, z) - GUARDIAN.room) * GUARDIAN.back, 0, GUARDIAN.farthest), x: x * GUARDIAN.foes, z: z * GUARDIAN.foes, aim: GUARDIAN.aim, most: GUARDIAN.most };
+    const x = guardian.x - hero.x, z = guardian.z - hero.z, gap = Math.hypot(x, z);
+    const lean = gap > GUARDIAN.beside ? GUARDIAN.foes * (1 - GUARDIAN.beside / gap) : 0;
+    return { back: clamp((gap - GUARDIAN.room) * GUARDIAN.back, GUARDIAN.least, GUARDIAN.farthest), x: x * lean, z: z * lean - GUARDIAN.lift, aim: GUARDIAN.aim, most: GUARDIAN.most };
   }
   let farthest = 0, x = 0, z = 0;
   for (const foe of foes) {

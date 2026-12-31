@@ -535,10 +535,11 @@ that would read as another warning.
 
 `PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down (`pitch` 1.02, `distance` 15.5), as
 close as it can be while a fight still fits. It always looks the same way: only scenes turn or tilt it, and they give it back. The view leans towards the movement, the aim and the nearest
-enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
-the camera looks at the ground between the two and makes room for its height. The far end of a long line may leave the
-picture, but at the usual zoom whatever a guardian marks within 4 metres of the hero stays clear of its health bar and
-the skills. `director.test.mjs` checks this for every guardian's attack. The player's zoom
+enemies, and steps back as far as a fight needs. A guardian's lines run through the hero and far beyond him, so with one
+the camera stands a little further back, keeps the hero above the middle and leans towards the guardian only once it is
+further off. At the usual zoom, whatever a guardian marks within 6 metres of the hero, and every line up to 9.5 metres to
+its far end, stays clear of the health bar and the skills. Only the far ends of longer lines and cones may leave the
+picture. `director.test.mjs` checks this for every guardian's attack at 16:9 and 16:10. The player's zoom
 scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
 
 `SCENES` holds the staged moments and what each does to the clock through `director.pace`:
