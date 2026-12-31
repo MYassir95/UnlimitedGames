@@ -278,6 +278,43 @@ test("every attack shows the same cue the same time before its blow, after a cou
   }
 });
 
+test("of several warnings the next to land is on top and only later ones are held back", () => {
+  const { attacks: [attack] } = ENEMY_ATTACKS.gatekeeper, camera = new PerspectiveCamera(), overlays = createOverlays();
+  const at = (x, windup) => ({ attack, windup, area: { x, z: 0, dx: 0, dz: 1, shape: attack.shape } });
+  const drawn = (attacks) => {
+    overlays.update([], camera, attacks);
+    return overlays.object.children.filter(({ visible, children }) => visible && children[0].material?.uniforms?.uFill)
+      .map(({ position, children: [area, edge] }) => ({ x: position.x, area, edge, wait: area.material.uniforms.uWait.value })).sort((a, b) => a.x - b.x);
+  };
+  const [soon, late] = drawn([at(0, DODGE_CUE + 0.1), at(1, DODGE_CUE + 0.4)]);
+  assert.equal(soon.wait, 0);
+  assert.ok(late.wait > 0.5);
+  assert.ok(soon.area.renderOrder > late.area.renderOrder && soon.edge.renderOrder > late.edge.renderOrder);
+  assert.ok(late.edge.renderOrder > soon.area.renderOrder, "no area covers a border");
+  assert.deepEqual(drawn([at(0, 0.1), at(1, DODGE_CUE)]).map(({ wait }) => wait), [0, 0], "the cue is never held back");
+  overlays.dispose();
+});
+
+test("crossing lines share one outline, and fill the crossing once", () => {
+  const shape = { type: "line", width: 2, length: 8, turns: [0, Math.PI / 2] }, { area, edge } = warningGeometry(shape);
+  const ground = area.getAttribute("position");
+  let covered = 0;
+  for (let i = 0; i < ground.count; i += 3) {
+    const [x, z, bx, bz, cx, cz] = [0, 1, 2].flatMap((k) => [ground.getX(i + k), ground.getZ(i + k)]);
+    covered += Math.abs((bx - x) * (cz - z) - (cx - x) * (bz - z)) / 2;
+  }
+  assert.ok(Math.abs(covered - 31) < 0.01, `two lines of 16 m² that share 1 m² cover ${covered}`);
+  const points = edge.getAttribute("position"), outer = edge.getAttribute("strip");
+  let far = 0;
+  for (let i = 0; i < points.count; i += 6) {
+    const x = (points.getX(i) + points.getX(i + 1)) / 2, z = (points.getZ(i) + points.getZ(i + 1)) / 2;
+    assert.equal(outer.getY(i), 0);
+    assert.ok(!(Math.abs(x) < 0.99 && z > 0.01 && z < 7.99) && !(Math.abs(z) < 0.99 && x > 0.01 && x < 7.99), `a border at ${x}, ${z}`);
+    if (Math.abs(x) > 7.9 || z > 7.9) far++;
+  }
+  assert.ok(far > 20, "the ends keep their borders");
+});
+
 test("the wind-up mark stays clear above the health bar from every camera angle", () => {
   const { attacks: [attack] } = ENEMY_ATTACKS.gatekeeper, area = { x: 10, z: 12, dx: 0, dz: 1, shape: attack.shape };
   const camera = new PerspectiveCamera(50, 16 / 9, 0.1, 100);

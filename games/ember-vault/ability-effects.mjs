@@ -31,7 +31,9 @@ export function drawOrb(batch, at, { radius, time, left, arm }) {
   const glow = (1 - 0.55 * failing) * (failing && Math.sin(time * 47) + Math.sin(time * 31) < -0.5 ? 0.45 : 1);
   arc(batch, at, radius, AMETHYST, { left, width: 0.12, opacity: 0.75 });
   const beat = 1 + 0.06 * Math.sin(time * 7), core = 0.3 * beat * (1 - 0.35 * failing);
-  batch.sprite(at.x, y, at.z, 0.8 * beat, 0.8 * beat, AMETHYST, 0.36 * glow);
+  // Dark behind the rings, so they stand out from a guardian's own circles and from pale stone.
+  batch.sprite(at.x, y, at.z, 1.25, 1.25, VOID, 0.85, 1);
+  batch.sprite(at.x, y, at.z, 0.6 * beat, 0.6 * beat, AMETHYST, 0.36 * glow);
   batch.sprite(at.x, y, at.z, core, core, PEARL, 0.85 * glow);
   const open = 1 - (1 - Math.min(1, since / 0.16)) ** 3, reach = ORB_REACH * open;
   // One ring always stands open to the camera, which never turns. The other tumbles through it.

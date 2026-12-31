@@ -610,7 +610,9 @@ numbers match the picture.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
-  the exact edge of the hit, and only its inner side is ragged.
+  the exact edge of the hit, and only its inner side is ragged. Lines that cross share one outline.
+  The heat spreads from the attacker and fills the area as the blow lands. Of several warnings the next to land is on
+  top, and later ones stay darker until their own cue.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.
