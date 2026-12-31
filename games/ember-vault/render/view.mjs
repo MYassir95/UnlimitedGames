@@ -182,6 +182,13 @@ export function createVaultView(canvas, { onProgress } = {}) {
     moon.target.updateMatrixWorld();
   }
 
+  /** Which way a blow drives whoever it hits: away from the one who struck, as far as the picture can tell. */
+  const lastBlow = { x: 0, z: 1 };
+  function away(from, to) {
+    const x = to.x - from.x, z = to.z - from.z, far = Math.hypot(x, z);
+    return far > 0.01 ? { x: x / far, z: z / far } : null;
+  }
+
   function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
     sphere.center.set(pose.x, 1, pose.z);
     const known = actors.get(id);
@@ -284,15 +291,21 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, action: actionOf("hero", pose), flash: hitFlash(flashes.get("hero"), time) });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, action: actionOf("hero", pose), blow: lastBlow, flash: hitFlash(flashes.get("hero"), time) });
         const own = actors.get("hero");
         if (own) own.silhouette.visible = pose.death === 0 && !staged;
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
+        let closest = Infinity;
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id), gesture = gestures?.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          const line = away(pose, enemyPose), gap = Math.hypot(enemyPose.x - pose.x, enemyPose.z - pose.z);
+          if (line && enemyPose.attack > 0.2 && enemyPose.attack < 0.65 && gap < closest) {
+            closest = gap;
+            Object.assign(lastBlow, { x: -line.x, z: -line.z });
+          }
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }
