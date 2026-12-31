@@ -35,13 +35,14 @@ test("the camera steps back for a fight and comes in again after it", () => {
 
 test("a guardian's marks are in view all round the hero, and its shorter lines to their far end", () => {
   // Shares of the window's height: the guardian's health bar ends at the first, the health and skills begin at the second.
-  const BAR = 0.1, SKILLS = 0.88, AROUND = 6, WHOLE = 9.5, FAR = 16, boss = { x: 0, z: 0, boss: true };
-  const attacks = ["gatekeeper", "hollow-king", "vault-heart"].flatMap((id) => [...ENEMY_ATTACKS[id].attacks, ...SECOND_PHASE[id].attacks].map((attack) => ({ name: `${id}, ${attack.id}`, ...attack })));
-  for (const far of [1.4, 2.5, 5, 9]) for (let degrees = 0; degrees < 360; degrees += 30) {
+  const BAR = 0.1, SKILLS = 0.88, AROUND = 6, WHOLE = 9.5, FAR = 16;
+  const attacksIn = (table) => ["gatekeeper", "hollow-king", "vault-heart"].flatMap((id) => table[id].attacks.map((attack) => ({ name: `${id}, ${attack.id}`, ...attack })));
+  // Each half has its own framing, so its attacks are judged by that one.
+  for (const [phase, attacks] of [[1, attacksIn(ENEMY_ATTACKS)], [2, attacksIn(SECOND_PHASE)]]) for (const far of [1.4, 2.5, 5, 9]) for (let degrees = 0; degrees < 360; degrees += 30) {
     const dx = Math.sin(degrees * Math.PI / 180), dz = Math.cos(degrees * Math.PI / 180), stands = { x: dx * far, z: dz * far };
     const { camera, run } = setUp();
     camera.followImmediately({ ...stands, y: 0 });
-    run(5, { ...rest, hero: stands, aim: { x: -dx, z: -dz }, foes: [boss] });
+    run(5, { ...rest, hero: stands, aim: { x: -dx, z: -dz }, foes: [{ x: 0, z: 0, boss: true, phase }] });
     for (const aspect of [16 / 9, 16 / 10]) {
       const m = camera.getViewProjection(aspect);
       for (const { name, shape, at, from = 0, reach } of attacks) {

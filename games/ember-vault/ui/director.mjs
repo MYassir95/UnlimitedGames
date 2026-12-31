@@ -11,7 +11,7 @@ const ENGAGED = 10, ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
  * the guardian is more than `beside` metres away: up close, the space to dodge into is on the hero's other side.
  * In its second half the marks reach right across the arena, so the camera stands at least `turned` metres back.
  */
-const GUARDIAN = { room: 1, back: 0.95, least: 2, turned: 5.5, farthest: 8, beside: 2.5, foes: 0.38, lift: 0.45, aim: 0, most: 4.5 };
+const GUARDIAN = { room: 1, back: 0.95, least: 2, turned: 6, farthest: 8, beside: 2.5, foes: 0.38, lift: 0.8, aim: 0, most: 4.5 };
 /** The hero stands a little above the middle, because the health and skills cover the bottom of the screen. */
 const LIFT = 0.55;
 /** How many metres further back the camera starts in a new place. */
