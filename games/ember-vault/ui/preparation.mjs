@@ -1,5 +1,5 @@
 import { CLASSES } from "../data.mjs";
-import { skillsOf } from "./contracts.mjs";
+import { abilitiesOf } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
 import { subclassOf, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
@@ -34,15 +34,15 @@ export function createPreparation({ session, presentation, through, showTitle, s
   }
 
   function skillList(classId) {
-    const skills = skillsOf(classId);
+    const skills = abilitiesOf(classId);
     if (!skills.length) return null;
-    return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, ...skill }) =>
+    return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, shape, ...skill }) =>
       el("article", { class: `skill-line ${slot}` },
-        el("span", { class: `medal ${slot === "ultimate" ? "gilt" : ""}` }, icon({ ...skill, name, skill: slot })),
+        el("span", { class: `medal ${slot === "ultimate" ? "gilt" : ""}` }, icon(shape ?? { ...skill, name, skill: slot })),
         el("div", {},
           el("h3", {}, name, prompt(slot)),
           description && el("p", {}, description),
-          el("p", { class: "aside" }, `${slot === "ultimate" ? "Ultimate · " : ""}${cost} Focus${cooldown ? ` · ${cooldown} s cooldown` : ""}`)))));
+          el("p", { class: "aside" }, `${slot === "ultimate" ? "Ultimate · " : ""}${cost ? `${cost} Focus` : "No Focus"}${cooldown ? ` · ${cooldown} s cooldown` : ""}`)))));
   }
 
   /** A row of things to bring: nothing, or one of what has been found. The line below says what the chosen one does. */

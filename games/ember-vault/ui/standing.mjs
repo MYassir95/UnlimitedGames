@@ -13,10 +13,9 @@ function createEntry(shape, kind) {
 
 /**
  * What holds for or against the hero right now, above the health bar: a strengthened next hit, a shell, silenced bonuses
- * and statuses. Each says what it does instead of naming itself, and a line under it shows how long it lasts. `lesson`
- * is what a new player is told, and stands over them.
+ * and statuses. Each says what it does instead of naming itself, and a line under it shows how long it lasts.
  */
-export function createStanding({ session, lesson }) {
+export function createStanding({ session }) {
   const { bus } = session;
   const silent = createEntry("crack", "silent"), next = createEntry("blade", "next"), shell = createEntry("shield", "good");
   const draw = createEntry("bow", "good");
@@ -29,7 +28,7 @@ export function createStanding({ session, lesson }) {
   bus.on("vault:zone:entered", () => { brokenUntil = 0; statusesSeen = ""; });
 
   return {
-    root: el("div", { class: "standing" }, lesson, list),
+    root: el("div", { class: "standing" }, list),
     /** Every step. Returns what the health bar and the carried items need to know. */
     update(world, dt = 0) {
       clock += dt;

@@ -1,4 +1,4 @@
-import { skillsOf } from "./contracts.mjs";
+import { abilitiesOf } from "./contracts.mjs";
 import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
@@ -19,8 +19,8 @@ export function entryLine(entry, build) {
 }
 
 /** A skill as this run has it, which passives may have made cheaper or quicker. */
-const skillLine = ({ slot, name, description, cost, cooldown, ...skill }) => el("li", { class: "entry" }, el("span", { class: `tile ${slot === "ultimate" ? "gilt" : ""}`, "aria-hidden": "true" }, icon({ ...skill, name, skill: slot })),
-  el("div", {}, el("b", {}, name), prompt(slot), el("small", {}, [`${cost} Focus`, cooldown ? `${number(cooldown)} s` : ""].filter(Boolean).join(" · ")), description && el("p", {}, description)));
+const skillLine = ({ slot, name, description, cost, cooldown, shape, ...skill }) => el("li", { class: "entry" }, el("span", { class: `tile ${slot === "ultimate" ? "gilt" : ""}`, "aria-hidden": "true" }, icon(shape ?? { ...skill, name, skill: slot })),
+  el("div", {}, el("b", {}, name), prompt(slot), el("small", {}, [cost ? `${cost} Focus` : "No Focus", cooldown ? `${number(cooldown)} s` : ""].filter(Boolean).join(" · ")), description && el("p", {}, description)));
 
 /** What one thing the player does sets off, with everything in the build that answers to it. */
 const momentLine = ({ name, icon: shape, action, parts }) => el("li", { class: "moment" },
@@ -33,7 +33,7 @@ export function createPause({ session, showTree, showSettings, showTitle, giveUp
   let page = "fight";
   return function show({ sure = false } = {}) {
     const run = buildOf(session), { floor, maxFloors } = session.state, { hero, build } = session.world, { stats } = build;
-    const entries = [run.relic, ...run.items, ...run.oaths].filter(Boolean), skills = skillsOf(run.hero.id).map(({ slot }) => ({ ...session.world.skills.table[slot], slot }));
+    const entries = [run.relic, ...run.items, ...run.oaths].filter(Boolean), skills = abilitiesOf(run.hero.id).map((ability) => ({ ...ability, ...session.world.skills.table[ability.slot] }));
     const moments = momentsOf(build, session.world.data);
     const pages = {
       fight: { name: "In a fight", content: () => [

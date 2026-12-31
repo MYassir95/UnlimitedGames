@@ -5,7 +5,7 @@ import { boundsOf, clampView, columnFor, costOf, fitView, isWeb, linkPath, links
 
 /** Size of one step of the tree's grid and of its nodes, in rem, so the tree grows with the rest of the interface. */
 const COLUMN = 7.6, ROW = 6.7, MARGIN = 1.6, WIDEST = 9.4;
-const LARGEST = 1.7, SMALLEST = 0.3;
+const LARGEST = 1.7, SMALLEST = 0.3, FARTHEST = 0.22;
 /** Names keep their size on the screen, so below these there is no longer room for them. In rem, as seen. */
 const NAMED_ROW = 3.3, NAMED_COLUMN = 5.4;
 /**
@@ -145,7 +145,7 @@ export function createTreeView({ tree, label, inspect, choose, regions = [], fir
     const { width, height } = window();
     if (!web) layOut(columnFor({ columns, rows }, { width: width / unit, height: height / unit }, { column: COLUMN, row: ROW, margin: MARGIN, widest: WIDEST }));
     view = null;
-    place(fitView(box(), window(), { least: SMALLEST }));
+    place(fitView(box(), window(), { least: web ? FARTHEST : SMALLEST }));
   }
   /** Shows some nodes as large as they fit. */
   function frame(members) {
@@ -157,7 +157,7 @@ export function createTreeView({ tree, label, inspect, choose, regions = [], fir
   }
   /** Zooms about a point of the window, which stays where it is. */
   function zoom(factor, point = { x: root.clientWidth / 2, y: root.clientHeight / 2 }) {
-    const scale = Math.max(SMALLEST, Math.min(LARGEST, view.scale * factor)), ratio = scale / view.scale;
+    const scale = Math.max(web ? FARTHEST : SMALLEST, Math.min(LARGEST, view.scale * factor)), ratio = scale / view.scale;
     free = true;
     place({ scale, x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio });
   }

@@ -3,7 +3,7 @@ import test from "node:test";
 import { CLASSES, ITEMS, META_TREE, RELICS, RUN_TREE } from "../data.mjs";
 import { TERMS } from "../describe.mjs";
 import { createSession } from "../session.mjs";
-import { SLOTS, skillsOf } from "./contracts.mjs";
+import { abilitiesOf, SLOTS, skillsOf } from "./contracts.mjs";
 import { buildWith, subclassOf, termsIn, unlocked, wordsFor } from "./entries.mjs";
 
 test("everything can be put into words", () => {
@@ -42,4 +42,8 @@ test("a choice shows the pairings it would bring to life, before it is made and 
   assert.equal(actives(), 1);
   assert.deepEqual(session.world.hero.items, ["coal"]);
   session.dispose();
+});
+
+test("every class lists what its right click does", () => {
+  for (const { id } of CLASSES) assert.ok(["block", "secondary"].includes(abilitiesOf(id)[0].slot), id);
 });

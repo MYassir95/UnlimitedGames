@@ -34,7 +34,7 @@ const WORDS = {
 };
 
 /**
- * Tells a new player each thing once, when it first matters. `root` belongs above the health bar. The keys at the very
+ * Tells a new player each thing once, when it first matters. `root` belongs at the edge of the screen. The keys at the very
  * start wait for "Got it" or for the player to walk and strike; everything after that comes and goes by itself.
  */
 export function createLessons({ session }) {

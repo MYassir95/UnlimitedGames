@@ -50,7 +50,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   block.face.append(icon("shield"));
   block.low = attributeOf(block.root, "data-low");
 
-  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session, lesson: lessons.root });
+  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session });
   health.root.querySelector("p").prepend(ward);
   const items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
@@ -68,10 +68,11 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   foe.states = el("ul", { class: "foe-states" });
   foe.root.append(el("p", {}, foe.name, foe.trait), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})), foe.states);
 
+  const ascent = el("div", { class: "ascended", role: "status" });
   hud.append(
-    el("div", { class: "hud-top-left" }, place), foe.root, message, title,
+    el("div", { class: "hud-top-left" }, place, lessons.root), foe.root, message, title,
     el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
-    el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
+    el("div", { class: "hud-left" }, ascent, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
     whisper, offer,
     el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
     el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
@@ -101,7 +102,8 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   bus.on("vault:enemy:death", ({ id }) => { if (!session.world.actors.get(id)?.boss) lastMessage = session.message; });
   bus.on("rpg:level:up", ({ ownerId, level: reached }) => {
     if (ownerId !== "hero") return;
-    title.replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
+    // In a fight the middle of the screen belongs to the enemies, so it is said beside the level instead.
+    (inTheFight(session.world).length ? ascent : title).replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
     pulse(xp, "full");
   });
   bus.on("vault:gold:lost", () => pulse(gold.parentElement, "robbed"));
