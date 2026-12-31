@@ -1,6 +1,6 @@
 import { createSoftParticles, createSweepTrail, defineSoftStyle } from "../../template/src/vfx/index.js";
 import { RISE } from "./combat.mjs";
-import { drawOrb, drawOrbBurst, drawPinCast, drawPinFlight, drawPinned, drawRift, drawRiftBurst, drawRiftCast, drawRiftTravel, drawSkid, drawStagger, drawStatuses } from "./ability-effects.mjs";
+import { RETURN, drawFocusReturn, drawOrb, drawOrbBurst, drawPinCast, drawPinFlight, drawPinned, drawRift, drawRiftBurst, drawRiftCast, drawRiftTravel, drawSkid, drawStagger, drawStatuses } from "./ability-effects.mjs";
 import { AMETHYST, arc, BURST, PEARL, SHAFT, SILVER, SPLINTER, STEEL, TAU, UP, VOID } from "./effect-shapes.mjs";
 import { actorSize, projectileHeight } from "./visuals.mjs";
 import { weighBlows, WEIGHTS } from "./weight.mjs";
@@ -606,6 +606,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
   /** The way each pinned enemy was driven, the furrows behind the driven ones and who has just lost its footing. */
   const pins = new Map(), skids = new Map(), staggers = new Map();
   const blows = weighBlows(bus);
+  /** Focus on its way back to the hero, and whether some is waiting to hear where it comes from. */
+  let gathered = [], owed = false;
   let release = null, bursts = [];
   let enabled = true;
   let swinging = false;
@@ -683,7 +685,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         particles.emit(style.chips ?? style.sparks, { ...at, count: 2 });
       }
     }),
-    bus.on("vault:pinned", ({ id, x, z, dx, dz }) => {
+    bus.on("vault:pinned", ({ id, x, z, dx, dz, crash }) => {
       pins.set(id, { dx, dz });
       bursts.push({ kind: "pinned", x, z, dx, dz, life: BURST });
       if (!enabled) return;
@@ -691,6 +693,19 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       particles.emit(STYLES.stone.dust, { ...at, count: 10 });
       particles.emit(STYLES.stone.chips, { ...at, count: 14 });
       particles.emit(STYLES.stone.sparks, { ...at, count: 8 });
+      if (owed) gathered.push({ x, z, age: 0 });
+      owed = false;
+      if (!crash) return;
+      // A guardian that ran into the wall by itself brings down more of it, and reels.
+      staggers.set(id, STAGGER);
+      particles.emit(STYLES.stone.dust, { ...at, y: 0.3, scale: 1.7, count: 16 });
+      particles.emit(STYLES.stone.chips, { ...at, y: 2.2, scale: 1.5, count: 16 });
+    }),
+    // An orb has burst by the time it pays, while a Pinning Shot pays just before its enemy meets the wall.
+    on("vault:focus:returned", () => {
+      const orb = bursts.find((area) => area.refund && area.life === BURST);
+      if (orb) gathered.push({ x: orb.x, z: orb.z, age: 0 });
+      else owed = true;
     }),
     on("vault:attack:start", ({ attackerId, classId }) => {
       if (attackerId !== "hero" || classId !== "warden") return;
@@ -861,7 +876,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
 
   /** Earth keeps falling off whoever is still climbing out of it. */
   function updateRiser(id, state, dt) {
-    const { rise = 0, hp } = actorOf(id) ?? {};
+    const { rise = 0, hp, returned } = actorOf(id) ?? {};
     if (!(rise > 0 && hp > 0)) { risers.delete(id); return; }
     state.next -= dt;
     if (state.next > 0 || rise > RISE) return;
@@ -869,6 +884,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     const at = { x: state.x, y: 0.1, z: state.z, direction: { x: 0, y: 1, z: 0 } };
     particles.emit(EVENT.crumbs, at);
     particles.emit(EVENT.haze, at);
+    if (returned) particles.emit(AFFIXES.gravebound.mote, { ...at, y: 0.4, count: 3 });
   }
 
   /** Sparks and smoke off what burns, and wisps off a shade. */
@@ -977,6 +993,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
     update(dt, world = null) {
       if (release && (release.life -= dt) <= 0) release = null;
       if (bursts.length) bursts = bursts.filter((area) => (area.life -= dt) > 0);
+      owed = false;
+      if (gathered.length) gathered = gathered.filter((gift) => (gift.age += dt) < RETURN);
       drive = Math.max(0, drive - dt);
       jolt = Math.max(0, jolt - dt);
       brace = world?.shield?.raised ? Math.min(1, brace + dt / BRACE.up) : Math.max(0, brace - dt / BRACE.down);
@@ -1020,6 +1038,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
           const at = poseOf(id, alpha);
           if (at) drawStagger(batch, { x: at.x, z: at.z, size: sizeOf(id), part: 1 - left / STAGGER });
         }
+        for (const gift of gathered) drawFocusReturn(batch, gift, hero, gift.age / RETURN);
         drawStatuses(batch, world, { poseOf, alpha, pins, seen: TRAP_SEEN });
         drawEffectsOfItems(batch, world.areas, bursts);
         drawWards(batch, world, poseOf, alpha);
@@ -1058,6 +1077,8 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       patches.clear();
       auras.clear();
       pins.clear();
+      gathered = [];
+      owed = false;
       skids.clear();
       staggers.clear();
       swinging = false;

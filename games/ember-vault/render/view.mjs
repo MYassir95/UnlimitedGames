@@ -263,6 +263,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     enterZone(floor, seed) {
       current = { floor, seed };
       scars.clear();
+      overlays.setGround(floor);
       if (pacer.enterZone()) fit();
       rebuild();
     },

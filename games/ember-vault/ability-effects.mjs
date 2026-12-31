@@ -1,4 +1,4 @@
-import { AMETHYST, arc, BURST, CHIP, fixed, hoop, PEARL, SHAFT, SILVER, SPLINTER, TAU, tear, UP, VOID } from "./effect-shapes.mjs";
+import { AMETHYST, arc, BURST, CHIP, fixed, hoop, PEARL, SHAFT, SILVER, SPLINTER, STEEL, TAU, tear, UP, VOID } from "./effect-shapes.mjs";
 import { actorSize, projectileHeight } from "./visuals.mjs";
 
 const SHARD = [0.5, 0.4, 0.74], SHADE = [0.05, 0.035, 0.09];
@@ -211,6 +211,21 @@ export function drawStatuses(batch, world, { poseOf, alpha, pins, seen }) {
 }
 
 /** Whoever loses its footing: a ring of splinters breaks off it at the height of its chest. */
+/** Seconds that returned Focus takes to reach the hero. */
+export const RETURN = 0.45;
+
+/** Focus that a well-placed skill gives back: a few motes that swing out and run into the hero. */
+export function drawFocusReturn(batch, from, hero, part) {
+  for (let i = 0; i < 6; i++) {
+    const along = Math.min(1, part * 1.35 - fixed(i) * 0.35);
+    if (along <= 0 || along >= 1) continue;
+    const gone = along * along, bow = Math.sin(along * Math.PI) * (fixed(i + 5) - 0.5) * 2.4;
+    const x = hero.x - from.x, z = hero.z - from.z, far = Math.hypot(x, z) || 1;
+    batch.sprite(from.x + x * gone - z / far * bow, 1.1 + Math.abs(bow) * 0.5, from.z + z * gone + x / far * bow, 0.05, 0.05 + 0.3 * along,
+      STEEL, 0.75, 0, { x, y: 0, z });
+  }
+}
+
 export function drawStagger(batch, { x, z, size, part }) {
   const left = 1 - part, far = (0.45 + 0.85 * (1 - left ** 3)) * size;
   for (let i = 0; i < 10; i++) {

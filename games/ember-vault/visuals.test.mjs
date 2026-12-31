@@ -295,6 +295,18 @@ test("of several warnings the next to land is on top and only later ones are hel
   overlays.dispose();
 });
 
+test("a warning gives off no more light in all than a normal one, however large", () => {
+  const camera = new PerspectiveCamera(), overlays = createOverlays(), heat = (shape) => {
+    overlays.update([], camera, [{ attack: { id: "staged", windup: 1, shape }, windup: 0.8, area: { x: 0, z: 0, dx: 0, dz: 1, shape } }]);
+    const [area] = overlays.object.children.find(({ visible, children }) => visible && children[0].material?.uniforms?.uFill).children;
+    return { quiet: area.material.uniforms.uQuiet.value, light: area.material.uniforms.uQuiet.value * area.geometry.userData.size };
+  };
+  assert.equal(heat({ type: "circle", radius: 3 }).quiet, 1, "a small one is left alone");
+  const whole = heat({ type: "ring", inner: 3.2, outer: 13 }), normal = heat({ type: "circle", radius: 4.4 });
+  assert.ok(whole.light <= normal.light * 1.05, `${whole.light} against ${normal.light}`);
+  overlays.dispose();
+});
+
 test("crossing lines share one outline, and fill the crossing once", () => {
   const shape = { type: "line", width: 2, length: 8, turns: [0, Math.PI / 2] }, { area, edge } = warningGeometry(shape);
   const ground = area.getAttribute("position");

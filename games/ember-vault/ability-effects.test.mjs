@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCombatEffects, EFFECT_LIMITS } from "./effects.mjs";
-import { PEARL, SHAFT } from "./effect-shapes.mjs";
+import { PEARL, SHAFT, STEEL } from "./effect-shapes.mjs";
 import { play, room } from "./sim/fixtures.mjs";
 
 /** A real fight, with the effects drawn into lists instead of onto the screen. */
@@ -70,6 +70,27 @@ test("a pinned enemy wears the shot, and one that is only rooted stands in stake
   assert.ok(Math.abs(shafts()[0].axis.z) > 0.9, "it points the way the shot flew");
   step(120);
   assert.equal(shafts().length, 0);
+});
+
+test("Focus given back runs from where it was earned to the hero", () => {
+  const { world, foe, draw, step, cast } = stage("arcanist");
+  foe.boss = true;
+  world.zone.arenaLocked = true;
+  const motes = () => draw().sprites.filter(({ color, width }) => color === STEEL && width === 0.05);
+  let paid = 0;
+  world.bus.on("vault:focus:returned", () => { paid++; });
+  cast("skill1");
+  while (!world.areas.length) step(1);
+  step(40);
+  for (let i = 0; i < 60 && !paid; i++) step(1, { attack: true, attackPressed: i === 0 });
+  assert.equal(paid, 1);
+  const gap = () => Math.min(...motes().map(({ x, z }) => Math.hypot(x - world.hero.x, z - world.hero.z)));
+  step(8);
+  const early = gap();
+  step(10);
+  assert.ok(Number.isFinite(early) && gap() < early);
+  step(30);
+  assert.equal(motes().length, 0);
 });
 
 test("each status is drawn on its enemy for every class, with effects off as well", () => {
