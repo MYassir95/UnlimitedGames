@@ -171,7 +171,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .moment small { color: var(--dust); white-space: nowrap; }
 .moment small::before { content: "\2014\00a0"; }
 .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr)); align-content: start; gap: 1.2rem 1.8rem; }
-.entries.skills { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.entries.skills { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
 .entry { display: grid; grid-template-columns: auto 1fr; gap: .9rem; align-items: start; }
 .entry b, .entry .prompt { margin-right: .6rem; }
 .entry .prompt { font-size: .7rem; }
@@ -213,8 +213,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .deeds div + div { border-left: 1px solid #ece4d426; }
 .deeds dd { font-size: 1.6rem; font-weight: 650; line-height: 1.2; }
 .deeds dt { font-size: .86rem; color: var(--dust); }
-.outcome-body { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; min-height: 0; }
-.outcome-body section { display: grid; align-content: start; gap: .8rem; padding: 1.3rem 1.7rem 1.4rem; }
+.outcome-body { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; }
+.outcome-body section { display: grid; align-content: start; gap: .8rem; padding: 1.4rem 1.9rem 2rem; }
 .outcome-body h3 { font-family: var(--display); font-size: 1.3rem; color: #f0d6a8; }
 .build-line, .gains li { display: flex; align-items: center; gap: .9rem; }
 .build-line span:last-child, .gains span:last-child { display: grid; gap: .1rem; }
@@ -234,13 +234,16 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
   .run.slab { left: 20rem; right: 1.6rem; }
   .pause-screen .menu { width: calc(18.6rem - var(--margin)); }
 }
+@media (max-height: 780px) {
+  .prep-skills { width: 23.5rem; gap: .8rem; }
+  .outcome-screen { gap: 1rem; }
+}
 /* Below the smallest supported window, screens scroll rather than lose anything. */
 @media (max-width: 900px), (max-height: 560px) {
   .prep-screen, .outcome-screen, .pause-screen { overflow: auto; }
   .prep-who, .prep-skills, .prep-foot, .run.slab, .pause-screen .menu { position: relative; inset: auto; width: auto; margin: 0 1.2rem 1.5rem; }
   .prep-screen { display: grid; align-content: start; padding-top: 4.4rem; background: #080807d9; }
   .prep-foot, .outcome-body, .settings-body { grid-template-columns: 1fr; }
-  .outcome-body { min-height: auto; }
   .pause-screen .foot-prompts { display: none; }
   .run.slab { height: auto; max-height: none; }
   .descent { flex-wrap: wrap; }

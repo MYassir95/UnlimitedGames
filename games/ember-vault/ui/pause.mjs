@@ -20,7 +20,7 @@ export function entryLine(entry, build) {
 
 /** A skill as this run has it, which passives may have made cheaper or quicker. */
 const skillLine = ({ slot, name, description, cost, cooldown, shape, ...skill }) => el("li", { class: "entry" }, el("span", { class: `tile ${slot === "ultimate" ? "gilt" : ""}`, "aria-hidden": "true" }, icon(shape ?? { ...skill, name, skill: slot })),
-  el("div", {}, el("b", {}, name), prompt(slot), el("small", {}, [cost ? `${cost} Focus` : "No Focus", cooldown ? `${number(cooldown)} s` : ""].filter(Boolean).join(" · ")), description && el("p", {}, description)));
+  el("div", {}, el("b", {}, name), prompt(slot), el("small", {}, [cost ? `${cost} Focus` : "No Focus", cooldown ? `${number(cooldown)}\u00a0s` : ""].filter(Boolean).join(" · ")), description && el("p", {}, description)));
 
 /** What one thing the player does sets off, with everything in the build that answers to it. */
 const momentLine = ({ name, icon: shape, action, parts }) => el("li", { class: "moment" },
