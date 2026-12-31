@@ -582,6 +582,7 @@ numbers match the picture.
   fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
   grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
   Beyond the fight sun and sky sink into dusk (`fightAt()`), while torchlight keeps its strength.
+  Ordinary enemies within 3 m of the hero lose up to 30% of their light (`crowdLight()`), so he stands out in a pack.
 - Seen from above, a figure is its head and shoulders, so they catch the light and the legs fall away into the ground.
 - `blast.mjs` lets a blow light everything around it for a moment, through two uniforms and not a lamp, so it
   costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.

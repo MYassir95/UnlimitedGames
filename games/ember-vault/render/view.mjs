@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, AFFIX_COLORS, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
+import { actorSize, AFFIX_COLORS, crowdLight, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { floorModels } from "./library.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -189,7 +189,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     return far > 0.01 ? { x: x / far, z: z / far } : null;
   }
 
-  function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
+  function drawActor(id, actor, kind, hostile, pose, { flash, crowd = 1, ...state }) {
     sphere.center.set(pose.x, 1, pose.z);
     const known = actors.get(id);
     // A little beyond the screen edge, so shadows do not pop in.
@@ -203,6 +203,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       // Low has no sparks or slash trails to mark a hit, so there the figure itself lights up more.
       uniforms.uFlash.value = flash * (high ? 0.65 : 1);
       uniforms.uDissolve.value = dissolve;
+      if (uniforms.uCrowd) uniforms.uCrowd.value = crowd;
       if (fury) uniforms.uFury?.value.set(FIGURES[kind].glow).multiplyScalar(fury);
     }
     view.update(pose, state);
@@ -305,7 +306,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
             closest = gap;
             Object.assign(lastBlow, { x: -line.x, z: -line.z });
           }
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, crowd: enemy.boss ? 1 : crowdLight(gap), action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

@@ -13,7 +13,7 @@ import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
-import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
+import { HIT_FLASH, crowdLight, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
@@ -421,6 +421,12 @@ test("a struck figure is brightest at the blow and fades out instead of switchin
   // Drawing runs slightly behind the game step, so the blow can still lie ahead of the drawn moment.
   assert.equal(at(-0.1), 1);
   assert.equal(hitFlash(undefined, 5), 0);
+});
+
+test("enemies pressing in on the hero are dimmer, and those further off keep their light", () => {
+  assert.ok(crowdLight(0) < 0.75);
+  assert.ok(crowdLight(2) > crowdLight(1.3));
+  assert.equal(crowdLight(3), 1);
 });
 
 test("the leg that lunged in a swing steps back instead of snapping home when the rules are done", () => {

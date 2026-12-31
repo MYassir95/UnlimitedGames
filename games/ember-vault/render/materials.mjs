@@ -125,10 +125,13 @@ const actorFinish = (hostile, cloth = "1.0") => /* glsl */`
   float slope = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), toEye));
   float rimAmount = pow(1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0), ${hostile ? "3.3" : "3.6"});
   vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+  // Seen from above, a figure is its head and shoulders: they catch the light, and the legs fall away into the ground.
+  outgoingLight *= mix(0.6, 1.14, smoothstep(0.15, 1.45, vBody.y));
   // A light of their own from over the viewer's shoulder lifts everyone who fights off the ground they stand on.
   float lit = clamp(dot(normal, normalize(vec3(-0.5, 0.55, 0.67))) * 0.6 + 0.4, 0.0, 1.0);
   outgoingLight += diffuseColor.rgb * uKey * lit * lit;
   outgoingLight += uRim * rimAmount * (0.32 + 0.68 * clamp(dot(normal, upward) + 0.35, 0.0, 1.0)) * ${hostile ? "0.65" : "0.85"} * ${cloth};
+  outgoingLight *= uCrowd;
   // Brightest along the outline, so a struck figure keeps its shape and its own colours.
   float edge = 1.0 - clamp(max(dot(normal, toEye), slope), 0.0, 1.0);
   outgoingLight += uFlash * (outgoingLight * 0.65 + vec3(1.0, 0.72, 0.5) * (0.025 + 0.65 * edge * edge * edge));`;
@@ -148,10 +151,12 @@ float sunAt(vec3 p) {
   float near = 1.0 - smoothstep(3.5, 13.0, length(p.xz - uFocus.xz));
   return mix(0.16, 1.0, max(smoothstep(0.4, 0.68, cloud), near));
 }
+/** How far a place belongs to the fight. The world beyond it sinks into dusk, but keeps its torchlight. */
+float fightAt(vec3 p) { return 1.0 - smoothstep(6.0, 15.0, length(p.xz - uFocus.xz)); }
 `;
 
 const LIGHT = /* glsl */`
-float sunshine = sunAt(vWorld);
+float sunshine = sunAt(vWorld) * SURROUNDINGS(0.7);
 reflectedLight.directDiffuse *= sunshine; reflectedLight.directSpecular *= sunshine;
 if (uBlast.w > 0.0) {
   vec3 toBlast = uBlast.xyz - vWorld; float gap = dot(toBlast, toBlast);
@@ -227,11 +232,11 @@ function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "
         #endif
         vWorld = (modelMatrix * placed).xyz; vSample = vWorld; ${sample}`);
     let fragment = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${COMMON}\n${fragmentHead}\nfloat torchShade(vec4 torch) { ${shade} }`)
+      .replace("#include <common>", `#include <common>\n${COMMON}\n#define SURROUNDINGS(dusk) ${finish ? "1.0" : "mix(dusk, 1.0, fightAt(vWorld))"}\n${fragmentHead}\nfloat torchShade(vec4 torch) { ${shade} }`)
       .replace("#include <lights_fragment_end>", LIGHT)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         float openness = mix(0.35, 1.0, torch.w) * surfaceOcclusion;
-        reflectedLight.indirectDiffuse *= openness; reflectedLight.indirectSpecular *= openness;`)
+        reflectedLight.indirectDiffuse *= openness * SURROUNDINGS(0.55); reflectedLight.indirectSpecular *= openness;`)
       .replace("#include <opaque_fragment>", `${finish}\n${FINISH}`);
     if (veil) fragment = fragment.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${CLEAN_CUT}`)
       .replace("float torchShade(vec4 torch)", `${VEIL("torchAt(vec3(lands.x, 0.0, lands.y)).w")}\nfloat torchShade(vec4 torch)`);
@@ -501,12 +506,12 @@ export function createMaterials(shared, textures, { high }) {
     quality, floor, masonry, grass, wall, rock, wallDepth: terrainDepth("wall"), rockDepth: terrainDepth("rock"), prop,
     /** Skinned figures bring baked maps; this adds the shared torchlight, hit flash, dissolve and rim light. */
     figure(source, { hostile = false, toMetres = new THREE.Matrix4(), affix, molten = false } = {}) {
-      const uniforms = { uFlash: { value: 0 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(affix?.light ?? (hostile ? "#b9b4b4" : "#8fb4dc")).multiplyScalar(affix ? 2.4 : 1) }, uCloth: { value: new THREE.Color(affix?.cloth ?? "#000000") }, uDyed: { value: affix ? 1 : 0 }, uFury: { value: new THREE.Color(0, 0, 0) }, uStony: { value: molten ? 1 : 0 }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 1) }, uToMetres: { value: toMetres } };
+      const uniforms = { uFlash: { value: 0 }, uCrowd: { value: 1 }, uDissolve: { value: 0 }, uRim: { value: new THREE.Color(affix?.light ?? (hostile ? "#b9b4b4" : "#8fb4dc")).multiplyScalar(affix ? 2.4 : 1) }, uCloth: { value: new THREE.Color(affix?.cloth ?? "#000000") }, uDyed: { value: affix ? 1 : 0 }, uFury: { value: new THREE.Color(0, 0, 0) }, uStony: { value: molten ? 1 : 0 }, uKey: { value: new THREE.Color(hostile ? "#ffdcc0" : "#e6ecff").multiplyScalar(hostile ? 0.42 : 1.25) }, uToMetres: { value: toMetres } };
       const { map, normalMap, roughnessMap } = source;
       const material = patch(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, metalnessMap: roughnessMap, aoMap: roughnessMap, roughness: 1, metalness: 1, side: THREE.DoubleSide }), shared, {
         rich: high, key: `figure-${quality}-${hostile}`, uniforms,
         vertexHead: "uniform mat4 uToMetres; varying vec3 vBody;", vertex: "vBody = (uToMetres * vec4(position, 1.0)).xyz;",
-        fragmentHead: `uniform float uFlash, uDissolve, uDyed, uStony; uniform vec3 uRim, uKey, uCloth, uFury; varying vec3 vBody; ${DISSOLVE}`,
+        fragmentHead: `uniform float uFlash, uCrowd, uDissolve, uDyed, uStony; uniform vec3 uRim, uKey, uCloth, uFury; varying vec3 vBody; ${DISSOLVE}`,
         replace: {
           // Only cloth has a strong colour of its own, so only cloth takes the dye.
           "#include <map_fragment>": `#include <map_fragment>\n${hostile ? DYE : ""}\nfloat emberEdge = dissolve();\ndiffuseColor.rgb *= ${hostile ? "1.75" : "1.45"};`,
