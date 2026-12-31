@@ -2,7 +2,8 @@
  * One-shot sounds. `clips` is the number of recorded variants, `voices` how many may overlap, and `vary` the
  * random pitch range. Every clip is mastered to a similar loudness, so `gain` alone sets the mix. `dry` sounds
  * belong to the menus or bring their own room, so the place adds no echo to them. The music steps back for `duck`
- * seconds to let a heavy blow be heard, and stops for `quiet` seconds. A `signal` is as loud from afar, and tells its side more clearly.
+ * seconds to let a heavy blow be heard, and stops for `quiet` seconds. A `signal` is as loud from afar, and tells its side
+ * more clearly. When too much sounds at once, what is of `little` rank goes first and an enemy's warning last.
  */
 export const CUES = Object.freeze({
   ui: { clips: 2, gain: 0.22, voices: 2, vary: 0.03, dry: true },
@@ -32,7 +33,7 @@ export const CUES = Object.freeze({
   timed: { clips: 2, gain: 0.9, voices: 1, vary: 0.025, duck: 0.4 },
   guardbreak: { gain: 0.95, voices: 1, vary: 0.03, duck: 0.6 },
   counter: { clips: 2, gain: 1, voices: 1, vary: 0.04, duck: 0.4 },
-  evade: { gain: 0.6, voices: 1, vary: 0.02, duck: 0.6 },
+  evade: { gain: 0.6, voices: 1, vary: 0.02, duck: 0.6, rank: "little" },
   hit: { clips: 5, gain: 0.72, voices: 4, vary: 0.08 },
   arrowhit: { clips: 3, gain: 0.7, voices: 4, vary: 0.08 },
   bolthit: { clips: 3, gain: 0.66, voices: 4, vary: 0.08 },
@@ -40,16 +41,16 @@ export const CUES = Object.freeze({
   stagger: { clips: 2, gain: 0.7, voices: 2, vary: 0.05, duck: 0.4 },
   slam: { clips: 2, gain: 0.85, voices: 2, vary: 0.05, duck: 0.4 },
   hurt: { clips: 4, gain: 0.8, voices: 2, vary: 0.05, duck: 0.4 },
-  ward: { gain: 0.4, voices: 1, vary: 0.03 },
+  ward: { gain: 0.4, voices: 1, vary: 0.03, rank: "little" },
   wardhit: { clips: 2, gain: 0.55, voices: 2, vary: 0.05 },
   shatter: { gain: 0.6, voices: 1, vary: 0.04 },
   laststand: { gain: 0.9, voices: 1, duck: 2 },
-  windup: { clips: 4, gain: 0.42, voices: 3, vary: 0.1 },
+  windup: { clips: 4, gain: 0.6, voices: 4, vary: 0.1 },
   bosswindup: { clips: 2, gain: 0.8, voices: 1, vary: 0.04 },
   death: { clips: 4, gain: 0.5, voices: 3, vary: 0.09 },
-  fall: { clips: 2, gain: 0.45, voices: 3, vary: 0.08 },
-  step: { clips: 6, gain: 0.22, voices: 3, vary: 0.07 },
-  gold: { clips: 3, gain: 0.2, voices: 2, vary: 0.05 },
+  fall: { clips: 2, gain: 0.45, voices: 3, vary: 0.08, rank: "little" },
+  step: { clips: 6, gain: 0.22, voices: 3, vary: 0.07, rank: "little" },
+  gold: { clips: 3, gain: 0.2, voices: 2, vary: 0.05, rank: "little" },
   bossdeath: { gain: 1, voices: 1 },
   seal: { gain: 0.9, voices: 1 },
   portal: { gain: 0.7, voices: 1 },
@@ -71,7 +72,7 @@ export const CUES = Object.freeze({
   star: { gain: 0.7, voices: 1, vary: 0.02 },
   collapse: { gain: 0.9, voices: 1, vary: 0.04, duck: 0.6 },
   starcall: { gain: 0.8, voices: 1, duck: 1 },
-  starbolt: { clips: 3, gain: 0.65, voices: 3, vary: 0.06 },
+  starbolt: { clips: 3, gain: 0.65, voices: 3, vary: 0.06, rank: "little" },
   starend: { gain: 1, voices: 1, duck: 1 },
   fan: { clips: 3, gain: 0.7, voices: 1, vary: 0.05 },
   pin: { clips: 2, gain: 0.75, voices: 1, vary: 0.04 },
@@ -81,9 +82,9 @@ export const CUES = Object.freeze({
   snare: { gain: 0.5, voices: 1, vary: 0.05 },
   snareshut: { gain: 0.8, voices: 1, vary: 0.04 },
   raincall: { gain: 0.8, voices: 1, duck: 0.8 },
-  rainhit: { clips: 3, gain: 0.6, voices: 3, vary: 0.07 },
+  rainhit: { clips: 3, gain: 0.6, voices: 3, vary: 0.07, rank: "little" },
   rainend: { gain: 0.9, voices: 1, duck: 0.6 },
-  ignite: { gain: 0.45, voices: 2, vary: 0.06 },
+  ignite: { gain: 0.45, voices: 2, vary: 0.06, rank: "little" },
   flare: { clips: 2, gain: 0.75, voices: 3, vary: 0.07 },
   quake: { clips: 2, gain: 0.7, voices: 3, vary: 0.07 },
   shade: { gain: 0.55, voices: 2, vary: 0.05 },
@@ -137,8 +138,8 @@ export const AREA_SOUNDS = Object.freeze({
  * elite makes it. The arrow is heard as it leaves the bow, so it is silent where it lands.
  */
 export const FOE_SOUNDS = Object.freeze({
-  arrow: { start: ["draw", 2.2, 0.8], strike: null },
-  seal: { start: ["ward", 1.1, 0.62], strike: ["flare", 0.75, 1.15] },
+  arrow: { start: ["draw", 3, 0.8], strike: null },
+  seal: { start: ["ward", 1.6, 0.62], strike: ["flare", 0.75, 1.15] },
   shove: { start: ["windup", 1.1, 0.78], strike: ["bash", 0.65, 0.9] },
   pounce: { start: ["windup", 1.1, 1.35], strike: ["quake", 0.55, 1.2] },
   burst: { start: ["ignite", 1.7, 0.8], strike: ["flare", 1.2, 0.8] },

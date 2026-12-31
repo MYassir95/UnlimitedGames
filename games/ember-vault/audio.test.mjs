@@ -213,6 +213,29 @@ test("an attack from outside the picture knocks from its side, and a held key do
   assert.deepEqual(cues(), ["drained"]);
 });
 
+test("an enemy's warning is heard over the fight: others step back, make room and return", async (t) => {
+  const { audio, bus, start, frame, hit, played, advance, cues } = setup(t);
+  await start();
+  const loud = (source) => source.to.gain.value, warn = (at) => { played.length = 0; bus.emit("vault:attack:start", { attackerId: "nobody", ...at }); return loud(played[0]); };
+  const near = warn({ x: 1, z: 0 });
+  advance(1);
+  assert.ok(warn({ x: 60, z: 0 }) > near * 0.5, "from afar too");
+  advance(1);
+  frame();
+  hit();
+  const struck = played.at(-1), before = loud(struck);
+  warn({ x: 1, z: 0 });
+  assert.ok(loud(struck) < before * 0.7);
+  advance(1);
+  frame();
+  assert.equal(loud(struck), before);
+  // Everything that can sound at once does, and nothing ends here.
+  for (const cue of ["gold", ...Object.keys(CUES).filter((name) => !name.startsWith("far-") && !["gold", "windup"].includes(name))].slice(0, VOICE_LIMIT + 8)) { advance(0.1); audio.play(cue); }
+  assert.equal(audio.voiceCount, VOICE_LIMIT);
+  warn({ x: 1, z: 0 });
+  assert.deepEqual([audio.voiceCount, ...cues()], [VOICE_LIMIT, "windup"]);
+});
+
 test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {
   const { start, frame, looping, played, advance } = setup(t);
   await start();

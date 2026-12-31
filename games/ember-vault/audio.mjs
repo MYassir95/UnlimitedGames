@@ -16,6 +16,12 @@ const MENU_LEVEL = 0.3;
 const MIN_GAP = 0.03;
 /** The music's share while a heavy blow is heard. */
 const DUCKED = 0.65;
+/** While an enemy begins a blow, less important effects fall to this share for this many seconds. */
+const YIELD = { share: 0.6, seconds: 0.4 };
+/** An enemy's warning is never quieter than this share, however far he stands. */
+const WARNING_FLOOR = 0.6;
+/** What gives way when too much sounds at once: the lowest first. */
+const RANK = { little: 0, plain: 1, warning: 2 };
 /** Seconds the drums play on after the last enemy is gone, so a fight between two rooms stays one fight. */
 const CALM_AFTER = 4;
 /** Below this share of health the heartbeat is heard. */
@@ -72,6 +78,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
   let duckUntil = 0;
   let place = PLACES[0];
   let calmAt = 0;
+  let yieldUntil = 0;
   let refusedAt = -Infinity;
   let inView = null;
   let heat = 0;
@@ -162,8 +169,28 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (index >= 0) voices.splice(index, 1);
   }
 
-  /** Plays one cue. `at` places it in the world; without it the sound is centred. Signals keep their loudness at any distance. */
-  function play(cue, { at = null, gain = 1, rate = 1, delay = 0 } = {}) {
+  /** The voice that ends so another can begin: the oldest of the least important, or null if all matter more. */
+  function leastOf(rank) {
+    const lowest = Math.min(...voices.map((voice) => voice.rank));
+    return lowest <= rank ? voices.find((voice) => voice.rank === lowest) : null;
+  }
+
+  /** For a moment everything less important steps back, so an enemy's warning is heard in the middle of a fight. */
+  function stepBack(time) {
+    if (time >= yieldUntil) for (const { handle, rank, gain } of voices) if (rank < RANK.warning) handle.setGain(gain * YIELD.share, 0.06);
+    yieldUntil = time + YIELD.seconds;
+  }
+  function comeBack(time) {
+    if (!yieldUntil || time < yieldUntil) return;
+    yieldUntil = 0;
+    for (const { handle, rank, gain } of voices) if (rank < RANK.warning) handle.setGain(gain, 0.25);
+  }
+
+  /**
+   * Plays one cue. `at` places it in the world; without it the sound is centred. `warns` marks an enemy's warning, which
+   * others make room for. Signals keep their loudness at any distance.
+   */
+  function play(cue, { at = null, gain = 1, rate = 1, delay = 0, warns = false } = {}) {
     const settings = CUES[cue];
     if (!settings) throw new RangeError(`Unknown sound "${cue}"`);
     const time = system.getTime();
@@ -171,16 +198,22 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     const name = chooseVariant(cue);
     const buffer = buffers.get(name);
     if (!buffer) return false;
-    const place = at ? settings.signal ? { ...placed(at, 0.95), gain: 1 } : placed(at) : { gain: 1, pan: 0 };
+    const rank = warns || settings.signal ? RANK.warning : RANK[settings.rank ?? "plain"];
+    const place = at ? placed(at, settings.signal ? 0.95 : 0.6) : { gain: 1, pan: 0 };
+    if (settings.signal) place.gain = 1;
+    else if (warns) place.gain = Math.max(WARNING_FLOOR, place.gain);
     const spread = settings.vary ?? 0;
-    const same = voices.filter((voice) => voice.cue === cue);
-    const oldest = same.length >= settings.voices ? same[0] : voices.length >= VOICE_LIMIT ? voices[0] : null;
-    if (oldest) {
-      oldest.handle.stop();
-      drop(oldest);
+    const same = voices.filter((voice) => voice.cue === cue && voice.rank <= rank), full = voices.length >= VOICE_LIMIT;
+    const least = same.length >= settings.voices ? same[0] : full ? leastOf(rank) : null;
+    if (full && !least) return false;
+    if (least) {
+      least.handle.stop();
+      drop(least);
     }
-    const voice = { cue, handle: null };
-    voice.handle = system.playBuffer(buffer, { gain: settings.gain * gain * place.gain * (1 - random() * spread * 2),
+    if (rank === RANK.warning) stepBack(time);
+    const own = settings.gain * gain * place.gain * (1 - random() * spread * 2);
+    const voice = { cue, rank, gain: own, handle: null };
+    voice.handle = system.playBuffer(buffer, { gain: rank < RANK.warning && time < yieldUntil ? own * YIELD.share : own,
       rate: rate * (1 + (random() * 2 - 1) * spread), pan: place.pan, offset: onsets.get(name) ?? 0, delay, echo: !settings.dry,
       onEnded: () => drop(voice) });
     if (!voice.handle) return false;
@@ -198,7 +231,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return actor?.boss ? 0.8 : actor?.elite ? 0.9 : 1;
   };
 
-  const playOwn = ([cue, gain, rate], at, id) => play(cue, { at, gain, rate: rate * pitchOf(id) });
+  const playOwn = ([cue, gain, rate], at, id, warns = false) => play(cue, { at, gain, rate: rate * pitchOf(id), warns });
 
   /** Several traps may move in one step. Only the nearest is heard, and none from another room. */
   function hearTrap(cue, points) {
@@ -226,8 +259,8 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       // What lies on the ground after its owner has fallen warns from where it lies.
       const at = seenAt(attackerId, { x, z }), own = boss ? null : FOE_SOUNDS[attack]?.start;
       if (inView && !inView(at)) play("flank", { at });
-      if (own) playOwn(own, at, attackerId);
-      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId) });
+      if (own) playOwn(own, at, attackerId, true);
+      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId), warns: true });
     }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
       const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite), own = FOE_SOUNDS[attack];
@@ -460,6 +493,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       const time = system.getTime(), music = time < quietUntil ? 0 : time < duckUntil ? scale * DUCKED : scale;
       if (!paused) updateHeat(time, foes, boss);
       const { name } = place;
+      comeBack(time);
       setBeds({ [`ambience-${name}`]: scale, [`music-${name}`]: boss ? 0 : music,
         [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: boss ? music : 0,
         // In steps, so the browser is not handed a new level with every point of health.
