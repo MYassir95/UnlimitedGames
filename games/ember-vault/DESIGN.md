@@ -224,7 +224,7 @@ number of fixed steps. The regular browser loop continues between calls.
 `generateZone` in `zone.mjs` calls one generator per floor: `zone-gate.mjs` (a ravine that doubles back
 at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
 a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
-saves, tile for tile. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
+saves, tile for tile, and 3 the floors from before the trials. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
 
 `zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and
 its beat. `hazardPhase(hazard, time)` tells idle, warning and active apart, on the simulation clock. The renderer,
@@ -237,6 +237,14 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   first. `under(point)` and `glowing(point, range)` tell what is there.
 - `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
 - There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
+- The trader waits just before the guardian, so nobody walks back to spend the gold of a floor.
+- `raiseCover` in `zone-cover.mjs` sets lone pillars beside some packs, with open floor all round. A Pinning Shot needs
+  something to pin against, and a pillar breaks a line of fire. None stands in a lane, on a trap or in the arena.
+
+In play the camera never turns, so what stands on its side of an arena hides the floor behind it. `createSight` in
+`render/sight.mjs` tells how tall a thing may be at a spot before it covers the ground a guardian is fought on. Walls,
+ruins, columns, ribs and trees ask it and end there as broken stumps, while the far side stays tall. Anything new
+that stands round an arena has to ask it too; `ruins.test.mjs` counts the walls and ruins that do not.
 
 ### Enemies
 
@@ -270,7 +278,7 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 
 ### Events
 
-Each floor has one or two events, never the same pair twice in a run. `zone.events` places them, `sim/events.mjs`
+Each floor has one or two events, never the same pair twice in a run, and one trial. `zone.events` places them, `sim/events.mjs`
 holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` saves `"active"` or `"used"`.
 
 - **Shrine of oaths.** Three `OATHS` from `loot-data.mjs`, of which one can be sworn. It lasts for the run. An oath has a
@@ -279,6 +287,14 @@ holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` 
 - **Sealed chest.** Nothing happens until the player breaks the seal, because it cannot be undone. Two waves on the first
   floor and three below then climb out of open ground around it, the next as soon as one enemy is left.
 - **Champion.** Asleep until the hero is 7 m away or strikes it, so it can be passed by. Its first reward is always rare.
+
+A **trial** tests skill and not the build. `sim/trials.mjs` holds the rules, and each kind comes once a run. Its terms are
+on the prompt before the player accepts, it can only be tried once, and its prize is always rare. Losing costs the prize
+and leaves the enemies. `zone.trials` saves how far it has come.
+
+- **Ring of candles.** Two waves without taking a blow. The candles go out with the first one that lands.
+- **Vigil.** Keep a flame for 20 seconds. It dies after 3 seconds without the hero in its light, and each blow takes 2.2 off.
+- **Bell.** Ringing it adds an elite to the nearest pack, and the prize lies where that elite falls. Never in the Court.
 
 Enemies of an event carry its id in `enemy.event`, so a saved fight goes on where it was. They leave no spoils of their
 own. `world.join(enemy)` adds an enemy to a zone being played, and `rise` holds it still while it climbs out.
