@@ -662,7 +662,11 @@ every sound and its place in the mix.
 - `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments, `FOE_SOUNDS` how an
   enemy's attack warns and lands, so a pack can be read with the eyes elsewhere.
 - `CUES` sets each effect's level, number of variants, pitch range and how many
-  copies may overlap. At most 24 effects play at once; the oldest gives way.
+  copies may overlap. At most 24 effects play at once; the least important and oldest gives way.
+- Enemy warnings come first (`rank`): they are never cut, and while one sounds the hero's own effects step back for a moment.
+  Check changes to the mix with `tools/sounds/mix.mjs`.
+- `fight-signals.mjs` tells what the screen may not: when to dodge (`dodgenow`), a warning from outside the picture (`flank`,
+  from its side), a slow skill coming ready (`primed`), too little Focus (`drained`) and low health (`faint`).
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
   silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
 - `PLACES` gives each floor its own music, ambience, guardian theme, trap, distant sounds
@@ -670,6 +674,8 @@ every sound and its place in the mix.
   being played is downloaded and kept in memory.
 - Drums (`fight-*`) join the music while enemies are near, louder for a pack or an
   elite, and play on for four seconds so two rooms feel like one fight.
+- A guardian is met in silence with a rising breath (`dread`), and his music starts on his first blow. In his second half
+  drums (`turned-*`) join in step with it. His death leaves a silence before the floor's music returns.
 - The music steps back for a moment when a heavy blow lands (`duck`). Below 30% health
   a heartbeat is heard, stronger as health runs out.
 - `LOOPS` holds the music, ambience and torch beds. Each file has spare audio around

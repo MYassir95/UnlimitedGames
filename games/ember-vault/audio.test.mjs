@@ -67,7 +67,7 @@ test("every clip the game asks for is in the repository, and no floor needs a lo
   const files = readdirSync(folder).filter((name) => name.endsWith(".mp3"));
   assert.deepEqual(files.sort(), CLIP_FILES.map((name) => `${name}.mp3`).sort());
   const size = (names) => names.reduce((sum, name) => sum + statSync(new URL(`${name}.mp3`, folder)).size, 0);
-  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4.1e6, "the first floor");
+  assert.ok(size([...SHARED_FILES, ...filesOf(PLACES[0])]) <= 4.4e6, "the first floor");
   for (const place of PLACES.slice(1)) assert.ok(size(filesOf(place)) <= 3.5e6, place.name);
 });
 
@@ -147,6 +147,19 @@ test("every skill and every area has a sound of its own, and a skill's arrows ad
   assert.deepEqual(heard("vault:projectile:spawn", { kind: "ranger", charge: 1 }), ["loose"]);
 });
 
+test("the orb tells when it can be shot and whether it was, and only what is held to a wall strains against it", async (t) => {
+  const { bus, start, cues, played, advance, contexts } = setup(t);
+  await start();
+  const heard = (name, event) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const orb = { kind: "unstable-orb", x: 2, z: 0, charged: { arm: 0.35 } };
+  assert.deepEqual(heard("vault:area:created", orb), ["orbarm"]);
+  assert.ok(Math.abs(played[0].when - contexts[0].currentTime - 0.35) < 1e-9, "as it can be shot");
+  assert.deepEqual(heard("vault:area:burst", { ...orb, lit: true }), ["orbburst"]);
+  assert.deepEqual(heard("vault:area:burst", orb), ["orbfizzle"]);
+  assert.deepEqual(heard("vault:pinned", { id: "foe", x: 3, z: 0 }), ["pinwall", "pinned"]);
+  assert.deepEqual(heard("vault:pinned", { id: "boss", x: 0, z: 3 }), ["pinwall"]);
+});
+
 test("dodging, guards, wards and the ground itself are heard", async (t) => {
   const { bus, start, cues, played, advance } = setup(t);
   await start();
@@ -183,6 +196,44 @@ test("each kind of enemy warns in its own way, and an arrow is heard where it is
   assert.deepEqual(heard("vault:enemy:block", { id: "foe", ward: true, x: 3, z: 0 }), ["shatter"]);
   assert.deepEqual(heard("vault:enemy:heal", { id: "foe", amount: 4, x: 3, z: 0 }), ["leech"]);
   assert.deepEqual(heard("vault:guardian:phase", { id: "boss", phase: 2, floor: 1 }), ["turn"]);
+});
+
+test("an attack from outside the picture knocks from its side, and a held key does not nag", async (t) => {
+  const { bus, start, frame, cues, played, advance } = setup(t);
+  await start();
+  const heard = (name, event = {}) => { played.length = 0; advance(1); bus.emit(name, event); return cues(); };
+  const panOf = ({ to }) => (to.pan ?? to.to.pan).value;
+  frame({ seen: ({ x }) => x < 5 });
+  assert.deepEqual(heard("vault:attack:start", { attackerId: "foe" }), ["windup"]);
+  assert.deepEqual(heard("vault:attack:start", { attackerId: "stranger", x: 12, z: 0 }), ["flank", "windup"]);
+  assert.deepEqual([panOf(played[0]), panOf(played[1])], [-0.95, -0.6], "+x is on the left here");
+  assert.deepEqual(heard("vault:skill:refused", { reason: "focus" }), ["drained"]);
+  advance(0.2);
+  bus.emit("vault:skill:refused", { reason: "cooldown" });
+  assert.deepEqual(cues(), ["drained"]);
+});
+
+test("an enemy's warning is heard over the fight: others step back, make room and return", async (t) => {
+  const { audio, bus, start, frame, hit, played, advance, cues } = setup(t);
+  await start();
+  const loud = (source) => source.to.gain.value, warn = (at) => { played.length = 0; bus.emit("vault:attack:start", { attackerId: "nobody", ...at }); return loud(played[0]); };
+  const near = warn({ x: 1, z: 0 });
+  advance(1);
+  assert.ok(warn({ x: 60, z: 0 }) > near * 0.5, "from afar too");
+  advance(1);
+  frame();
+  hit();
+  const struck = played.at(-1), before = loud(struck);
+  warn({ x: 1, z: 0 });
+  assert.ok(loud(struck) < before * 0.7);
+  advance(1);
+  frame();
+  assert.equal(loud(struck), before);
+  // Everything that can sound at once does, and nothing ends here.
+  for (const cue of ["gold", ...Object.keys(CUES).filter((name) => !name.startsWith("far-") && !["gold", "windup"].includes(name))].slice(0, VOICE_LIMIT + 8)) { advance(0.1); audio.play(cue); }
+  assert.equal(audio.voiceCount, VOICE_LIMIT);
+  warn({ x: 1, z: 0 });
+  assert.deepEqual([audio.voiceCount, ...cues()], [VOICE_LIMIT, "windup"]);
 });
 
 test("drums join while enemies are near, grow with the threat and outlast the fight a little", async (t) => {
@@ -286,6 +337,49 @@ test("music changes when the arena seals and when the guardian dies", async (t) 
   audio.enterZone([]);
   frame({ boss: true });
   assert.equal(cues().filter((cue) => cue === "seal").length, 1);
+});
+
+test("a guardian is met in silence, and his music comes in on his first blow", async (t) => {
+  const { bus, start, frame, looping, cues, played } = setup(t);
+  await start();
+  frame();
+  frame({ boss: true, scene: "guardian" });
+  assert.deepEqual(looping().filter((name) => name.startsWith("guardian")), []);
+  assert.equal(cues().filter((cue) => cue === "dread").length, 1);
+  bus.emit("vault:attack:strike", { attackerId: "boss", boss: true });
+  assert.ok(looping().includes("guardian-gate"), "not a frame late");
+  frame({ boss: true, scene: "guardian" });
+  frame({ boss: true });
+  assert.equal(played.filter(({ buffer }) => buffer.name === "guardian-gate").length, 1);
+});
+
+test("skipping the meeting starts the music and cuts the rise short", async (t) => {
+  const { start, frame, looping, played } = setup(t);
+  await start();
+  frame();
+  frame({ boss: true, scene: "guardian" });
+  frame({ boss: true });
+  assert.ok(looping().includes("guardian-gate"));
+  assert.equal(played.find(({ buffer }) => buffer.name === "dread").playing, false);
+});
+
+test("a guardian's second half adds drums in step with his music, and his death a silence", async (t) => {
+  const { bus, start, frame, looping, played, advance } = setup(t), boss = { id: "boss", boss: true, x: 0, z: 3 };
+  await start();
+  frame();
+  frame({ boss: true, foes: [{ ...boss, phase: 1 }] });
+  advance(31.5);
+  frame({ boss: true, foes: [{ ...boss, phase: 1 }] });
+  assert.ok(!looping().includes("turned-gate"));
+  frame({ boss: true, foes: [{ ...boss, phase: 2 }] });
+  const { offset } = played.find(({ buffer }) => buffer.name === "turned-gate");
+  assert.ok(Math.abs(offset - 0.1 - 7.5) < 0.05, `${offset}`);
+  bus.emit("vault:enemy:death", { id: "boss", x: 0, z: 3 });
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate"]);
+  advance(4);
+  frame();
+  assert.deepEqual(looping(), ["ambience-gate", "music-gate"]);
 });
 
 test("menus quieten the loops, and stingers hold the music back", async (t) => {

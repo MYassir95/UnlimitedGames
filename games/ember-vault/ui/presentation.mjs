@@ -218,6 +218,12 @@ export function createPresentation({ session, view }) {
     framed = null;
   }
 
+  /** Whether whoever stands here is in the picture, by the camera of the last frame. */
+  function seen({ x, z }) {
+    const m = camera.getViewProjection(view.size.width / view.size.height), at = (row) => m[row] * x + m[row + 4] + m[row + 8] * z + m[row + 12];
+    return at(3) > 0 && Math.abs(at(0)) < at(3) && Math.abs(at(1)) < at(3);
+  }
+
   function render(alpha, paused) {
     const { data, projectiles, enemyAttacks, dodge } = threshold ?? session.world ?? idle;
     if (threshold) {
@@ -226,7 +232,7 @@ export function createPresentation({ session, view }) {
     }
     const target = camera.target, drawn = smoothing.sample(alpha, target, visualTime);
     const world = !threshold && session.active ? session.world : null;
-    audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused,
+    audio.frame({ x: target.x, z: target.z, yaw: camera.yaw, paused, world: director.scene ? null : world, seen, scene: director.scene,
       foes: world ? inTheFight(world) : [], health: world ? world.hero.hp / world.stats.health : 1,
       boss: session.active && Boolean(data?.zone?.arenaLocked) && !data.zone.bossDefeated && data.player.hp > 0 });
     // Every tremble and push of the picture passes here, so this is where the player's choice counts.

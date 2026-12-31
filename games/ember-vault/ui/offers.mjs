@@ -34,12 +34,13 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
 
   function press(offerId, choice) {
     if (now() < armed) return;
-    if (choice.taken || !choice.affordable) return;
+    if (choice.taken || !choice.affordable) { play("refuse"); return; }
     if (selected !== choice.id) { selected = choice.id; lifted = now(); play("lift"); draw(offerId); return; }
     // The second half of a double click counts, but not a press that bounced.
     if (now() - lifted < 90) return;
     selected = null;
     if (!session.takeOffer(offerId, choice.id)) { draw(offerId); return; }
+    if (choice.price) play("buy");
     taken?.(choice);
     const offer = session.offers().find(({ id }) => id === offerId);
     if (!offer || offer.mode !== "buy" || offer.choices.every((entry) => entry.taken)) resume();
