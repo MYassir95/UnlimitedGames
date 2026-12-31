@@ -1,5 +1,6 @@
 import { createRng } from "../../../template/src/procgen/index.js";
 import { TILE_SIZE, blocked, floorField, worldAt } from "../zone.mjs";
+import { createSight } from "./sight.mjs";
 
 /** Loose stone lying on walkable ground stays below this height, so nothing there looks solid. */
 export const FLAT_DEBRIS_HEIGHT = 0.12;
@@ -136,6 +137,8 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
       if (clearOfFloor(zone, x, z, scale * 0.8)) add("rock", x, z, scale, { tilt: rng.next() * 0.6 });
     }
   }
+  const { limit } = createSight(zone);
+  for (const item of items) if (item.kind === "column") item.height = Math.min(item.height, limit(item.x, item.z));
   // Stumps of a fallen colonnade stand half inside the walls, clear of every walkable point.
   const stumps = items.filter((item) => item.kind !== "rock").map(({ x, z }) => ({ x, z }));
   for (const { points, length } of vault ? [] : terrain.loops) {
@@ -146,7 +149,7 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
       if (!clearOfFloor(zone, x, z, radius * 1.28) || stumps.some((other) => Math.hypot(other.x - x, other.z - z) < 2.6)) continue;
       next = point.s + 5 + rng.next() * 5;
       stumps.push({ x, z });
-      add("column", x, z, radius, { height: 0.55 + rng.next() * 1.05 });
+      add("column", x, z, radius, { height: Math.min(0.55 + rng.next() * 1.05, limit(x, z)) });
     }
   }
   const center = worldAt(zone.arena.center);

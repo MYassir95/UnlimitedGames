@@ -4,6 +4,7 @@ import { generateFloor } from "./rules.mjs";
 import { TILE_SIZE, blocked, worldAt } from "./zone.mjs";
 import { lancet, pathToArena, planCliffs, planRuins, planGrass, ruinGeometries, wallGeometries } from "./render/ruins.mjs";
 import { planAlcoves } from "./render/scenery.mjs";
+import { createSight } from "./render/sight.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 
 const SEEDS = ["s1a", "s1b", "s1c", "s1d", "k3", "m7"];
@@ -53,6 +54,16 @@ test("every guardian's hall has its own landmark, clear of the fight", () => {
     assert.ok(nave.atArena(nave.bays) >= 3 && !nave.throne, `${seed}: the first hall has its walls`);
     assert.ok(throne.throne && throne.atArena(throne.columns) >= 4, `${seed}: the second has a throne and columns`);
     assert.ok(dome.atArena(dome.ribs) >= 4 && dome.shards.length >= 3 && !dome.throne, `${seed}: the third has ribs and shards`);
+  }
+});
+
+test("no ruin or wall stands between the camera and the ground a guardian is fought on", () => {
+  for (const floor of FLOORS) for (const seed of SEEDS) {
+    const zone = zoneFor(seed, floor), { hides } = createSight(zone), stone = [...ruinGeometries(planRuins(zone, seed), seed).near, ...wallGeometries(zone, terrainFor(zone, seed), seed)];
+    let hidden = 0;
+    for (const { attributes: { position: { array } } } of stone) for (let i = 0; i < array.length; i += 3) if (array[i + 1] > 1.6 && hides(array[i], array[i + 1] - 0.5, array[i + 2])) hidden++;
+    // A chip on a broken top at the very edge may remain.
+    assert.ok(hidden < 10, `floor ${floor}, ${seed}: ${hidden} corners of stone cover the arena`);
   }
 });
 
