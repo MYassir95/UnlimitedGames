@@ -95,9 +95,11 @@ export const SKILL_SOUNDS = Object.freeze({
   earthsplitter: { cast: "swing", land: "split" },
   "last-bastion": { cast: "bastion" },
   "rift-step": { cast: "rift" },
+  "unstable-orb": { land: "cast" },
   "hollow-star": { cast: "ward", land: "star" },
   starfall: { cast: "starcall" },
   "fan-of-arrows": { cast: "draw", land: "fan" },
+  "pinning-shot": { cast: "draw", land: "loose" },
   snare: { cast: "snare" },
   "arrow-rain": { cast: "draw", land: "raincall" },
 });
@@ -105,6 +107,7 @@ export const SKILL_SOUNDS = Object.freeze({
 export const AREA_SOUNDS = Object.freeze({
   reprisal: { burst: "reprisal" },
   "rift-step": { burst: "riftburst" },
+  "unstable-orb": { burst: "riftburst" },
   "hollow-star": { burst: "collapse" },
   starfall: { tick: "starbolt", burst: "starend" },
   snare: { burst: "snareshut" },

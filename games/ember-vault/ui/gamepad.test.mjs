@@ -62,7 +62,7 @@ function setup() {
     pad.buttons.forEach((button, index) => { button.pressed = buttons.includes(index); });
     input.events = buttons.map((button) => ({ type: "gamepadbuttondown", button }));
     calls.length = 0;
-    game.update({ playing, camera: { reset: () => calls.push("reset"), orbit: () => calls.push("orbit"), zoom: () => calls.push("zoom") } });
+    game.update({ playing, camera: { reset: () => calls.push("reset"), zoom: () => calls.push("zoom") } });
     return [...calls];
   };
   return { step };
@@ -75,7 +75,8 @@ test("buttons drive menus while a screen is open and the camera while playing", 
   assert.deepEqual(step(false, 5), ["cycle 1"]);
   assert.deepEqual(step(false, 13), ["move down"]);
   assert.deepEqual(step(true, 0), []);
-  assert.deepEqual(step(true, 15), ["orbit"]);
+  assert.deepEqual(step(true, 15), []);
+  assert.deepEqual(step(true, 13), ["zoom"]);
   assert.deepEqual(step(true, 9), ["options"]);
 });
 

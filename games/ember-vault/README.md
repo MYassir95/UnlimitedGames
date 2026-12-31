@@ -16,7 +16,7 @@ with your other preferences:
 | Attack without moving | The same | Shift + left click or V, or hold either |
 | Skills and ultimate | Q, E and R | Q, E and R |
 | Dodge | Space: the way you are moving, or toward the cursor | Space: toward the cursor |
-| Raise the shield (Warden) | Hold right click or F | Hold right click or F |
+| Your class's own move | Right click or F. The Warden holds it to keep the shield up | The same |
 
 In both layouts **G** opens a chest or trader within reach, or enters the portal, **T**
 opens and closes the passive tree, and **Esc** opens the menu and steps back.
@@ -29,13 +29,13 @@ soon as you use it, and keys again once you touch the keyboard or mouse:
 | Left stick | Left stick | Move | Choose, or change a slider |
 | Right stick | Right stick | Aim; left alone, the hero faces where it walks | Pan a tree |
 | RT | R2 | Attack, or hold | Zoom in |
-| LT | L2 | Raise the shield, or dodge without one | Zoom out |
+| LT | L2 | Your class's own move | Zoom out |
 | A | Cross | Dodge | Open, take or learn |
 | B | Circle | Dodge | Back |
 | LB, RB | L1, R1 | First and second skill | Other hero |
 | Y | Triangle | Ultimate | |
 | X | Square | Open what is near | |
-| D-pad, right stick press | The same | Turn and zoom the camera, reset it | Choose |
+| D-pad, right stick press | The same | Zoom the camera (up and down), reset it | Choose |
 | View, Menu | Create, Options | Passive tree, menu | Close them |
 
 Every screen can be used with the keyboard alone: arrows or Tab choose, Enter or
@@ -50,7 +50,10 @@ A dodge rolls 3.6 metres in 0.32 seconds. Nothing hurts you for its first 0.22
 seconds, and the dodge mark beside your health is whole again 0.8 seconds after it
 starts. It interrupts your own swing unless the blow has already landed.
 
-The Warden can also hold up a shield. The arc at the hero's feet shows the side it covers and how much guard is
+Right click is each class's own move. The Arcanist blinks with Rift Step, and the Ranger looses a Fan of Arrows.
+Both cost a little Focus and neither protects you like a dodge.
+
+The Warden holds up a shield. The arc at the hero's feet shows the side it covers and how much guard is
 left. A held blow costs guard and still hurts for two fifths; when the guard runs out the shield breaks and is
 gone for a moment. Raise it within 0.22 seconds of a blow and nothing gets through: the attacker stands open for
 1.5 seconds, and your first strike on it does three times the damage. An arrow met in time flies back. Striking lowers
@@ -70,9 +73,9 @@ Aim skills at the cursor or with the right stick. Roll during a cast to cancel i
 The Warden's third swing hits the whole front. Charge through a pack with Shield Bash,
 scatter it with Earthsplitter or spend full Focus on Last Bastion to take less damage
 and return blows for six seconds. The Arcanist can blink away with Rift Step and
-leave a delayed burst, draw enemies together with Hollow Star or drop Starfall
+leave a delayed burst, float an Unstable Orb among enemies and shoot it to blow it up, draw enemies together with Hollow Star or drop Starfall
 on the pack. The Ranger can tap to shoot or hold for a piercing shot. Get close
-for Fan of Arrows, mark a group with Snare, then keep shooting through Arrow Rain.
+for Fan of Arrows, slam an enemy into a wall with Pinning Shot, mark a group with Snare, then keep shooting through Arrow Rain.
 The bright part of a skill's circle shows how much time is left.
 
 Heavy attacks fill the stagger bar and interrupt a
@@ -80,8 +83,7 @@ guardian when full. After you take a direct hit, guardians resist 60% of your da
 80% of your stagger for two seconds. Each interruption makes a guardian or
 champion 25% harder to stagger next time.
 
-Drag the middle mouse button to rotate the camera, or the right one as a hero without a shield, scroll to zoom, and press C to
-reset it. Explore the continuous zone to find a treasure, which offers items to choose
+Scroll to zoom, and press C to reset it. The camera keeps looking down the same way. Explore the continuous zone to find a treasure, which offers items to choose
 from, and a merchant, who sells them for the gold you earn from kills. An elite leaves an
 offer where it falls. Gold you keep carries over to the next merchant. The cards say what each
 thing changes. The first press lifts a card and the second takes it, so a stray press costs
@@ -93,8 +95,8 @@ glow amber before they strike and red while they do, and they catch enemies as w
 Floors also hold events: a shrine that trades power for a price, a sealed chest whose guards come
 when you open it, and a sleeping champion that guards a rare item. All three can be left alone.
 The minimap reveals explored terrain: gold marks treasure, green the
-shop, red the arena and blue the open portal. Traps show there too. It rotates with the camera so
-the white player marker follows the same screen directions as your movement.
+shop, red the arena and blue the open portal. Traps show there too. It faces the same
+way as the picture, so the white player marker moves the way you do.
 Meta upgrades, subclasses, relics and unlocked floors are available between runs. Browser
 storage checkpoints a run, also in the middle of a fight, and retains meta progression; clearing site data
 erases it. The menu and the title screen also let you abandon a run, which pays embers only for the floors

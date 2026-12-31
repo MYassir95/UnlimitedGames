@@ -1,17 +1,17 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
 export const SKILL_KEYS = { skill1: "q", skill2: "e", ultimate: "r" };
 const SHARED = { interact: ["g"], tree: ["t"], attack: ["v"], dodge: [" "], block: ["f"], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
-const BLOCK = ["Right click or F", "Hold the Warden's shield up toward the cursor. Raised just before a blow, it opens the enemy to a counter."];
-const CAMERA = [["Middle drag", "Turn the camera. Without a shield, right drag does too."], ["Scroll", "Zoom"], ["C", "Reset the camera"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
+const ABILITY = ["Right click or F", "Warden: hold the shield up; raised just before a blow, it opens the enemy to a counter. Arcanist: Rift Step. Ranger: Fan of Arrows."];
+const OTHERS = [["Scroll", "Zoom"], ["C", "Reset the zoom"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
 const SKILLS = [["Q / E", "Use a skill toward the cursor"], ["R", "Use your ultimate at full Focus"]];
-const HINT = [["Q / E", "skills"], ["R", "ultimate"], ["Space", "dodge"], ["C", "reset camera"]];
+const HINT = [["Q / E", "skills"], ["R", "ultimate"], ["Space", "dodge"], ["C", "reset zoom"]];
 
 export const LAYOUTS = {
   wasd: {
     label: "WASD to move",
     bindings: { ...SHARED, moveUp: ["w", "ArrowUp"], moveDown: ["s", "ArrowDown"], moveLeft: ["a", "ArrowLeft"], moveRight: ["d", "ArrowRight"] },
     list: [["W A S D or arrows", "Move"], ["Left click or V", "Attack toward the cursor. Hold to repeat or draw a piercing arrow."], ...SKILLS,
-      ["Space", "Dodge the way you are moving, or toward the cursor"], BLOCK, ...CAMERA],
+      ["Space", "Dodge the way you are moving, or toward the cursor"], ABILITY, ...OTHERS],
     hint: [["WASD", "move"], ["click / V", "attack"], ...HINT],
   },
   click: {
@@ -19,12 +19,18 @@ export const LAYOUTS = {
     // Named but empty: without them the template falls back to reading WASD itself.
     bindings: { ...SHARED, moveUp: [], moveDown: [], moveLeft: [], moveRight: [] },
     list: [["Left click", "Move there, or attack an enemy. Hold to keep moving."], ["Shift + left click or V", "Attack on the spot. Hold to draw a piercing arrow."], ...SKILLS,
-      ["Space", "Dodge toward the cursor"], BLOCK, ...CAMERA],
+      ["Space", "Dodge toward the cursor"], ABILITY, ...OTHERS],
     hint: [["Click", "move or attack"], ["V", "attack on the spot"], ...HINT],
   },
 };
 
 export const layoutOf = (id) => (Object.hasOwn(LAYOUTS, id) ? id : "wasd");
+
+/** For a hero without a shield, the button that would raise it casts the skill in its place, once per press. */
+export function withAbility(intent, { shield }) {
+  if (shield) return intent;
+  return { ...intent, block: false, blockPressed: false, skill: intent.skill ?? (intent.blockPressed ? "secondary" : undefined) };
+}
 
 /** What the mouse buttons and Shift mean in the chosen layout. The game feeds it events; it holds no listeners. */
 export function createPointerControls() {
@@ -45,7 +51,7 @@ export function createPointerControls() {
       pressed ||= attacking();
       return !attacking();
     },
-    /** The right button, for a hero with a shield. It means the same in both layouts. */
+    /** The right button: the shield, or the skill in its place. It means the same in both layouts. */
     pressBlock() { right = raised = true; },
     get blocking() { return right; },
     pickEnemy() { onEnemy = true; },

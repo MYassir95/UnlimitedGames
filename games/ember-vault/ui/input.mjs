@@ -1,6 +1,6 @@
 import { createInput } from "../../../template/src/core/input.js";
 import { getPlayerMovement, createPointerRay, pickGround, pickEntity } from "../../../template/src/genres/arpg/index.js";
-import { createPointerControls, LAYOUTS, SKILL_KEYS } from "../controls.mjs";
+import { createPointerControls, LAYOUTS, SKILL_KEYS, withAbility } from "../controls.mjs";
 import { createGamepad, withPad } from "./gamepad.mjs";
 import { menuActions, watchMenuKeys } from "./navigation.mjs";
 import { setPromptBindings, useDevice, usingPad, watchKeyboard } from "./prompts.mjs";
@@ -12,7 +12,7 @@ export function createGameInput({ canvas, view, camera, director, session, playi
   const pad = createGamepad({ input, menu: { ...menuActions, options: toggleMenu }, onUse: (id) => useDevice("pad", id) });
   watchKeyboard(window);
   watchMenuKeys(window);
-  let dragging = false, cursor = null, click = null;
+  let cursor = null, click = null;
 
   function release() {
     pointer.release();
@@ -27,9 +27,6 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     click = null;
     session.world?.resetControls();
   }
-
-  /** The buttons that turn the camera. The right one holds the shield for a hero who has one. */
-  const turning = () => (session.world?.shield ? 4 : 6);
 
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   function pressPointer(event) {
@@ -52,9 +49,10 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     if (!playing()) return;
     const rect = canvas.getBoundingClientRect();
     cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    if (event.button === 1 || event.button === 2) {
-      if (event.button === 2 && session.world.shield) pointer.pressBlock();
-      else dragging = true;
+    // Or the browser scrolls the page with it.
+    if (event.button === 1) event.preventDefault();
+    else if (event.button === 2) {
+      pointer.pressBlock();
       // Also so that letting go outside the window is noticed.
       canvas.setPointerCapture(event.pointerId);
       event.preventDefault();
@@ -64,25 +62,14 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     const rect = canvas.getBoundingClientRect();
     cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     // Pressing a second mouse button arrives as a move, not as a pointerdown.
-    if (event.button === 0 && event.buttons & 1 && (dragging || pointer.blocking) && playing()) pressPointer(event);
-    if (event.button === 2 && event.buttons & 2 && session.world?.shield && playing()) pointer.pressBlock();
-    if (event.button > 0 && event.buttons & turning() && event.buttons & 3) dragging = true;
-    if (!(event.buttons & turning())) dragging = false;
+    if (event.button === 0 && event.buttons & 1 && pointer.blocking && playing()) pressPointer(event);
+    if (event.button === 2 && event.buttons & 2 && playing()) pointer.pressBlock();
     pointer.sync(event);
-    if (!dragging) return;
-    camera.orbit(event.movementX * 0.008, -event.movementY * 0.008);
-    camera.pitch = Math.max(0.45, Math.min(1.35, camera.pitch));
   });
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    canvas.addEventListener(name, () => {
-      dragging = false;
-      pointer.sync({ buttons: 0 });
-    });
+    canvas.addEventListener(name, () => pointer.sync({ buttons: 0 }));
   }
-  window.addEventListener("blur", () => {
-    dragging = false;
-    release();
-  });
+  window.addEventListener("blur", release);
   for (const name of ["keydown", "keyup"]) window.addEventListener(name, (event) => pointer.sync({ shiftKey: event.shiftKey }));
   const { zoom, reset: resetCamera } = director;
   canvas.addEventListener("wheel", (event) => {
@@ -110,14 +97,12 @@ export function createGameInput({ canvas, view, camera, director, session, playi
     const holdGround = session.preferences.controls === "click" && (attackPressed || attack);
     const target = world.actors.get(click?.targetId ?? world.controls.targetId);
     if (holdGround || !(target?.hp > 0)) pointer.dropEnemy();
-    const intent = { ...click, move: getPlayerMovement(input, camera.yaw), cursor: cursorGround,
+    const intent = withAbility({ ...click, move: getPlayerMovement(input, camera.yaw), cursor: cursorGround,
       attackPressed, attack, holdGround, dodge: input.wasActionPressed("dodge"),
       blockPressed: pointer.takeBlock() || input.wasActionPressed("block"), block: pointer.blocking || input.isActionDown("block"),
       skill: Object.keys(SKILL_KEYS).find((slot) => input.wasActionPressed(slot)),
-      follow: pointer.walking, holdingEnemy: pointer.holdingEnemy };
+      follow: pointer.walking, holdingEnemy: pointer.holdingEnemy }, world);
     click = null;
-    // A trigger that would do nothing dodges: it is every hero's way to meet a blow.
-    if (usingPad() && !world.shield) intent.dodge ||= intent.blockPressed;
     return usingPad() ? pad.steer(intent, { yaw: camera.yaw, hero: world.hero, facing: world.aim }) : intent;
   }
 
@@ -125,7 +110,7 @@ export function createGameInput({ canvas, view, camera, director, session, playi
   const pressed = (action) => input.wasActionPressed(action);
 
   function endFrame() {
-    pad.update({ playing: playing(), camera: { reset: resetCamera, zoom, orbit: (yaw) => camera.orbit(yaw) } });
+    pad.update({ playing: playing(), camera: { reset: resetCamera, zoom } });
     input.endFrame();
   }
 

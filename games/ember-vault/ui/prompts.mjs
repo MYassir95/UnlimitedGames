@@ -15,13 +15,18 @@ const FACES = {
 /** A mouse with one button pressed, for what a button does better than its key. */
 const MOUSE = { block: ["Right mouse button", "M11 2.4C14.4 2.6 16.4 4.8 16.4 8V9H11Z"] };
 
+/** What the right button does depends on the class, but it is one action. */
+const SAME = { secondary: "block" };
+const nameOf = (action) => SAME[action] ?? action;
+
 let device = "keys", names = XBOX, bindings = {};
 const listeners = new Set();
 
 export const usingPad = () => device === "pad";
 export const padNames = (id = "") => /dual(sense|shock)|playstation|054c/i.test(id) ? PLAYSTATION : XBOX;
 
-export function promptText(action, on = device) {
+export function promptText(asked, on = device) {
+  const action = nameOf(asked);
   if (on === "pad") return names[action] ?? "";
   const key = bindings[action]?.find((entry) => typeof entry === "string");
   return key ? KEY_NAMES[key] ?? key.toUpperCase() : MENU_KEYS[action] ?? "";
@@ -29,7 +34,7 @@ export function promptText(action, on = device) {
 
 function draw(element) {
   const text = promptText(element.dataset.action), face = usingPad() && FACES[text];
-  const button = !usingPad() && MOUSE[element.dataset.action];
+  const button = !usingPad() && MOUSE[nameOf(element.dataset.action)];
   element.dataset.shape = button ? "mouse" : !usingPad() ? "key" : face || /^[ABXY]$/.test(text) ? "face" : /^[LR]$/.test(text) ? "stick" : "pad";
   element.hidden = !text;
   if (button) {

@@ -36,8 +36,8 @@ body[data-low] .bar-health .bar-label::after { content: " low"; color: #ff9d86; 
 .slot .face { position: absolute; inset: 0 0 .3rem; display: grid; place-items: center; font-size: 2.15rem; color: #8d8577; }
 .slot.ultimate { width: 4.1rem; height: 4.1rem; }
 .slot.ultimate .face { font-size: 2.6rem; }
-.slot:is(#dodge, .block) { width: 3.1rem; height: 3.1rem; }
-.slot:is(#dodge, .block) .face { font-size: 1.75rem; }
+.slot:is(#dodge, .block, .secondary) { width: 3.1rem; height: 3.1rem; }
+.slot:is(#dodge, .block, .secondary) .face { font-size: 1.75rem; }
 .slot[data-state="ready"] .face, .slot[data-state="casting"] .face { color: var(--bone); }
 .slot[data-state="ready"] { --rim: #d9bd8b; }
 .slot[data-state="ready"] .face { filter: drop-shadow(0 0 .35rem #ffdca766); }

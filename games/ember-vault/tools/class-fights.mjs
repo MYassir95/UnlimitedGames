@@ -24,9 +24,9 @@ function measure(id, floor, skills, dodge) {
     const near = distance(foe), close = near < world.stats.range * 0.85;
     const due = dodge && [...world.enemyAttacks.values()].some((a) => a.windup > 0 && a.windup < 0.16);
     // A player dodging every swing has no use for a counter. Save short attacks for close range.
-    const slots = id === "warden" && dodge ? ["skill2", "skill1"] : ["ultimate", "skill2", "skill1"];
+    const slots = id === "warden" && dodge ? ["skill2", "skill1"] : ["ultimate", "skill2", "skill1", "secondary"];
     const skill = skills && !due && slots.find((slot) => world.skills.canCast(slot)
-      && (slot !== "skill1" || near < (id === "warden" ? 4 : id === "arcanist" ? 2.5 : 2)));
+      && (slot === "secondary" ? near < (id === "arcanist" ? 2.5 : 2) : slot !== "skill1" || id !== "warden" || near < 4));
     world.update(STEP, { cursor: foe, attack: true, skill, dodge: due, holdGround: close, walkTo: close ? null : foe });
   }
   const result = target() ? "loss" : "win";

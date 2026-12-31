@@ -6,14 +6,24 @@ export const ARCANIST = {
     start({ playerAttack }) { playerAttack.cooldown = 0.58; },
     land: fireBasic,
   },
-  skill1: {
-    id: "rift-step", name: "Rift Step", cost: 20, cooldown: 4, cast: 0.12, movement: true, cancelBasic: true,
+  secondary: {
+    id: "rift-step", name: "Rift Step", cost: 15, cooldown: 4, cast: 0.12, movement: true, cancelBasic: true,
     description: "Blink up to 5 m. The rift left behind bursts after half a second.",
     range: 5, radius: 2.6, damage: 1.65,
     land(world, cast, skill) {
       heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
         { duration: 0.55, statuses: [stagger(10)] });
       travelHero(world, cast.aim, reach(world.hero, cast, skill.range));
+    },
+  },
+  skill1: {
+    id: "unstable-orb", name: "Unstable Orb", cost: 20, cooldown: 4, cast: 0.2,
+    description: "Float an orb to the cursor. Hit it with a basic attack to blow it up. Left alone, it only fizzles after 3 s.",
+    range: 5, radius: 2.4, damage: 0.5, charged: 2, arm: 0.35,
+    land(world, cast, skill) {
+      heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
+        { destination: ground(world, cast, skill.range), speed: 4.5, duration: 3, statuses: [],
+          charged: { arm: skill.arm, damage: world.stats.damage * skill.charged, statuses: [stagger(30)] } });
     },
   },
   skill2: {

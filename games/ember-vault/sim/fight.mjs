@@ -13,7 +13,9 @@ export function saveFight(world) {
   const { time, lastBlow, aim, velocity, shield, dodge, playerAttack, enemyAttacks, projectiles, areas, fuses, statuses, bonuses, skills, triggers, hazards, rng } = world;
   const { ward, shell, prepared, struckAt, evadedAt, row } = bonuses;
   // JSON has no word for "never" and writes null, which is what the way back expects.
-  return JSON.parse(JSON.stringify({ time, rng: rng.getState().state, lastBlow, aim, velocity, guard: shield ?? undefined, dodge, playerAttack, cooldowns: skills.cooldowns,
+  return JSON.parse(JSON.stringify({ time, rng: rng.getState().state, lastBlow, aim, velocity, guard: shield ?? undefined, dodge, playerAttack,
+    // By skill and not by slot, so one that moves to another button is still cooling there.
+    cooldowns: Object.fromEntries(Object.entries(skills.cooldowns).map(([slot, seconds]) => [skills.table[slot].id, seconds])),
     bonuses: { ward, shell, prepared, struckAt, evadedAt, row }, triggers: triggers.save(), statuses: statuses.save(), hazards: hazards.save(),
     // Attacks are saved by name, so a later version's changes to them apply.
     enemyAttacks: [...enemyAttacks].map(([id, state]) => [id, { ...state, attack: state.attack?.id ?? null,
@@ -68,7 +70,9 @@ export function loadFight(world, fight) {
     if (!(pending > 0)) playerAttack.cooldown = left(cooldown, 1);
     if (has(fight.playerAttack, "last", "chainUntil")) Object.assign(playerAttack, { last, chainUntil: Math.min(chainUntil, time + 1) });
   }
-  for (const [slot, seconds] of Object.entries(fight.cooldowns ?? {})) {
+  for (const [name, seconds] of Object.entries(fight.cooldowns ?? {})) {
+    // Saves up to v0.10.0 name the slot, and what is now on right click was the first skill.
+    const slot = Object.keys(skills.table).find((key) => skills.table[key].id === name) ?? (name === "skill1" && skills.table.secondary ? "secondary" : name);
     const most = skills.table[slot]?.cooldown;
     if (most && left(seconds, most)) skills.cooldowns[slot] = left(seconds, most);
   }
@@ -114,6 +118,7 @@ export function loadFight(world, fight) {
   }
   for (const area of list(fight.areas)) {
     if (["hero", "enemy"].includes(area?.team) && has(area, "x", "z", "dx", "dz") && isTimer(area) && isShape(area.shape) && sound(area, "damage", "speed", "pull", "shove", "depth")
-      && (!area.destination || (has(area.destination, "x", "z") && real(area.speed))) && [area, { statuses: area.bossStatuses }, area.finale ?? {}].every(carries)) world.areas.push(area);
+      && (!area.destination || (has(area.destination, "x", "z") && real(area.speed))) && [area, { statuses: area.bossStatuses }, area.finale ?? {}, area.charged ?? {}].every(carries)
+      && (!area.charged || has(area.charged, "arm", "damage"))) world.areas.push(area);
   }
 }

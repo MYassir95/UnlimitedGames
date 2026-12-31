@@ -42,7 +42,7 @@ export function createBlast({ bus, poseOf, actorOf }) {
       flash(lights[cast.classId][Number(cast.slot === "ultimate")], cast);
     }),
     bus.on("vault:area:burst", (area) => {
-      const light = { reprisal: "bastion", "rift-step": "arcane", "hollow-star": "star", starfall: "star", snare: "silver", "arrow-rain": "rain",
+      const light = { reprisal: "bastion", "rift-step": "arcane", "unstable-orb": area.lit && "arcane", "hollow-star": "star", starfall: "star", snare: "silver", "arrow-rain": "rain",
         "fire-burst": "flare", shade: "arcane" }[area.kind];
       if (light) flash(light, area);
     }),

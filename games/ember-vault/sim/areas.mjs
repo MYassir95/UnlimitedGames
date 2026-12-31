@@ -1,4 +1,4 @@
-import { areaHits, moveFar } from "../combat.mjs";
+import { areaHits, clearLine, moveFar } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
 import { aimDirection } from "../aim.mjs";
 import { advanceTimer, startTimer } from "./timers.mjs";
@@ -51,6 +51,31 @@ function advanceField(world, area, dt) {
     const distance = Math.hypot(area.x - foe.x, area.z - foe.z);
     if (distance > 0.45) moveFar(foe, aimDirection(foe, area), Math.min(distance - 0.45, pull * (foe.elite ? 0.6 : 1) * dt), world.move, sealed);
   }
+}
+
+/** How near an orb a bolt has to pass. */
+const ORB = 0.7;
+
+const armed = ({ charged, remaining, duration }) => charged && remaining > 0 && duration - remaining >= charged.arm;
+
+/** The orb a player points at. It goes before any enemy nearby, or the pull toward enemies would spoil the shot. */
+export function aimedOrb({ areas, hero, stats, floor }, aim) {
+  return areas.find((area) => {
+    const x = area.x - hero.x, z = area.z - hero.z, along = x * aim.x + z * aim.z;
+    return armed(area) && along > 0 && along <= stats.range && Math.abs(x * aim.z - z * aim.x) <= ORB * 1.5 && clearLine(floor, hero, area);
+  });
+}
+
+/** A hero's bolt that meets an orb is spent on it, and the orb goes up with its full strength in the same step. */
+export function setOff(world, { x, z, dx, dz, remaining }, distance) {
+  const orb = world.areas.find((area) => {
+    if (!armed(area)) return false;
+    const along = Math.max(0, Math.min(distance, remaining, (area.x - x) * dx + (area.z - z) * dz));
+    return Math.hypot(area.x - x - dx * along, area.z - z - dz * along) <= ORB && clearLine(world.floor, { x, z }, area);
+  });
+  if (!orb) return false;
+  Object.assign(orb, { damage: orb.charged.damage, statuses: orb.charged.statuses, lit: true, remaining: 0 });
+  return true;
 }
 
 function burst(world, area) {

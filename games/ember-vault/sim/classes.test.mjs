@@ -214,7 +214,7 @@ test("Last Bastion reduces damage for six seconds and answers each direct blow, 
 test("Rift Step bursts at departure, not arrival, and stops short of pits", () => {
   const world = practice("arcanist", 9);
   const far = another(world, 8, 13);
-  cast(world, "skill1", { x: 8, z: 24 });
+  cast(world, "secondary", { x: 8, z: 24 });
   assert.equal(world.hero.z, 13);
   play(world, 29);
   assert.equal(world.enemies[0].hp, 100);
@@ -223,7 +223,7 @@ test("Rift Step bursts at departure, not arrival, and stops short of pits", () =
   assert.equal(far.hp, 100);
   const pit = practice("arcanist");
   pit.floor.layers[0].data[5 * pit.floor.width + 4] = 0;
-  cast(pit, "skill1");
+  cast(pit, "secondary");
   assert.ok(pit.hero.z < 10 && canStandInZone(pit.floor, pit.hero.x, pit.hero.z));
 });
 
@@ -233,18 +233,89 @@ test("Rift Step cannot cut across the edge of an unsealed arena or leave a seale
   Object.assign(world.hero, { x: 23.5, z: 22.4 });
   world.zone.boss.timer = 20;
   const beyond = { x: 29, z: 22.4 };
-  cast(world, "skill1", beyond);
+  cast(world, "secondary", beyond);
   assert.ok(world.hero.x > 26 && insideArena(world.floor, world.hero));
   assert.equal(world.zone.arenaLocked, true);
   play(world, 245);
-  cast(world, "skill1", beyond);
+  cast(world, "secondary", beyond);
   assert.ok(insideArena(world.floor, world.hero));
   assert.equal(sealed.length, 1);
   world.statuses.apply("hero", { kind: "root", duration: 1 });
   const refused = record(world, "skill:refused");
-  delete world.skills.cooldowns.skill1;
-  world.update(STEP, { skill: "skill1" });
+  delete world.skills.cooldowns.secondary;
+  world.update(STEP, { skill: "secondary" });
   assert.equal(refused[0].reason, "root");
+});
+
+test("an Unstable Orb goes up in full only for a basic bolt, once it has drifted clear of the hand", () => {
+  for (const shot of [false, true]) {
+    const world = practice("arcanist", 12.5), near = another(world, 9.5, 12.5), far = another(world, 11.5, 12.5);
+    const bursts = record(world, "area:burst");
+    cast(world, "skill1", { x: 8, z: 11.5 });
+    play(world, 40);
+    if (shot) world.update(STEP, { attackPressed: true, cursor: ahead });
+    play(world, 60, { cursor: ahead });
+    if (shot) {
+      assert.equal(bursts.length, 1);
+      assert.equal(world.projectiles.length, 0, "the bolt is spent on it");
+      for (const foe of [world.enemies[0], near]) assert.equal(foe.hp, 100 - world.stats.damage * 2);
+      assert.ok(world.statuses.get(near.id, "stagger"));
+    } else assert.equal(bursts.length, 0);
+    play(world, 100);
+    assert.equal(bursts.length, 1);
+    if (!shot) assert.equal(near.hp, 100 - world.stats.damage * 0.5);
+    assert.equal(far.hp, 100);
+  }
+  const world = practice("arcanist", 16), at = (basic) => world.shoot({ team: "hero", attackerId: "hero", kind: "arcanist", x: 8, z: 8, dx: 0, dz: 1, speed: 20, range: 4, damage: 1, basic });
+  cast(world, "skill1", { x: 8, z: 11 });
+  at(true);
+  play(world, 14);
+  assert.equal(world.areas.length, 1, "too fresh");
+  play(world, 40);
+  at(false);
+  play(world, 14);
+  assert.equal(world.areas.length, 1, "only the staff's own bolts");
+});
+
+test("a bolt pointed at an orb goes to it, not to a nearer enemy beside it", () => {
+  for (const [cursor, orbs] of [[{ x: 8, z: 11.5 }, 1], [{ x: 10, z: 10 }, 0]]) {
+    const world = practice("arcanist", 14), near = another(world, 9.8, 10), bursts = record(world, "area:burst");
+    cast(world, "skill1", { x: 8, z: 11.5 });
+    play(world, 50);
+    world.update(STEP, { attackPressed: true, cursor });
+    play(world, 30, { cursor });
+    assert.equal(bursts.length, orbs);
+    assert.equal(near.hp < 100, true, orbs ? "caught in the burst" : "shot instead");
+  }
+});
+
+test("a Pinning Shot drives a foe back, and pins it only against something solid", () => {
+  for (const [z, walled] of [[9, false], [9, true]]) {
+    const world = practice("ranger", z), [foe] = world.enemies, pins = record(world, "pinned");
+    // Two rows on, so there is room to be pushed first.
+    if (walled) for (let x = 0; x < world.floor.width; x++) world.floor.layers[0].data[6 * world.floor.width + x] = 2;
+    cast(world, "skill1");
+    play(world, 12);
+    assert.equal(pins.length, Number(walled));
+    assert.ok(walled ? foe.z > 9.3 && foe.z < 11 : Math.abs(foe.z - 12) < 0.01, String(foe.z));
+    assert.ok(Math.abs(foe.hp - (100 - world.stats.damage * 1.2 * (walled ? 2 : 1))) < 1e-9);
+    assert.equal(Boolean(world.statuses.get(foe.id, "root")), walled);
+    assert.ok(world.statuses.get(foe.id, "stagger"));
+  }
+});
+
+test("a Pinning Shot leaves a guardian where it is, and counts the edge of the arena behind it", () => {
+  for (const [z, pinned] of [[25, 0], [28.5, 1]]) {
+    const world = practice("ranger"), { boss } = world.zone, pins = record(world, "pinned");
+    Object.assign(world.hero, { x: 26, z: z - 3 });
+    Object.assign(boss, { x: 26, z, timer: 20, speed: 0 });
+    cast(world, "skill1", { x: 26, z: 40 });
+    play(world, 12);
+    assert.equal(pins.length, pinned);
+    assert.equal(boss.z, z);
+    assert.equal(world.statuses.speed(boss.id), 1);
+    assert.equal(world.statuses.buildup.get(boss.id), 30);
+  }
 });
 
 test("Hollow Star gathers a pack along its path, stops at seven metres and strikes once", () => {
@@ -370,13 +441,13 @@ test("Fan of Arrows overlaps all five at point blank and only the centre arrow a
   for (const z of [9, 12]) {
     const world = practice("ranger", z);
     const shots = record(world, "projectile:spawn"), hits = record(world, "impact");
-    cast(world, "skill1");
+    cast(world, "secondary");
     play(world, 55);
     assert.equal(shots.length, 5);
     assert.ok(Math.abs(shots[0].dx + 0.5) < 1e-8 && Math.abs(shots[4].dx - 0.5) < 1e-8);
     assert.equal(hits.length, z === 9 ? 5 : 1);
-    assert.ok(hits.every((hit) => hit.amount === world.stats.damage * 0.78));
-    assert.equal(world.hero.focus, 80);
+    assert.ok(hits.every((hit) => hit.amount === world.stats.damage * 0.6));
+    assert.equal(world.hero.focus, 88);
   }
 });
 
@@ -439,7 +510,7 @@ test("a blink and a charge stop at the edge of chests, shrines and stalls", () =
     for (const classId of ["arcanist", "warden"]) {
       const world = room({ classId, floorExtras });
       world.addFocus(100);
-      cast(world, "skill1", { x: 8, z: 16 });
+      cast(world, classId === "arcanist" ? "secondary" : "skill1", { x: 8, z: 16 });
       play(world, 28);
       assert.ok(world.hero.z > 10 && world.hero.z < 11, kind);
       assert.ok(canStandInZone(world.floor, world.hero.x, world.hero.z), kind);

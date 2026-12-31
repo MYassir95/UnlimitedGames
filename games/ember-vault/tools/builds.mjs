@@ -117,7 +117,7 @@ export function arena(build, floor, opening = 1) {
   return world;
 }
 
-const SLOTS = ["ultimate", "skill2", "skill1"];
+const SLOTS = ["ultimate", "skill2", "skill1", "secondary"];
 /**
  * Fights until someone falls. `answers(n)` says whether the nth blow is dodged, or "block" to stand behind the shield from
  * its first warning on, far too early for a timed block. With `tap` the shield is held all the time and attack is tapped

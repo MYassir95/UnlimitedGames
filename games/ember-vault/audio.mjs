@@ -258,10 +258,11 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       const cue = SKILL_SOUNDS[skill]?.[moment];
       if (cue) play(cue);
     })),
-    ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z }) => {
+    ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z, charged, lit }) => {
       const cue = AREA_SOUNDS[kind]?.[moment];
-      if (cue) play(cue, { at: { x, z } });
+      if (cue) play(cue, { at: { x, z }, gain: charged && !lit ? 0.3 : 1 });
     })),
+    bus.on("vault:pinned", ({ x, z }) => play("snareshut", { at: { x, z } })),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
         // The shield has already sounded.

@@ -30,8 +30,9 @@ The game should hold up next to the best action RPGs, in motion and at full size
   by clicking, whichever layout the player picks; the character faces the cursor
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges, V attacks on the spot, Q and E use skills
-  and R uses the ultimate. The Warden holds up a shield with right click or F. Drag the middle mouse button to orbit, or the right one
-  as a hero without a shield, scroll to zoom and press C to reset.
+  and R uses the ultimate. Right click or F is each class's own move: the Warden holds up
+  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows.
+  Scroll to zoom and press C to reset it. Nothing the player does turns or tilts the camera.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
   answers, elites carry one of four traits, and a guardian changes its pattern at half its health.
@@ -65,7 +66,7 @@ modules. Tree prerequisites and stat modifiers share pure functions so content
 can grow without UI-specific rules. A seeded tilemap, laid out by each floor's own
 generator, and its smoothed contour build each continuous zone, with connected
 points of interest and grid navigation. Static surfaces and rocks are batched and remain
-drawn across camera rotations. Existing zone saves retain their old layout.
+drawn wherever a scene turns the camera. Existing zone saves retain their old layout.
 The roguelike kit owns the run lifecycle and save slots. The ARPG kit
 provides the 3D camera and RPG services, while core supplies the
 event bus and save store. Game rules, UI, and combat remain in this folder.
@@ -102,7 +103,8 @@ samples all the interpolated state at the same alpha when drawing.
 All intent fields are optional. `move` and `aim` are world-space directions
 `{ x, z }` of unit length or zero. `cursor` is an absolute point used for aim
 when `aim` is absent. `attack` is held, `attackPressed` buffers a tap, `dodge`
-requests a roll, `block` holds the Warden's shield up, `blockPressed` raises it and `skill` names a slot. `walkTo` is a ground click, `targetId`
+requests a roll, `block` holds the Warden's shield up, `blockPressed` raises it and `skill` names a slot.
+For a hero without a shield, `withAbility` in `controls.mjs` turns that press into `skill: "secondary"` before it gets here. `walkTo` is a ground click, `targetId`
 an enemy click, `follow` tracks the cursor, `holdingEnemy` retains a target through
 a dodge and `holdGround` clears click movement. See `descent.test.mjs` for a
 scripted player that uses the ordinary portal and reward path.
@@ -182,9 +184,15 @@ hears of its first write, stops and says so (`ui/one-tab.mjs`).
   attack releases at full draw or when let go. The HUD reads `world.playerAttack.charge`
   from 0 to 1. Other slots take `{ id, cost, cooldown, cast, land }`
   with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
-  `{ skill: "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
+  `{ skill: "secondary" | "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
   definition fields including `land`. The table follows the live build. A cast keeps its
   original definition even through a tree reset. The last tap waits through rolls and casts.
+  `secondary` is the move on right click, for classes without a shield. It is cheaper and quicker than the others, but
+  must not replace the dodge: Rift Step costs Focus, takes five times as long to come back and protects from nothing.
+  An area with `charged: { arm, damage, statuses }` bursts at once with those when a basic bolt meets it `arm` seconds
+  or more after it appeared, and its burst event then has `lit: true`. Pointing at one sends the bolt there instead of
+  to the nearest enemy (`aimedOrb`). A projectile with `drive` and `root` pushes the
+  first enemy that many metres and pins it if something solid is in the way.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
   on landing. A pending basic blocks casting unless `cancelBasic: true`.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
@@ -487,6 +495,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
+| `vault:pinned` | `{ id, x, z, dx, dz }` when a Pinning Shot drives an enemy against something solid, before the second damage |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed, resumed }` with the generated zone, the scenery seed and whether a saved zone goes on, then `vault:area:created` for each of its areas; `{ floor }` with its number when sealed |
@@ -524,8 +533,8 @@ that would read as another warning.
 
 ## Camera and staged moments
 
-`PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down, but close and low enough
-to read a face and a weapon. The view leans towards the movement, the aim and the nearest
+`PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down (`pitch` 1.02, `distance` 15.5), as
+close as it can be while a fight still fits. It always looks the same way: only scenes turn or tilt it, and they give it back. The view leans towards the movement, the aim and the nearest
 enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
 the camera looks at the ground between the two and makes room for its height. The far end of a long line may leave the
 picture, but at the usual zoom whatever a guardian marks within 4 metres of the hero stays clear of its health bar and

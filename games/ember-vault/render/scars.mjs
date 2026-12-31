@@ -19,6 +19,7 @@ export const SCARS = {
   reprisal: { look: "crack", life: 7, scale: 0.8, dark: 0.7, glow: PALE },
   shockwave: { look: "crack", life: 7, scale: 0.8, dark: 0.65, glow: [0, 0, 0] },
   "rift-step": { look: "scorch", life: 7, scale: 0.75, dark: 0.55, glow: VIOLET },
+  "unstable-orb": { look: "scorch", life: 7, scale: 0.75, dark: 0.55, glow: VIOLET },
   "hollow-star": { look: "crack", life: 8, scale: 0.85, dark: 0.75, glow: VIOLET },
   starfall: { look: "scorch", life: 11, scale: 1, dark: 0.85, glow: VIOLET },
   "fire-burst": { look: "scorch", life: 9, scale: 0.9, dark: 0.85, glow: EMBER },

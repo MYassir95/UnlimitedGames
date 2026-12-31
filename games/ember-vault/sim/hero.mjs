@@ -2,6 +2,7 @@ import { insideArena, worldAt } from "../zone.mjs";
 import { aimDirection, selectAimedTarget } from "../aim.mjs";
 import { advanceDodge, advancePlayerAttack, cancelPlayerAttack, DODGE, isDodging, moveFar,
   requestDodge, startDodge, startPlayerAttack } from "../combat.mjs";
+import { aimedOrb } from "./areas.mjs";
 import { inTimedWindow, lowerShield, mayStrike, updateShield } from "./shield.mjs";
 import { sealArena, travelHero } from "./skills/targeting.mjs";
 
@@ -130,7 +131,7 @@ export function updateHero(world, dt, intent) {
   holdShield(world, dt, intent);
   const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
   if (advancePlayerAttack(playerAttack, dt, held)) {
-    world.skills.table.basic.land(world, { target: targetInReach(world), charge: playerAttack.charge });
+    world.skills.table.basic.land(world, { target: aimedOrb(world, toCursor) ?? targetInReach(world), charge: playerAttack.charge });
     if (playerAttack.draw) playerAttack.charge = playerAttack.elapsed = 0;
   }
   world.skills.advance(dt);

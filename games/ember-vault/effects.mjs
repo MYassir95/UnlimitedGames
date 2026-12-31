@@ -223,7 +223,7 @@ const WARM = [1, 0.62, 0.24], RED = [1, 0.24, 0.14], IVORY = [1, 0.95, 0.84];
 const UP = { x: 0, y: 1, z: 0 };
 const FIELD_STYLES = {
   earthsplitter: "warden", reprisal: "warden", cleave: "warden",
-  "rift-step": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
+  "rift-step": "arcanist", "unstable-orb": "arcanist", "hollow-star": "arcanist", starfall: "arcanist",
   snare: "ranger", "arrow-rain": "ranger",
   "burning-ground": "fire", "fire-burst": "fire", shockwave: "stone", shade: "shade", "ash-burst": "ash",
 };
@@ -324,6 +324,15 @@ function starfall(batch, area) {
   }
 }
 
+/** A solid light, unlike the Hollow Star. It is dim until a bolt can set it off, and shivers as its time runs out. */
+function orb(batch, at, { radius, time, left, ready }) {
+  const y = 1.15, size = (ready ? 0.34 : 0.2) + 0.03 * Math.sin(time * (left < 0.3 ? 40 : 9));
+  arc(batch, at, radius, AMETHYST, { left, opacity: ready ? 0.8 : 0.4 });
+  batch.sprite(at.x, y, at.z, size * 2, size * 2, AMETHYST, ready ? 0.5 : 0.35);
+  batch.sprite(at.x, y, at.z, size, size, PEARL, ready ? 0.8 : 0.4);
+  if (ready) arc(batch, at, 0.7, PEARL, { width: 0.06, y, opacity: 0.75 });
+}
+
 function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
   if (cast?.skill === "starfall") {
     for (let i = 0; i < 6; i++) {
@@ -353,6 +362,11 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
       arc(batch, at, shape.radius, AMETHYST, { left: remaining / duration });
       hollow(batch, at, shape.radius * Math.min(1, remaining * 4), duration - remaining, 0.54 + 0.26 * Math.exp(-8 * remaining));
     }
+    if (area.kind === "unstable-orb") {
+      const { previous = area, remaining, duration, shape, charged } = area, time = duration - remaining;
+      const at = { x: area.x + (previous.x - area.x) * (1 - alpha), z: area.z + (previous.z - area.z) * (1 - alpha) };
+      orb(batch, at, { radius: shape.radius, time, left: remaining / duration, ready: time >= charged.arm });
+    }
     if (area.kind !== "rift-step") continue;
     const left = area.remaining / area.duration;
     arc(batch, area, area.shape.radius, AMETHYST, { left });
@@ -367,7 +381,7 @@ function drawArcanist(batch, world, pose, cast, age, release, bursts, alpha) {
         batch.sprite(area.x + x, 1.2, area.z + z, 0.15 * left, 2.6, AMETHYST, left, 0, { x, y: 1.6, z });
       }
     }
-    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: left, width: 0.3 });
+    arc(batch, area, area.shape.radius * (1 - left ** 3), PEARL, { opacity: area.charged && !area.lit ? left * 0.35 : left, width: 0.3 });
     batch.sprite(area.x, 1, area.z, left, 2.8 * left, AMETHYST, left, 0, UP);
   }
 }
@@ -420,6 +434,9 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
         0.055, 0.45 + loft * 0.28, SILVER, 0.95 - Math.abs(i) * 0.14, 0, axis);
     }
   }
+  if (cast?.skill === "pinning-shot") {
+    batch.sprite(pose.x + cast.aim.x * 0.9, 1.3, pose.z + cast.aim.z * 0.9, 0.1, 0.5 + age * 2, SILVER, 0.96, 0, { x: cast.aim.x, y: 0, z: cast.aim.z });
+  }
   if (cast?.skill === "snare") {
     const at = { x: pose.x + cast.aim.x * 0.8, z: pose.z + cast.aim.z * 0.8 };
     trap(batch, at, 0.4, 0.65 + age * 0.5, age, 1);
@@ -438,6 +455,7 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
   for (const area of bursts) {
     const left = area.life / BURST;
     if (area.kind === "snare") trap(batch, area, 0.42 + (area.shape.radius - 0.42) * left, 0.14 + (1 - left) * 0.6, 0, left);
+    if (area.kind === "pinned") trap(batch, area, 0.95, 0.3, 0, left);
     if (area.kind === "arrow-rain") {
       arrowRain(batch, { ...area, interval: 0.5 }, area.duration + BURST - area.life, left);
       arc(batch, area, area.shape.radius * (1 - left ** 3), SILVER, { opacity: left, width: 0.22 });
@@ -453,7 +471,7 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
   if (cast?.skill === "fan-of-arrows") {
     const yaw = Math.atan2(cast.aim.x, cast.aim.z);
     for (let i = -2; i <= 2; i++) {
-      const angle = yaw + i * world.skills.table.skill1.spread / 4;
+      const angle = yaw + i * world.skills.table.secondary.spread / 4;
       const x = Math.sin(angle), z = Math.cos(angle), distance = 1.4 - age * 0.48;
       batch.sprite(pose.x + distance * x, 1.25, pose.z + distance * z, 0.065, 0.62, SILVER, 0.96, 0, { x, y: 0, z });
     }
@@ -465,7 +483,7 @@ function drawRanger(batch, world, pose, bow, projectiles, cast, age, bursts, rel
     if (bow) batch.sprite(bow.x, bow.y, bow.z, 0.11 + charge * 0.25, 0.11 + charge * 0.25, SILVER, charge);
   }
   for (const shot of projectiles) {
-    if (shot.charge !== 1 && shot.attack !== "fan-of-arrows") continue;
+    if (shot.charge !== 1 && !["fan-of-arrows", "pinning-shot"].includes(shot.attack)) continue;
     batch.sprite(shot.x - shot.dx * 0.8, projectileHeight(shot), shot.z - shot.dz * 0.8,
       0.085, 1.2, SILVER, 0.98, 0, { x: shot.dx, y: 0, z: shot.dz });
   }
@@ -653,7 +671,7 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
       release = { ...cast, life: 0.22 };
       if (!enabled) return;
       const { x, z, aim, classId, slot } = cast;
-      const count = { skill1: 8, skill2: 14, ultimate: 28 }[slot];
+      const count = { secondary: 8, skill1: 8, skill2: 14, ultimate: 28 }[slot];
       const at = { x, y: 0.28, z, direction: { x: aim.x, y: 0.85, z: aim.z }, count };
       particles.emit(STYLES[classId].sparks, { ...at, y: 1.2 });
       particles.emit(STYLES[classId].dust, { ...at, count: count / 2 });
@@ -678,6 +696,13 @@ export function createCombatEffects({ bus, poseOf, actorOf, weaponOf, random = M
         particles.emit(style.dust, { ...at, count: 1 });
         particles.emit(style.chips ?? style.sparks, { ...at, count: 2 });
       }
+    }),
+    bus.on("vault:pinned", ({ x, z, dx, dz }) => {
+      bursts.push({ kind: "pinned", x, z, life: BURST });
+      if (!enabled) return;
+      const at = { x: x + dx * 0.5, y: 1, z: z + dz * 0.5, direction: { x: -dx, y: 0.6, z: -dz } };
+      particles.emit(STYLES.stone.dust, { ...at, count: 8 });
+      particles.emit(STYLES.stone.chips ?? STYLES.stone.dust, { ...at, count: 8 });
     }),
     on("vault:attack:start", ({ attackerId, classId }) => {
       if (attackerId !== "hero" || classId !== "warden") return;
