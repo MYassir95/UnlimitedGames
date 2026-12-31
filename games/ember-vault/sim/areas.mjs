@@ -33,7 +33,7 @@ function affect(world, area) {
       moveFar(actor, { x: side * area.dz, z: -side * area.dx }, area.shove * (actor.elite ? 0.6 : 1), world.move, sealed);
     }
   }
-  if (area.refund && caught > 1) world.addFocus(area.refund);
+  if (caught > 1) world.refundFocus(area.refund);
 }
 
 function advanceField(world, area, dt) {
