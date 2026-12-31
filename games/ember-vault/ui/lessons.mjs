@@ -15,7 +15,8 @@ const WORDS = {
   },
   dodge: () => [el("b", {}, "The ground shows where a blow will land."), "Press ", prompt("dodge"), " as it falls to roll through unhurt and gain Focus."],
   block: () => [el("b", {}, "Your shield stops blows marked by a line or a wedge."), "Hold ", prompt("block"), " toward them. Raise it just as the blow falls and the enemy stands open."],
-  counter: () => [el("b", {}, "It stands open. Strike now!"), "The first blow on an open enemy does three times the damage."],
+  counter: ({ stats }) => [el("b", {}, "Counter now!"), `Your first basic attack deals ${Number(stats.counterDamage.toFixed(2))}× damage.`],
+  overreach: () => [el("b", {}, "It hit nothing and stands open. Strike now!"), "Until it recovers, everything you do to it counts 40% more."],
   round: () => [el("b", {}, "That blow went under your shield."), "Round marks strike out of the ground. Dodge those with ", prompt("dodge"), "."],
   behind: () => [el("b", {}, "That blow came from behind your shield."), "It covers only the side you face, as the arc at your feet shows."],
   broken: () => [el("b", {}, "Your shield is broken for a moment."), "Every blow it holds wears it down, and it mends while it is lowered. Dodge until it is back."],
@@ -27,14 +28,14 @@ const WORDS = {
   vent: () => [el("b", {}, "Fire rises through these grates."), "They glow before they burn, for you and your enemies alike."],
   shield: () => [el("b", {}, "A raised shield stops what comes from the front."), "Get behind it, or knock it open with a heavy blow."],
   champion: () => [el("b", {}, "A champion sleeps here, over something rare."), "It wakes when you come close or strike it. You can also leave it be."],
-  stagger: () => [el("b", {}, "The thin bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
+  stagger: () => [el("b", {}, "The pale bar under its health is its footing."), "Fill the bar and the guardian stands helpless for a moment."],
   skill: ({ skills }, preferences, { skill }) => [el("b", {}, `${skills.table[skill].name} is ready. `), prompt(skill), " spends Focus on it. Blows and close dodges earn Focus back."],
   ultimate: ({ skills }) => [el("b", {}, "Your Focus is full. "), prompt("ultimate"), ` spends all of it on ${skills.table.ultimate.name}.`],
   points: () => [el("b", {}, "You have a point to spend. "), prompt("tree"), " opens the passive tree, which lasts for this descent."],
 };
 
 /**
- * Tells a new player each thing once, when it first matters. `root` belongs above the health bar. The keys at the very
+ * Tells a new player each thing once, when it first matters. `root` belongs at the edge of the screen. The keys at the very
  * start wait for "Got it" or for the player to walk and strike; everything after that comes and goes by itself.
  */
 export function createLessons({ session }) {
@@ -77,7 +78,10 @@ export function createLessons({ session }) {
     /** Off tells nothing more. On again starts over, for whoever wants to hear it all once more. */
     set(on) {
       preferences.hints = on;
-      if (on) preferences.lessons = {};
+      if (on) {
+        preferences.lessons = {};
+        bus.emit("vault:lessons:reset");
+      }
       clear();
     },
   };

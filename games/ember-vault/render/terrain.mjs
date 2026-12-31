@@ -1,5 +1,6 @@
 import { createRng } from "../../../template/src/procgen/index.js";
 import { TILE_SIZE, floorField, worldAt } from "../zone.mjs";
+import { createSight } from "./sight.mjs";
 
 export const WALL_HEIGHT = 2.3;
 const SUBDIVISIONS = 4;
@@ -203,7 +204,7 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
   const way = measureWay(zone.metadata.ways, grid);
   const { label, islands } = findIslands(grid);
   const solid = measureSolid(grid);
-  const chunks = new Map();
+  const chunks = new Map(), sight = createSight(zone);
   const chunkAt = (x, z) => {
     const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
     if (!chunks.has(key)) chunks.set(key, { floor: { position: [], way: [] },
@@ -239,7 +240,9 @@ export function buildTerrain(zone, { seed = "terrain", niches = [] } = {}) {
     const down = distance ? fall(x, z, distance) : 0;
     if (!held && (vault || lip(x, z))) return [0.09 - down, 0.12 + broken * 0.18 - down];
     const standing = held || court ? 1 : smooth(Math.max(0, Math.min(1, (noise(x * 0.17 + 40, z * 0.17) - 0.34) / 0.3)));
-    return [0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25 - down, 0.5 + (WALL_HEIGHT - 0.85) * standing + broken * (0.35 + 0.35 * standing) + rise * (0.4 + 0.6 * standing) - down];
+    const low = 0.16 + 0.14 * noise(x * 0.8, z * 0.8) + rise * 0.25, tall = 0.5 + (WALL_HEIGHT - 0.85) * standing + broken * (0.35 + 0.35 * standing) + rise * (0.4 + 0.6 * standing);
+    // The course on top adds a quarter of a metre.
+    return [low - down, Math.max(low, Math.min(tall, ...[-0.6, 0, 0.6].map((aside) => sight.limit(x + aside, z) - 0.35))) - down];
   };
   const nodes = new Array(nx * nz);
   const node = (i, j) => {

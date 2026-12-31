@@ -24,11 +24,16 @@ const OFFER_TITLES = { treasure: "Treasure", shop: "Merchant", elite: "Spoils", 
 const REWARDS = {
   ambush: { title: "The sealed chest", rarer: 2, text: "The chest is open." },
   champion: { title: "The champion's hoard", rarer: 2, sure: "rare", text: "What it guarded is yours." },
+  ring: { title: "The ring's prize", rarer: 3, sure: "rare", text: "Untouched. The ring pays what it owes." },
+  vigil: { title: "The vigil's gift", rarer: 2, sure: "rare", text: "The light held. Take what it kept." },
+  bell: { title: "The bell's due", rarer: 2, sure: "rare", text: "It answered the bell, and left its due." },
 };
+const BEGINS = { champion: "It wakes.", ambush: "The seal breaks. They are coming.", ring: "Let nothing touch you.", vigil: "Stay in the light.", bell: "Follow the green marker. Defeat the bell’s champion." };
+const LOST = { ring: "The ring is broken. It pays nothing now.", vigil: "The light is out. It pays nothing now." };
 /** Gold for a reward when nothing is left to find. */
 const CONSOLATION = 40;
 /** Raised when items change in a way that an unfinished run should share in. */
-const LOOT_VERSION = 2;
+const LOOT_VERSION = 3;
 
 /** Pin only the restored floor. The next one must use the generator's current default. */
 export function floorForRun(options, data) {
@@ -113,7 +118,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       player.gold += gold;
       player.points += points;
       if (!item) continue;
-      const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId }));
+      const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId, entries }));
       const found = pickItem(fitting, createRng(`${seed}:outfit${player.items.length || ""}`));
       if (found) player.items.push(found.id);
     }
@@ -183,7 +188,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const earned = Math.round(enemy.xp * (1 + world.stats.xpGain));
     const { level, xp } = world.runtime.progression.gain(earned, targetId);
     Object.assign(world.hero, { level, xp });
-    const gold = ECONOMY.gold[enemy.boss ? "boss" : enemy.elite ? "elite" : "enemy"];
+    const gold = enemy.returned ? 0 : ECONOMY.gold[enemy.boss ? "boss" : enemy.elite ? "elite" : "enemy"];
     world.hero.gold += gold;
     deed("purse", world.hero.gold);
     const { count, seconds } = UNLOCK_RULES.find((rule) => rule.deed === "flurry");
@@ -194,7 +199,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       world.heal(world.stats.health * Math.max(0, world.stats.guardianHeal), "guardian-defeated");
       unlock("boss", { boss: enemy.id });
       message = "The portal is open.";
-    } else message = `Enemy defeated. +${earned} XP, +${gold} gold.`;
+    } else if (enemy.returned) message = "It stays down this time.";
+    else message = `Enemy defeated. +${earned} XP, +${gold} gold.`;
     // Whoever belongs to an event was guarding its reward and has nothing else.
     if (enemy.elite && !enemy.event) dropSpoils(enemy);
   }
@@ -209,8 +215,13 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     message = "The elite left something behind.";
   }
 
-  function rewardEvent({ id, kind, x, z }) {
+  function rewardEvent({ id, kind, x, z, lost }) {
     if (!REWARDS[kind]) return;
+    if (lost) {
+      message = LOST[kind];
+      checkpoint();
+      return;
+    }
     const { data, zone, floor, build, hero } = world, { text, ...reward } = REWARDS[kind];
     const offer = createOffer({ data, build, floor: floor.floor, offers: zone.offers, ...reward,
       rng: createRng(`${state.seed}:${floor.floor}:event:${id}`), id: `reward:${id}`, kind: "event", point: { x, z } });
@@ -222,7 +233,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   const unsubscribe = [
     bus.on("vault:event:start", ({ kind }) => {
-      message = kind === "champion" ? "It wakes." : "The seal breaks. They are coming.";
+      message = BEGINS[kind];
       checkpoint();
     }),
     bus.on("vault:event:wave", ({ wave }) => { if (wave > 1) message = "More of them are coming."; }),
@@ -266,7 +277,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   const earnings = (abandoned = false) => runEmbers({ floor: state.floor, guardians: state.floor - (world.zone.bossDefeated ? 0 : 1),
-    multiplier: world.stats.rewardMultiplier, abandoned });
+    multiplier: world.stats.rewardMultiplier, abandoned, beforeOath: world.data.beforeOath });
   /** Whether anything the player chose makes enemies stronger, faster or better led. */
   const isHarder = (stats) => stats.elites > 0 || [false, true].some((guardian) => Object.values(enemyPower(stats, guardian)).some((power) => power > 1));
 
@@ -298,7 +309,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const distance = ({ x, z }) => Math.hypot(hero.x - x, hero.z - z);
     return zone.offers.filter((offer) => !offer.closed && distance(offer) < REACH).sort((a, b) => distance(a) - distance(b))
       .map(({ id, kind, title = OFFER_TITLES[kind], choices }) => ({ id, kind, title, mode: OATHS.some((oath) => oath.id === choices[0]?.id) ? "swear" : kind === "shop" ? "buy" : "pick",
-        choices: choices.map((choice) => ({ ...choice, entry: [...ITEMS, ...OATHS].find((entry) => entry.id === choice.id), affordable: hero.gold >= choice.price })) }));
+        choices: choices.filter((choice) => !zone.bossDefeated || choice.id !== "oath:ember")
+          .map((choice) => ({ ...choice, entry: [...ITEMS, ...OATHS].find((entry) => entry.id === choice.id), affordable: hero.gold >= choice.price })) }))
+      .filter((offer) => offer.choices.length);
   }
 
   function takeOffer(offerId, choiceId) {
@@ -322,6 +335,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     const { hero } = world;
     hero.oaths = [...hero.oaths ?? [], id];
     hero.points += boon.grant?.points ?? 0;
+    // Older runs without this record keep the payout they were promised.
+    if (boon.effects?.rewardMultiplier) world.data.beforeOath = { floors: state.floor - 1, bonus: boon.effects.rewardMultiplier };
   }
 
   /** Breaks the seal of the chest in reach. Its guards come at once. */

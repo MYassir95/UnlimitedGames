@@ -74,6 +74,9 @@ const PER_FLOOR = 3, PER_GUARDIAN = 3;
  * Embers for a run. Hardships multiply only what comes after the first guardian, so falling early on purpose earns nothing
  * more, and one that is given up earns nothing for itself.
  */
-export function runEmbers({ floor, guardians, multiplier, abandoned = false }) {
-  return (abandoned ? 0 : FINISHED) + Math.floor(((floor - 1) * PER_FLOOR + guardians * PER_GUARDIAN) * multiplier + 1e-9);
+export function runEmbers({ floor, guardians, multiplier, abandoned = false, beforeOath }) {
+  const earned = (floor - 1) * PER_FLOOR + guardians * PER_GUARDIAN;
+  // Only the oath bonus skips earlier floors. Keep all other bonuses and round once at payout.
+  const excluded = beforeOath ? beforeOath.floors * (PER_FLOOR + PER_GUARDIAN) * beforeOath.bonus : 0;
+  return (abandoned ? 0 : FINISHED) + Math.floor(earned * multiplier - excluded + 1e-9);
 }

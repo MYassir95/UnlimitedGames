@@ -10,8 +10,18 @@ function eventOrder(seed, floor) {
   return [[a], [b, c], [c, a]][floor - 1];
 }
 
+/**
+ * One trial a floor, and never the same one twice in a run. The Court has none that needs a pack further on, since its
+ * trial lies beside the last.
+ */
+function trialFor(seed, floor) {
+  const rng = createRng(`${String(seed).replace(/:floor:\d+$/, "")}:trials`), court = rng.pick(["ring", "vigil"]);
+  const [gate, vault] = rng.shuffle(["ring", "vigil", "bell"].filter((kind) => kind !== court));
+  return [gate, court, vault][floor - 1];
+}
+
 /** Tools shared by the three layouts. Positions and room sizes are in cells. */
-export function planZone({ seed, floor }, theme, width, entrance, center) {
+export function planZone({ seed, floor, layoutVersion = 3 }, theme, width, entrance, center) {
   const height = center.y + 9, terrain = Array(width * height).fill(TILE_IDS.wall);
   const features = Array(width * height).fill(FEATURE_IDS.empty);
   const layers = [{ name: "terrain", data: terrain }, { name: "features", data: features }];
@@ -19,7 +29,7 @@ export function planZone({ seed, floor }, theme, width, entrance, center) {
   const metadata = { seed, generator: theme, start: entrance, exit: center, rooms };
   const arena = { center, radius: 6, x: center.x - 6, y: center.y - 6, width: 13, height: 13 };
   const zone = { width, height, tileSize: 16, tileset: "procgen-basic", layers, metadata,
-    layoutVersion: 3, theme, floor, entrance, arena, encounters, events, hazards };
+    layoutVersion, theme, floor, entrance, arena, encounters, events, hazards };
   features[entrance.y * width + entrance.x] = FEATURE_IDS.start;
   features[center.y * width + center.x] = FEATURE_IDS.exit;
   const tile = (x, y, id = TILE_IDS.floor) => { terrain[y * width + x] = id; };
@@ -47,7 +57,8 @@ export function planZone({ seed, floor }, theme, width, entrance, center) {
     if (kind === "event") {
       const id = `event-${events.length}`;
       events.push({ id, kind: kinds[events.length], cell: point, radius: 3 }); // Activation distance in metres.
-    } else zone[kind] = point;
+    } else if (kind === "trial") events.push({ id: "trial", kind: trialFor(seed, floor), cell: point, radius: 3 });
+    else zone[kind] = point;
   };
   const hazard = (kind, cells, period, warn, active, offset) => {
     hazards.push({ id: `hazard-${hazards.length}`, kind, cells, period, warn, active, offset });

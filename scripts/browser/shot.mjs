@@ -129,9 +129,15 @@ async function skillShots(page, url, saved, config) {
       Object.assign(enemy, { x: player.x + (i ? 1 : -1), z: player.z + 1.5 + i, timer: 0.5 });
     }
     await restore(page, url, staged, config);
+    // A guardian's entrance holds the fight, so keep asking until it is over.
     const cast = await page.evaluate((skill, cursor) => {
-      window.vaultTest.advance(1 / 60, { skill, cursor });
-      return window.vaultTest.snapshot().hero.casting;
+      const test = window.vaultTest;
+      for (let i = 0; i < 600; i++) {
+        test.advance(1 / 60, { skill, cursor });
+        const { time, hero } = test.snapshot();
+        if (hero.casting) return { from: time, duration: hero.casting.duration };
+      }
+      return null;
     }, slot, { x: zone.boss.x, z: zone.boss.z });
     if (!cast) throw new Error(`Could not cast ${slot}`);
     const [middle, end] = phases[config.classId][index];
@@ -140,7 +146,7 @@ async function skillShots(page, url, saved, config) {
       await page.evaluate((time) => {
         const test = window.vaultTest;
         for (let i = 0; i < 600 && test.snapshot().time < time - 0.001; i++) test.advance(1 / 60);
-      }, 1 / 60 + cast.duration + offset);
+      }, cast.from + cast.duration + offset);
       await capture(page, config, moment);
     }
   }

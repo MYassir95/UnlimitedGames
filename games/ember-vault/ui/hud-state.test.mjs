@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSession } from "../session.mjs";
-import { createReadiness, guardianState, guardState, refusalWords, skillState, standingState } from "./hud-state.mjs";
+import { createReadiness, guardianState, guardState, refusalWords, skillState, standingState, trialState } from "./hud-state.mjs";
 
 const skill = { cost: 40, cooldown: 8 };
 
@@ -80,4 +80,12 @@ test("the silence after a blow is shown only to a build with extra damage to los
   for (let n = 0; n < 130; n++) session.update(1 / 60);
   assert.equal(standingState(session.world, 1).silent, false);
   session.dispose();
+});
+
+test("the vigil shows both clocks and keeps the hold bar steady outside the light", () => {
+  const vigil = { kind: "vigil", share: 0.25, seconds: 15, flame: 0.27 };
+  assert.deepEqual(trialState(vigil), { name: "The last vigil", trait: "Hold · 15s left · Flame 27%", left: 0.75 });
+  assert.deepEqual(trialState({ ...vigil, failing: true, flame: 0.08 }), {
+    name: "The last vigil", trait: "Return to light · 15s left · Flame 8%", left: 0.75,
+  });
 });

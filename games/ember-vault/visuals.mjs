@@ -14,6 +14,7 @@ export const AFFIX_COLORS = {
   warded: { light: "#7fcfff", cloth: "#3f5f78" },
   burning: { light: "#ff7a2c", cloth: "#a8411c" },
   leeching: { light: "#ff2f52", cloth: "#5c1220" },
+  gravebound: { light: "#9db98a", cloth: "#3b4336" },
 };
 
 /**
@@ -40,6 +41,15 @@ export const HIT_FLASH = 0.16;
 /** How brightly a struck figure is lit: 1 at the blow, fading to 0 at `until`. */
 export function hitFlash(until, time) {
   return until === undefined ? 0 : Math.min(1, Math.max(0, (until - time) / HIT_FLASH));
+}
+
+/**
+ * How much light an enemy keeps this many metres from the hero. Those pressing in on him are dimmer, so he stands
+ * out, until they wind up a blow (`windup` from 0 to 1).
+ */
+export function crowdLight(gap, windup = 0) {
+  const t = Math.min(1, Math.max(0, (gap - 1.6) / 1.8)), far = t * t * (3 - 2 * t);
+  return 0.45 + 0.55 * Math.max(far, Math.min(1, windup * 2.5));
 }
 
 export function actorSize(actor) {

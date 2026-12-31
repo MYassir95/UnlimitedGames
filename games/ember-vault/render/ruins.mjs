@@ -3,6 +3,7 @@ import { createRng } from "../../../template/src/procgen/index.js";
 import { TILE_SIZE, blocked, floorField, worldAt } from "../zone.mjs";
 import { buildBay, buildColumn, buildLintel, buildRib, buildRing, buildThrone, buildTower, buildViaduct, createMasonry, lancet, local, placed } from "./masonry.mjs";
 import { clearOfFloor } from "./scenery.mjs";
+import { LOW, createSight } from "./sight.mjs";
 import { createNoise } from "./terrain.mjs";
 
 export { lancet };
@@ -137,6 +138,7 @@ export function planRuins(zone, seed) {
     plan.columns.push({ ...worldAt(point), yaw: 0, whole: true, height: 5.7, radius: 0.48 });
   }
   planRoutes(zone, plan, { nearGate, noise, seed });
+  clearView(zone, plan);
   planDrop(zone, plan, seed);
   return plan;
 }
@@ -158,8 +160,10 @@ function planHall(zone, { hall, center, rim, nearGate, gate, entry, seed }) {
   // Ground that has kept its stones comes in stretches, and at least a few always stand.
   const standing = (angle) => THREE.MathUtils.smoothstep(noise(Math.sin(angle) * 1.6 + 5, Math.cos(angle) * 1.6 + 5), 0.28, 0.62);
   if (hall === "throne") {
-    let throne = null;
-    for (let turn = 0; turn < 2.4 && !throne; turn += 0.12) for (const side of [1, -1]) throne ??= seatAt(door + Math.PI + turn * side, rim + 3.6, rim + 9, 4.4);
+    // Opposite the door, unless it would tower between the camera and the fight.
+    const { limit } = createSight(zone), seats = [];
+    for (let turn = 0; turn < 2.7; turn += 0.12) for (const side of [1, -1]) seats.push(seatAt(door + Math.PI + turn * side, rim + 3.6, rim + 9, 4.4));
+    const found = seats.filter(Boolean), throne = found.find(({ x, z }) => [-4, -2, 0, 2, 4].every((aside) => [-3, 0, 3].every((back) => limit(x + aside, z + back) > 13))) ?? found[0] ?? null;
     if (throne) throne.radius = 5;
     const slots = Math.round(TAU * (rim + 2) / 3.8), columns = Array.from({ length: slots }, (_, i) => {
       const angle = (i + 0.5) / slots * TAU, spot = seatAt(angle, rim + 0.9, rim + 4.4, 1.15);
@@ -251,6 +255,55 @@ function planRoutes(zone, plan, { nearGate, noise, seed }) {
     trees.push({ x, z, yaw: rng.next() * TAU, scale: 0.7 + rng.next() * 0.65, variant: rng.int(0, 2) });
   }
   plan.route = edges.map(({ x, z }) => ({ x, z })).filter((point) => apart(point, center) > rim + 3);
+}
+
+/** Takes down whatever would stand between the camera and the ground a guardian is fought on. The far side stays tall. */
+function clearView(zone, plan) {
+  const { hides, limit } = createSight(zone);
+  const along = ({ x, z, yaw }, at) => [x + Math.cos(yaw) * at, z - Math.sin(yaw) * at];
+  const across = (spot, half) => Math.min(...[-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].flatMap((side) => {
+    const [x, z] = along(spot, side * half);
+    return [-2.4, -1.5, -0.6, 0, 0.6].map((out) => limit(x + Math.sin(spot.yaw) * out, z + Math.cos(spot.yaw) * out));
+  }));
+  for (const bay of plan.bays) {
+    const most = across(bay, bay.width / 2 + 0.4);
+    // Its broken top reaches up to a quarter above its height.
+    if (bay.height * 1.24 + 0.5 > most) Object.assign(bay, { height: Math.max(0.6, (most - 0.5) / 1.24), opening: false });
+  }
+  if (plan.gate) plan.gate.limits = Array.from({ length: Math.ceil(plan.gate.radius * 4) + 1 }, (_, i) => {
+    const [x, z] = along(plan.gate, i / 2 - plan.gate.radius);
+    return across({ x, z, yaw: plan.gate.yaw }, 0.8) - 0.5;
+  });
+  for (const column of plan.columns) {
+    const most = across(column, 0.6);
+    if (column.height > most) Object.assign(column, { height: Math.max(0.8, most - 0.5), whole: false });
+  }
+  const covers = (beam) => [-0.5, -0.25, 0, 0.25, 0.5].some((part) => {
+    const [x, z] = along(beam, part * beam.length);
+    return hides(x, beam.y + 0.6, z) || plan.columns.some((column) => !column.whole && Math.hypot(column.x - x, column.z - z) < 0.8);
+  });
+  plan.lintels = plan.lintels.filter((beam) => !covers(beam));
+  for (const rib of plan.ribs) {
+    rib.pier = across(rib, 0.8) - 0.4;
+    for (let angle = 0.04; angle < rib.reach; angle += 0.04) {
+      const lean = DOME - Math.cos(angle) * DOME, y = 1.25 + Math.sin(angle) * DOME;
+      const covers = [-0.7, 0, 0.7].some((side) => [-0.8, 0, 0.8].some((deep) => {
+        const out = lean + deep * Math.cos(angle), [x, z] = along({ x: rib.x + Math.sin(rib.yaw) * out, z: rib.z + Math.cos(rib.yaw) * out, yaw: rib.yaw }, side);
+        return hides(x, y + 0.7, z) || hides(x, y, z);
+      }));
+      if (y > LOW + 0.8 && covers) rib.reach = angle - 0.04;
+    }
+    rib.reach = Math.max(0.05, rib.reach);
+  }
+  // A ring beam goes with either of the ribs that carried it.
+  plan.rings = plan.rings.filter((beam) => !covers(beam) && [-0.5, 0.5].every((part) => {
+    const [x, z] = along(beam, part * beam.length);
+    return plan.ribs.some((rib) => {
+      const lean = DOME - Math.cos(rib.reach) * DOME;
+      return 1.25 + Math.sin(rib.reach) * DOME > beam.y && Math.hypot(rib.x - x, rib.z - z) < lean + 0.3;
+    });
+  }));
+  plan.trees = plan.trees.filter((tree) => limit(tree.x, tree.z) > 4);
 }
 
 /** What lies below: rock stacks and drowned towers, all lower than the floor, so they never hide it. */
@@ -351,11 +404,11 @@ export function ruinGeometries(plan, seed) {
     near.push(masonry.geometry());
   }
   if (plan.gate) {
-    const { x, z, yaw, half, radius } = plan.gate, masonry = createMasonry(`${seed}:gate`), spring = half > 3 ? 2.6 : 3.4, tip = Math.min(4.2, spring + half * 1.75);
+    const { x, z, yaw, half, radius, limits } = plan.gate, masonry = createMasonry(`${seed}:gate`), spring = half > 3 ? 2.6 : 3.4, tip = Math.min(4.2, spring + half * 1.75);
     // A wide arch has lost its crown and leans on what is left of its shoulders.
     const top = (at) => {
       const crown = half > 3 ? 1 - THREE.MathUtils.smoothstep(Math.abs(at + half * 0.14), half * 0.12, half * 0.55) : 0;
-      return tip + 1.2 + 1.5 * noise(at * 0.7 + 3, 1) - Math.max(0, at) * 0.4 - crown * tip;
+      return Math.min(tip + 1.2 + 1.5 * noise(at * 0.7 + 3, 1) - Math.max(0, at) * 0.4 - crown * tip, limits[Math.round((at + radius) * 2)] * (0.8 + 0.3 * noise(at * 1.1, 7)));
     };
     buildBay(masonry, placed(x, 0, z, yaw), { width: radius * 2, depth: 1.7, piers: [half <= 3, half <= 3], top, opening: { half, spring, sill: -9 } });
     near.push(masonry.geometry());
@@ -368,7 +421,7 @@ export function ruinGeometries(plan, seed) {
   };
   for (const { x, z, yaw, height, whole, radius } of plan.columns) buildColumn(area({ x, z }), placed(x, 0, z, yaw), { height, whole, radius });
   for (const { x, y, z, yaw, length, snapped } of plan.lintels) buildLintel(area({ x, z }), placed(x, y, z, yaw), { length, snapped });
-  for (const { x, z, yaw, reach } of plan.ribs) buildRib(area({ x, z }), placed(x, 0, z, yaw), { reach, radius: DOME });
+  for (const { x, z, yaw, reach, pier } of plan.ribs) buildRib(area({ x, z }), placed(x, 0, z, yaw), { reach, radius: DOME, pier });
   for (const { x, y, z, yaw, length } of plan.rings) buildRing(area({ x, z }), placed(x, y, z, yaw), { length });
   if (plan.throne) buildThrone(area(plan.throne), placed(plan.throne.x, 0.7, plan.throne.z, plan.throne.yaw));
   near.push(...[...areas.values()].map((masonry) => masonry.geometry()));

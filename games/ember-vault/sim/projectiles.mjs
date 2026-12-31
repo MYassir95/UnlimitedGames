@@ -47,7 +47,8 @@ export function updateProjectiles(world, dt) {
         amount: shot.damage, direction: { x: shot.dx, z: shot.dz }, knockback: shot.knockback, projectileKind: shot.kind,
         statuses: shot.statuses, basic: shot.basic, rewarded: shot.rewarded, depth: shot.depth,
         ...(hostile && { blockable: { from: { x: world.hero.x - shot.dx, z: world.hero.z - shot.dz }, shot } }) });
-      if (hit && shot.drive) drive(world, result.target, shot);
+      // One shot gives Focus back once, however many it pins.
+      if (hit && shot.drive && drive(world, result.target, shot)) shot.refund = 0;
       if (!shot.pierce || shot.contacts.length >= shot.pierce) return false;
       shot.contacts.push(result.target.id);
       // What an enemy's shield stops earns nothing yet.

@@ -1,5 +1,5 @@
 import { CLASSES } from "../data.mjs";
-import { skillsOf } from "./contracts.mjs";
+import { abilitiesOf } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
 import { subclassOf, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
@@ -34,15 +34,15 @@ export function createPreparation({ session, presentation, through, showTitle, s
   }
 
   function skillList(classId) {
-    const skills = skillsOf(classId);
+    const skills = abilitiesOf(classId);
     if (!skills.length) return null;
-    return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, ...skill }) =>
+    return el("section", { class: "prep-skills", "aria-label": "Skills" }, skills.map(({ slot, name, description, cost, cooldown, shape, ...skill }) =>
       el("article", { class: `skill-line ${slot}` },
-        el("span", { class: `medal ${slot === "ultimate" ? "gilt" : ""}` }, icon({ ...skill, name, skill: slot })),
+        el("span", { class: `medal ${slot === "ultimate" ? "gilt" : ""}` }, icon(shape ?? { ...skill, name, skill: slot })),
         el("div", {},
           el("h3", {}, name, prompt(slot)),
           description && el("p", {}, description),
-          el("p", { class: "aside" }, `${slot === "ultimate" ? "Ultimate · " : ""}${cost} Focus${cooldown ? ` · ${cooldown} s cooldown` : ""}`)))));
+          el("p", { class: "aside" }, `${slot === "ultimate" ? "Ultimate · " : ""}${cost ? `${cost} Focus` : "No Focus"}${cooldown ? ` · ${cooldown} s cooldown` : ""}`)))));
   }
 
   /** A row of things to bring: nothing, or one of what has been found. The line below says what the chosen one does. */
@@ -93,7 +93,10 @@ export function createPreparation({ session, presentation, through, showTitle, s
     const root = openScreen("home", { label: "Prepare the descent", back: showTitle, focus, class: "prep-screen" },
       el("header", { class: "bar" },
         button("Title", showTitle, { class: "quiet" }, prompt("back"), "Title"),
-        el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`)),
+        el("div", { class: "prep-embers" },
+          el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`),
+          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
+            toSpend ? el("span", { class: "count" }, toSpend) : null))),
       el("div", { class: "prep-who" },
         el("p", { class: "aside" }, `${session.maxFloors} floors lie open`),
         el("h2", { class: "metal" }, hero.name),
@@ -106,8 +109,6 @@ export function createPreparation({ session, presentation, through, showTitle, s
         loadout(hero),
         picker(hero),
         el("div", { class: "prep-go" },
-          button("Permanent tree", showTree, { class: "option", "aria-label": `Permanent tree${toSpend ? `, ${toSpend} ${toSpend === 1 ? "ember" : "embers"} to spend` : ""}` }, icon("tree"), "Permanent tree",
-            toSpend ? el("span", { class: "count" }, toSpend) : null),
           button("Begin the descent", () => through(() => { before = {}; session.start(); }, { floor: 1 }), { class: "primary slab gilt" }))));
     root.addEventListener("browse", (event) => {
       // Left and right on the heroes change hero, as in any group of radio buttons.

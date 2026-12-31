@@ -31,7 +31,8 @@ The game should hold up next to the best action RPGs, in motion and at full size
   independently of movement. A held click follows the cursor, and does so again once the
   enemy it was held on is dead. Space dodges, V attacks on the spot, Q and E use skills
   and R uses the ultimate. Right click or F is each class's own move: the Warden holds up
-  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows.
+  a shield, the Arcanist blinks with Rift Step and the Ranger looses a Fan of Arrows,
+  as wide at the point aimed at however far that is, so pointing far draws it tight.
   Scroll to zoom and press C to reset it. Nothing the player does turns or tilts the camera.
 - Fights reward reading attacks. Every enemy attack warns, commits, hits once and
   leaves an opening, so nearly all damage can be avoided. A pack mixes ranks that ask for different
@@ -186,15 +187,18 @@ hears of its first write, stops and says so (`ui/one-tab.mjs`).
   with `land(world, cast, skill)` and optional `cast` time (default zero). Build entries with
   `{ skill: "secondary" | "skill1" | "skill2" | "ultimate", variant: { ...overrides } }` can change any
   definition fields including `land`. The table follows the live build. A cast keeps its
-  original definition even through a tree reset. The last tap waits through rolls and casts.
+  original definition even through a tree reset. A press waits half a second for its turn, through a roll, a cast or a stagger, and may also wait out
+  the last 0.3 seconds of a cooldown (`BUFFER` in `sim/hero.mjs`). After that it is forgotten, so nothing goes off late.
   `secondary` is the move on right click, for classes without a shield. It is cheaper and quicker than the others, but
   must not replace the dodge: Rift Step costs Focus, takes five times as long to come back and protects from nothing.
   An area with `charged: { arm, damage, statuses }` bursts at once with those when a basic bolt meets it `arm` seconds
   or more after it appeared, and its burst event then has `lit: true`. Pointing at one sends the bolt there instead of
-  to the nearest enemy (`aimedOrb`). A projectile with `drive` and `root` pushes the
-  first enemy that many metres and pins it if something solid is in the way.
+  to an enemy (`aimedOrb`). Otherwise the enemy closest to the line the player points along is struck, not the nearest. A projectile with `drive` and `root` pushes the
+  first enemy that many metres and pins it if something solid is in the way. `refund` returns that much Focus for
+  a pin (once per shot, however many it pins), or for a lit burst that catches two enemies or a guardian: both Q skills are cheap for whoever places them well.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
-  on landing. A pending basic blocks casting unless `cancelBasic: true`.
+  on landing. A pending basic blocks casting unless `cancelBasic: true`,
+  which Shield Bash, Last Bastion and Rift Step have, because they answer a danger.
   Dodge cancels a cast unless `cancelOnDodge: false` blocks the roll.
   Death and stagger always interrupt. `sim/focus.mjs` caps Focus at 100.
   A basic hit earns 6, a kill 4 and an evade 20, once per dodge or raised shield. Runs start empty.
@@ -224,7 +228,7 @@ number of fixed steps. The regular browser loop continues between calls.
 `generateZone` in `zone.mjs` calls one generator per floor: `zone-gate.mjs` (a ravine that doubles back
 at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
 a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
-saves, tile for tile. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
+saves, tile for tile, and 3 the floors from before the trials. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
 
 `zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and
 its beat. `hazardPhase(hazard, time)` tells idle, warning and active apart, on the simulation clock. The renderer,
@@ -237,6 +241,14 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   first. `under(point)` and `glowing(point, range)` tell what is there.
 - `vault:hazard:warn` and `vault:hazard:strike` carry `{ id, kind, x, z, points }` when a phase begins.
 - There is always a way from the entrance to the guardian that crosses no trap, which `zone.test.mjs` checks on 300 seeds a floor.
+- The trader waits just before the guardian, so nobody walks back to spend the gold of a floor.
+- `raiseCover` in `zone-cover.mjs` sets lone pillars beside some packs, with open floor all round. A Pinning Shot needs
+  something to pin against, and a pillar breaks a line of fire. None stands in a lane, on a trap or in the arena.
+
+In play the camera never turns, so what stands on its side of an arena hides the floor behind it. `createSight` in
+`render/sight.mjs` tells how tall a thing may be at a spot before it covers the ground a guardian is fought on. Walls,
+ruins, columns, ribs and trees ask it and end there as broken stumps, while the far side stays tall. Anything new
+that stands round an arena has to ask it too; `ruins.test.mjs` counts the walls and ruins that do not.
 
 ### Enemies
 
@@ -256,10 +268,21 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
   who shoot. The first pack of a run is three husks, so the first fight teaches one thing.
 - `takeTurns` hands out blows by when they land, not by when they begin. At most two warnings run at once on the first
   floor and three below, and there is always time to roll between two of them. Whoever waited longest goes first.
+- A guardian that overreaches stands open and takes 1.4 times the damage (`EXPOSED` in `sim/shield.mjs`), for every class.
+  `overreach` opens it when a blow and all it was chained to touched nobody, `crash` when a wall or the edge of the
+  arena cuts a charge short. So it is worth standing in front of a wall, and worth staying near what was dodged.
+- A chain can depend on the player: `chain: { within, near, far }`. After `reap` the Hollow King strikes the ground
+  around him if the hero stayed close, and all but that ground if not. With `echo` the same place is struck once more,
+  a dodge later. An echo is an attack of its own under `loose:<id>`, with its full warning and its turn in `takeTurns`.
+- In its second half the Gatekeeper charges and charges back, however close the hero stays, the Hollow King's blows echo, and the Vault Heart ends its
+  lines with a ring that only leaves the ground beside it safe.
+- `WAVES` and `PACKS` hold several ranks of equal size for each place, and the seed of the run picks one. Archers and
+  acolytes stand behind a living bulwark within 9 m, so the shield has to be passed or opened first (`takeCover`).
 - A shield (`enemyBlocks`) stops what comes from the front, but still builds stagger, which opens it. What rains down,
   burns or bursts under or behind it gets past, and so does what an item adds to a blow. A Shield Bash opens it at once.
 - Elites and champions carry one of `AFFIXES`: *swift* breaks sideways before it closes in, *warded* turns aside the first
-  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, and *leeching* heals by what it takes.
+  blow of each wind-up, *burning* leaves fire under the hero's feet after a swing, *leeching* heals by what it takes, and
+  *gravebound* raises each ordinary enemy that falls within 7 m, once, with 40% of its health and nothing to give. So it goes first.
   The affix is part of the name, dyes the cloth (`AFFIX_COLORS`), gives an aura and stands on the bar of the nearest elite.
 - At half its health a guardian shakes off whatever holds or burns it, and its stagger with it. The game holds while it
   strikes the ground, and it goes on with the attacks in `SECOND_PHASE`, so the new pattern is always seen. From then on
@@ -270,7 +293,7 @@ the map and `sim/hazards.mjs` all read it, so what is drawn is what strikes.
 
 ### Events
 
-Each floor has one or two events, never the same pair twice in a run. `zone.events` places them, `sim/events.mjs`
+Each floor has one or two events, never the same pair twice in a run, and one trial. `zone.events` places them, `sim/events.mjs`
 holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` saves `"active"` or `"used"`.
 
 - **Shrine of oaths.** Three `OATHS` from `loot-data.mjs`, of which one can be sworn. It lasts for the run. An oath has a
@@ -279,6 +302,14 @@ holds their rules, `render/sites.mjs` what stands there, and `zone.eventStates` 
 - **Sealed chest.** Nothing happens until the player breaks the seal, because it cannot be undone. Two waves on the first
   floor and three below then climb out of open ground around it, the next as soon as one enemy is left.
 - **Champion.** Asleep until the hero is 7 m away or strikes it, so it can be passed by. Its first reward is always rare.
+
+A **trial** tests skill and not the build. `sim/trials.mjs` holds the rules, and each kind comes once a run. Its terms are
+on the prompt before the player accepts, it can only be tried once, and its prize is always rare. Losing costs the prize
+and leaves the enemies. `zone.trials` saves how far it has come.
+
+- **Ring of candles.** Two waves without taking a blow. The candles go out with the first one that lands.
+- **Vigil.** Keep a flame for 20 seconds. It dies after 3 seconds without the hero in its light, and each blow takes 2.2 off.
+- **Bell.** Ringing it adds an elite to the nearest pack, and the prize lies where that elite falls. Never in the Court.
 
 Enemies of an event carry its id in `enemy.event`, so a saved fight goes on where it was. They leave no spoils of their
 own. `world.join(enemy)` adds an enemy to a zone being played, and `rise` holds it still while it climbs out.
@@ -302,6 +333,10 @@ Moments have a ceremony, and it never holds the player up: cards are dealt, a le
 the light, a level stands on the hero as a shaft of light, and a run's end is written out line
 by line. Reduced motion shows the end of each at once.
 
+During a fight the middle of the screen belongs to the enemies and their warnings. Lessons
+stand at the left edge, a level reached in a fight is told beside the level, and a refused or
+ready skill is told in a few words at the hero's feet.
+
 It reads the session and calls the functions it is given; it holds no rules. The DOM and CSS
 lie over the canvas, and the title and the preparation stand in the scene itself.
 
@@ -309,9 +344,12 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | --- | --- |
 | `screens.mjs` | Which screen leads to which |
 | `elements.mjs` | Elements, buttons, the open screen and its focus, and writers that touch the page only when a value changes |
-| `contracts.mjs` | The skills a class has, while some have none |
+| `contracts.mjs` | The skills a class has, and `abilitiesOf`, which adds the Warden's shield |
 | `entries.mjs` | Items, passives and unlocks in the words of `describe`, the terms they leave unexplained, and the build as one more choice would make it |
 | `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
+| `moments.mjs` | The build by what sets it off, what an entry works together with, and the stats it changes |
+| `tally.mjs` | What a run came to, counted from the bus for its last screen |
+| `comfort.mjs` | Text size and motion: the player's choice, or what the system asks for |
 | `hud.mjs`, `standing.mjs`, `hud-state.mjs` | What is drawn over the fight, what holds for or against the hero right now, and how both are worked out |
 | `lesson-plan.mjs`, `lessons.mjs` | What a new player is told and when, and how it is worded and shown |
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
@@ -332,7 +370,10 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 - `prompt(action)` shows the key or button of an action from `controls.mjs` and
   `PAD_BUTTONS`, and follows whatever the player used last.
 - Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
-  screen gains room rather than size, and the corners of the HUD move in with it.
+  screen gains room rather than size, and the corners of the HUD move in with it. **Text** in the settings
+  multiplies it, so every screen must hold at 1.25 times the size.
+- Ask `still()` before moving anything from script, and use `.still` on `<html>` in CSS, not the media query: the player
+  can choose either way in the settings.
 - A new player is told each thing once, at the moment it first matters: a lesson is an entry of `LESSONS` with
   the facts that call for it (`when`), those that show it was followed (`until`) and its words in `WORDS`. The most
   urgent comes first, one at a time and never two in a row. What has been told is kept in `preferences.lessons`.
@@ -357,7 +398,7 @@ into `build.entries`, and the simulation reads only that list.
 
 | Field | Meaning |
 | --- | --- |
-| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `answer` (the first hit after an evade, if it comes `within` so many seconds) |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `lit` (a shot lights the Unstable Orb), `pinned` (the Pinning Shot holds an enemy against a wall, not a guardian's own crash), `charge` (the Shield Bash ends), `counter` (a timed block is answered), `answer` (the first hit after an evade, if it comes `within` so many seconds). What `lit` and `charge` set off starts where they happened |
 | `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
 | `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
 | `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
@@ -376,6 +417,12 @@ stop at `MAX_BONUS`. A blow that costs the hero health silences all of them for 
 evade if it says `within`. One that is `perRun` is kept for when nothing else helps. A drawback, such as less
 damage while standing still, counts even while the bonuses are silent.
 
+**Items that change a skill** carry `skill` and `variant`, on the item or on one of its synergies, and set numbers the
+skill reads: `pull` of the Unstable Orb, `pierce` and `drive` of the Pinning Shot, `length` of the Shield Bash. The
+value replaces the skill's own. Together with `lit`, `pinned`, `charge` and `counter` they give each class's Q items
+that ask for a good cast. An item that is only a number should name a habit instead: being behind an attacker, keeping
+moving, striking while an enemy is spent.
+
 **Healing** always goes through `world.heal`, because a build can close it (`noHeal`) or close it above a share
 of full health (`healCap`). A build that changes full health leaves the hero the same share of it.
 
@@ -383,7 +430,7 @@ of full health (`healCap`). A build that changes full health leaves the hero the
 helps one who dodges, kills or staggers may be large. `node games/ember-vault/tools/builds.mjs`
 climbs toward the strongest legal build for each class and guardian, assuming every enemy
 killed and every wanted item found, and lets it trade blows without dodging. The best so far
-deals 98% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
+deals 96% of a guardian's health before it falls; a plain character deals 12% to 46%. A fight is exact, so each
 build tries three slightly different openings and gets the average.
 With `--block` the Warden hides behind the shield, whenever a blow comes or always with a strike to a fixed rhythm, and
 the best build so far deals 96%.
@@ -398,7 +445,9 @@ numbers, skills or guardians, and put stronger finds into that test.
 `{ id, kind, title?, x, z, closed, choices: [{ id, price, taken }] }`. The treasure and the shop are
 rolled with the zone, an elite's where it falls, with rarity as if one floor deeper. They
 leave out what is owned, already offered in the zone, for another class, or a payoff that nothing in
-the build can set up (`needs`). A family already begun is 1.6 times as likely. Older saves with one
+the build can set up (`needs`). A family already begun is 1.6 times as likely. No offer holds three of one
+family while there is another, and its last choice sees to it that one item builds on what is owned, by family or
+synergy, and that one starts something new. Without both there is nothing to decide. Older saves with one
 treasure and one shop item become offers of one, taken or not as they were left.
 
 **Gold** comes from kills: 3, 12 for an elite, 20 for a guardian. Prices are 25, 40 and 60 by rarity,
@@ -478,7 +527,8 @@ from before that change keep the share of health their boss had left.
 
 Combat exposes game-local bus events for presentation integrations:
 `vault:attack:start` identifies the attacker and, for enemies, the attack, its
-wind-up time and position; `vault:attack:strike` follows when that attack hits its
+wind-up time and position, with `again` when a blow returns to the same place;
+`vault:attack:strike` follows when that attack hits its
 area, whether or not the player is in it. `vault:dodge:start` carries position,
 direction and duration, and `vault:dodge:evade` names the attacker and attack that
 a dodge's invulnerability avoided. `vault:projectile:spawn` and
@@ -495,7 +545,8 @@ enemy melee impacts. These transient events are not saved.
 | `vault:area:created`, `vault:area:tick`, `vault:area:burst`, `vault:area:ended` | Area fields plus `remaining` and optional `untilTick`. Tick and burst precede damage |
 | `vault:status:applied`, `vault:status:ended` | Status fields with `targetId`, `attackerId` and `remaining` at application or refresh, then expiry or death |
 | `vault:stagger` | Full stagger status after interruption |
-| `vault:pinned` | `{ id, x, z, dx, dz }` when a Pinning Shot drives an enemy against something solid, before the second damage |
+| `vault:pinned` | `{ id, x, z, dx, dz, crash }` when a Pinning Shot drives an enemy against something solid, before the second damage, or, with `crash`, a guardian's charge ends at a wall |
+| `vault:focus:returned` | `{ amount }` when a well-placed orb or Pinning Shot gives Focus back |
 | `vault:skill:cast`, `vault:skill:land`, `vault:skill:cancel` | `{ slot, skill, classId, x, z, aim, cursor, duration, remaining, cost, cooldown }` and on cancel `reason`. Land precedes the skill effect |
 | `vault:skill:refused` | `{ slot, skill, reason, cost, focus, cooldown }` with seconds left and reason `focus`, `cooldown`, `root` or `busy` |
 | `vault:zone:entered`, `vault:arena:sealed` | `{ floor, seed, resumed }` with the generated zone, the scenery seed and whether a saved zone goes on, then `vault:area:created` for each of its areas; `{ floor }` with its number when sealed |
@@ -515,7 +566,7 @@ enemy melee impacts. These transient events are not saved.
 | `vault:shield:raise` | `{ timed, x, z }` when the shield goes up; `timed` when a blow met now would count |
 | `vault:shield:block`, `vault:shield:timed`, `vault:shield:break` | `{ attackerId, attack, amount, x, z, dx, dz, left }` with the hero's facing and the share of guard left. A `vault:impact` with `blocked` follows for what leaks through |
 | `vault:shield:bypass` | The same with `reason`, `"round"` or `"behind"`, when a raised shield could not help |
-| `vault:enemy:open`, `vault:shield:counter` | `{ id, x, z, seconds }` when a timed block leaves an enemy open, `{ targetId, x, z }` when the first strike lands on it. Its `vault:impact` carries `counter` |
+| `vault:enemy:open`, `vault:shield:counter` | `{ id, x, z, seconds }` when a timed block leaves an enemy open or a guardian overreaches, `{ targetId, x, z }` when the first strike lands on it. Its `vault:impact` carries `counter` |
 | `vault:enemy:heal` | `{ id, amount, x, z }` when a leeching elite takes health back |
 | `vault:guardian:phase` | `{ id, phase, floor }` when a guardian falls to half its health |
 | `vault:oath` | `{ kind, id }` when an oath is sworn. No `vault:item` is sent for it |
@@ -531,14 +582,31 @@ a few small sparks. Burning ground belongs to the wind-up warnings, which are dr
 the effects, so effects never tint or cover them; a blow leaves no scorch or glow behind, because
 that would read as another warning.
 
+`ability-effects.mjs` draws the skills and statuses, `effect-shapes.mjs` holds their colours and shapes. Each skill has its own:
+
+- **Unstable Orb** draws pale motes in and cracks its shell while it forms. Once a bolt can set it off, white rings turn
+  round it and stay until it goes, so the rings mean "shoot". A lit orb bursts outward, one that runs out just sinks.
+- **Rift Step** leaves an upright tear where it began, dark with violet lips, and shadows along the way.
+- **Pinning Shot** is one heavy steel bolt. The enemy ploughs two furrows, and the shaft stays in it, with a wisp of
+  dust, exactly as long as it is held. Enemies rooted by anything else stand among stakes.
+- **Fan of Arrows** throws no light at the bow, so its five shafts are what is seen.
+- **Focus given back** by a well-placed orb or Pinning Shot runs to the hero as a few pale blue motes.
+- **Statuses** differ in shape, not only in colour: burn licks up the body, slow is frost round the feet, mark is four brackets and
+  root a closed ring with wood or a shaft in it. They show with effects off too, and none of them puts orange on the ground.
+
+`weight.mjs` ranks every blow the hero lands as light, medium, heavy, kill or counter. Sparks and debris, the camera's push, the shake
+and the light in `blast.mjs` all read that rank, so a basic hit stays small and a counter is felt. When many are hit at
+once, later impacts throw less.
+
 ## Camera and staged moments
 
 `PLAY_VIEW` in `ui/director.mjs` is the framing of play: high and top-down (`pitch` 1.02, `distance` 15.5), as
 close as it can be while a fight still fits. It always looks the same way: only scenes turn or tilt it, and they give it back. The view leans towards the movement, the aim and the nearest
-enemies, and steps back as far as a fight needs. A guardian towers over everyone, so with one
-the camera looks at the ground between the two and makes room for its height. The far end of a long line may leave the
-picture, but at the usual zoom whatever a guardian marks within 4 metres of the hero stays clear of its health bar and
-the skills. `director.test.mjs` checks this for every guardian's attack. The player's zoom
+enemies, and steps back as far as a fight needs. A guardian's lines run through the hero and far beyond him, so with one
+the camera stands a little further back, keeps the hero above the middle and leans towards the guardian only once it is
+further off. In its second half, when the marks cross the arena, the camera stands further back still. At the usual zoom, whatever a guardian marks within 6 metres of the hero, and every line up to 9.5 metres to
+its far end, stays clear of the health bar and the skills. Only the far ends of longer lines and cones may leave the
+picture. `director.test.mjs` checks this for every guardian's attack at 16:9 and 16:10. The player's zoom
 scales all of this, and Reset goes back to it. Each blow also pushes the picture the way it went.
 
 `SCENES` holds the staged moments and what each does to the clock through `director.pace`:
@@ -580,6 +648,10 @@ numbers match the picture.
 - Light leads the eye. `sunAt()` in `materials.mjs` lets the sun through in slow pools and never takes it off the
   fight, every fighter carries a light of its own over the ground it stands on (`uKey`), and `post.mjs`
   grades shadows cold, light warm and the corners dark. Make a surface duller before making a figure brighter.
+  Beyond the fight sun and sky sink into dusk (`fightAt()`), while torchlight keeps its strength.
+  Ordinary enemies within 3.4 m of the hero lose up to half their light and some colour (`crowdLight()`), so he
+  stands out in a pack. One that winds up a blow is lit again.
+- Seen from above, a figure is its head and shoulders, so they catch the light and the legs fall away into the ground.
 - `blast.mjs` lets a blow light everything around it for a moment, through two uniforms and not a lamp, so it
   costs next to nothing. It is out within 0.4 seconds, because a glow that stays would read as a warning.
 - `silhouette.mjs` draws the hero's outline through an enemy that stands in front. Enemies mark their pixels in
@@ -591,11 +663,15 @@ numbers match the picture.
   ground warnings, which draw after everything else on both quality settings.
 - `scars.mjs` holds what a fight leaves on the floor: broken stone, soot, ash, spent arrows and burning ground.
   `SCARS` says how each blow marks it, by area kind, guardian id or enemy attack. A mark only darkens the stone and its glow is gone
-  within a second, so it never passes for a warning. The oldest go first, so the cost stays the same however long a fight lasts.
+  within a second, so it never passes for a warning. A guardian's new blow clears the soot of its last one there. The oldest go first, so the cost stays the same however long a fight lasts.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
-  the exact edge of the hit, and only its inner side is ragged.
+  the exact edge of the hit, and only its inner side is ragged. Lines that cross share one outline.
+  The heat spreads from the attacker and fills the area as the blow lands. Of several warnings the next to land is on
+  top, and later ones stay darker until their own cue. Above `FULL_HEAT` square metres an area gives off no more light in all
+  than a normal one: only patches of it burn, and less hotly. Warnings stop where the walkable ground does (`setGround`).
+  That is drawing only and changes nothing about who is hit.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.
@@ -606,6 +682,10 @@ numbers match the picture.
   clips, frames and weapon reach per figure, and `SWINGS` the motion of each enemy attack; `motion.mjs` reads and blends them.
 - Figures follow the game and never lead it. Feet follow distance covered, attacks and
   falls follow their progress, and the strike reaches forward when damage lands.
+- Weight is added to the clips in code. A key's third value lets the clip gather speed on the way there or settle into it.
+  `BODY` says how the body coils and drives through each kind of blow, over planted feet. Being hit throws the body away
+  from the attacker. The rules end a blow before a heavy weapon is back on guard, so its clip runs on for `RECOVERY`,
+  and the next blow, dodge or step takes over at any time.
 - The body always faces the aim at once; the legs catch up. Standing still, the feet stay
   planted until the body has turned too far, then step round one after the other. Moving,
   the hips swing toward the movement and each step is laid along the ground covered.
@@ -638,7 +718,11 @@ every sound and its place in the mix.
 - `SKILL_SOUNDS` and `AREA_SOUNDS` name what a skill or an area sounds like at each of its moments, `FOE_SOUNDS` how an
   enemy's attack warns and lands, so a pack can be read with the eyes elsewhere.
 - `CUES` sets each effect's level, number of variants, pitch range and how many
-  copies may overlap. At most 24 effects play at once; the oldest gives way.
+  copies may overlap. At most 24 effects play at once; the least important and oldest gives way.
+- Enemy warnings come first (`rank`): they are never cut, and while one sounds the hero's own effects step back for a moment.
+  Check changes to the mix with `tools/sounds/mix.mjs`.
+- `fight-signals.mjs` tells what the screen may not: when to dodge (`dodgenow`), a warning from outside the picture (`flank`,
+  from its side), a slow skill coming ready (`primed`), too little Focus (`drained`) and low health (`faint`).
 - Impacts start in the same call as `vault:impact`, before hit-stop, and skip the
   silence MP3 encoding adds. Footsteps follow the stride; bodies land with the dust.
 - `PLACES` gives each floor its own music, ambience, guardian theme, trap, distant sounds
@@ -646,6 +730,9 @@ every sound and its place in the mix.
   being played is downloaded and kept in memory.
 - Drums (`fight-*`) join the music while enemies are near, louder for a pack or an
   elite, and play on for four seconds so two rooms feel like one fight.
+- A guardian is met in silence with a rising breath (`dread`), and his music starts on his first blow. In his second half
+  drums (`turned-*`) join in step with it. The Hollow King's blow that returns to the same place has its own warning (`echo`),
+  which ends as it lands. His death leaves a silence before the floor's music returns.
 - The music steps back for a moment when a heavy blow lands (`duck`). Below 30% health
   a heartbeat is heard, stronger as health runs out.
 - `LOOPS` holds the music, ambience and torch beds. Each file has spare audio around

@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { EFFECT_LIMITS } from "../effects.mjs";
-import { actorSize, AFFIX_COLORS, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
+import { actorSize, AFFIX_COLORS, crowdLight, hitFlash, projectileHeight, sunkBy, windupState } from "../visuals.mjs";
 import { createAssetLoader, loadVaultAssets } from "./assets.mjs";
 import { floorModels } from "./library.mjs";
 import { createSoftBatch } from "./batch.mjs";
@@ -109,7 +109,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
       const drawnWith = [materials.figure(source, { hostile, toMetres, affix, molten }), materials.glow(affix?.light ?? glow, { molten, toMetres })];
       const view = createFigureActor({ kind, hostile, actor, model, motion: assets.motion, materials: drawnWith });
       if (hostile) drawnWith.forEach(markEnemy);
-      else drawnWith.push(view.silhouette = addSilhouette(view));
+      else drawnWith.push(view.silhouette = addSilhouette(view, high ? 1 : 0.55));
       actors.set(id, view);
       scene.add(view.object);
     }
@@ -182,7 +182,14 @@ export function createVaultView(canvas, { onProgress } = {}) {
     moon.target.updateMatrixWorld();
   }
 
-  function drawActor(id, actor, kind, hostile, pose, { flash, ...state }) {
+  /** Which way a blow drives whoever it hits: away from the one who struck, as far as the picture can tell. */
+  const lastBlow = { x: 0, z: 1 };
+  function away(from, to) {
+    const x = to.x - from.x, z = to.z - from.z, far = Math.hypot(x, z);
+    return far > 0.01 ? { x: x / far, z: z / far } : null;
+  }
+
+  function drawActor(id, actor, kind, hostile, pose, { flash, crowd = 1, ...state }) {
     sphere.center.set(pose.x, 1, pose.z);
     const known = actors.get(id);
     // A little beyond the screen edge, so shadows do not pop in.
@@ -191,11 +198,15 @@ export function createVaultView(canvas, { onProgress } = {}) {
     if (!seen) { if (known) known.object.visible = false; return false; }
     const view = known ?? actorFor(id, actor, kind, hostile), dissolve = Math.max(0, (pose.death - 0.5) / 0.5);
     if (actor?.boss && actor.phase === 2) view.turnedAt ??= state.time;
+    // Eased, so nobody blinks as they step in or strike.
+    view.crowd = view.crowd === undefined ? crowd : view.crowd + (crowd - view.crowd) * Math.min(1, Math.max(0, state.time - view.shownAt) * 9);
+    view.shownAt = state.time;
     const fury = view.turnedAt === undefined ? 0 : Math.min(1, (state.time - view.turnedAt) / TURNS) * (1 - pose.death);
     for (const { material: { userData: { uniforms } } } of view.meshes) {
       // Low has no sparks or slash trails to mark a hit, so there the figure itself lights up more.
       uniforms.uFlash.value = flash * (high ? 0.65 : 1);
       uniforms.uDissolve.value = dissolve;
+      if (uniforms.uCrowd) uniforms.uCrowd.value = view.crowd;
       if (fury) uniforms.uFury?.value.set(FIGURES[kind].glow).multiplyScalar(fury);
     }
     view.update(pose, state);
@@ -263,6 +274,7 @@ export function createVaultView(canvas, { onProgress } = {}) {
     enterZone(floor, seed) {
       current = { floor, seed };
       scars.clear();
+      overlays.setGround(floor);
       if (pacer.enterZone()) fit();
       rebuild();
     },
@@ -284,15 +296,22 @@ export function createVaultView(canvas, { onProgress } = {}) {
       };
       if (zone) {
         const pose = heroPose = animations.get("hero")?.sample(alpha) ?? restingPose(data.player);
-        drawActor("hero", null, data.classId, false, pose, { time, dodge, action: actionOf("hero", pose), flash: hitFlash(flashes.get("hero"), time) });
+        drawActor("hero", null, data.classId, false, pose, { time, dodge, action: actionOf("hero", pose), blow: lastBlow, flash: hitFlash(flashes.get("hero"), time) });
         const own = actors.get("hero");
         if (own) own.silhouette.visible = pose.death === 0 && !staged;
         block(pose, null);
         hero.position.set(pose.x, 2.5, pose.z);
         const near = [];
+        let closest = Infinity;
         for (const enemy of [...zone.enemies, zone.boss]) {
           const enemyPose = animations.get(enemy.id)?.sample(alpha) ?? restingPose(enemy), attack = enemyAttacks.get(enemy.id), gesture = gestures?.get(enemy.id);
-          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, action: actionOf(enemy.id, enemyPose), windup: gesture?.progress ?? windupState(attack).progress, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
+          const line = away(pose, enemyPose), gap = Math.hypot(enemyPose.x - pose.x, enemyPose.z - pose.z);
+          if (line && enemyPose.attack > 0.2 && enemyPose.attack < 0.65 && gap < closest) {
+            closest = gap;
+            Object.assign(lastBlow, { x: -line.x, z: -line.z });
+          }
+          const windup = gesture?.progress ?? windupState(attack).progress;
+          if (!drawActor(enemy.id, enemy, enemy.kind, true, enemyPose, { time, blow: line, crowd: enemy.boss ? 1 : crowdLight(gap, windup), action: actionOf(enemy.id, enemyPose), windup, swing: gesture?.swing ?? attack?.attack?.swing, sunk: sunkBy(enemy), flash: hitFlash(flashes.get(enemy.id), time) })) continue;
           seen.push({ enemy, pose: enemyPose, attack });
           near.push({ pose: enemyPose, enemy, distance: Math.hypot(enemyPose.x - target.x, enemyPose.z - target.z) });
         }

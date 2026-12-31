@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ITEMS } from "../data.mjs";
 import { ENEMY_ATTACKS } from "../attacks.mjs";
 import { advanceDodge, createDodge, createEnemyAttack, isInvulnerable, requestDodge, startDodge, updateEnemyAttack } from "../combat.mjs";
 import { BOSSES } from "../data.mjs";
@@ -169,6 +170,17 @@ test("a timed block costs nothing, earns Focus once and opens the attacker to on
   const after = foe.hp;
   play(world, 40, { cursor, attack: true });
   assert.ok(after - foe.hp <= world.stats.damage * 0.8 * 2 + 1e-6, "only the first strike counts");
+});
+
+test("a counter calls what waits for it, and a Spiked Gauntlet shortens the wait for skills", () => {
+  const world = facingBlow();
+  world.build.entries.push(ITEMS.find(({ id }) => id === "gauntlet"));
+  until(world, 0.15);
+  world.skills.cooldowns.skill1 = 10;
+  world.update(STEP, { cursor, blockPressed: true, block: true });
+  const start = world.time;
+  play(world, 44, { cursor, attack: true, attackPressed: true });
+  assert.ok(Math.abs(10 - 2 - (world.time - start) - world.skills.cooldowns.skill1) < 0.05, String(world.skills.cooldowns.skill1));
 });
 
 test("with a counter area, the counter also strikes whoever stands near its target", () => {

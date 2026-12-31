@@ -62,7 +62,8 @@ function openView() {
 
 function notice(text) {
   error.textContent = text;
-  setTimeout(() => { if (error.textContent === text) error.textContent = ""; }, 12000);
+  error.dataset.calm = "";
+  setTimeout(() => { if (error.textContent === text) error.textContent = ""; delete error.dataset.calm; }, 12000);
 }
 
 function warnStorage() {
@@ -128,14 +129,27 @@ async function openGame() {
   fetchNextFloor();
 }
 await openGame();
-// A phone may close a page it has put away without another word.
-document.addEventListener("visibilitychange", () => { if (document.hidden) session.checkpoint(); });
-window.addEventListener("pagehide", () => {
+// Losing focus must never close an existing menu or leave a fight running unattended.
+function pauseAway() {
+  if (!taken && playing()) screens.toggleMenu();
+}
+window.addEventListener("blur", pauseAway);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  pauseAway();
+  session.checkpoint();
+});
+window.addEventListener("pagehide", ({ persisted }) => {
   session.checkpoint();
   loop.stop();
+  // The back-forward cache restores this same document, including its WebGL view.
+  if (persisted) return;
   resize.dispose();
   controls.dispose();
   session.dispose();
   presentation.dispose();
   view.dispose();
-}, { once: true });
+});
+window.addEventListener("pageshow", ({ persisted }) => {
+  if (persisted && !taken) loop.start();
+});

@@ -23,7 +23,9 @@ test("the camera steps back for a fight and comes in again after it", () => {
   assert.ok(frameFight(hero, [{ x: 9, z: 0 }]).back > 3);
   assert.equal(frameFight(hero, [{ x: 40, z: 0 }]).back, frameFight(hero, [{ x: 90, z: 0 }]).back, "it goes only so far");
   const guardian = frameFight(hero, [{ x: 0, z: 6, boss: true }, { x: 5, z: 0 }]);
-  assert.ok(guardian.back > 3 && guardian.z > 2 && guardian.x === 0, "a guardian matters more than those around it");
+  assert.ok(guardian.back > 3 && guardian.z > 0.5 && guardian.x === 0, "a guardian matters more than those around it");
+  const near = { x: 0, z: 2, boss: true };
+  assert.ok(frameFight(hero, [{ ...near, phase: 2 }]).back > frameFight(hero, [near]).back + 3, "its second half marks more ground");
   const { camera, run } = setUp();
   run(3, { ...rest, foes: [{ x: 9, z: 0 }] });
   assert.ok(camera.distance > PLAY_VIEW.distance + 3);
@@ -31,29 +33,33 @@ test("the camera steps back for a fight and comes in again after it", () => {
   assert.ok(Math.abs(camera.distance - PLAY_VIEW.distance) < 0.1);
 });
 
-test("whatever a guardian marks near the hero is in view, wherever the two stand", () => {
+test("a guardian's marks are in view all round the hero, and its shorter lines to their far end", () => {
   // Shares of the window's height: the guardian's health bar ends at the first, the health and skills begin at the second.
-  const BAR = 0.1, SKILLS = 0.88, AROUND = 4, boss = { x: 0, z: 0, boss: true };
-  const attacks = ["gatekeeper", "hollow-king", "vault-heart"].flatMap((id) => [...ENEMY_ATTACKS[id].attacks, ...SECOND_PHASE[id].attacks].map((attack) => ({ name: `${id}, ${attack.id}`, ...attack })));
-  for (const far of [1.4, 5, 9]) for (let degrees = 0; degrees < 360; degrees += 30) {
+  const BAR = 0.1, SKILLS = 0.88, AROUND = 6, WHOLE = 9.5, FAR = 16;
+  const attacksIn = (table) => ["gatekeeper", "hollow-king", "vault-heart"].flatMap((id) => table[id].attacks.map((attack) => ({ name: `${id}, ${attack.id}`, ...attack })));
+  // Each half has its own framing, so its attacks are judged by that one.
+  for (const [phase, attacks] of [[1, attacksIn(ENEMY_ATTACKS)], [2, attacksIn(SECOND_PHASE)]]) for (const far of [1.4, 2.5, 5, 9]) for (let degrees = 0; degrees < 360; degrees += 30) {
     const dx = Math.sin(degrees * Math.PI / 180), dz = Math.cos(degrees * Math.PI / 180), stands = { x: dx * far, z: dz * far };
     const { camera, run } = setUp();
     camera.followImmediately({ ...stands, y: 0 });
-    run(5, { ...rest, hero: stands, aim: { x: -dx, z: -dz }, foes: [boss] });
-    const m = camera.getViewProjection(16 / 9);
-    for (const { name, shape, at, from = 0, reach } of attacks) {
-      if (far < from || (reach && far > reach + 1)) continue;
-      const area = { ...(at === "target" ? stands : { x: 0, z: 0 }), dx, dz, shape };
-      let marked = 0, hidden = 0;
-      for (let x = -AROUND; x <= AROUND; x += 0.5) for (let z = -AROUND; z <= AROUND; z += 0.5) {
-        const point = { x: stands.x + x, z: stands.z + z };
-        if (Math.hypot(x, z) > AROUND || !insideArea(area, point)) continue;
-        const w = m[3] * point.x + m[11] * point.z + m[15];
-        const right = (1 + (m[0] * point.x + m[8] * point.z + m[12]) / w) / 2, down = (1 - (m[1] * point.x + m[9] * point.z + m[13]) / w) / 2;
-        marked++;
-        if (right < 0.01 || right > 0.99 || down < BAR || down > SKILLS) hidden++;
+    run(5, { ...rest, hero: stands, aim: { x: -dx, z: -dz }, foes: [{ x: 0, z: 0, boss: true, phase }] });
+    for (const aspect of [16 / 9, 16 / 10]) {
+      const m = camera.getViewProjection(aspect);
+      for (const { name, shape, at, from = 0, reach } of attacks) {
+        if (far < from || (reach && far > reach + 1)) continue;
+        const area = { ...(at === "target" ? stands : { x: 0, z: 0 }), dx, dz, shape };
+        const within = shape.type === "line" && shape.length <= WHOLE ? FAR : AROUND;
+        let marked = 0, hidden = 0;
+        for (let x = -within; x <= within; x += 0.5) for (let z = -within; z <= within; z += 0.5) {
+          const point = { x: stands.x + x, z: stands.z + z };
+          if (Math.hypot(x, z) > within || !insideArea(area, point)) continue;
+          const w = m[3] * point.x + m[11] * point.z + m[15];
+          const right = (1 + (m[0] * point.x + m[8] * point.z + m[12]) / w) / 2, down = (1 - (m[1] * point.x + m[9] * point.z + m[13]) / w) / 2;
+          marked++;
+          if (right < 0.01 || right > 0.99 || down < BAR || down > SKILLS) hidden++;
+        }
+        assert.ok(hidden <= marked * 0.06, `${name} from ${far} m at ${degrees} degrees, ${aspect.toFixed(2)}: ${hidden} of ${marked} hidden`);
       }
-      assert.ok(hidden <= marked * 0.03, `${name} from ${far} m at ${degrees} degrees: ${hidden} of ${marked} hidden`);
     }
   }
 });

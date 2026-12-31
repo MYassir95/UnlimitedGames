@@ -128,6 +128,12 @@ async function floorSpots({ seed, floor, data }) {
 }
 
 const screen = (page, name) => page.wait(`the ${name} screen`, () => page.evaluate((want) => document.querySelector('#overlay').dataset.screen === want, name));
+/** The veil over an arrival takes no keys, so this presses until the offer opens. */
+const openOffer = (page) => page.wait('the offer screen', async () => {
+  if (await page.evaluate(() => document.querySelector('#overlay').dataset.screen === 'offer')) return true;
+  await page.press('KeyG');
+  return false;
+});
 /** Casts through the hook, then lets `after` seconds pass, so the picture is the same on any machine. */
 const cast = (page, skill, after) => page.evaluate((slot, seconds) => {
   window.vaultTest.advance(1 / 60, { skill: slot });
@@ -164,7 +170,7 @@ const ACTIONS = {
   block: (page) => page.evaluate(() => window.vaultTest.advance(0.25, { aim: { x: 0.35, z: 0.94 }, attack: true })),
   'trap-warning': (page) => trap(page, 'warn'),
   trap: (page) => trap(page, 'active'),
-  async shrine(page) { await page.button(/shrine/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  async shrine(page) { await page.button(/shrine/i); await openOffer(page); },
   sealed: (page) => page.button(/break the seal/i),
   async ambush(page) {
     await page.button(/break the seal/i);
@@ -176,8 +182,8 @@ const ACTIONS = {
   lesson: (page) => page.wait('the lesson', () => page.evaluate(() => Boolean(document.querySelector('.lesson:not([hidden])')))),
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },
-  async offer(page) { await page.button(/treasure|chest/i); await page.press('KeyG'); await screen(page, 'offer'); },
-  async trader(page) { await page.button(/trader|merchant|shop/i); await page.press('KeyG'); await screen(page, 'offer'); },
+  async offer(page) { await page.button(/treasure|chest/i); await openOffer(page); },
+  async trader(page) { await page.button(/trader|merchant|shop/i); await openOffer(page); },
   async cooldown(page) { await cast(page, 'skill1', 0.9); await cast(page, 'skill2', 1.4); },
   async refused(page) {
     await cast(page, 'skill1', 0.9);

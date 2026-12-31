@@ -4,14 +4,14 @@ import * as zones from "../zone.mjs";
 import { drawMinimap } from "../minimap.mjs";
 import { SLOTS } from "./contracts.mjs";
 import { attributeOf, button, el, hud, textOf, variableOf } from "./elements.mjs";
-import { createReadiness, guardianState, guardState, refusalWords, skillState } from "./hud-state.mjs";
+import { createReadiness, guardianState, guardState, refusalWords, skillState, trialState } from "./hud-state.mjs";
 import { icon } from "./icons.mjs";
 import { offerPrompt, SEALED } from "./offers.mjs";
 import { prompt } from "./prompts.mjs";
 import { inTheFight } from "./director.mjs";
 import { oathsOf } from "./entries.mjs";
 import { createStanding } from "./standing.mjs";
-import { AFFIX_WORDS, placeName } from "./words.mjs";
+import { AFFIX_WORDS, placeName, STATUS_WORDS } from "./words.mjs";
 
 /** A message leaves sooner when it hangs over a guardian. */
 const LOW = 0.3, REFUSAL = 1.3, MESSAGE = 5, BRIEF = 2.2;
@@ -28,10 +28,9 @@ function createBar(name, label) {
 
 function createSlot(slot) {
   const face = el("span", { class: "face", "aria-hidden": "true" }), seconds = el("b", { class: "seconds", "aria-hidden": "true" }), cost = el("small", { class: "cost", "aria-hidden": "true" });
-  const refusal = el("span", { class: "refusal", "aria-hidden": "true" });
-  const root = el("div", { class: `slot ${slot}`, role: "img", hidden: true }, face, el("span", { class: "sweep" }), el("span", { class: "funded" }), seconds, cost, prompt(slot), refusal);
-  return { root, face, refusal, seconds: textOf(seconds), cost: textOf(cost), state: attributeOf(root, "data-state"), name: attributeOf(root, "aria-label"),
-    cooling: variableOf(root, "--cooling"), funded: variableOf(root, "--funded"), refused: attributeOf(root, "data-refused"), until: 0 };
+  const root = el("div", { class: `slot ${slot}`, role: "img", hidden: true }, face, el("span", { class: "funded" }), el("span", { class: "sweep" }), seconds, cost, prompt(slot));
+  return { root, face, seconds: textOf(seconds), cost: textOf(cost), state: attributeOf(root, "data-state"), name: attributeOf(root, "aria-label"),
+    cooling: variableOf(root, "--cooling"), funded: variableOf(root, "--funded"), refused: attributeOf(root, "data-refused"), until: 0, rose: createReadiness() };
 }
 
 /**
@@ -51,7 +50,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   block.face.append(icon("shield"));
   block.low = attributeOf(block.root, "data-low");
 
-  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session, lesson: lessons.root });
+  const wardAmount = el("b", {}), ward = el("span", { class: "ward", hidden: true }, icon("amulet"), wardAmount), standing = createStanding({ session });
   health.root.querySelector("p").prepend(ward);
   const items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
@@ -61,34 +60,38 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   const place = el("p", { class: "place" }), title = el("div", { class: "arrival", "aria-live": "polite" });
   const message = el("p", { class: "message", "aria-live": "polite" });
   const offer = el("p", { class: "near", "aria-live": "polite", hidden: true });
+  // Said at the hero's feet, where the eye already is. Each lasts about a second.
+  const whisper = el("p", { class: "whisper", "aria-hidden": "true" });
   const foe = { root: el("div", { class: "guardian", role: "img", hidden: true }) };
   foe.name = el("b", {});
   foe.trait = el("small", {});
-  foe.root.append(el("p", {}, foe.name, foe.trait), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})));
+  foe.states = el("ul", { class: "foe-states" });
+  foe.root.append(el("p", {}, foe.name, foe.trait), el("div", { class: "trough" }, el("i", { class: "lost" }), el("i", { class: "fill" }), el("span", { class: "half" })), el("div", { class: "stagger" }, el("i", {})), foe.states);
 
+  const ascent = el("div", { class: "ascended", role: "status" });
   hud.append(
-    el("div", { class: "hud-top-left" }, place), foe.root, message, title,
+    el("div", { class: "hud-top-left" }, place, lessons.root), foe.root, message, title,
     el("div", { class: "hud-top-right" }, el("div", { class: "map" }, map)),
-    el("div", { class: "hud-left" }, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
-    offer,
-    el("div", { class: "rail" }, health.root, el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
-    el("div", { class: "hud-right" }, treeButton, menuButton), standing.root);
+    el("div", { class: "hud-left" }, ascent, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
+    whisper, offer,
+    el("div", { class: "rail" }, el("div", { class: "vital" }, standing.root, health.root), el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
+    el("div", { class: "hud-right" }, treeButton, menuButton));
 
   const set = {
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),
     points: textOf(points), pointsHidden: attributeOf(points, "hidden"), treeName: attributeOf(treeButton, "aria-label"), treeCall: attributeOf(treeButton, "data-call"),
     message: textOf(message), messageGone: attributeOf(message, "data-gone"), foeHidden: attributeOf(foe.root, "hidden"), foeName: textOf(foe.name), foeTrait: textOf(foe.trait), foeLabel: attributeOf(foe.root, "aria-label"),
-    foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"), foeLesser: attributeOf(foe.root, "data-lesser"),
+    foeFill: variableOf(foe.root, "--fill"), foeStagger: variableOf(foe.root, "--stagger"), foeSecond: attributeOf(foe.root, "data-second"), foeFooting: attributeOf(foe.root, "data-footing"), foeLesser: attributeOf(foe.root, "data-lesser"),
     ward: textOf(wardAmount), wardHidden: attributeOf(ward, "hidden"), warded: attributeOf(health.root, "data-warded"), silent: attributeOf(items, "data-silent"),
     focusReady: attributeOf(focus.root, "data-ready"), focusHidden: attributeOf(focus.root, "hidden"), bare: attributeOf(hud, "data-bare"),
   };
   const readiness = createReadiness();
-  let knownSkills = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", eliteShown = null, messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
+  let foeStates = "", knownSkills = null, clock = 0, scan = 0, mapTimer = 0, mapSeen = "", lastMessage = "", eliteShown = null, messageUntil = 0, itemsSeen = "", offerSeen = "", near = null;
 
   bus.on("vault:skill:refused", (event) => {
     const slot = slots[event.slot];
     if (!slot) return;
-    slot.refusal.textContent = refusalWords(event);
+    tell("no", session.world.skills.table[event.slot], event.slot, refusalWords(event));
     slot.until = clock + REFUSAL;
     // Asked again at once, the shake starts over.
     slot.refused(null);
@@ -99,7 +102,8 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   bus.on("vault:enemy:death", ({ id }) => { if (!session.world.actors.get(id)?.boss) lastMessage = session.message; });
   bus.on("rpg:level:up", ({ ownerId, level: reached }) => {
     if (ownerId !== "hero") return;
-    title.replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
+    // In a fight the middle of the screen belongs to the enemies, so it is said beside the level instead.
+    (inTheFight(session.world).length ? ascent : title).replaceChildren(el("div", { class: "ascent" }, el("b", { class: "metal" }, `Level ${reached}`), el("span", { class: "rule" }), el("small", {}, "A point to spend in the passive tree ", prompt("tree"))));
     pulse(xp, "full");
   });
   bus.on("vault:gold:lost", () => pulse(gold.parentElement, "robbed"));
@@ -107,6 +111,18 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     const entry = session.world.build.entries.find(({ id }) => id === source);
     say(`${entry?.name ?? (source === "web" ? "Your last ember" : "Something you carry")} turned that blow aside${paid ? ` for ${paid} gold` : ""}.`);
   });
+
+  /** `kind` is `no` for a refusal and `ready` for a skill that can be used again. */
+  function tell(kind, skill, slot, words) {
+    const { hero } = session.world, m = camera.getViewProjection(globalThis.innerWidth / globalThis.innerHeight);
+    const w = m[3] * hero.x + m[11] * hero.z + m[15];
+    if (w <= 0) return;
+    whisper.style.left = `${(1 + (m[0] * hero.x + m[8] * hero.z + m[12]) / w) * 50}%`;
+    whisper.style.top = `${(1 - (m[1] * hero.x + m[9] * hero.z + m[13]) / w) * 50}%`;
+    whisper.dataset.kind = kind;
+    whisper.replaceChildren(icon({ ...skill, skill: slot }), ...(words ? [el("span", {}, words)] : []));
+    pulse(whisper, "said");
+  }
 
   /** Runs an element's one-off animation from its start. */
   function pulse(element, name) {
@@ -138,7 +154,11 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
       view.cooling(String(cooling));
       view.funded(String(funded));
       view.cost(String(skill.cost));
-      view.name(`${skill.name}: ${state === "cooling" ? `ready in ${seconds} s` : short ? `needs ${skill.cost} Focus` : state}`);
+      if (view.rose(state === "ready")) {
+        pulse(view.root, "risen");
+        if (inTheFight(session.world).length) tell("ready", skill, slot, slot === "ultimate" ? skill.name : "");
+      }
+      view.name(`${skill.name}: ${state === "cooling" ? `ready in ${seconds} s` : short ? `needs ${short} more Focus` : state}`);
       if (view.until && clock > view.until) { view.until = 0; view.refused(null); }
     }
     const { ultimate } = skills.table, ready = Boolean(ultimate?.land) && hero.focus >= ultimate.cost && !skills.cooldowns.ultimate;
@@ -195,18 +215,45 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   /** The guardian of the floor, a champion that is awake, or whoever leads the pack. */
   function drawGuardian(world) {
     const { zone, events, statuses: effects } = world;
+    if (events.trial && !zone.arenaLocked) return drawTrial(events.trial);
     const boss = zone.arenaLocked && !zone.bossDefeated && zone.boss.hp > 0 ? zone.boss : events.champion ?? eliteNear(world);
     set.foeHidden(!boss);
     if (!boss) return;
     set.foeLesser(!boss.boss);
     if (title.firstChild) title.replaceChildren();
-    const { name, share: left, second, stagger } = guardianState({ name: BOSSES.find(({ id }) => id === boss.id)?.name ?? boss.name, ...boss }, effects.buildup.get(boss.id), boss.staggerLimit);
+    const staggered = effects.get(boss.id, "stagger"), { name, share: left, second, stagger } = guardianState({ name: BOSSES.find(({ id }) => id === boss.id)?.name ?? boss.name, ...boss }, effects.buildup.get(boss.id), boss.staggerLimit);
     set.foeName(name);
     set.foeTrait(AFFIX_WORDS[boss.affix] ?? "");
     set.foeFill(share(left));
-    set.foeStagger(String(stagger));
+    // While it stands helpless, the bar runs out with the moment.
+    set.foeStagger(String(staggered ? Math.round(staggered.remaining / staggered.duration * 50) / 50 : stagger));
+    set.foeFooting(staggered ? "lost" : stagger >= 0.7 ? "failing" : null);
+    drawFoeStates(effects.active.get(boss.id));
     set.foeSecond(second && Boolean(boss.boss));
     set.foeLabel(`${name}: ${Math.ceil(left * 100)}% health${second && boss.boss ? ", second phase" : ""}`);
+  }
+
+  /** What the hero's blows have left on it, redrawn when the kinds change. */
+  function drawFoeStates(active) {
+    const kinds = [...(active?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]).sort(), seen = kinds.join();
+    if (seen === foeStates) return;
+    foeStates = seen;
+    foe.states.replaceChildren(...kinds.map((kind) => el("li", { class: `on-${kind}` }, icon(kind), STATUS_WORDS[kind])));
+  }
+
+  /** A trial takes the place of its enemies' names: what must be done, and how far it is. */
+  function drawTrial(trial) {
+    const { name, trait, left } = trialState(trial);
+    set.foeHidden(false);
+    set.foeLesser(true);
+    if (title.firstChild) title.replaceChildren();
+    drawFoeStates();
+    set.foeName(name);
+    set.foeTrait(trait);
+    set.foeFill(share(left));
+    set.foeStagger("0");
+    set.foeSecond(false);
+    set.foeLabel(`${name}: ${trait}`);
   }
 
   function say(text) {
@@ -241,7 +288,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     const [offerNear] = session.offers();
     near = offerNear ?? (session.sealed ? { ...session.sealed, sealed: true } : null) ?? (session.canEnterPortal ? { id: "portal", portal: true } : null);
     const last = session.state.floor === session.state.maxFloors;
-    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : near.sealed ? SEALED : offerPrompt(near);
+    const { title: name, note } = !near ? {} : near.portal ? { title: last ? "Leave the vault" : "Enter the portal", note: last ? "Complete the descent" : placeName(session.state.floor + 1) } : near.sealed ? { ...SEALED, ...(near.title && { title: near.title, note: near.note }) } : offerPrompt(near);
     const seen = near ? `${name}|${note}` : "";
     if (seen === offerSeen) return;
     offerSeen = seen;
@@ -252,10 +299,11 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   function drawMap() {
     const { data, floor, aim, time } = session.world, { player, zone } = data;
     const phases = zones.hazardPhase && floor.hazards?.map((hazard) => zones.hazardPhase(hazard, time).phase).join();
-    const seen = `${player.x.toFixed(2)} ${player.z.toFixed(2)} ${aim.x.toFixed(2)} ${aim.z.toFixed(2)} ${camera.yaw.toFixed(3)} ${zone.explored.length} ${zone.bossDefeated} ${phases} ${zone.eventStates ? JSON.stringify(zone.eventStates) : ""}`;
+    const leader = session.world.events.bellLeader;
+    const seen = `${leader?.x.toFixed(1)} ${leader?.z.toFixed(1)} ${player.x.toFixed(2)} ${player.z.toFixed(2)} ${aim.x.toFixed(2)} ${aim.z.toFixed(2)} ${camera.yaw.toFixed(3)} ${zone.explored.length} ${zone.bossDefeated} ${phases} ${zone.eventStates ? JSON.stringify(zone.eventStates) : ""}`;
     if (seen === mapSeen) return;
     mapSeen = seen;
-    drawMinimap(map, { floor, yaw: camera.yaw, explored: zone.explored, bossDefeated: zone.bossDefeated, player, aim, hazardTime: time, eventStates: zone.eventStates });
+    drawMinimap(map, { floor, leader, yaw: camera.yaw, explored: zone.explored, bossDefeated: zone.bossDefeated, player, aim, hazardTime: time, eventStates: zone.eventStates });
   }
 
   function refresh() {
@@ -303,7 +351,8 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
       lastMessage = session.message;
       set.messageGone(true);
       title.replaceChildren(el("div", {}, el("b", { class: "metal" }, placeName(floor)), el("span", { class: "rule" }), el("small", {}, lastMessage)));
-      for (const slot of Object.values(slots)) { slot.until = 0; slot.refused(null); }
+      whisper.classList.remove("said");
+      for (const slot of Object.values(slots)) { slot.until = 0; slot.refused(null); slot.root.classList.remove("risen"); slot.rose = createReadiness(); }
       refresh();
     },
   };

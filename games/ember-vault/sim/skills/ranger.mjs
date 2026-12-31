@@ -1,5 +1,5 @@
 import { fireBasic } from "./ranged.mjs";
-import { ground, heroArea, stagger } from "./targeting.mjs";
+import { ground, heroArea, reach, stagger } from "./targeting.mjs";
 
 export const RANGER = {
   basic: {
@@ -13,12 +13,14 @@ export const RANGER = {
   },
   secondary: {
     id: "fan-of-arrows", name: "Fan of Arrows", cost: 12, cooldown: 3, cast: 0.18,
-    description: "Loose five arrows in a fan. Get close for several hits on the same enemy.",
-    damage: 0.6, spread: Math.PI / 3,
+    description: "Loose five arrows. Point close to spread them wide around you, or far to draw them tight on one enemy.",
+    damage: 0.6, spread: Math.PI / 3, width: 2.4,
     land(world, cast, skill) {
       const { hero, stats } = world, yaw = Math.atan2(cast.aim.x, cast.aim.z);
+      // As wide at the point aimed at, however far that is.
+      const spread = Math.min(skill.spread, 2 * Math.atan2(skill.width / 2, reach(hero, cast, stats.range)));
       for (let i = -2; i <= 2; i++) {
-        const angle = yaw + i * skill.spread / 4;
+        const angle = yaw + i * spread / 4;
         // The first arrow mustn't push the victim out of the other four.
         world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
           x: hero.x, z: hero.z, dx: Math.sin(angle), dz: Math.cos(angle), speed: 21,
@@ -28,13 +30,13 @@ export const RANGER = {
   },
   skill1: {
     id: "pinning-shot", name: "Pinning Shot", cost: 20, cooldown: 4, cast: 0.22,
-    description: "Drive the first enemy back 3 m. A wall or ledge in its way pins it for 1.2 s and deals the damage again. Guardians stand firm, but a wall behind them still counts.",
-    damage: 1.2, drive: 3, root: 1.2,
+    description: "Drive the first enemy back 3 m. A wall or ledge in its way pins it for 1.2 s, deals the damage again and returns 10 Focus. Guardians stand firm, but a wall behind them still counts.",
+    damage: 1.2, drive: 3, root: 1.2, refund: 10,
     land(world, cast, skill) {
       const { hero, stats } = world;
       world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
         x: hero.x, z: hero.z, dx: cast.aim.x, dz: cast.aim.z, speed: 25, range: stats.range + 1.5,
-        damage: stats.damage * skill.damage, drive: skill.drive, root: skill.root, statuses: [stagger(30)] });
+        damage: stats.damage * skill.damage, pierce: skill.pierce, drive: skill.drive, root: skill.root, refund: skill.refund, statuses: [stagger(30)] });
     },
   },
   skill2: {

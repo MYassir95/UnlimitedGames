@@ -4,6 +4,9 @@ import { generateFloor } from "./rules.mjs";
 import { TILE_SIZE, blocked, worldAt } from "./zone.mjs";
 import { lancet, pathToArena, planCliffs, planRuins, planGrass, ruinGeometries, wallGeometries } from "./render/ruins.mjs";
 import { planAlcoves } from "./render/scenery.mjs";
+import { createSight } from "./render/sight.mjs";
+import { PLAY_VIEW } from "./ui/director.mjs";
+import { createArpgCamera } from "../../template/src/genres/arpg/index.js";
 import { buildTerrain } from "./render/terrain.mjs";
 
 const SEEDS = ["s1a", "s1b", "s1c", "s1d", "k3", "m7"];
@@ -53,6 +56,29 @@ test("every guardian's hall has its own landmark, clear of the fight", () => {
     assert.ok(nave.atArena(nave.bays) >= 3 && !nave.throne, `${seed}: the first hall has its walls`);
     assert.ok(throne.throne && throne.atArena(throne.columns) >= 4, `${seed}: the second has a throne and columns`);
     assert.ok(dome.atArena(dome.ribs) >= 4 && dome.shards.length >= 3 && !dome.throne, `${seed}: the third has ribs and shards`);
+  }
+});
+
+test("the sight line runs towards the camera the game is played with", () => {
+  const zone = zoneFor("s1a"), { hides } = createSight(zone), { x, z } = worldAt(zone.arena.center), camera = createArpgCamera({ ...PLAY_VIEW });
+  camera.followImmediately({ x, y: 0, z });
+  const view = camera.getViewProjection(1.6), rim = zone.arena.radius * TILE_SIZE + 3;
+  const onScreen = (point) => [0, 1].map((row) => (view[row] * point[0] + view[4 + row] * point[1] + view[8 + row] * point[2] + view[12 + row]) / (view[3] * point[0] + view[7] * point[1] + view[11] * point[2] + view[15]));
+  // Six metres up, where the eye looks straight at the middle of the arena.
+  const back = 6 / Math.tan(PLAY_VIEW.pitch), covering = [-1, 1].filter((side) => Math.hypot(...onScreen([x, 6, z + side * back])) < 1e-3);
+  assert.equal(covering.length, 1);
+  const near = z + covering[0] * (rim + 1), far = z - covering[0] * (rim + 1);
+  assert.ok(hides(x, 6, near), "stone on the camera's side covers the arena");
+  assert.ok(!hides(x, 6, far), "stone on the far side covers none of it");
+});
+
+test("no ruin or wall stands between the camera and the ground a guardian is fought on", () => {
+  for (const floor of FLOORS) for (const seed of SEEDS) {
+    const zone = zoneFor(seed, floor), { hides } = createSight(zone), stone = [...ruinGeometries(planRuins(zone, seed), seed).near, ...wallGeometries(zone, terrainFor(zone, seed), seed)];
+    let hidden = 0;
+    for (const { attributes: { position: { array } } } of stone) for (let i = 0; i < array.length; i += 3) if (array[i + 1] > 1.6 && hides(array[i], array[i + 1] - 0.5, array[i + 2])) hidden++;
+    // A chip on a broken top at the very edge may remain.
+    assert.ok(hidden < 10, `floor ${floor}, ${seed}: ${hidden} corners of stone cover the arena`);
   }
 });
 

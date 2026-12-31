@@ -13,6 +13,9 @@ const WALKED = 4;
 /** Seconds a lesson stays at least, so nothing flashes up unread, that it stays after it was followed, and between two of them. */
 export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
 
+// A counter can expire before even the minimum reading time. Its opening sets its entire lifetime.
+const COUNTER = { id: "counter", when: ({ open }) => open, until: ({ counters }) => counters > 0 };
+
 /**
  * What a new player is told, each thing once and when it first matters. When several apply, the first here is shown.
  * `when` and `until` read the facts of `createObserver`. A lesson ends when the player has done what it asks (`until`),
@@ -20,7 +23,8 @@ export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
  * another time. `yields` gives its place to any other.
  */
 export const LESSONS = [
-  { id: "counter", stay: 5, when: ({ open }) => open, until: ({ counters }) => counters > 0 },
+  COUNTER,
+  { id: "overreach", stay: 6, when: ({ exposed }) => exposed },
   { id: "silence", stay: 8, when: ({ silent }) => silent },
   { id: "shaken", stay: 8, when: ({ shaken }) => shaken },
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
@@ -41,10 +45,16 @@ export const LESSONS = [
 
 /** Keeps the facts that lessons turn on: some hold right now, others are whether the player has ever done something. */
 export function createObserver(bus) {
-  const done = { evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false, timed: 0, counters: 0 };
+  const fresh = () => ({ evades: 0, cast: new Set(), struck: false, spent: false, walked: 0, blocked: false, timed: 0, counters: 0 });
+  const done = fresh();
   let bypassed = null, open = null;
   let at = null, points = 0;
-  bus.on("vault:evaded", () => { done.evades++; });
+  bus.on("vault:lessons:reset", () => {
+    Object.assign(done, fresh());
+    at = bypassed = open = null;
+    points = 0;
+  });
+  bus.on("vault:evaded", ({ blocked }) => { if (!blocked) done.evades++; });
   bus.on("vault:skill:land", ({ slot }) => { done.cast.add(slot); });
   bus.on("vault:enemy:block", ({ ward }) => { done.blocked ||= !ward; });
   bus.on("vault:attack:start", ({ attackerId }) => { if (attackerId === "hero") done.struck = true; });
@@ -60,9 +70,9 @@ export function createObserver(bus) {
     if (hero.points < points) done.spent = true;
     points = hero.points;
     const ready = (slot) => Boolean(skills.table[slot]?.land) && hero.focus >= skills.table[slot].cost && !skills.cooldowns[slot];
-    const guardian = zone.arenaLocked && zone.boss.hp > 0;
+    const guardian = zone.arenaLocked && zone.boss.hp > 0, opening = world.enemyAttacks.get(open);
     return {
-      ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(world.enemyAttacks.get(open)), trap: world.hazards.glowing(hero, TRAP),
+      ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(opening) && Boolean(opening.counter) && world.actors.get(open)?.hp > 0, exposed: isOpen(opening) && Boolean(opening.exposed), trap: world.hazards.glowing(hero, TRAP),
       champion: zone.enemies.some((enemy) => enemy.asleep && Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < CHAMPION), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
       stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent, shaken: guardian && world.bonuses.shaken,
       skill: ["secondary", "skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),
@@ -90,6 +100,17 @@ export function createLessonPlan({ seen, learnt = () => {} }) {
     /** A lesson cut short by a new floor or a fall is not learnt, and comes again. */
     clear() { end({ keep: false }); rest = 0; },
     update(dt, facts) {
+      // Interrupt even a reading break. An unfinished lesson can return after the opening.
+      if (current === COUNTER) {
+        if (COUNTER.until(facts) || !COUNTER.when(facts)) end({ keep: COUNTER.until(facts) });
+        return;
+      }
+      if (COUNTER.when(facts) && !COUNTER.until(facts) && !seen()[COUNTER.id]) {
+        end({ keep: Boolean(current?.until?.(facts)) });
+        current = COUNTER;
+        rest = 0;
+        return;
+      }
       if (current) {
         shown += dt;
         followed ??= current.until?.(facts) ? shown : null;

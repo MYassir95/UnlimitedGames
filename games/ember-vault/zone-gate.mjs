@@ -1,7 +1,10 @@
 import { createRng, TILE_IDS } from "../../template/src/procgen/index.js";
 import { cell, planZone } from "./zone-plan.mjs";
 
-/** The ravine doubles back at three broad shelves. Each outside bend hides a reward. */
+/**
+ * The ravine doubles back at three broad shelves. Each outside bend hides a reward. Since layout 4 a goat path joins the
+ * first and last of these behind the second shelf, by way of a trial, and the trader waits on the last shelf.
+ */
 export function brokenGate(options) {
   const rng = createRng(`${options.seed}:ravine`), side = rng.pick([-1, 1]);
   const start = cell(22 + rng.int(-2, 2), 5), bends = [];
@@ -40,7 +43,7 @@ export function brokenGate(options) {
     }
   };
   shelf(start, 3);
-  const rewards = rng.shuffle(["shop", "treasure", "event"]);
+  const late = zone.layoutVersion > 3, rewards = rng.shuffle([late ? "" : "shop", "treasure", "event"]), pockets = [];
   bends.forEach((point, i) => {
     const out = i === 1 ? -side : side;
     const pocket = cell(22 + out * 17, point.y + rng.int(-2, 2));
@@ -49,11 +52,23 @@ export function brokenGate(options) {
     pack(point, i === 2 ? "guard" : "path", 0, 1, i === 2);
     trail(point, pocket, rng.pick([-1, 1]) * 1.5);
     shelf(pocket, 4);
+    if (i !== 1) pockets.push(pocket);
     const kind = rewards[i];
     // What can be taken lies at the back, behind whoever guards it.
-    reward(kind, kind === "event" ? pocket : cell(pocket.x, pocket.y + 3));
+    if (kind) reward(kind, kind === "event" ? pocket : cell(pocket.x, pocket.y + 3));
     if (kind !== "event") pack(pocket, "pocket", out, 0);
   });
+  if (late) {
+    const [upper, lower] = pockets, yard = cell(22 + side * 14, Math.round((upper.y + lower.y) / 2));
+    trail(upper, yard, side * 1.5);
+    trail(yard, lower, side * 1.5);
+    shelf(yard, 5);
+    reward("trial", yard);
+    // On the way to the arena, so that nobody walks back over cleared ground to spend what the floor gave.
+    const nook = cell(last.x - side * 5, last.y + 1);
+    shelf(nook, 2);
+    reward("shop", nook);
+  }
   trail(last, arena, 0, side);
   // A disc grazing a cell centre on the outside of a curve can leave a one-tile spur.
   const { width, layers } = zone, ground = layers[0].data;
@@ -61,6 +76,19 @@ export function brokenGate(options) {
     if (ground[i] !== TILE_IDS.floor) continue;
     const adjacent = [i - 1, i + 1, i - width, i + width].filter((n) => ground[n] === TILE_IDS.floor);
     if (adjacent.length < 2) ground[i] = TILE_IDS.wall;
+  }
+  if (late) {
+    // A loose lip beside the lower pack, off the way through: a place to lead it onto. The first half of the floor has none.
+    const edge = pockets[1], solid = [zone.treasure, zone.shop, ...zone.events.map(({ cell }) => cell)], foes = zone.encounters.flatMap(({ cells }) => cells), laid = zone.hazards.flatMap(({ cells }) => cells);
+    const far = (list, at, reach) => list.every((other) => Math.hypot(other.x - at.x, other.y - at.y) >= reach);
+    const open = (x, y) => ground[y * width + x] === TILE_IDS.floor, rim = [];
+    for (let y = edge.y - 5; y <= edge.y + 5; y++) for (let x = edge.x - 5; x <= edge.x + 5; x++) {
+      const at = cell(x, y), away = Math.hypot(x - edge.x, y - edge.y);
+      if (away < 3 || away > 5 || !open(x, y) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => open(x + dx, y + dy))) continue;
+      if (far(solid, at, 2.5) && far(foes, at, 1.5) && far(laid, at, 2)) rim.push(at);
+    }
+    const lips = rim.map((at) => rim.filter((other) => Math.hypot(other.x - at.x, other.y - at.y) < 1.5)).filter((lip) => lip.length === 3);
+    if (lips.length) hazard("ledge", rng.pick(lips), 6, 1.5, 1, rng.int(0, 5));
   }
   return zone;
 }

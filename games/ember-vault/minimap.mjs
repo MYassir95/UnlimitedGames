@@ -101,6 +101,10 @@ const HAZARD_COLOR = { idle: "#d67a3a", warn: "#ffde77", active: "#ff4634" };
 const EVENT_MARK = {
   shrine: { color: "#74e8fa", points: [[0, -5], [4, 0], [0, 5], [-4, 0]] },
   ambush: { color: "#d0a1ff", points: [[-4, -3.5], [4, -3.5], [4, 3.5], [-4, 3.5]] },
+  // A ring with a gap, a flame and a bell.
+  ring: { color: "#e9e2d2", points: [[-4, -2], [-2, -4], [2, -4], [4, -2], [4, 2], [2, 4], [-2, 4], [-4, 2]] },
+  vigil: { color: "#ffab5c", points: [[0, -6], [3, -1], [3, 2], [0, 4], [-3, 2], [-3, -1]] },
+  bell: { color: "#9fc6a4", points: [[-1.5, -5], [1.5, -5], [2.6, 0], [4.5, 3.5], [-4.5, 3.5], [-2.6, 0]] },
   champion: { color: "#ffe19c", points: [[-5, -3], [-2, -1], [0, -5], [2, -1], [5, -3], [3, 3], [-3, 3]] },
 };
 
@@ -143,7 +147,7 @@ function drawSites(ctx, floor, found, at, scale, hazardTime, eventStates) {
   ctx.restore();
 }
 
-export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player, aim, hazardTime = 0, eventStates }) {
+export function drawMinimap(canvas, { floor, leader, yaw, explored, bossDefeated, player, aim, hazardTime = 0, eventStates }) {
   const width = canvas.clientWidth || 190, height = canvas.clientHeight || 170, density = Math.min(2, globalThis.devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
     canvas.width = Math.round(width * density);
@@ -198,6 +202,22 @@ export function drawMinimap(canvas, { floor, yaw, explored, bossDefeated, player
   const [x, y] = at(player.x / TILE_SIZE, player.z / TILE_SIZE);
   ctx.save();
   ctx.translate(x, y);
+  // Point toward a distant leader without revealing unexplored rooms.
+  if (leader) {
+    const [tx, ty] = at(leader.x / TILE_SIZE, leader.z / TILE_SIZE);
+    ctx.save();
+    ctx.rotate(Math.atan2(ty - y, tx - x));
+    ctx.translate(Math.min(16, Math.max(10, Math.hypot(tx - x, ty - y))), 0);
+    ctx.beginPath();
+    ctx.moveTo(4, 0); ctx.lineTo(-3, 4); ctx.lineTo(-1, 0); ctx.lineTo(-3, -4);
+    ctx.closePath();
+    ctx.fillStyle = "#98ffac";
+    ctx.strokeStyle = "#0b090a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.rotate(Math.atan2(b * aim.x + d * aim.z, a * aim.x + c * aim.z));
   ctx.beginPath();
   ctx.moveTo(6.5, 0); ctx.lineTo(-4.5, 4.3); ctx.lineTo(-2.4, 0); ctx.lineTo(-4.5, -4.3);

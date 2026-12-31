@@ -5,7 +5,9 @@ import { CLASSES, ITEMS } from "../data.mjs";
 import { suitsBuild } from "../rules.mjs";
 import { createSession } from "../session.mjs";
 import { worldAt } from "../zone.mjs";
-import { priceOf } from "./offers.mjs";
+import { buildFor } from "./build.mjs";
+import { buildsOn, createOffer, priceOf } from "./offers.mjs";
+import { createRng } from "../../../template/src/procgen/index.js";
 
 function begin(options, store = createSaveStore({ storage: null })) {
   const session = createSession({ store });
@@ -137,4 +139,14 @@ test("rare items come up more often further down, but never become the rule", ()
     return rare / total;
   });
   assert.ok(share[0] > 0.02 && share[1] > share[0] * 1.3 && share[1] < 0.35, String(share));
+});
+
+test("an offer always holds something that builds on what is owned and something that starts anew, never three of a family", () => {
+  for (const { id: classId } of CLASSES) for (const items of [["cinder"], ["boots", "censer"], ["dagger", "hammer", "leech"]]) for (let i = 0; i < 60; i++) {
+    const data = { classId, player: { items, nodes: [] }, itemPool: ITEMS.map(({ id }) => id) }, build = buildFor(data, { isUnlocked: () => false });
+    const { choices } = createOffer({ data, build, floor: 1, rng: createRng(`offer-${i}`), id: "treasure", kind: "treasure", point: { x: 0, z: 0 } });
+    const found = choices.map(({ id }) => ITEMS.find((item) => item.id === id)), going = found.filter((item) => buildsOn(item, build)).length;
+    assert.ok(going > 0 && going < found.length, `${classId} ${items}: ${found.map(({ id }) => id)}`);
+    assert.ok(new Set(found.map(({ family }) => family)).size > 1);
+  }
 });

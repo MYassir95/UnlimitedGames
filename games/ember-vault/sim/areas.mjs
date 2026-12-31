@@ -15,7 +15,7 @@ function affect(world, area) {
   const hostile = area.team === "enemy";
   const sealed = !hostile && world.zone.arenaLocked;
   if (sealed && !insideArena(world.floor, area)) return;
-  let rewarded = false;
+  let rewarded = false, caught = 0;
   for (const actor of hostile ? [world.hero] : world.enemies) {
     if ((sealed && !insideArena(world.floor, actor)) || area.contacts?.includes(actor.id) || (area.except && area.except === actor.id)) continue;
     if (actor.hp <= 0 || !areaHits(world.floor, area, actor)) continue;
@@ -23,6 +23,7 @@ function affect(world, area) {
       amount: area.damage ?? 0, statuses: actor.boss ? area.bossStatuses ?? area.statuses : area.statuses,
       overTime: Boolean(area.interval), basic: area.basic, rewarded, depth: area.depth, from: { x: area.x, z: area.z } });
     if (!hit && hostile) continue;
+    if (hit) caught += actor.boss ? 2 : 1;
     if (hit) rewarded = true; // One Focus reward per attack, even for a cleave.
     // A raised shield takes the wound out of a blow, but it was still struck.
     area.contacts?.push(actor.id);
@@ -32,6 +33,7 @@ function affect(world, area) {
       moveFar(actor, { x: side * area.dz, z: -side * area.dx }, area.shove * (actor.elite ? 0.6 : 1), world.move, sealed);
     }
   }
+  if (caught > 1) world.refundFocus(area.refund);
 }
 
 function advanceField(world, area, dt) {
@@ -74,7 +76,7 @@ export function setOff(world, { x, z, dx, dz, remaining }, distance) {
     return Math.hypot(area.x - x - dx * along, area.z - z - dz * along) <= ORB && clearLine(world.floor, { x, z }, area);
   });
   if (!orb) return false;
-  Object.assign(orb, { damage: orb.charged.damage, statuses: orb.charged.statuses, lit: true, remaining: 0 });
+  Object.assign(orb, { damage: orb.charged.damage, statuses: orb.charged.statuses, refund: orb.charged.refund, lit: true, remaining: 0 });
   return true;
 }
 

@@ -10,7 +10,7 @@ const TABLES = { ITEMS, RUN_TREE, META_TREE, RELICS };
 const all = Object.values(TABLES).flat();
 const text = (entry) => { const { lines, synergies } = describe(entry); return [...lines, ...synergies.map((synergy) => synergy.text)].join(" "); };
 /** Fields that say what an entry does, as opposed to what it is called and where it stands. */
-const RULES = ["effects", "triggers", "bonuses", "synergies", "lastStand", "taken", "start", "stash", "streak", "goldLoss", "healCap"];
+const RULES = ["variant", "effects", "triggers", "bonuses", "synergies", "lastStand", "taken", "start", "stash", "streak", "goldLoss", "healCap"];
 /** The same for every stagger, so it is explained once in TERMS. */
 const EXPLAINED = (path, holder) => holder.kind === "stagger" && path === "duration";
 
@@ -71,7 +71,7 @@ test("every number in the text comes from the data", () => {
 test("the first line of anything that acts is about the act, not about a stat", () => {
   for (const entry of all) {
     if (!entry.triggers && !entry.bonuses) continue;
-    assert.match(describe(entry).lines[0], /^(When|On every|You deal)/, entry.id);
+    assert.match(describe(entry).lines[0], /^(When|On every|You deal|Your)/, entry.id);
   }
 });
 

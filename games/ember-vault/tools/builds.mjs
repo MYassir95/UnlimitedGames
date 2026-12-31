@@ -26,9 +26,9 @@ import { worldAt } from "../zone.mjs";
 /**
  * The most a run can bring to each guardian: every enemy on the way killed, every event won, every offer found and taken.
  * `EVENTS` counts those behind the hero, and shrines are the ones that give an oath instead of an item. The first three
- * events of a run are one of each kind.
+ * events of a run are one of each kind, and each floor adds a trial, whose prize is an item.
  */
-const ENEMIES = [22, 32, 49], POINTS = [4, 6, 9], EVENTS = [1, 3, 5], SHRINES = [1, 1, 2];
+const ENEMIES = [22, 32, 49], POINTS = [4, 6, 9], EVENTS = [2, 5, 8], SHRINES = [1, 1, 2];
 const EASY = META_TREE.filter(({ kind }) => kind !== "hardship"), byId = new Map(META_TREE.map((node) => [node.id, node]));
 
 const find = (table, id) => table.find((entry) => entry.id === id);
@@ -128,7 +128,8 @@ export function fight(build, floor, { answers = () => false, tap = 0, seconds = 
   const world = arena(build, floor, opening), { hero, zone: { boss } } = world;
   let blows = 0, warned = false, left = hero.hp;
   for (let i = 0; i < seconds / STEP && hero.hp > 0 && boss.hp > 0; i++) {
-    const attack = world.enemyAttacks.get(boss.id), due = attack?.windup > 0 && attack.windup < 0.16;
+    // The next blow to land, which may be an echo of the last.
+    const [attack] = [...world.enemyAttacks.values()].filter(({ windup }) => windup > 0).sort((a, b) => a.windup - b.windup), due = attack?.windup > 0 && attack.windup < 0.16;
     if (due && !warned) blows++;
     warned = due;
     left = hero.hp;

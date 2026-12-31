@@ -13,23 +13,22 @@ function createEntry(shape, kind) {
 
 /**
  * What holds for or against the hero right now, above the health bar: a strengthened next hit, a shell, silenced bonuses
- * and statuses. Each says what it does instead of naming itself, and a line under it shows how long it lasts. `lesson`
- * is what a new player is told, and stands over them.
+ * and statuses. Each says what it does instead of naming itself, and a line under it shows how long it lasts.
  */
-export function createStanding({ session, lesson }) {
+export function createStanding({ session }) {
   const { bus } = session;
   const silent = createEntry("crack", "silent"), next = createEntry("blade", "next"), shell = createEntry("shield", "good");
   const draw = createEntry("bow", "good");
   draw.words("Piercing shot");
   const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root, draw.root);
-  let span = 1, clock = 0, brokenUntil = 0, statusesSeen = "";
+  let span = 1, clock = 0, brokenUntil = 0, statusesSeen = "", timed = [];
 
   bus.on("vault:prepared", ({ duration }) => { span = duration; });
   bus.on("vault:shell:broken", ({ gold }) => { brokenUntil = clock + BROKEN; shell.words(`The shell broke for ${gold} gold`); });
   bus.on("vault:zone:entered", () => { brokenUntil = 0; statusesSeen = ""; });
 
   return {
-    root: el("div", { class: "standing" }, lesson, list),
+    root: el("div", { class: "standing" }, list),
     /** Every step. Returns what the health bar and the carried items need to know. */
     update(world, dt = 0) {
       clock += dt;
@@ -49,6 +48,11 @@ export function createStanding({ session, lesson }) {
       shell.hidden(!now.shell && !broken);
       if (now.shell && !broken) shell.words(now.shellHolds ? `Next blow costs ${now.shell} gold, not health` : `Shell needs ${now.shell} gold to hold`);
       shell.state(broken ? "broken" : now.shell && !now.shellHolds ? "waiting" : null);
+      const own = timed.length && world.statuses.active.get("hero");
+      for (const { kind, entry } of timed) {
+        const status = own?.get(kind);
+        if (status) entry.left(String(Math.round(status.remaining / status.duration * 20) / 20));
+      }
       return now;
     },
     /** Now and then: statuses, compared by kind. */
@@ -56,7 +60,13 @@ export function createStanding({ session, lesson }) {
       const active = [...(statuses.active.get("hero")?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]);
       if (active.join() === statusesSeen) return;
       statusesSeen = active.join();
-      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
+      timed = active.map((kind) => {
+        const entry = createEntry(kind, `timed ${["guard", "haste"].includes(kind) ? "good" : ""}`);
+        entry.words(STATUS_WORDS[kind]);
+        entry.hidden(false);
+        return { kind, entry };
+      });
+      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...timed.map(({ entry }) => entry.root));
     },
   };
 }

@@ -258,3 +258,25 @@ test("a finished run gives everything once, whatever write to the storage fails 
     for (let writes = 0; writes < whole.used; writes++) assert.deepEqual(play(writes).kept, whole.kept, `${end}, after ${writes} of ${whole.used} writes`);
   }
 });
+
+test("Oath of Embers only rewards floors fought under it and closes when the guardian falls", () => {
+  const { session } = setup();
+  session.start({ classId: "warden", seed: "late-oath", floor: 2 });
+  const { hero, zone } = session.world;
+  zone.offers.push({ id: "shrine", kind: "event", x: hero.x, z: hero.z,
+    choices: ["oath:ember", "oath:road"].map((id) => ({ id, price: 0, taken: false })) });
+  zone.bossDefeated = true;
+  assert.equal(session.takeOffer("shrine", "oath:ember"), false);
+  assert.deepEqual(session.offers().find(({ id }) => id === "shrine").choices.map(({ id }) => id), ["oath:road"]);
+  zone.bossDefeated = false;
+  assert.equal(session.homecoming, 6);
+  assert.equal(session.takeOffer("shrine", "oath:ember"), true);
+  assert.equal(session.homecoming, 6);
+  session.restore();
+  assert.equal(session.homecoming, 6);
+  session.world.zone.bossDefeated = true;
+  assert.equal(session.homecoming, 10);
+  delete session.world.data.beforeOath;
+  assert.equal(session.homecoming, 13, "an older save keeps its original bonus");
+  session.dispose();
+});

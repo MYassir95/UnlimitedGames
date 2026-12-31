@@ -2,6 +2,7 @@ import { BOSSES } from "../data.mjs";
 import { button, el, focusScreen, openScreen } from "./elements.mjs";
 import { oathsOf, subclassOf, unlocked as unlockedThing } from "./entries.mjs";
 import { icon } from "./icons.mjs";
+import { createTally } from "./tally.mjs";
 import { duration, placeName } from "./words.mjs";
 
 const KILLERS = { husk: "a husk", cultist: "a cultist", elite: "an elite", archer: "an archer", acolyte: "an acolyte", bulwark: "a bulwark", stalker: "a stalker", bearer: "an ember bearer" };
@@ -28,7 +29,7 @@ export const offersMercy = ({ preferences, meta, state }) => !preferences.soften
 
 /** Listens for what the end of a run brings, which the session announces but does not keep. */
 export function createOutcome({ session, showHome, showTree, unspent }) {
-  const { bus } = session;
+  const { bus } = session, tally = createTally(bus);
   let earned = 0, unlocked = [], lastBlow = null;
   bus.on("rpg:meta:currency-changed", (change) => { if (isReward(change)) earned += change.delta; });
   bus.on("rpg:meta:unlocked", ({ id }) => unlocked.push(id));
@@ -43,6 +44,14 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
       return el("li", { class: state }, el("span", { class: "tile", "aria-hidden": "true" }, icon({ cleared: "check", fallen: abandoned ? "portal" : "skull", unseen: "lock" }[state])),
         el("span", {}, el("b", {}, state === "unseen" ? `Floor ${number}` : placeName(number)), el("small", {}, words)));
     }));
+  }
+
+  /** What the run did, in the few numbers worth telling. */
+  function deeds(time) {
+    const { kills, dealt, best, taken, evaded, skills } = tally.counts, whole = (value) => Math.round(value).toLocaleString("en-US");
+    const told = [time !== null && [duration(time), "in the vault"],
+      ...tally.whole ? [[whole(kills), kills === 1 ? "enemy killed" : "enemies killed"], [whole(dealt), "damage dealt"], [whole(best), "hardest hit"], [whole(evaded), evaded === 1 ? "attack dodged through" : "attacks dodged through"], [whole(skills), skills === 1 ? "skill used" : "skills used"], [whole(taken), "damage taken"]] : []].filter(Boolean);
+    return told.length ? el("dl", { class: "deeds", "aria-label": "What the run did" }, told.map(([value, name]) => el("div", {}, el("dt", {}, name), el("dd", {}, value)))) : null;
   }
 
   /** One press, said once, and never in the way of the next descent. */
@@ -66,17 +75,18 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
     const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} ${abandoned ? "turned back" : "fell"} on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
-    const things = [...run.items, ...run.oaths], carried = things.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
+    const things = [...run.items, ...run.oaths, ...run.passives], carried = things.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
     openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen veiled ${victory ? "won" : "lost"}` },
       el("div", { class: "outcome-head" }, el("h2", { class: `metal ${victory || abandoned ? "" : "cold"}` }, name), el("span", { class: "rule" }), el("p", { class: "story" }, story)),
       descent(victory, floor, abandoned),
+      deeds(time),
       el("div", { class: "outcome-body" },
         el("section", { class: "slab", "aria-label": "The build" },
           el("h3", {}, "The build"),
           el("p", { class: "build-line" }, el("span", { class: "medal", "aria-hidden": "true" }, icon(run.hero.id)), el("span", {}, el("b", {}, `${run.hero.name}, level ${run.level}`),
             el("small", {}, calling || "No subclass or relic"))),
-          things.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried."),
-          el("p", { class: "aside" }, [`${run.passives.length} passive${run.passives.length === 1 ? "" : "s"} learned`, `${run.gold} gold unspent`, time !== null && duration(time)].filter(Boolean).join(" · "))),
+          things.length ? el("ul", { class: "carried" }, carried) : el("p", { class: "aside" }, "Nothing carried and nothing learned."),
+          run.gold ? el("p", { class: "aside" }, `${run.gold} gold unspent`) : null),
         el("section", { class: `slab ${earned || gains.length ? "gilt" : ""}`, "aria-label": "What it earned" },
           el("h3", {}, "What it earned"),
           el("p", { class: "earned" }, icon("flame"), el("b", {}, `+${earned}`), el("span", {}, `ember${earned === 1 ? "" : "s"}`, el("small", {}, `${session.meta.getCurrency("embers")} in all`))),

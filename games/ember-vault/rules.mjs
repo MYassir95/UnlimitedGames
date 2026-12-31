@@ -59,10 +59,10 @@ export function itemEffects(items, ids = items.map((item) => item.id)) {
 }
 
 const hasSkills = (classId) => Object.keys(SKILLS[classId] ?? {}).some((slot) => slot !== "basic");
-const skillTrigger = ({ on, do: action }) => on === "skill" || action === "focus" || action === "cooldowns";
+const skillTrigger = ({ on, do: action }) => ["skill", "lit", "pinned", "charge"].includes(on) || action === "focus" || action === "cooldowns";
 /** Entries that only feed skills, or are only fed by them, do nothing for a class without any. */
-export function needsSkills({ triggers = [], bonuses, effects, lastStand }) {
-  return triggers.length > 0 && triggers.every(skillTrigger) && !bonuses && !effects && !lastStand;
+export function needsSkills({ triggers = [], bonuses, effects, lastStand, variant }) {
+  return Boolean(variant) || triggers.length > 0 && triggers.every(skillTrigger) && !bonuses && !effects && !lastStand;
 }
 
 /** What each class's skills set up on their own, once it has them. */
@@ -73,6 +73,8 @@ const HELD = ["root", "slow"];
 export function suitsBuild(item, { classId, entries = [] }) {
   if (item.classes && !item.classes.includes(classId)) return false;
   if (needsSkills(item) && !hasSkills(classId)) return false;
+  if (entries.some((entry) => entry.noHeal) && item.triggers?.length && item.triggers.every((trigger) => trigger.do === "heal")
+    && !item.bonuses && !item.effects && !item.lastStand && !item.variant) return false;
   if (!item.needs) return true;
   const kinds = entries.flatMap(({ triggers = [] }) => triggers.flatMap(({ status, statuses = [] }) => [status, ...statuses]))
     .filter(Boolean).map(({ kind }) => kind);

@@ -207,7 +207,7 @@ export function buildEnvironment({ floor, seed, assets, materials, shared, high,
       sites.forEach((site, i) => {
         const { id, kind } = places[i], distance = away(site.position), full = left.some((offer) => offer.id === (kind === "treasure" ? id : `reward:${id}`));
         const state = kind === "treasure" ? (zone && !full ? "used" : undefined) : eventStates?.[id];
-        site.userData.update(time, { state, full, away: zone ? distance : Infinity });
+        site.userData.update(time, { state, full, trial: zone?.trials?.[id], away: zone ? distance : Infinity });
         for (const { userData } of site.userData.flames) if (userData.scale) userData.scale.value = pixels;
         if (state !== "used" || full) light(distance, site.userData.lamp, site.userData.color);
       });

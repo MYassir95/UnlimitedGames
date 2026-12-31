@@ -94,14 +94,14 @@ export function createFlames(points, shared, { high, size = 1, power = 1, cold =
   flame.setAttribute("scale", new THREE.InstancedBufferAttribute(new Float32Array(points.map(({ scale = 1 }) => scale)), 1));
   flame.instanceCount = points.length;
   const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
-    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power } },
-    vertexShader: /* glsl */`attribute vec4 place; attribute float scale; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
+    ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power }, uHeight: { value: 1 } },
+    vertexShader: /* glsl */`attribute vec4 place; attribute float scale; uniform float uHeight; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
         vec3 stands = (modelMatrix * vec4(place.xyz, 1.0)).xyz;
         vUv = uv; vSeed = place.w; vFar = smoothstep(16.0, 34.0, length(stands.xz - uFocus.xz));
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         up = normalize(mix(up, vec3(0.0, 1.0, 0.0), 0.55));
-        vec3 at = stands + (right * position.x * 0.95 + up * position.y * 1.15) * scale;
+        vec3 at = stands + (right * position.x * 0.95 + up * position.y * 1.15 * uHeight) * scale;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
     fragmentShader: /* glsl */`varying vec2 vUv; varying float vSeed; varying float vFar; uniform float uTime, uPower; ${NOISE}
@@ -127,6 +127,11 @@ export function createFlames(points, shared, { high, size = 1, power = 1, cold =
   flames.renderOrder = 10;
   const group = new THREE.Group();
   group.add(flames);
+  // Change the billboard above each wick without moving the wick or the sparks.
+  group.userData.setStrength = (strength) => {
+    flames.material.uniforms.uHeight.value = strength;
+    flames.material.uniforms.uPower.value = power * strength;
+  };
   if (high) {
     const each = 7, sparks = new THREE.BufferGeometry(), origin = [], seed = [];
     points.forEach((p, i) => { for (let k = 0; k < each; k++) { origin.push(p.x, p.y + 0.3, p.z); seed.push((i * 7.31 + k * 1.93) % 17); } });

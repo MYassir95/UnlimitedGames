@@ -93,6 +93,11 @@ export function connectTriggers(world, actions = TRIGGER_ACTIONS) {
       fire("evade", event);
     }),
     bus.on("vault:skill:land", (event) => fire("skill", event)),
+    // What the Q skills are for: an orb lit by a bolt, a foe against a wall, the end of a charge, and the shield's counter.
+    bus.on("vault:area:burst", ({ lit, x, z }) => { if (lit) fire("lit", { x, z, place: true }); }),
+    bus.on("vault:pinned", ({ id, x, z, crash }) => { if (!crash) fire("pinned", { targetId: id, x, z }); }),
+    bus.on("vault:area:ended", ({ kind, contacts, x, z }) => { if (contacts && kind === "shield-bash") fire("charge", { x, z, place: true }); }),
+    bus.on("vault:shield:counter", (event) => fire("counter", event)),
     bus.on("vault:stagger", (event) => {
       if (event.attackerId !== "hero" || event.targetId === "hero") return;
       const { x, z } = world.actors.get(event.targetId);
