@@ -76,7 +76,7 @@ export const ITEMS = [
   { id: "bramble", name: "Bramble Cuff", rarity: "uncommon", family: "snare",
     triggers: [{ on: "dodge", cooldown: 4, do: "status", status: root(1.4), radius: 2.6 }] },
   { id: "gallows", name: "Gallows Knife", rarity: "common", family: "snare",
-    triggers: [{ on: "evade", do: "status", status: slow(3) }], bonuses: [{ when: "held", damage: 0.25 }] },
+    triggers: [{ on: "evade", do: "status", status: slow(3) }], bonuses: [{ when: "held", damage: 0.2 }] },
   { id: "net", name: "Fowler's Net", rarity: "rare", family: "snare", needs: "held", unlock: "meta:reliquary",
     triggers: [{ on: "kill", against: "held", do: "status", status: root(1.5), radius: 4 },
       { on: "kill", against: "held", do: "status", status: mark(1.3, 4), radius: 4 }] },
@@ -112,8 +112,8 @@ export const ITEMS = [
     triggers: [{ on: "kill", against: "stagger", do: "status", status: stagger(30), radius: 3.5 }],
     bonuses: [{ when: "wounded", below: 0.35, damage: 0.3 }] },
   { id: "ram", name: "Siege Boss", rarity: "uncommon", family: "breaker", classes: ["warden"], skill: "skill1", variant: { length: 5.5 },
-    triggers: [{ on: "charge", do: "area", kind: "shockwave", radius: 2.6, share: 0.8 }],
-    synergies: [{ with: "hammer", triggers: [{ on: "charge", do: "status", status: stagger(12), radius: 2.6 }] }] },
+    triggers: [{ on: "charge", do: "area", kind: "shockwave", radius: 2.6, share: 0.6 }],
+    synergies: [{ with: "hammer", triggers: [{ on: "charge", do: "status", status: stagger(8), radius: 2.6 }] }] },
   { id: "piton", name: "Iron Piton", rarity: "rare", family: "breaker", classes: ["ranger"],
     triggers: [{ on: "pinned", do: "area", kind: "shockwave", radius: 3, share: 0.8, statuses: [stagger(15)] }] },
 
@@ -127,7 +127,7 @@ export const ITEMS = [
   { id: "coin", name: "Ferryman's Coin", rarity: "uncommon", family: "gold", unlock: "meta:tollhouse",
     lastStand: { gold: 35, health: 0.05, perZone: 1, within: 10 } },
   { id: "aegis", name: "Gilded Shell", rarity: "rare", family: "gold", unlock: "meta:tollhouse",
-    triggers: [{ on: "evade", cooldown: 20, do: "shell", gold: 15 }] },
+    triggers: [{ on: "evade", every: 3, do: "shell", gold: 15 }] },
 
   // Blood: strong now, paid for later.
   { id: "heart", name: "Ashen Heart", rarity: "common", family: "blood",
@@ -151,9 +151,9 @@ export const ITEMS = [
   { id: "phial", name: "Bottled Breath", rarity: "uncommon", family: "focus",
     triggers: [{ on: "evade", do: "cooldowns", seconds: 1.5 }] },
   { id: "psalter", name: "Torn Psalter", rarity: "rare", family: "focus",
-    triggers: [{ on: "skill", cooldown: 3, do: "shards", around: true, count: 8, share: 0.35, range: 5 }] },
+    triggers: [{ on: "skill", cooldown: 3, do: "shards", around: true, count: 8, share: 0.3, range: 5 }] },
   { id: "fork", name: "Tuning Fork", rarity: "common", family: "focus", classes: ["arcanist"],
-    triggers: [{ on: "lit", do: "focus", amount: 15 }, { on: "lit", do: "cooldowns", seconds: 1.5 }],
+    triggers: [{ on: "lit", do: "focus", amount: 10 }, { on: "lit", do: "refresh" }],
     synergies: [{ with: "arcanist-spark", triggers: [{ on: "lit", do: "empower", damage: 0.5, duration: 3 }] }] },
 
   // Hunt: stay clear, stay quick, choose the target.
@@ -173,7 +173,7 @@ export const ITEMS = [
     triggers: [{ on: "pinned", do: "cooldowns", seconds: 1.5 }, { on: "pinned", do: "status", status: mark(1.3, 4) }],
     synergies: [{ with: "brand", triggers: [{ on: "pinned", do: "status", status: mark(1.3, 4), radius: 4 }] }] },
   { id: "pennon", name: "Torn Pennon", rarity: "common", family: "hunt", classes: ["warden"],
-    triggers: [{ on: "charge", do: "empower", damage: 0.8, duration: 3 }, { on: "charge", do: "status", status: haste(1.35, 2), target: "hero" }] },
+    triggers: [{ on: "charge", do: "empower", damage: 0.6, duration: 3 }, { on: "charge", do: "status", status: haste(1.35, 2), target: "hero" }] },
 ];
 
 /** A relic is carried from the start of a run. `start` is granted once, when the run begins. */

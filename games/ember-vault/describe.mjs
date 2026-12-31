@@ -36,7 +36,7 @@ const WHEN = {
   hit: ({ every, against }) => against === "fresh" ? "when you hit an enemy at full health" : every ? `on every ${ordinal(every)} hit` : "on every hit",
   kill: ({ against }) => against ? `when you kill a ${STATE[against]} enemy` : "when you kill an enemy",
   dodge: () => "when you dodge",
-  evade: () => "when you dodge through an attack",
+  evade: ({ every }) => every ? `on every ${ordinal(every)} dodge through an attack` : "when you dodge through an attack",
   answer: ({ within }) => `with your first hit within ${number(within)} s of dodging through an attack`,
   skill: () => "when you use a skill",
   stagger: () => "when you stagger an enemy",

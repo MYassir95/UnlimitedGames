@@ -55,10 +55,16 @@ test("Kiln Glass burns the ground under a lit orb, not where the hero stands, an
   assert.ok(!made.some(({ kind }) => kind === "burning-ground"));
 });
 
-test("a Tuning Fork pays for lighting an orb with Focus and a shorter wait", () => {
-  const [plain, fork] = [[], ["fork"]].map((items) => { const world = equipped("arcanist", items, [[8, 12.5]]); light(world); return world; });
-  assert.ok(fork.hero.focus >= plain.hero.focus + 10);
-  assert.ok((fork.skills.cooldowns.skill1 ?? 0) < plain.skills.cooldowns.skill1 - 1.4);
+test("a Tuning Fork pays for lighting an orb with Focus and the dodge ready at once", () => {
+  const [plain, fork] = [[], ["fork"]].map((items) => {
+    const world = equipped("arcanist", items, [[8, 12.5]]);
+    world.dodge.cooldown = 9;
+    light(world);
+    return world;
+  });
+  assert.ok(fork.hero.focus >= plain.hero.focus + 9);
+  assert.ok(plain.dodge.cooldown > 0);
+  assert.equal(fork.dodge.cooldown, 0);
 });
 
 test("a Long Bodkin drives a whole row back, further with an Iron Piton", () => {
