@@ -118,7 +118,7 @@ export function layoutScenery(zone, terrain, alcoves, seed) {
     if (zone.metadata.pillars?.some((p) => Math.hypot(island.x - p.x * TILE_SIZE, island.z - p.y * TILE_SIZE) < 1)) continue;
     const radius = Math.min(0.75, Math.sqrt(island.area / Math.PI) * 0.5);
     if (!clearOfFloor(zone, island.x, island.z, radius)) continue;
-    add("column", island.x, island.z, radius, { height: 1.3 + rng.next() * 0.9, y: 0.1 });
+    add("column", island.x, island.z, radius, { height: 0.95 + rng.next() * 0.35, y: 0.1 });
     for (let i = 0; i < 7; i++) {
       const angle = rng.next() * Math.PI * 2, scale = 0.14 + rng.next() * 0.2;
       const px = island.x + Math.sin(angle) * (radius + 0.25), pz = island.z + Math.cos(angle) * (radius + 0.25);
