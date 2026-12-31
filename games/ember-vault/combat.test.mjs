@@ -80,8 +80,9 @@ test("attacks come round in order, suit the distance, and chained ones follow at
 test("every attack names an existing chain, leaves an opening and can be reached", () => {
   for (const [kind, { attacks }] of Object.entries(ENEMY_ATTACKS)) {
     for (const attack of attacks) {
-      const chained = attacks.some(({ chain }) => chain === attack.id);
-      if (attack.chain) assert.ok(attacks.some(({ id }) => id === attack.chain), `${kind} ${attack.id}`);
+      const names = ({ chain }) => (chain?.within ? [chain.near, chain.far] : chain ? [chain] : []);
+      const chained = attacks.some((other) => names(other).includes(attack.id));
+      if (attack.chain) for (const name of names(attack)) assert.ok(attacks.some(({ id }) => id === name), `${kind} ${attack.id}`);
       else assert.ok(attack.recovery >= 0.6, `${kind} ${attack.id}`);
       assert.ok(attack.windup - attack.track > DODGE.invulnerable, `${kind} ${attack.id} commits too late to react`);
       assert.ok(chained || attack.reach > (attack.from ?? 0), `${kind} ${attack.id}`);

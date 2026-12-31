@@ -21,6 +21,7 @@ export const LEAST = 2.5, LEARNT = 0.9, BREAK = 4;
  */
 export const LESSONS = [
   { id: "counter", stay: 5, when: ({ open }) => open, until: ({ counters }) => counters > 0 },
+  { id: "overreach", stay: 6, when: ({ exposed }) => exposed },
   { id: "silence", stay: 8, when: ({ silent }) => silent },
   { id: "shaken", stay: 8, when: ({ shaken }) => shaken },
   { id: "dodge", stay: 16, when: ({ fighting }) => fighting, until: ({ evades }) => evades > 0 },
@@ -60,9 +61,9 @@ export function createObserver(bus) {
     if (hero.points < points) done.spent = true;
     points = hero.points;
     const ready = (slot) => Boolean(skills.table[slot]?.land) && hero.focus >= skills.table[slot].cost && !skills.cooldowns[slot];
-    const guardian = zone.arenaLocked && zone.boss.hp > 0;
+    const guardian = zone.arenaLocked && zone.boss.hp > 0, opening = world.enemyAttacks.get(open);
     return {
-      ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(world.enemyAttacks.get(open)), trap: world.hazards.glowing(hero, TRAP),
+      ...done, points, guardian, warden: Boolean(world.shield), broken: world.shield?.broken > 0, bypassed, open: isOpen(opening) && !opening.exposed, exposed: isOpen(opening) && Boolean(opening.exposed), trap: world.hazards.glowing(hero, TRAP),
       champion: zone.enemies.some((enemy) => enemy.asleep && Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < CHAMPION), fighting: foes.some(({ boss }) => !boss), health: hero.hp / stats.health,
       stagger: guardian ? statuses.buildup.get(zone.boss.id) ?? 0 : 0, silent: standingState(world, 1).silent, shaken: guardian && world.bonuses.shaken,
       skill: ["secondary", "skill1", "skill2"].find(ready) ?? null, ultimate: ready("ultimate"),

@@ -76,7 +76,7 @@ export function createEvents(world) {
   }
 
   function raise(event, wave) {
-    const waves = WAVES[floor.floor], ranks = waves[wave];
+    const waves = WAVES[floor.floor], ranks = world.rng.pick(waves[wave]);
     for (const [i, point] of places(event, ranks.length).entries()) {
       const kind = ranks[i], enemy = createEnemy({ id: `${event.id}-${wave}-${i}`, kind, elite: kind === "elite", point, level: floor.floor, power: enemyPower(world.stats) });
       if (enemy.elite) nameElite(enemy, floor.floor, world.rng.pick(AFFIXES));

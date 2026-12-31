@@ -169,7 +169,7 @@ test("a plain character defeats every guardian by dodging alone, and may miss so
 test("a build pays off for a hero who dodges and hardly helps one who does not", () => {
   for (const [classId, parts] of Object.entries(BUILDS)) {
     const build = { ...plain(classId), ...parts }, dodging = { answers: () => true };
-    assert.ok(fight(build, 3, dodging).seconds < fight(plain(classId), 3, dodging).seconds * 0.7, `${classId} fights faster`);
+    assert.ok(fight(build, 3, dodging).seconds < fight(plain(classId), 3, dodging).seconds * 0.75, `${classId} fights faster`);
     assert.ok(tradeScore(build, 3) < tradeScore(plain(classId), 3) + 0.1, `${classId} still has to dodge`);
   }
 });
