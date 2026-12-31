@@ -22,7 +22,7 @@ export function createStanding({ session, lesson }) {
   const draw = createEntry("bow", "good");
   draw.words("Piercing shot");
   const list = el("ul", { class: "statuses", "aria-label": "Effects on you" }, silent.root, next.root, shell.root, draw.root);
-  let span = 1, clock = 0, brokenUntil = 0, statusesSeen = "";
+  let span = 1, clock = 0, brokenUntil = 0, statusesSeen = "", timed = [];
 
   bus.on("vault:prepared", ({ duration }) => { span = duration; });
   bus.on("vault:shell:broken", ({ gold }) => { brokenUntil = clock + BROKEN; shell.words(`The shell broke for ${gold} gold`); });
@@ -49,6 +49,11 @@ export function createStanding({ session, lesson }) {
       shell.hidden(!now.shell && !broken);
       if (now.shell && !broken) shell.words(now.shellHolds ? `Next blow costs ${now.shell} gold, not health` : `Shell needs ${now.shell} gold to hold`);
       shell.state(broken ? "broken" : now.shell && !now.shellHolds ? "waiting" : null);
+      const own = timed.length && world.statuses.active.get("hero");
+      for (const { kind, entry } of timed) {
+        const status = own?.get(kind);
+        if (status) entry.left(String(Math.round(status.remaining / status.duration * 20) / 20));
+      }
       return now;
     },
     /** Now and then: statuses, compared by kind. */
@@ -56,7 +61,13 @@ export function createStanding({ session, lesson }) {
       const active = [...(statuses.active.get("hero")?.keys() ?? [])].filter((kind) => STATUS_WORDS[kind]);
       if (active.join() === statusesSeen) return;
       statusesSeen = active.join();
-      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...active.map((kind) => el("li", { class: ["guard", "haste"].includes(kind) ? "good" : "" }, icon(kind), STATUS_WORDS[kind])));
+      timed = active.map((kind) => {
+        const entry = createEntry(kind, `timed ${["guard", "haste"].includes(kind) ? "good" : ""}`);
+        entry.words(STATUS_WORDS[kind]);
+        entry.hidden(false);
+        return { kind, entry };
+      });
+      list.replaceChildren(silent.root, next.root, shell.root, draw.root, ...timed.map(({ entry }) => entry.root));
     },
   };
 }
