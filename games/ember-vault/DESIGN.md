@@ -302,6 +302,10 @@ Moments have a ceremony, and it never holds the player up: cards are dealt, a le
 the light, a level stands on the hero as a shaft of light, and a run's end is written out line
 by line. Reduced motion shows the end of each at once.
 
+During a fight the middle of the screen belongs to the enemies and their warnings. Lessons
+stand at the left edge, a level reached in a fight is told beside the level, and a refused or
+ready skill is told in a few words at the hero's feet.
+
 It reads the session and calls the functions it is given; it holds no rules. The DOM and CSS
 lie over the canvas, and the title and the preparation stand in the scene itself.
 
@@ -309,9 +313,12 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 | --- | --- |
 | `screens.mjs` | Which screen leads to which |
 | `elements.mjs` | Elements, buttons, the open screen and its focus, and writers that touch the page only when a value changes |
-| `contracts.mjs` | The skills a class has, while some have none |
+| `contracts.mjs` | The skills a class has, and `abilitiesOf`, which adds the Warden's shield |
 | `entries.mjs` | Items, passives and unlocks in the words of `describe`, the terms they leave unexplained, and the build as one more choice would make it |
 | `preparation.mjs`, `pause.mjs`, `settings.mjs`, `outcome.mjs`, `offers.mjs`, `trees.mjs` | One screen each. Both trees share `../tree-view.mjs` |
+| `moments.mjs` | The build by what sets it off, what an entry works together with, and the stats it changes |
+| `tally.mjs` | What a run came to, counted from the bus for its last screen |
+| `comfort.mjs` | Text size and motion: the player's choice, or what the system asks for |
 | `hud.mjs`, `standing.mjs`, `hud-state.mjs` | What is drawn over the fight, what holds for or against the hero right now, and how both are worked out |
 | `lesson-plan.mjs`, `lessons.mjs` | What a new player is told and when, and how it is worded and shown |
 | `tree-model.mjs` | Node states, the path to a locked node, and the view's fit and limits, without the DOM |
@@ -332,7 +339,10 @@ lie over the canvas, and the title and the preparation stand in the scene itself
 - `prompt(action)` shows the key or button of an action from `controls.mjs` and
   `PAD_BUTTONS`, and follows whatever the player used last.
 - Sizes are in `rem`. The root size follows the tighter side of the window, so an ultrawide
-  screen gains room rather than size, and the corners of the HUD move in with it.
+  screen gains room rather than size, and the corners of the HUD move in with it. **Text** in the settings
+  multiplies it, so every screen must hold at 1.25 times the size.
+- Ask `still()` before moving anything from script, and use `.still` on `<html>` in CSS, not the media query: the player
+  can choose either way in the settings.
 - A new player is told each thing once, at the moment it first matters: a lesson is an entry of `LESSONS` with
   the facts that call for it (`when`), those that show it was followed (`until`) and its words in `WORDS`. The most
   urgent comes first, one at a time and never two in a row. What has been told is kept in `preferences.lessons`.
