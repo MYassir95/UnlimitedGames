@@ -2,8 +2,8 @@ import { RISE } from "../combat.mjs";
 import { blocked, cellAt, worldAt } from "../zone.mjs";
 import { AFFIXES, createEnemy, enemyPower, nameElite } from "./enemies.mjs";
 
-/** The light of a vigil: how far it reaches in metres, how long it must be kept and how long it burns alone, in seconds. */
-export const VIGIL = { radius: 4.5, keep: 20, alone: 3, apart: 5 };
+/** The light of a vigil: how far it reaches in metres, how long it must be kept, how long it burns alone and what a blow to the hero takes from it, in seconds. */
+export const VIGIL = { radius: 4.5, keep: 20, alone: 3, blow: 2.2, apart: 5 };
 /** The waves of a chest that a trial uses. No elite leads any of them, so it is about reading blows and not about length. */
 export const TRIAL_WAVES = 2;
 /** Cells around the marked pack in which its new leader comes up. */
@@ -12,7 +12,7 @@ const JOINS = 3;
 /** What the prompt says before anything is accepted. It names the whole bargain. */
 export const TERMS = {
   ring: { title: "Enter the unbroken ring", note: "Two waves, and not one blow may touch you. Prize: a rare find" },
-  vigil: { title: "Light the last vigil", note: `Stay in its light for ${VIGIL.keep} seconds while they come. Prize: a rare find` },
+  vigil: { title: "Light the last vigil", note: `${VIGIL.keep} seconds in its light. Each blow dims it. Prize: a rare find` },
   bell: { title: "Toll the grave bell", note: "An elite joins the nearest pack. Kill it for a rare find" },
 };
 /** Where the prize of a vigil lies: before the brazier, not in it. */
@@ -59,7 +59,7 @@ export function createTrials(world, { foes, raise, places, finish }) {
 
   const START = {
     ring: () => ({ blows: zone.blows ?? 0 }),
-    vigil: () => ({ kept: 0, flame: VIGIL.alone, at: world.time, rested: VIGIL.apart }),
+    vigil: () => ({ kept: 0, flame: VIGIL.alone, at: world.time, rested: VIGIL.apart, blows: zone.blows ?? 0 }),
     bell: () => ({}),
   };
   function lose(event, trial) {
@@ -78,7 +78,8 @@ export function createTrials(world, { foes, raise, places, finish }) {
       // The clock of the fight is saved too. A step is never longer than this, whatever a damaged save says.
       const dt = Math.min(0.1, Math.max(0, world.time - trial.at)), inside = away(event) <= VIGIL.radius;
       trial.at = world.time;
-      trial.flame = Math.min(VIGIL.alone, trial.flame + (inside ? dt : -dt));
+      trial.flame = Math.min(VIGIL.alone, trial.flame + (inside ? dt : -dt)) - VIGIL.blow * Math.max(0, (zone.blows ?? 0) - trial.blows);
+      trial.blows = zone.blows ?? 0;
       trial.rested += dt;
       if (inside) trial.kept += dt;
       if (trial.flame <= 0) return lose(event, trial);

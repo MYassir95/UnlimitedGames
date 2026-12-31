@@ -237,8 +237,8 @@ function accepted(kind, options) {
 }
 const floorOf = { ring: 2, vigil: 2, bell: 1 };
 const blow = ({ world }) => world.hit({ attackerId: "hazard", targetId: "hero", amount: 1 });
-/** Time in which nobody can fall, wherever the hero stands. */
-const wait = (session, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP; i++) { each(); session.world.hero.hp = session.world.stats.health; step(session); } };
+/** Time in which nobody strikes or falls, wherever the hero stands. */
+const wait = (session, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP; i++) { each(); for (const enemy of session.world.zone.enemies) enemy.rise = 1; session.world.hero.hp = session.world.stats.health; step(session); } };
 
 test("an unbroken ring pays for two waves without a blow, and nothing after one", () => {
   for (const struck of [false, true]) {
@@ -286,9 +286,24 @@ test("a vigil lasts as long as its light, which burns down without the hero and 
   assert.equal(other.prize(), undefined);
 });
 
+test("every blow in a vigil dims its light: one can be made good, two in a row cannot", () => {
+  for (const pause of [2.5, 0.2]) {
+    const { session, place, stateOf, prize } = accepted("vigil", { floor: floorOf.vigil });
+    const safe = () => goTo(session, beside(place));
+    wait(session, 1, safe);
+    blow(session);
+    wait(session, pause, safe);
+    assert.equal(stateOf(), "active");
+    blow(session);
+    wait(session, 0.1, safe);
+    assert.equal(stateOf(), pause > 1 ? "active" : "used");
+    assert.equal(prize(), undefined);
+  }
+});
+
 test("a vigil never runs out of enemies, and none of its waves share a name", () => {
   const { session, place, event } = accepted("vigil", { floor: floorOf.vigil });
-  wait(session, 16, () => { goTo(session, beside(place)); for (const enemy of guards(session, event)) if (enemy.hp > 0 && !enemy.rise) slay(session, enemy); });
+  wait(session, 16, () => { goTo(session, beside(place)); for (const enemy of guards(session, event)) if (enemy.hp > 0) slay(session, enemy); });
   const all = guards(session, event).map(({ id }) => id);
   assert.ok(all.length >= 9 && all.length <= 16, `${all.length} enemies`);
   assert.equal(new Set(all).size, all.length);

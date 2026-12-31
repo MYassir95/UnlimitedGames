@@ -305,14 +305,14 @@ const circleOf = (rng, count, radius, [w, h, d]) => Array.from({ length: count }
   return place(new THREE.BoxGeometry(w * (0.86 + rng.next() * 0.14), h, d), Math.sin(angle) * away, h * (0.1 + rng.next() * 0.3), Math.cos(angle) * away, tilt(), angle + tilt(), tilt());
 });
 
-/** A kerb without a gap and candles on it, all burning. They go out together when somebody is struck. */
+/** A kerb and candles on it, all burning. They go out together when somebody is struck. */
 function createRingOfCandles({ shared, stone, wax, rng }) {
   const group = new THREE.Group(), radius = 3.7, candles = [], wicks = [];
-  group.add(solid(joined(circleOf(rng, 24, radius, [0.94, 0.2, 0.42])), stone));
-  for (let i = 0; i < 24; i++) for (let j = rng.int(0, 2); j > 0; j--) {
-    const angle = (i + rng.next() * 0.7) / 24 * Math.PI * 2, away = radius + (rng.next() - 0.5) * 0.2, tall = 0.1 + rng.next() * 0.2, x = Math.sin(angle) * away, z = Math.cos(angle) * away;
-    candles.push(turned([[0, tall], [0.035, tall], [0.042, 0.03], [0.09, 0.012], [0.09, 0]], "#cbbf9f", x, 0.17, z));
-    wicks.push({ x, y: 0.15 + tall, z });
+  group.add(solid(joined(circleOf(rng, 26, radius, [0.8, 0.16, 0.32])), stone));
+  for (let i = 0; i < 26; i++) for (let j = rng.int(0, 2); j > 0; j--) {
+    const angle = (i + rng.next() * 0.7) / 26 * Math.PI * 2, away = radius + (rng.next() - 0.5) * 0.2, tall = 0.1 + rng.next() * 0.2, x = Math.sin(angle) * away, z = Math.cos(angle) * away;
+    candles.push(turned([[0, tall], [0.035, tall], [0.042, 0.03], [0.09, 0.012], [0.09, 0]], "#cbbf9f", x, 0.13, z));
+    wicks.push({ x, y: 0.11 + tall, z });
   }
   group.add(solid(joined(candles), wax));
   const lights = createFlames(wicks, shared, { high: false, size: 0.26 });
@@ -348,12 +348,12 @@ function createBell({ stone, iron, wood }) {
   const group = new THREE.Group(), swing = new THREE.Group(), beams = [];
   group.add(solid(stepGeometry(1.2, 0.18, 0), stone));
   for (const side of [-1, 1]) {
-    beams.push(box(0.2, 2.1, 0.2, "#4f3420", side * 0.86, 1.2, 0), box(0.2, 0.16, 1.2, "#5b3c26", side * 0.86, 0.26, 0));
-    for (const end of [-1, 1]) beams.push(rod([side * 0.86, 0.3, end * 0.52], [side * 0.86, 1.25, end * 0.06], 0.055, "#4a3120"));
+    beams.push(box(0.2, 2.1, 0.2, "#3d2c1f", side * 0.86, 1.2, 0), box(0.2, 0.16, 1.2, "#45321f", side * 0.86, 0.26, 0));
+    for (const end of [-1, 1]) beams.push(rod([side * 0.86, 0.3, end * 0.52], [side * 0.86, 1.25, end * 0.06], 0.055, "#3a2a1d"));
   }
-  beams.push(box(2.3, 0.22, 0.24, "#5b3c26", 0, 2.28, 0));
+  beams.push(box(2.3, 0.22, 0.24, "#45321f", 0, 2.28, 0));
   group.add(solid(joined(beams), wood));
-  swing.add(solid(joined([turned([[0, 0], [0.12, 0], [0.24, -0.08], [0.3, -0.3], [0.35, -0.62], [0.5, -0.86], [0.52, -0.94], [0.46, -0.93], [0.31, -0.66], [0.24, -0.3], [0, -0.12]], "#6f6a44"),
+  swing.add(solid(joined([turned([[0, 0], [0.12, 0], [0.24, -0.08], [0.3, -0.3], [0.35, -0.62], [0.5, -0.86], [0.52, -0.94], [0.46, -0.93], [0.31, -0.66], [0.24, -0.3], [0, -0.12]], "#575239"),
     rod([0, 0.16, 0], [0, -0.04, 0], 0.06, "#3a3432"), rod([0, -0.1, 0], [0, -0.92, 0], 0.025, "#3a3432"), painted(place(new THREE.SphereGeometry(0.085, 10, 8), 0, -0.95, 0), "#3a3432")]), iron));
   swing.position.y = 2.02;
   group.add(swing);
