@@ -108,7 +108,7 @@ function fire(world, enemy, { attack, area }) {
 function crashed(world, enemy, { attack, area, fromX, fromZ }) {
   if (!attack.crash || world.statuses.get(enemy.id, "root")) return false;
   if (attack.leap - Math.hypot(enemy.x - fromX, enemy.z - fromZ) < CRASH) return false;
-  world.bus.emit("vault:pinned", { id: enemy.id, x: enemy.x, z: enemy.z, dx: area.dx, dz: area.dz });
+  world.bus.emit("vault:pinned", { id: enemy.id, x: enemy.x, z: enemy.z, dx: area.dx, dz: area.dz, crash: true });
   return true;
 }
 
@@ -159,7 +159,7 @@ function announce(world, enemy, state) {
   state.retreat = 0.9;
   state.hunt = 0;
   world.bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: state.attack.id,
-    windup: state.windup, x: enemy.x, z: enemy.z });
+    windup: state.windup, x: enemy.x, z: enemy.z, ...(state.detached && state.attack.echo && { again: true }) });
 }
 
 function advance(world, enemy, state, dt, kind) {

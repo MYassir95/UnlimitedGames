@@ -45,11 +45,16 @@ export function createTreeScreens({ session, play = () => {} }) {
         refresh();
         play("learn", { rate: 0.6 });
       }
-      if (state.state !== "available") return;
+      if (state.state !== "available") {
+        if (state.state !== "owned" && !again) play("refuse");
+        return;
+      }
       read().buy(node);
       refresh();
       view.celebrate(node);
-      play("learn", { rate: web ? 0.85 : 1 });
+      // What changes how the hero fights sounds larger than one more step on the way there.
+      if (node.skill || ["notable", "keystone", "hardship"].includes(node.kind)) play("learn", { rate: web ? 0.85 : 1 });
+      else play("spend");
     } });
 
     view.root.addEventListener("focusout", () => {

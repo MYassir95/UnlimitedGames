@@ -2,6 +2,7 @@ import { createAudioSystem } from "../../template/src/audio/index.js";
 import { createAssetLoader } from "../../template/src/core/assets.js";
 import { cameraGroundBasis } from "../../template/src/graphics/camera.js";
 import { FALL_LANDS } from "./effects.mjs";
+import { createFightSignals } from "./fight-signals.mjs";
 import { AREA_SOUNDS, clipsOf, CUES, filesOf, FOE_SOUNDS, LOOP_START, LOOPS, PLACES, SHARED_FILES, SKILL_SOUNDS } from "./sound-library.mjs";
 
 export const AUDIO_DEFAULTS = Object.freeze({ musicVolume: 0.8, effectsVolume: 0.8, muted: false });
@@ -15,6 +16,12 @@ const MENU_LEVEL = 0.3;
 const MIN_GAP = 0.03;
 /** The music's share while a heavy blow is heard. */
 const DUCKED = 0.65;
+/** While an enemy begins a blow, less important effects fall to this share for this many seconds. */
+const YIELD = { share: 0.6, seconds: 0.4 };
+/** An enemy's warning is never quieter than this share, however far he stands. */
+const WARNING_FLOOR = 0.6;
+/** What gives way when too much sounds at once: the lowest first. */
+const RANK = { little: 0, plain: 1, warning: 2 };
 /** Seconds the drums play on after the last enemy is gone, so a fight between two rooms stays one fight. */
 const CALM_AFTER = 4;
 /** Below this share of health the heartbeat is heard. */
@@ -32,6 +39,8 @@ export function findOnset(buffer) {
   return 0;
 }
 
+/** Seconds between two refusals, since a held key asks again and again. */
+const REFUSED_GAP = 0.35;
 /** A trap is heard from this many metres away. */
 const TRAP_RANGE = 15;
 /** Every guardian turns with the same roar, from a body of its own size. */
@@ -69,7 +78,12 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
   let duckUntil = 0;
   let place = PLACES[0];
   let calmAt = 0;
+  let yieldUntil = 0;
+  let refusedAt = -Infinity;
+  let inView = null;
   let heat = 0;
+  /** A guardian is being shown: silence under the camera, and his music waits for the blow with which he greets. */
+  let greeting = false;
   let farAt = FAR.first;
   let requested = false;
   let settled = null;
@@ -147,10 +161,9 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     return names[index];
   }
 
-  function placed({ x, z }) {
-    const dx = x - listener.x, dz = z - listener.z;
-    return { gain: 1 / (1 + (Math.hypot(dx, dz) / HEARING) ** 2),
-      pan: Math.max(-0.6, Math.min(0.6, (dx * listener.right.x + dz * listener.right.z) / 14)) };
+  function placed({ x, z }, side = 0.6) {
+    const dx = x - listener.x, dz = z - listener.z, aside = dx * listener.right.x + dz * listener.right.z;
+    return { gain: 1 / (1 + (Math.hypot(dx, dz) / HEARING) ** 2), pan: Math.max(-side, Math.min(side, aside * side / 8.4)) };
   }
 
   function drop(voice) {
@@ -158,8 +171,28 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     if (index >= 0) voices.splice(index, 1);
   }
 
-  /** Plays one cue. `at` places it in the world; without it the sound is centred. */
-  function play(cue, { at = null, gain = 1, rate = 1, delay = 0 } = {}) {
+  /** The voice that ends so another can begin: the oldest of the least important, or null if all matter more. */
+  function leastOf(rank) {
+    const lowest = Math.min(...voices.map((voice) => voice.rank));
+    return lowest <= rank ? voices.find((voice) => voice.rank === lowest) : null;
+  }
+
+  /** For a moment everything less important steps back, so an enemy's warning is heard in the middle of a fight. */
+  function stepBack(time) {
+    if (time >= yieldUntil) for (const { handle, rank, gain } of voices) if (rank < RANK.warning) handle.setGain(gain * YIELD.share, 0.06);
+    yieldUntil = time + YIELD.seconds;
+  }
+  function comeBack(time) {
+    if (!yieldUntil || time < yieldUntil) return;
+    yieldUntil = 0;
+    for (const { handle, rank, gain } of voices) if (rank < RANK.warning) handle.setGain(gain, 0.25);
+  }
+
+  /**
+   * Plays one cue. `at` places it in the world; without it the sound is centred. `warns` marks an enemy's warning, which
+   * others make room for. Signals keep their loudness at any distance.
+   */
+  function play(cue, { at = null, gain = 1, rate = 1, delay = 0, warns = false } = {}) {
     const settings = CUES[cue];
     if (!settings) throw new RangeError(`Unknown sound "${cue}"`);
     const time = system.getTime();
@@ -167,33 +200,46 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     const name = chooseVariant(cue);
     const buffer = buffers.get(name);
     if (!buffer) return false;
-    const place = at ? placed(at) : { gain: 1, pan: 0 };
+    const rank = warns || settings.signal ? RANK.warning : RANK[settings.rank ?? "plain"];
+    const place = at ? placed(at, settings.signal ? 0.95 : 0.6) : { gain: 1, pan: 0 };
+    if (settings.signal) place.gain = 1;
+    else if (warns) place.gain = Math.max(WARNING_FLOOR, place.gain);
     const spread = settings.vary ?? 0;
-    const same = voices.filter((voice) => voice.cue === cue);
-    const oldest = same.length >= settings.voices ? same[0] : voices.length >= VOICE_LIMIT ? voices[0] : null;
-    if (oldest) {
-      oldest.handle.stop();
-      drop(oldest);
+    const same = voices.filter((voice) => voice.cue === cue && voice.rank <= rank), full = voices.length >= VOICE_LIMIT;
+    const least = same.length >= settings.voices ? same[0] : full ? leastOf(rank) : null;
+    if (full && !least) return false;
+    if (least) {
+      least.handle.stop();
+      drop(least);
     }
-    const voice = { cue, handle: null };
-    voice.handle = system.playBuffer(buffer, { gain: settings.gain * gain * place.gain * (1 - random() * spread * 2),
+    if (rank === RANK.warning) stepBack(time);
+    const own = settings.gain * gain * place.gain * (1 - random() * spread * 2);
+    const voice = { cue, rank, gain: own, handle: null };
+    voice.handle = system.playBuffer(buffer, { gain: rank < RANK.warning && time < yieldUntil ? own * YIELD.share : own,
       rate: rate * (1 + (random() * 2 - 1) * spread), pan: place.pan, offset: onsets.get(name) ?? 0, delay, echo: !settings.dry,
       onEnded: () => drop(voice) });
     if (!voice.handle) return false;
     voices.push(voice);
     lastPlayed.set(cue, time);
-    if (settings.quiet) quietUntil = time + settings.quiet;
+    if (settings.quiet) quietUntil = Math.max(quietUntil, time + settings.quiet);
     if (settings.duck) duckUntil = Math.max(duckUntil, time + settings.duck);
     return true;
   }
 
+  /** The guardian's music comes in at once, on his first blow. */
+  function meet() {
+    greeting = false;
+    setBed(`guardian-${place.name}`, 1, { fadeIn: 0.12 });
+  }
+
+  const signals = createFightSignals(play);
   const seenAt = (id, fallback = null) => poseOf(id) ?? actorOf(id) ?? fallback;
   const pitchOf = (id) => {
     const actor = actorOf(id);
     return actor?.boss ? 0.8 : actor?.elite ? 0.9 : 1;
   };
 
-  const playOwn = ([cue, gain, rate], at, id) => play(cue, { at, gain, rate: rate * pitchOf(id) });
+  const playOwn = ([cue, gain, rate], at, id, warns = false) => play(cue, { at, gain, rate: rate * pitchOf(id), warns });
 
   /** Several traps may move in one step. Only the nearest is heard, and none from another room. */
   function hearTrap(cue, points) {
@@ -212,7 +258,7 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (!warned) console.warn("Some sound is unavailable; the game continues without it.", error);
       warned = true;
     }),
-    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, x, z }) => {
+    bus.on("vault:attack:start", ({ attackerId, classId, boss, attack, again, x, z }) => {
       if (attackerId === "hero") {
         if (classId === "warden") play("swing");
         else if (classId === "ranger") play("draw");
@@ -220,10 +266,13 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       }
       // What lies on the ground after its owner has fallen warns from where it lies.
       const at = seenAt(attackerId, { x, z }), own = boss ? null : FOE_SOUNDS[attack]?.start;
-      if (own) playOwn(own, at, attackerId);
-      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId) });
+      if (inView && !inView(at)) play("flank", { at });
+      if (again) play("echo", { at, warns: true });
+      else if (own) playOwn(own, at, attackerId, true);
+      else play(boss ? "bosswindup" : "windup", { at, rate: boss ? 1 : pitchOf(attackerId), warns: true });
     }),
     bus.on("vault:attack:strike", ({ attackerId, boss, area, attack }) => {
+      if (boss && greeting) meet();
       const at = area ?? seenAt(attackerId), elite = Boolean(actorOf(attackerId)?.elite), own = FOE_SOUNDS[attack];
       if (boss) play("slam", { at });
       else if (own) { if (own.strike) playOwn(own.strike, at, attackerId); }
@@ -244,7 +293,13 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:shell:broken", () => { play("shatter"); play("gold", { delay: 0.1 }); }),
     bus.on("vault:gold:lost", () => play("gold", { delay: 0.08, rate: 0.72 })),
     bus.on("vault:last-stand", () => play("laststand")),
-    bus.on("vault:skill:refused", () => play("refuse")),
+    bus.on("vault:skill:refused", ({ reason } = {}) => {
+      const time = system.getTime();
+      if (time - refusedAt < REFUSED_GAP) return;
+      refusedAt = time;
+      if (reason === "focus") signals.refusedForFocus(time);
+      play(reason === "focus" ? "drained" : "refuse");
+    }),
     bus.on("vault:zone:entered", () => play("arrive", { delay: 0.25 })),
     bus.on("vault:projectile:spawn", ({ kind, charge, attack, team, x, z }) => {
       if (team === "enemy") {
@@ -259,10 +314,17 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       if (cue) play(cue);
     })),
     ...["created", "tick", "burst"].map((moment) => bus.on(`vault:area:${moment}`, ({ kind, x, z, charged, lit }) => {
-      const cue = AREA_SOUNDS[kind]?.[moment];
-      if (cue) play(cue, { at: { x, z }, gain: charged && !lit ? 0.3 : 1 });
+      const at = { x, z }, cue = lit ? "orbburst" : AREA_SOUNDS[kind]?.[moment];
+      if (cue) play(cue, { at });
+      if (charged && moment === "created") play("orbarm", { at, delay: charged.arm });
     })),
-    bus.on("vault:pinned", ({ x, z }) => play("snareshut", { at: { x, z } })),
+    bus.on("vault:pinned", ({ id, x, z, crash }) => {
+      const at = { x, z };
+      if (crash) { play("reel", { at }); return; }
+      play("pinwall", { at });
+      // A guardian strikes the wall like anyone else, but nothing holds him there.
+      if (!actorOf(id)?.boss) play("pinned", { at, delay: 0.12, rate: pitchOf(id) });
+    }),
     bus.on("vault:impact", ({ targetId, amount, x, z, killing, projectileKind, blocked, counter }) => {
       if (targetId === "hero") {
         // The shield has already sounded.
@@ -289,7 +351,10 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
     bus.on("vault:enemy:block", ({ ward, x, z }) => play(ward ? "shatter" : "clang", { at: { x, z } })),
     bus.on("vault:enemy:heal", ({ x, z }) => play("leech", { at: { x, z } })),
     bus.on("vault:guardian:phase", ({ id }) => play("turn", { at: seenAt(id), rate: TURN_RATES[actorOf(id)?.kind] ?? 1 })),
-    bus.on("vault:enemy:join", ({ x, z }) => play("rise", { at: { x, z } })),
+    // Raised by its leader, it first lies where it fell; its own fall is over by then.
+    bus.on("vault:enemy:join", ({ id, x, z }) => actorOf(id)?.returned ? play("regrave", { at: { x, z }, delay: 0.45 }) : play("rise", { at: { x, z } })),
+    // After the burst or the wall that earned it, or nobody would hear it.
+    bus.on("vault:focus:returned", () => play("refund", { delay: 0.22 })),
     bus.on("vault:oath", () => play("oath")),
     bus.on("vault:hazard:warn", ({ kind, points }) => hearTrap(`${kind}-warn`, points)),
     bus.on("vault:hazard:strike", ({ kind, points }) => hearTrap(kind, points)),
@@ -303,18 +368,24 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       offset: LOOP_START, ...options, gain: gain * options.gain });
   }
 
-  /** Plays exactly these loops, each at its level. Whatever else is playing fades out. */
-  function setBeds(wanted) {
+  /** Plays exactly these loops, each at its level. Whatever else is playing fades out, within `fadeOut` seconds if given. */
+  function setBeds(wanted, { fadeOut = Infinity } = {}) {
     for (const name of [...beds.keys()]) if (!(name in wanted)) setBed(name, 0);
-    for (const name in wanted) setBed(name, wanted[name]);
+    for (const name in wanted) setBed(name, wanted[name], LOOPS[name].channel === "music" ? { fadeOut: Math.min(fadeOut, LOOPS[name].fadeOut) } : {});
   }
 
-  function setBed(name, amount) {
-    const settings = LOOPS[name];
+  /** The second drum of a guardian's fight starts in step with his music, whenever that began. */
+  function inStep(name) {
+    const { length, follows } = LOOPS[name], lead = follows && beds.get(follows);
+    return lead ? LOOP_START + Math.max(0, system.getTime() - lead.voice.startedAt) % length : LOOP_START;
+  }
+
+  function setBed(name, amount, fades = {}) {
+    const settings = { ...LOOPS[name], ...fades };
     const bed = beds.get(name);
     if (!bed) {
       if (amount <= 0) return;
-      const voice = startLoop(name, { gain: amount, fadeIn: settings.fadeIn ?? 1.5 });
+      const voice = startLoop(name, { gain: amount, offset: inStep(name), fadeIn: settings.fadeIn ?? 1.5 });
       if (voice) beds.set(name, { voice, amount });
     } else if (amount <= 0) {
       bed.voice.stop(settings.fadeOut ?? 1);
@@ -426,26 +497,40 @@ export function createGameAudio({ bus, poseOf, actorOf, stepsOf = () => null, ra
       falling.clear();
       traps.clear();
       sealed = null;
+      greeting = false;
       foot = null;
     },
     /**
      * Call once per drawn frame, including while paused or during hit-stop. `foes` are the enemies close enough to
-     * fight and `health` is the hero's share of it.
+     * fight and `health` is the hero's share of it. `world` holds the rules of the fight, and `seen` tells whether a
+     * point is in the picture. `scene` is the name of the staged moment on the screen, if any.
      */
-    frame({ x, z, yaw, boss = false, paused = false, foes = [], health = 1 }) {
+    frame({ x, z, yaw, boss = false, paused = false, foes = [], health = 1, world = null, seen = null, scene = null }) {
+      inView = seen;
       listener = { x, z, right: cameraGroundBasis(yaw).right };
-      if (sealed === false && boss) play("seal");
+      if (sealed === false && boss) {
+        play("seal");
+        greeting = scene === "guardian";
+        if (greeting) play("dread");
+      } else if (greeting && scene !== "guardian") {
+        // Cut short by the player, or his blow never came.
+        voices.find(({ cue }) => cue === "dread")?.handle.stop(0.15);
+        meet();
+      }
       sealed = boss;
       const scale = paused ? MENU_LEVEL : 1;
       const time = system.getTime(), music = time < quietUntil ? 0 : time < duckUntil ? scale * DUCKED : scale;
       if (!paused) updateHeat(time, foes, boss);
-      const { name } = place;
+      const { name } = place, second = foes.some((foe) => foe.boss && foe.phase === 2), silent = greeting || time < quietUntil;
+      const guardian = boss && !greeting ? music : 0;
+      comeBack(time);
       setBeds({ [`ambience-${name}`]: scale, [`music-${name}`]: boss ? 0 : music,
-        [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: boss ? music : 0,
+        [`fight-${name}`]: boss ? 0 : music * heat, [`guardian-${name}`]: guardian * (second ? 1.15 : 1), [`turned-${name}`]: second ? guardian : 0,
         // In steps, so the browser is not handed a new level with every point of health.
-        heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 });
+        heartbeat: paused || health <= 0 || health >= FAINT ? 0 : 0.5 + Math.ceil((1 - health / FAINT) * 5) / 10 }, silent ? { fadeOut: 0.9 } : {});
       updateTorches(scale);
       if (!paused) {
+        if (world) signals.update(world, { time, health, fighting: foes.length > 0 });
         updateTraps();
         updateSteps();
         updateFalls();
