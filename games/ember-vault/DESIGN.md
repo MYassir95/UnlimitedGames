@@ -195,7 +195,7 @@ hears of its first write, stops and says so (`ui/one-tab.mjs`).
   or more after it appeared, and its burst event then has `lit: true`. Pointing at one sends the bolt there instead of
   to an enemy (`aimedOrb`). Otherwise the enemy closest to the line the player points along is struck, not the nearest. A projectile with `drive` and `root` pushes the
   first enemy that many metres and pins it if something solid is in the way. `refund` returns that much Focus for
-  a pin, or for a lit burst that catches two enemies or a guardian: both Q skills are cheap for whoever places them well.
+  a pin (once per shot, however many it pins), or for a lit burst that catches two enemies or a guardian: both Q skills are cheap for whoever places them well.
   `sim/skills.mjs` locks aim at cast start and charges Focus and starts cooldown
   on landing. A pending basic blocks casting unless `cancelBasic: true`,
   which Shield Bash, Last Bastion and Rift Step have, because they answer a danger.
@@ -382,7 +382,7 @@ into `build.entries`, and the simulation reads only that list.
 
 | Field | Meaning |
 | --- | --- |
-| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `lit` (a shot lights the Unstable Orb), `pinned` (the Pinning Shot holds an enemy against a wall), `charge` (the Shield Bash ends), `counter` (a timed block is answered), `answer` (the first hit after an evade, if it comes `within` so many seconds). What `lit` and `charge` set off starts where they happened |
+| `on` | `hit`, `kill`, `dodge`, `evade`, `skill` (land), `stagger`, `lowHealth` (a blow takes the hero across 30%), `enter` (a zone), `lit` (a shot lights the Unstable Orb), `pinned` (the Pinning Shot holds an enemy against a wall, not a guardian's own crash), `charge` (the Shield Bash ends), `counter` (a timed block is answered), `answer` (the first hit after an evade, if it comes `within` so many seconds). What `lit` and `charge` set off starts where they happened |
 | `against` | Only enemies that are `burn`, `held` (slowed or rooted), `mark`, `stagger` or, on a hit, `fresh` (at full health). A kill remembers what the enemy carried |
 | `every`, `chance`, `cooldown`, `perZone` | Each nth time, a fraction, seconds of game time, uses per zone |
 | `do: "status"` | `status`, on the event's enemy, on `target: "hero"`, or on others within `radius`, the `nearest` n of them |
