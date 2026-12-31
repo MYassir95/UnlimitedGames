@@ -1,4 +1,5 @@
 import { LAYOUTS, layoutOf } from "../controls.mjs";
+import { applyComfort, still, TEXT_SIZES, watchComfort } from "./comfort.mjs";
 import { button, el, openScreen } from "./elements.mjs";
 import { onDevice, prompt, usingPad } from "./prompts.mjs";
 
@@ -27,6 +28,8 @@ export function createSettings({ session, controls, presentation, lessons, versi
     return true;
   }
   setQuality(preferences.highEffects !== false);
+  applyComfort(preferences);
+  watchComfort(preferences);
   setControls(preferences.controls);
   audio.apply(preferences);
 
@@ -79,6 +82,9 @@ export function createSettings({ session, controls, presentation, lessons, versi
           el("p", { class: "aside" }, "Low quality is for modest laptops."),
           choice("Camera", [[1, "Full shake"], [0.4, "Soft shake"], [0, "Still"]], () => preferences.shake ?? 1, (shake) => { preferences.shake = shake; }),
           choice("Damage", [[true, "Show numbers"], [false, "Hide"]], () => preferences.numbers !== false, (numbers) => { preferences.numbers = numbers; }),
+          el("h3", {}, "Comfort"),
+          choice("Text", TEXT_SIZES, () => preferences.textSize ?? 1, (size) => { preferences.textSize = size; applyComfort(preferences); }),
+          choice("Motion", [[false, "Full"], [true, "Reduced"]], still, (reduced) => { preferences.still = reduced; applyComfort(preferences); }),
           el("h3", {}, "Challenge"),
           choice("Blows", [[false, "As intended"], [true, "Softened"]], () => Boolean(preferences.softened), session.soften),
           el("p", { class: "aside" }, "Softened blows cost half the health.")),

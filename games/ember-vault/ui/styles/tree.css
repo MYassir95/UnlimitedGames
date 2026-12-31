@@ -137,6 +137,13 @@
 .tree-card .changes { justify-content: flex-start; margin-top: .7rem; }
 .verdict.owned { color: var(--bone); }
 .verdict.sure { padding: .8rem .9rem; background: radial-gradient(ellipse 70% 130% at 50% 120%, #ff9d4dcc, transparent), linear-gradient(to bottom, #a34a1c, #6b2a0e); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--ember), 0 0 0 3.5px #000; color: #fff7ec; }
+.beyond { margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
+.beyond h4 { margin-bottom: .6rem; font-weight: 600; color: #ffd9a0; }
+.beyond li { display: flex; gap: .7rem; }
+.beyond li + li { margin-top: .7rem; }
+.beyond div { min-width: 0; flex: 1; }
+.beyond .cost { float: right; }
+.beyond p { font-size: .9rem; line-height: 1.35; color: var(--dust); }
 .tree-card .terms:empty { display: none; }
 .tree-card .terms { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--hair); }
 /* The way there reads as one line and wraps between steps, never inside one. */

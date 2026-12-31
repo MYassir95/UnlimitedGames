@@ -12,11 +12,11 @@ const NAMED_ROW = 3.3, NAMED_COLUMN = 5.4;
  * A web is measured in its own units, this many rem each, with room around it for the names of its regions, which
  * stand at a fixed distance from its middle.
  */
-const WEB = { unit: 0.07, column: 5.6, row: 5.2, beside: 17, above: 11.5, below: 15, rings: [96, 300, 806], label: 818, ground: 470 };
+const WEB = { unit: 0.07, column: 5.6, row: 5.2, beside: 17, above: 14.5, below: 16, rings: [96, 300, 806], label: 818, ground: 470 };
 /** From this zoom on, the names in a web have room. */
 const WEB_NAMES = 0.62;
 /** Nodes of a web shrink more slowly than the distances between them, so they can be told apart from afar. */
-const swellAt = (scale) => Math.min(1.5, Math.max(1, scale ** -0.42));
+const swellAt = (scale) => Math.min(1.7, Math.max(1, scale ** -0.5));
 /** The outline says what kind of node it is; the state is drawn on top of it and never by colour alone. */
 const OUTLINES = {
   passive: "M20 3A17 17 0 1 0 20 37A17 17 0 1 0 20 3Z",

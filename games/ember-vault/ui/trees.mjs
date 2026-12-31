@@ -60,6 +60,12 @@ export function createTreeScreens({ session, play = () => {} }) {
       drawCard(looked, seen);
     });
 
+    /** What learning it would bring within reach, so a way can be planned without visiting every node. */
+    function beyond(node) {
+      const { owned } = read(), next = tree.filter((other) => (web ? node.links?.includes(other.id) || other.links?.includes(node.id) : other.requires?.includes(node.id)) && !owned.includes(other.id));
+      return next.length ? el("section", { class: "beyond" }, el("h4", {}, web ? "Beside it" : "Leads to"), el("ul", {}, next.slice(0, 5).map((other) => el("li", {},
+        el("span", { class: "tile small", "aria-hidden": "true" }, icon(other)), el("div", {}, el("b", {}, other.name), el("small", { class: "cost" }, plural(costOf(other), currency)), el("p", {}, worded(wordsFor(other).lines[0]))))))) : null;
+    }
     function drawCard(node, state) {
       if (!node) { card.replaceChildren(); return; }
       const after = web ? null : buildWith(session, { node: node.id }), entry = wordsFor(node, after ?? undefined), cost = costOf(node), have = balance();
@@ -90,6 +96,7 @@ export function createTreeScreens({ session, play = () => {} }) {
         ...web && node.kind === "hardship" ? [el("p", { class: "aside" }, "A hardship takes none of your places.")] : [],
         ...rivals.length ? [el("p", { class: "aside" }, state.state === "owned" ? `Shuts out ${rivals.join(" and ")}.` : `Only one of these can be learnt: ${[node.name, ...rivals].join(", ")}.`)] : [],
         ...[...entry.synergies, ...bonds].map(({ text, active }) => el("p", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(text)))),
+        beyond(node),
         el("dl", { class: "terms" }, termsIn(entry.lines, 1).map(({ word, text }) => el("div", {}, el("dt", {}, word), el("dd", {}, text)))));
       card.scrollTop = 0;
     }
@@ -168,7 +175,7 @@ export function createTreeScreens({ session, play = () => {} }) {
         // Everything found should be in sight, wherever the tree was left.
         if (found && !before) view.fit();
         view.mark(found);
-        count.textContent = found ? `${found.length} found` : "";
+        count.textContent = found ? `${found.length} found${found.length ? ", Enter for next" : ""}` : "";
       },
       keydown(event) {
         // What is typed here is for the search alone. Escape leaves the search before it leaves the tree.

@@ -1,3 +1,4 @@
+import { still as reduced } from "./comfort.mjs";
 import { cameraGroundBasis } from "../../../template/src/graphics/camera.js";
 import { PLAY_VIEW } from "./director.mjs";
 
@@ -14,7 +15,7 @@ const GLIDE = 1.3;
 const ease = (t) => t * t * (3 - 2 * t);
 
 /** Glides between the shots and drifts a little at rest. It works from the drawn clock, so it is smooth at any refresh rate. */
-export function createStage({ still = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false } = {}) {
+export function createStage({ still = reduced } = {}) {
   let from = null, to = null, began = null, spot = { x: 0, z: 0 }, last = null;
 
   function shotAt(time) {

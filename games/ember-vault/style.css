@@ -19,7 +19,7 @@
   --display: "Vault Inscription", Optima, Candara, serif;
   --text: Commissioner, Optima, Candara, "Segoe UI", "Noto Sans", sans-serif;
   /* 16px at 1280x720, growing more slowly than the window. The tighter side decides, so ultrawide screens gain room, not size. */
-  font-size: clamp(14px, calc(6px + min(.78125vw, 1.3889vh)), 30px);
+  font-size: calc(clamp(14px, calc(6px + min(.78125vw, 1.3889vh)), 30px) * var(--size, 1));
   font-family: var(--text);
   word-spacing: .07em;
   background: #08090c;
@@ -99,5 +99,8 @@ button:disabled, [aria-disabled="true"] { cursor: default; }
 .prompt svg { width: 1.1em; height: 1.1em; }
 body[data-device="keys"] .prompt[data-action="previous"], body[data-device="keys"] .prompt[data-action="next"] { display: none; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; } }
+/* Set by the system's setting or the player's own. What is only on screen for the length of its animation holds still instead. */
+.still :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; }
+.still :is(.damage-number, .whisper) { animation-name: held !important; animation-duration: .9s !important; }
+@keyframes held { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 @media (forced-colors: active) { .option[aria-pressed="true"] { outline: 2px solid Highlight; } }
