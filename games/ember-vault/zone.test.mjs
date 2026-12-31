@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { canStandInZone, DODGE } from "./combat.mjs";
+import { TILE_IDS } from "../../template/src/procgen/index.js";
 import { floorForRun } from "./session.mjs";
 import { TILE_SIZE, blocked, generateZone, hazardPhase, insideArena, worldAt } from "./zone.mjs";
 
@@ -111,7 +112,7 @@ function checkGround(zone, label) {
       }
     }
   }
-  if (floor === 1) assert.ok(reflected / queue.length < 0.4 && wide < (zone.layoutVersion > 3 ? 220 : 180), label);
+  if (floor === 1) assert.ok(reflected / queue.length < (zone.layoutVersion > 3 ? 0.45 : 0.4) && wide < (zone.layoutVersion > 3 ? 220 : 180), label);
   if (floor === 2) assert.ok(reflected / queue.length > (zone.layoutVersion > 3 ? 0.85 : 0.95) && wide > 200, label);
   if (floor === 3) {
     // An unbroken shaft, with both routes open. Since layout 4 one island hangs in it, with a bridge from the entrance and from each side.
@@ -185,5 +186,25 @@ test("the floors of older saves are the same to the last tile", () => {
     const hash = createHash("sha256");
     for (let seed = 0; seed < 100; seed++) hash.update(JSON.stringify(run(seed, floor, 3)));
     assert.equal(hash.digest("hex").slice(0, 16), known[floor - 1]);
+  }
+});
+
+test("a new layout stands cover beside its packs, and never closes a way round it", () => {
+  for (const floor of [1, 2, 3]) {
+    let covered = 0, packs = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const at = { seed: `cover-${seed}`, floor }, zone = generateZone(at), { width } = zone, ground = zone.layers[0].data;
+      const alone = (x, y) => ground[y * width + x] !== TILE_IDS.floor && [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => (!dx && !dy) || ground[(y + dy) * width + x + dx] === TILE_IDS.floor));
+      for (const { cells } of zone.encounters) {
+        packs++;
+        let near = false;
+        for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+          near ||= alone(cells[0].x + x, cells[0].y + y) && cells.some((cell) => Math.hypot(cell.x - cells[0].x - x, cell.y - cells[0].y - y) < 2.7);
+        }
+        covered += near;
+      }
+      assert.deepEqual(generateZone(at), zone);
+    }
+    assert.ok(covered / packs > 0.4, `floor ${floor}: ${covered} of ${packs}`);
   }
 });

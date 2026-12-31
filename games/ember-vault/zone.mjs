@@ -2,6 +2,7 @@ import { createBspDungeon, createRng, TILE_IDS, validateConnectivity } from "../
 import { createFlowField } from "../../template/src/ai/index.js";
 import { sampleSmoothGrid } from "../../template/src/graphics/contours.js";
 import { brokenGate } from "./zone-gate.mjs";
+import { raiseCover } from "./zone-cover.mjs";
 import { hollowCourt } from "./zone-court.mjs";
 import { vault } from "./zone-vault.mjs";
 
@@ -72,7 +73,8 @@ export function generateZone({ seed, floor, layoutVersion = 4 }) {
   if (layoutVersion === 3 || layoutVersion === 4) {
     const generate = [brokenGate, hollowCourt, vault][floor - 1];
     if (!generate) throw new RangeError(`Unknown floor ${floor}`);
-    return generate({ seed, floor, layoutVersion });
+    const zone = generate({ seed, floor, layoutVersion });
+    return layoutVersion > 3 ? raiseCover(zone) : zone;
   }
   throw new RangeError(`Unknown zone layout ${layoutVersion}`);
 }

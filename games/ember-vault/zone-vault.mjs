@@ -21,7 +21,7 @@ export function vault(options) {
   };
   island(start, 3);
   island(join);
-  const rewards = rng.shuffle(["treasure", "shop"]), mids = [];
+  const rewards = rng.shuffle(["treasure", wide ? "" : "shop"]), mids = [];
   for (const side of [-1, 1]) {
     const at = (out, y) => cell(axis + side * out, y);
     const head = at(rng.int(11, 13) + wide, rng.int(5, 6)), mid = at(rng.int(9, 10) + wide, rng.int(17, 18));
@@ -38,7 +38,8 @@ export function vault(options) {
     pack(mid, "path", 0, 1);
     pack(tail, "pocket", 0, 1);
     // At the outer edge, clear of the vents and of the way through.
-    reward(rewards.pop(), cell(tail.x + side * 3, tail.y));
+    const kind = rewards.pop();
+    if (kind) reward(kind, cell(tail.x + side * 3, tail.y));
     reward("event", spur);
     // Vents put pressure on a retreat. The old iron tracks skirt the hot
     // side of each landing, then rejoin the centre of the next bridge.
@@ -61,6 +62,12 @@ export function vault(options) {
     bridge(start, heart, false);
     for (const mid of mids) bridge(heart, mid, true);
     reward("trial", heart);
+    // The trader waits where both routes meet again, before the last bridge.
+    const turn = rng.pick([-1, 1]), nook = cell(axis + turn * 5, join.y + 2);
+    room(nook, 2, (x, y) => Math.abs(x) + Math.abs(y) <= 3);
+    reward("shop", cell(nook.x, nook.y + 1));
+    // One more vent beside the elite, off both ways in.
+    hazard("vent", [cell(axis - turn, join.y - 3), cell(axis - turn * 2, join.y - 3)], 5, 1.25, 1.25, rng.int(0, 4));
   }
   bridge(join, arena, false);
   pack(join, "guard", rng.pick([-1, 1]), 0, true);
