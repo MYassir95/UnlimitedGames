@@ -47,7 +47,7 @@ test('stages interface states on a copy of the run, at the points of its own flo
   const player = { hp: 100, x: 1, z: 2, gold: 0, focus: 0 };
   const zone = { boss: { hp: 900 }, bossDefeated: false, enemies: [{ hp: 10, x: 9, z: 9 }, { hp: 10, x: 2, z: 4 }],
     offers: [{ id: 'treasure', kind: 'treasure', choices: [{ id: 'cinder' }] }] };
-  const saved = { floor: 1, maxFloors: 2, data: { player, zone } }, untouched = structuredClone(saved);
+  const saved = { floor: 1, maxFloors: 3, data: { mode: 'campaign', player, zone } }, untouched = structuredClone(saved);
   const spots = { treasure: { x: 5, z: 6 }, shop: { x: 7, z: 8 }, arena: { x: 20, z: 30 } };
   const at = (moment) => stageInterface(saved, moment, spots).data.player;
   // Beside what stands there, since nobody can stand in it, and near enough to use it.

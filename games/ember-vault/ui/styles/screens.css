@@ -52,6 +52,7 @@
 /* Preparation: the hero stands in the scene, so the middle stays clear. */
 .prep-screen { --edge: max(1.6rem, calc((100vw - 104rem) / 2)); --words: calc(var(--edge) + 21.5rem); background: linear-gradient(to right, var(--falloff)), linear-gradient(to left, var(--falloff)), linear-gradient(to top, #070707f2, #070707b3 9rem, #0707074d 12rem, #0707071a 14.5rem, transparent 17rem); }
 .prep-screen > .bar { padding: 0 var(--edge); left: 0; }
+.mode-picker { display: flex; gap: .5rem; }
 .prep-embers { display: flex; align-items: center; gap: 1.4rem; }
 .prep-who { position: absolute; left: var(--edge); top: 5rem; width: 21.5rem; }
 .prep-who h2 { font-family: var(--display); font-size: 4.1rem; line-height: 1.1; margin: 0 0 .1rem; }
@@ -247,4 +248,11 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
   .pause-screen .foot-prompts { display: none; }
   .run.slab { height: auto; max-height: none; }
   .descent { flex-wrap: wrap; }
+}
+
+@media (max-width: 760px) {
+  .prep-screen { padding-top: 8rem; }
+  .prep-screen > .bar { flex-wrap: wrap; height: auto; gap: .5rem; padding: .5rem 1rem; }
+  .prep-embers { gap: .5rem; }
+  .mode-picker { order: 1; width: 100%; justify-content: center; }
 }

@@ -102,6 +102,8 @@ test("layout 1 (including an absent version) and 2 regenerate their exact tiles 
   for (const version of [undefined, 1, 2]) {
     const { session, store } = setup();
     const save = store.load("roguelike:run");
+    delete save.data.mode;
+    save.maxFloors = 2;
     const options = { floor: 1, seed: "before:floor:1", layoutVersion: version ?? 1 };
     const original = version === 2 ? generateZone(options) : generateClassicZone(options);
     if (version) save.data.zone.layoutVersion = version;
@@ -116,6 +118,7 @@ test("layout 1 (including an absent version) and 2 regenerate their exact tiles 
     assert.equal(session.meta.getCurrency("embers"), 42);
     assert.deepEqual(session.world.build.sources.meta.map(({ id }) => id), ["kindle"]);
     assert.equal(session.maxFloors, 3);
+    assert.equal(session.state.data.mode, "legacy");
     assert.equal(session.state.maxFloors, 2);
   }
 });
@@ -239,7 +242,7 @@ test("a finished run gives everything once, whatever write to the storage fails 
         return session.active;
       };
       const first = createSession({ store: createSaveStore({ storage }) });
-      first.start({ classId: "warden", seed, floor: 2 });
+      first.start({ classId: "warden", seed, floor: 3 });
       room = writes;
       assert.equal(finish(first), false, `${end} ends the run`);
       const used = writes - room;
@@ -278,5 +281,73 @@ test("Oath of Embers only rewards floors fought under it and closes when the gua
   assert.equal(session.homecoming, 10);
   delete session.world.data.beforeOath;
   assert.equal(session.homecoming, 13, "an older save keeps its original bonus");
+  session.dispose();
+});
+
+test("the three campaign guardians unlock expeditions and the selected mode survives a restart", () => {
+  const store = createSaveStore({ storage: null });
+  const session = createSession({ store });
+  assert.equal(session.mode, "campaign");
+  assert.equal(session.expeditionsUnlocked, false);
+  assert.equal(session.selectMode("expedition"), false);
+  session.start();
+  assert.equal(session.state.maxFloors, 3);
+  for (const [index, boss] of ["gatekeeper", "hollow-king", "vault-heart"].entries()) {
+    assert.equal(session.state.floor, index + 1);
+    assert.equal(session.state.data.mode, "campaign");
+    assert.equal(session.expeditionsUnlocked, false);
+    const { world } = session;
+    assert.equal(world.zone.boss.id, boss);
+    Object.assign(world.hero, worldAt(world.floor.arena.center));
+    session.update(STEP);
+    world.hit({ attackerId: "hero", targetId: boss, amount: 1e6 });
+    assert.equal(world.zone.bossDefeated, true);
+    session.nextFloor();
+  }
+  assert.equal(session.state.status, "victory");
+  assert.equal(session.expeditionsUnlocked, true);
+  assert.equal(session.selectMode("expedition"), true);
+  session.dispose();
+
+  const later = createSession({ store });
+  later.restore();
+  assert.equal(later.mode, "expedition");
+  later.start();
+  assert.equal(later.state.data.mode, "expedition");
+  assert.equal(later.state.maxFloors, 3);
+  later.restore();
+  assert.equal(later.state.data.mode, "expedition");
+  later.abandon();
+  assert.equal(later.selectMode("campaign"), true);
+  later.start();
+  assert.equal(later.state.data.mode, "campaign");
+  later.dispose();
+});
+
+test("an existing third-floor unlock grants expeditions without replaying the campaign", () => {
+  const store = createSaveStore({ storage: null });
+  store.save("roguelike:meta", { currencies: { embers: 17 }, unlocks: ["floor:3"] });
+  const session = createSession({ store });
+  session.restore();
+  assert.equal(session.expeditionsUnlocked, true);
+  assert.equal(session.selectMode("expedition"), true);
+  session.start();
+  assert.equal(session.state.data.mode, "expedition");
+  assert.equal(session.meta.getCurrency("embers"), 17);
+  session.dispose();
+});
+
+test("the campaign route repeats across runs and reloads while explicit seeds retain their own layouts", () => {
+  const session = createSession();
+  session.start();
+  const first = session.world.floor.layers;
+  session.restore();
+  assert.deepEqual(session.world.floor.layers, first);
+  session.abandon();
+  session.start();
+  assert.deepEqual(session.world.floor.layers, first);
+  session.abandon();
+  session.start({ seed: "route-check" });
+  assert.deepEqual(session.world.floor.layers, generateZone({ seed: "route-check:floor:1", floor: 1 }).layers);
   session.dispose();
 });

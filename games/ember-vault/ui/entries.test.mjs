@@ -27,7 +27,7 @@ test("words that need explaining are, starting with the one that costs the most 
 });
 
 test("unlocks are told by name, and inner bookkeeping is left out", () => {
-  assert.equal(unlocked("floor:3").entry.name, "Floor 3");
+  assert.equal(unlocked("floor:3").entry.name, "Expeditions");
   assert.equal(unlocked("subclass:warden").entry.name, CLASSES[0].subclass);
   assert.equal(unlocked(RELICS[0].id).entry.name, RELICS[0].name);
   assert.equal(unlocked("meta:kindle"), null);
