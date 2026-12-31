@@ -84,14 +84,14 @@ const DO = {
   },
   area(entry) {
     const { at, within, most, share, radius, kind, statuses = [] } = entry;
-    const also = statuses.map((status) => `, and everyone it hits ${one(status)}`).join("");
+    const also = statuses.map((status) => `, and all it hits ${many(status)}`).join("");
     if (at === "burning") return `up to ${most} burning enemies within ${number(within)} m burst into flame, each dealing ${reach({ share, radius })}${also}`;
     return `${AREA[kind](entry)}${also}`;
   },
-  shards({ count, share, range, around, like }) {
+  shards({ on, count, share, range, around, like }) {
     const name = `${like === "shot" ? "more shot" : "shard"}${count === 1 ? "" : "s"}`;
-    return around ? `${count} ${name} fly out all around, up to ${number(range)} m, each dealing ${ofDamage(share)}`
-      : `up to ${count} ${name} fly from it at the nearest enemies within ${number(range)} m, each dealing ${ofDamage(share)}`;
+    return around ? `${count} ${name} fly out ${number(range)} m all around, each dealing ${ofDamage(share)}`
+      : `up to ${count} ${name} fly from ${on === "hit" ? "that enemy" : "it"} at the nearest enemies within ${number(range)} m, each dealing ${ofDamage(share)}`;
   },
   empower: ({ damage, duration }) => `your next hit within ${number(duration)} s deals ${change(damage)} damage`,
   ward: ({ share, duration }) => `you gain a ward that absorbs up to ${percent(share)} of your full health for ${number(duration)} s`,
@@ -162,7 +162,7 @@ const RULE = {
 };
 
 function limits({ cooldown, perZone, chance }) {
-  return [chance !== undefined && ` This happens ${percent(chance)} of the time.`, cooldown && ` At most once ${cooldown === 1 ? "a second" : `every ${number(cooldown)} s`}.`,
+  return [chance !== undefined && ` This happens ${percent(chance)} of the time.`, cooldown && ` At most every ${cooldown === 1 ? "second" : `${number(cooldown)} s`}.`,
     perZone && ` ${sentence(`${times(perZone)} in each zone`)}`].filter(Boolean).join("");
 }
 

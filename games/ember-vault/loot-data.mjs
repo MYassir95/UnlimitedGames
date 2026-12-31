@@ -60,7 +60,7 @@ export const ITEMS = [
     triggers: [{ on: "kill", do: "shards", like: "shot", count: 2, share: 0.6, range: 6 }],
     synergies: [{ with: "ranger-volley", triggers: [{ on: "kill", do: "shards", like: "shot", count: 2, share: 0.4, range: 6 }] }] },
   { id: "quiver", name: "Split Shafts", rarity: "common", family: "splinter", classes: ["arcanist", "ranger"],
-    triggers: [{ on: "hit", every: 4, do: "shards", like: "shot", count: 2, share: 0.5, range: 5 }] },
+    triggers: [{ on: "hit", every: 4, do: "shards", like: "shot", count: 3, share: 0.5, range: 6 }] },
   { id: "hook", name: "Butcher's Hook", rarity: "common", family: "splinter", classes: ["warden"],
     triggers: [{ on: "kill", do: "area", kind: "shockwave", radius: 2.6, share: 0.6 }],
     synergies: [{ with: "bell", triggers: [{ on: "kill", do: "status", status: slow(2), radius: 2.6 }] }] },
@@ -81,8 +81,8 @@ export const ITEMS = [
     triggers: [{ on: "kill", against: "held", do: "status", status: root(1.5), radius: 4 },
       { on: "kill", against: "held", do: "status", status: mark(1.3, 4), radius: 4 }] },
   { id: "lodestone", name: "Drowned Lodestone", rarity: "uncommon", family: "snare", classes: ["arcanist"], skill: "skill1", variant: { pull: 3 },
-    triggers: [{ on: "lit", do: "status", status: slow(2.5), radius: 2.4 }],
-    synergies: [{ with: "kiln", triggers: [{ on: "lit", do: "status", status: root(1), radius: 2.4 }] }] },
+    triggers: [{ on: "lit", do: "status", status: slow(3), radius: 3 }],
+    synergies: [{ with: "kiln", triggers: [{ on: "lit", do: "status", status: root(1), radius: 3 }] }] },
 
   // Riposte: dodge through the blow and answer it.
   { id: "dagger", name: "Parrying Dagger", rarity: "common", family: "riposte",
@@ -134,7 +134,7 @@ export const ITEMS = [
     triggers: [{ on: "lowHealth", cooldown: 20, do: "refresh" },
       { on: "lowHealth", cooldown: 20, do: "area", kind: "ash-burst", radius: 3.5, share: 1.2, statuses: [slow(3)] }] },
   { id: "leech", name: "Leech Jar", rarity: "uncommon", family: "blood",
-    triggers: [{ on: "kill", do: "heal", amount: 4, cooldown: 1 }] },
+    triggers: [{ on: "kill", do: "heal", amount: 3, cooldown: 1 }] },
   { id: "cord", name: "Flagellant's Cord", rarity: "uncommon", family: "blood",
     triggers: [{ on: "lowHealth", do: "status", status: haste(1.4, 4), target: "hero" }],
     bonuses: [{ when: "low", below: 0.35, damage: 0.25 }] },
@@ -153,14 +153,14 @@ export const ITEMS = [
   { id: "psalter", name: "Torn Psalter", rarity: "rare", family: "focus",
     triggers: [{ on: "skill", cooldown: 3, do: "shards", around: true, count: 8, share: 0.35, range: 5 }] },
   { id: "fork", name: "Tuning Fork", rarity: "common", family: "focus", classes: ["arcanist"],
-    triggers: [{ on: "lit", do: "focus", amount: 10 }, { on: "lit", do: "cooldowns", seconds: 1.5 }],
+    triggers: [{ on: "lit", do: "focus", amount: 15 }, { on: "lit", do: "cooldowns", seconds: 1.5 }],
     synergies: [{ with: "arcanist-spark", triggers: [{ on: "lit", do: "empower", damage: 0.5, duration: 3 }] }] },
 
   // Hunt: stay clear, stay quick, choose the target.
   { id: "lens", name: "Marksman's Glass", rarity: "common", family: "hunt", classes: ["arcanist", "ranger"],
     bonuses: [{ when: "far", from: 4.2, damage: 0.3 }] },
   { id: "spurs", name: "Rider's Spurs", rarity: "common", family: "hunt",
-    triggers: [{ on: "kill", do: "status", status: haste(1.35, 2.5), target: "hero" }], bonuses: [{ when: "moving", damage: 0.15 }] },
+    triggers: [{ on: "kill", do: "status", status: haste(1.35, 2.5), target: "hero" }], bonuses: [{ when: "moving", damage: 0.2 }] },
   { id: "surcoat", name: "White Surcoat", rarity: "uncommon", family: "hunt",
     bonuses: [{ when: "recovering", damage: 0.3 }] },
   { id: "backbiter", name: "Backbiter", rarity: "common", family: "riposte",
@@ -173,7 +173,7 @@ export const ITEMS = [
     triggers: [{ on: "pinned", do: "cooldowns", seconds: 1.5 }, { on: "pinned", do: "status", status: mark(1.3, 4) }],
     synergies: [{ with: "brand", triggers: [{ on: "pinned", do: "status", status: mark(1.3, 4), radius: 4 }] }] },
   { id: "pennon", name: "Torn Pennon", rarity: "common", family: "hunt", classes: ["warden"],
-    triggers: [{ on: "charge", do: "empower", damage: 0.6, duration: 3 }, { on: "charge", do: "status", status: haste(1.35, 2), target: "hero" }] },
+    triggers: [{ on: "charge", do: "empower", damage: 0.8, duration: 3 }, { on: "charge", do: "status", status: haste(1.35, 2), target: "hero" }] },
 ];
 
 /** A relic is carried from the start of a run. `start` is granted once, when the run begins. */
