@@ -3,6 +3,7 @@ import { STAGGER_TIME } from "./loot-data.mjs";
 import { MAX_BONUS, SHAKEN } from "./sim/bonuses.mjs";
 import { GUARD } from "./sim/shield.mjs";
 import { LOW_HEALTH } from "./sim/triggers.mjs";
+import { SKILLS } from "./sim/skills.mjs";
 import { webEntry } from "./sim/web.mjs";
 
 /**
@@ -21,6 +22,16 @@ const ofDamage = (share) => `${percent(share)} of your damage`;
 
 const STATE = { burn: "burning", held: "slowed or rooted", mark: "marked", stagger: "staggered" };
 
+const skillName = (classId, slot) => SKILLS[classId][slot].name;
+/** What an entry changes about a skill, by the number it sets. */
+const VARIANT = {
+  pull: (value) => `draws enemies in at ${number(value)} m/s while it floats`,
+  pierce: (value) => `flies on through up to ${number(value)} enemies and drives each of them back`,
+  drive: (value) => `drives enemies back up to ${number(value)} m`,
+  length: (value) => `carries you up to ${number(value)} m`,
+};
+const variantLine = ({ skill, variant, classes: [classId] }) => sentence(`your ${skillName(classId, skill)} ${list(Object.entries(variant).map(([key, value]) => VARIANT[key](value)))}`);
+
 const WHEN = {
   hit: ({ every, against }) => against === "fresh" ? "when you hit an enemy at full health" : every ? `on every ${ordinal(every)} hit` : "on every hit",
   kill: ({ against }) => against ? `when you kill a ${STATE[against]} enemy` : "when you kill an enemy",
@@ -29,6 +40,10 @@ const WHEN = {
   answer: ({ within }) => `with your first hit within ${number(within)} s of dodging through an attack`,
   skill: () => "when you use a skill",
   stagger: () => "when you stagger an enemy",
+  lit: () => `when you light your ${skillName("arcanist", "skill1")}`,
+  pinned: () => "when you pin an enemy",
+  charge: () => `when your ${skillName("warden", "skill1")} ends`,
+  counter: () => "when you counter",
   lowHealth: () => `when a blow takes you below ${percent(LOW_HEALTH)} health`,
   enter: () => "when you enter a zone",
 };
@@ -49,8 +64,8 @@ const many = (status) => STATUS[status.kind](status, "", "are");
 const one = (status) => STATUS[status.kind](status, "s", "is");
 
 const AREA = {
-  "burning-ground": ({ radius, share, interval, duration }) =>
-    `the ground where you stood burns for ${number(duration)} s, dealing ${ofDamage(share / interval)} each second within ${number(radius)} m`,
+  "burning-ground": ({ on, radius, share, interval, duration }) =>
+    `the ground ${on === "lit" ? "under it" : "where you stood"} burns for ${number(duration)} s, dealing ${ofDamage(share / interval)} each second within ${number(radius)} m`,
   "fire-burst": (entry) => `it bursts into flame${after(entry)}, dealing ${reach(entry)}`,
   shockwave: (entry) => `a shockwave${after(entry)} deals ${reach(entry)}`,
   shade: (entry) => `you leave a shade behind that bursts${after(entry)} for ${reach(entry)}`,
@@ -62,7 +77,7 @@ const reach = ({ share, radius }) => `${ofDamage(share)} within ${number(radius)
 const DO = {
   status({ status, target, radius, nearest, on }) {
     if (target === "hero") return `you ${many(status)}`;
-    const other = on === "dodge" ? "" : "other ";
+    const other = ["dodge", "lit", "charge"].includes(on) ? "" : "other ";
     if (nearest === 1) return `the nearest ${other}enemy within ${number(radius)} m ${one(status)}`;
     if (radius) return `${nearest ? `the nearest ${nearest} ` : ""}${other}enemies within ${number(radius)} m ${many(status)}`;
     return `${on === "evade" ? "the attacker" : "that enemy"} ${one(status)}`;
@@ -157,8 +172,8 @@ const sameEnemies = (entry, before) => entry.do === "status" && before?.do === "
 const moment = ({ on, every, against, cooldown, perZone, chance }) => JSON.stringify([on, every, against, cooldown, perZone, chance]);
 
 /** Drawbacks come after what they pay for, however an entry is put together. */
-function linesFor({ triggers = [], bonuses = [], lastStand, taken, streak, goldLoss, start = {}, grant = {}, stash, scout, noShop, noHeal, healCap, effects = {}, unlocks = [] }) {
-  const lines = [];
+function linesFor({ skill, variant, classes, triggers = [], bonuses = [], lastStand, taken, streak, goldLoss, start = {}, grant = {}, stash, scout, noShop, noHeal, healCap, effects = {}, unlocks = [] }) {
+  const lines = variant ? [variantLine({ skill, variant, classes })] : [];
   for (let i = 0; i < triggers.length;) {
     // Effects of the same moment share one sentence.
     const [first] = triggers.slice(i), same = triggers.slice(i).findIndex((entry) => moment(entry) !== moment(first));
@@ -197,11 +212,11 @@ const partnerName = (id) => CLASSES.some((hero) => hero.id === id) ? `As the ${C
 
 function synergiesFor(entry, build) {
   const joined = [...ITEMS, ...RUN_TREE, ...RELICS].flatMap((other) => (other.synergies ?? []).map((synergy) => ({ other, synergy })));
-  const own = joined.filter(({ other }) => other.id === entry.id).map(({ synergy }) => ({ synergy, partner: synergy.with }));
+  const own = joined.filter(({ other }) => other.id === entry.id).map(({ other, synergy }) => ({ other, synergy, partner: synergy.with }));
   // The partner tells the same story, so the pair can be found from either side.
-  const shared = joined.filter(({ synergy }) => synergy.with === entry.id).map(({ other, synergy }) => ({ synergy, partner: other.id }));
-  return [...own, ...shared].map(({ synergy, partner }) => ({
-    text: `${partnerName(partner)}: ${linesFor(synergy).map((line) => line[0].toLowerCase() + line.slice(1)).join(" ")}`,
+  const shared = joined.filter(({ synergy }) => synergy.with === entry.id).map(({ other, synergy }) => ({ other, synergy, partner: other.id }));
+  return [...own, ...shared].map(({ other, synergy, partner }) => ({
+    text: `${partnerName(partner)}: ${linesFor({ classes: other.classes, ...synergy }).map((line) => line[0].toLowerCase() + line.slice(1)).join(" ")}`,
     active: Boolean(build?.entries.includes(synergy)),
   }));
 }

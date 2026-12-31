@@ -119,6 +119,7 @@ export const ICON_OF = {
   hammer: "hammer", fang: "fang", bell: "bell", hood: "mask", tollknife: "toll-knife", bowl: "bowl", coin: "coin", aegis: "shield",
   heart: "heart", leech: "drop", cord: "lash", bloodstone: "gem", candle: "lantern", censer: "censer", phial: "vial", psalter: "tome",
   lens: "lens", spurs: "spur", surcoat: "coat", brand: "target",
+  kiln: "burst", lodestone: "unstable-orb", fork: "staff", bodkin: "bolt", piton: "pinning-shot", tether: "chain", gauntlet: "glove", ram: "shield-bash", pennon: "haste",
   "oath:glass": "shards", "oath:duel": "dagger", "oath:road": "boots", "oath:hunger": "fang", "oath:vigil": "lantern", "oath:hoard": "purse", "oath:ember": "flame", "oath:flesh": "drop",
   "relic:ember": "sigil", "relic:purse": "purse", "relic:hourglass": "hourglass", "relic:feather": "feather", "relic:nail": "nail",
   "relic:shroud": "mantle", "relic:primer": "tome", "relic:jaw": "fang",

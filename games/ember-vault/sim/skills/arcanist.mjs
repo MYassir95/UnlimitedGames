@@ -22,7 +22,7 @@ export const ARCANIST = {
     range: 5, radius: 2.4, damage: 0.5, charged: 2, arm: 0.35,
     land(world, cast, skill) {
       heroArea(world, cast.skill, { type: "circle", radius: skill.radius }, skill.damage,
-        { destination: ground(world, cast, skill.range), speed: 4.5, duration: 3, statuses: [],
+        { destination: ground(world, cast, skill.range), speed: 4.5, duration: 3, pull: skill.pull, statuses: [],
           charged: { arm: skill.arm, damage: world.stats.damage * skill.charged, statuses: [stagger(30)] } });
     },
   },
