@@ -28,13 +28,13 @@ export const RANGER = {
   },
   skill1: {
     id: "pinning-shot", name: "Pinning Shot", cost: 20, cooldown: 4, cast: 0.22,
-    description: "Drive the first enemy back 3 m. A wall or ledge in its way pins it for 1.2 s and deals the damage again. Guardians stand firm, but a wall behind them still counts.",
-    damage: 1.2, drive: 3, root: 1.2,
+    description: "Drive the first enemy back 3 m. A wall or ledge in its way pins it for 1.2 s, deals the damage again and returns 10 Focus. Guardians stand firm, but a wall behind them still counts.",
+    damage: 1.2, drive: 3, root: 1.2, refund: 10,
     land(world, cast, skill) {
       const { hero, stats } = world;
       world.shoot({ team: "hero", attackerId: "hero", kind: "ranger", attack: cast.skill, knockback: false,
         x: hero.x, z: hero.z, dx: cast.aim.x, dz: cast.aim.z, speed: 25, range: stats.range + 1.5,
-        damage: stats.damage * skill.damage, drive: skill.drive, root: skill.root, statuses: [stagger(30)] });
+        damage: stats.damage * skill.damage, drive: skill.drive, root: skill.root, refund: skill.refund, statuses: [stagger(30)] });
     },
   },
   skill2: {

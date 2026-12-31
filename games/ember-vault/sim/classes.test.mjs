@@ -133,6 +133,24 @@ test("a buffered skill uses the cursor from the tap, even while chasing a differ
   assert.equal(world.controls.bufferedSkill, null);
 });
 
+test("a press waits half a second for its turn, or for the last of a cooldown, and is then forgotten", () => {
+  for (const [left, casts] of [[0.25, 1], [0.6, 0]]) {
+    const world = practice(), refused = record(world, "skill:refused"), started = record(world, "skill:cast");
+    world.skills.cooldowns.skill2 = left;
+    world.update(STEP, { skill: "skill2", cursor: ahead });
+    play(world, 40);
+    assert.deepEqual([started.length, refused.length], [casts, 1 - casts], String(left));
+  }
+  for (const [length, casts] of [[0.4, 1], [0.8, 0]]) {
+    const world = practice(), started = record(world, "skill:cast", "attack:start");
+    world.statuses.apply("hero", { kind: "stagger", power: 1, duration: length });
+    world.update(STEP, { skill: "skill2", attackPressed: true, cursor: ahead });
+    play(world, 60);
+    assert.equal(started.filter(({ event }) => event === "skill:cast").length, casts, String(length));
+    if (!casts) assert.equal(started.length, 0);
+  }
+});
+
 test("a variant can replace a skill and its price without changing a cast or another run", () => {
   const world = practice(), original = world.build;
   const variant = { cost: 5, cooldown: 3, land(w) { w.addFocus(1); } };
@@ -258,8 +276,9 @@ test("an Unstable Orb goes up in full only for a basic bolt, once it has drifted
     if (shot) {
       assert.equal(bursts.length, 1);
       assert.equal(world.projectiles.length, 0, "the bolt is spent on it");
-      for (const foe of [world.enemies[0], near]) assert.equal(foe.hp, 100 - world.stats.damage * 2);
+      for (const foe of [world.enemies[0], near]) assert.equal(foe.hp, 100 - world.stats.damage * SKILLS.arcanist.skill1.charged);
       assert.ok(world.statuses.get(near.id, "stagger"));
+      assert.equal(world.hero.focus, 90, "two caught in one blast give half its price back");
     } else assert.equal(bursts.length, 0);
     play(world, 100);
     assert.equal(bursts.length, 1);
@@ -289,6 +308,19 @@ test("a bolt pointed at an orb goes to it, not to a nearer enemy beside it", () 
   }
 });
 
+test("a guardian on the very edge of its arena can still be shot from there", () => {
+  const world = practice("arcanist"), { boss } = world.zone, edge = { x: 26, z: 26 };
+  while (insideArena(world.floor, { x: 26, z: edge.z + 0.01 })) edge.z += 0.01;
+  Object.assign(world.hero, edge);
+  Object.assign(boss, edge, { timer: 20, speed: 0 });
+  const { hp } = boss;
+  play(world, 5);
+  world.shoot({ team: "hero", attackerId: "hero", kind: "arcanist", ...edge, dx: 1, dz: 0, speed: 18, range: 5, damage: 1 });
+  world.shoot({ team: "hero", attackerId: "hero", kind: "arcanist", ...edge, dx: 0, dz: 1, speed: 18, range: 5, damage: 1 });
+  play(world, 3);
+  assert.ok(boss.hp < hp - 1.5, String(hp - boss.hp));
+});
+
 test("a Pinning Shot drives a foe back, and pins it only against something solid", () => {
   for (const [z, walled] of [[9, false], [9, true]]) {
     const world = practice("ranger", z), [foe] = world.enemies, pins = record(world, "pinned");
@@ -297,6 +329,7 @@ test("a Pinning Shot drives a foe back, and pins it only against something solid
     cast(world, "skill1");
     play(world, 12);
     assert.equal(pins.length, Number(walled));
+    assert.equal(world.hero.focus, walled ? 90 : 80);
     assert.ok(walled ? foe.z > 9.3 && foe.z < 11 : Math.abs(foe.z - 12) < 0.01, String(foe.z));
     assert.ok(Math.abs(foe.hp - (100 - world.stats.damage * 1.2 * (walled ? 2 : 1))) < 1e-9);
     assert.equal(Boolean(world.statuses.get(foe.id, "root")), walled);

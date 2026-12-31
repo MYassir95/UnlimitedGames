@@ -229,11 +229,13 @@ export function advanceProjectile(projectile, dt, zone, enemies, arenaLocked) {
     projectile.x += projectile.dx * step;
     projectile.z += projectile.dz * step;
     projectile.remaining -= step;
-    if (floorField(zone, projectile.x, projectile.z) < 0.5 || (sealed && !insideArena(zone, projectile))) return { type: "wall" };
+    if (floorField(zone, projectile.x, projectile.z) < 0.5) return { type: "wall" };
     const target = enemies.find((enemy) => enemy.hp > 0 && (!enemy.boss || arenaLocked) && !projectile.contacts?.includes(enemy.id)
       && Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z) <= (enemy.boss ? 1.1 : enemy.elite ? 0.8 : 0.7)
       && (!sealed || insideArena(zone, enemy)) && clearLine(zone, projectile, enemy));
     if (target) return { type: "hit", target };
+    // Only now, or a guardian pressed against the edge could not be hit from the edge itself.
+    if (sealed && !insideArena(zone, projectile)) return { type: "wall" };
   }
   return projectile.remaining <= 1e-8 ? { type: "expired" } : null;
 }

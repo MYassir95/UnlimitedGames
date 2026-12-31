@@ -6,8 +6,11 @@ import { aimedOrb } from "./areas.mjs";
 import { inTimedWindow, lowerShield, mayStrike, updateShield } from "./shield.mjs";
 import { sealArena, travelHero } from "./skills/targeting.mjs";
 
+/** How long a press waits for its turn, and how much cooldown it may wait out, in seconds. */
+export const BUFFER = { life: 0.5, cooldown: 0.3 };
+
 export function createControlState() {
-  return { path: [], targetId: null, asked: false, routeTimer: 0, bufferedAttack: false, bufferedSkill: null };
+  return { path: [], targetId: null, asked: false, routeTimer: 0, bufferedAttack: false, attackUntil: 0, bufferedSkill: null };
 }
 
 function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies) {
@@ -136,11 +139,15 @@ export function updateHero(world, dt, intent) {
   }
   world.skills.advance(dt);
   if (intent.skill) controls.bufferedSkill = { slot: intent.skill, aim: toCursor,
-    cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z } };
+    cursor: intent.cursor && { x: intent.cursor.x, z: intent.cursor.z }, until: world.time + BUFFER.life };
+  else if (controls.bufferedSkill?.until < world.time) controls.bufferedSkill = null;
+  if (intent.attackPressed) controls.attackUntil = world.time + BUFFER.life;
+  else if (controls.attackUntil < world.time) controls.bufferedAttack = false;
   if (world.statuses.get("hero", "stagger")) return;
   controls.bufferedAttack ||= Boolean(intent.attackPressed);
   if (world.skills.casting || world.skills.dash || isDodging(world.dodge) || !mayStrike(world.shield, world.stats)) return;
   const queued = controls.bufferedSkill;
+  if (queued && world.skills.cooldowns[queued.slot] <= BUFFER.cooldown) return;
   if (queued && (!playerAttack.pending || world.skills.table[queued.slot]?.cancelBasic)) {
     controls.bufferedSkill = null;
     if (world.skills.cast(queued.slot, queued)) { lowerShield(world.shield); return; }
