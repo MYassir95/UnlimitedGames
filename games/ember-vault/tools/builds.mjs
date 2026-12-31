@@ -26,9 +26,9 @@ import { worldAt } from "../zone.mjs";
 /**
  * The most a run can bring to each guardian: every enemy on the way killed, every event won, every offer found and taken.
  * `EVENTS` counts those behind the hero, and shrines are the ones that give an oath instead of an item. The first three
- * events of a run are one of each kind.
+ * events of a run are one of each kind, and each floor adds a trial, whose prize is an item.
  */
-const ENEMIES = [22, 32, 49], POINTS = [4, 6, 9], EVENTS = [1, 3, 5], SHRINES = [1, 1, 2];
+const ENEMIES = [22, 32, 49], POINTS = [4, 6, 9], EVENTS = [2, 5, 8], SHRINES = [1, 1, 2];
 const EASY = META_TREE.filter(({ kind }) => kind !== "hardship"), byId = new Map(META_TREE.map((node) => [node.id, node]));
 
 const find = (table, id) => table.find((entry) => entry.id === id);
