@@ -13,7 +13,7 @@ import { createOverlays, warningGeometry } from "./render/overlays.mjs";
 import { FLAT_DEBRIS_HEIGHT, layoutScenery, planAlcoves } from "./render/scenery.mjs";
 import { buildTerrain } from "./render/terrain.mjs";
 import { generateFloor } from "./rules.mjs";
-import { HIT_FLASH, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
+import { HIT_FLASH, crowdLight, hitFlash, projectileHeight, windupState } from "./visuals.mjs";
 import { floorField } from "./zone.mjs";
 
 const HEROES = ["warden", "arcanist", "ranger"];
@@ -421,4 +421,40 @@ test("a struck figure is brightest at the blow and fades out instead of switchin
   // Drawing runs slightly behind the game step, so the blow can still lie ahead of the drawn moment.
   assert.equal(at(-0.1), 1);
   assert.equal(hitFlash(undefined, 5), 0);
+});
+
+test("enemies pressing in on the hero are dimmer, and those further off keep their light", () => {
+  assert.ok(crowdLight(1.5) < 0.6);
+  assert.ok(crowdLight(2.5) > crowdLight(1.7));
+  assert.equal(crowdLight(3.5), 1);
+  assert.equal(crowdLight(1, 0.5), 1, "one about to strike is lit");
+});
+
+test("the leg that lunged in a swing steps back instead of snapping home when the rules are done", () => {
+  const actor = figure("warden"), foot = new Vector3(), last = new Vector3(), frame = 1 / 60;
+  for (let i = -20; i < 50; i++) {
+    actor.update({ ...still, attack: i < 0 ? 0 : Math.max(0, 1 - i * frame * 3) }, { time: (i + 20) * frame });
+    actor.object.updateMatrixWorld(true);
+    actor.bones.foot_l.getWorldPosition(foot);
+    if (i > 12) assert.ok(foot.distanceTo(last) < 0.25, `frame ${i}: the foot jumped`);
+    last.copy(foot);
+  }
+});
+
+test("a blow throws the body away from whoever struck it, over planted feet", () => {
+  const thrown = (blow) => {
+    const actor = figure("elite"), at = (name) => actor.bones[name].getWorldPosition(new Vector3());
+    for (let i = 0; i < 20; i++) actor.update(still, { time: i / 60 });
+    const head = at("Head"), foot = at("foot_l");
+    let far = 0;
+    for (let i = 0; i < 12; i++) {
+      actor.update({ ...still, hit: 1 - i / 15 }, { time: (20 + i) / 60, blow });
+      actor.object.updateMatrixWorld(true);
+      far = Math.max(far, (at("Head").x - head.x) * blow.x);
+      assert.ok(at("foot_l").distanceTo(foot) < 0.05, "the feet stay planted");
+    }
+    return far;
+  };
+  assert.ok(thrown({ x: 1, z: 0 }) > 0.05);
+  assert.ok(thrown({ x: -1, z: 0 }) > 0.05);
 });

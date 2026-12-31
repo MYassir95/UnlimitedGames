@@ -13,8 +13,8 @@ export function markEnemy(material) {
  * The hero's outline through any enemy that stands in front, so nobody loses sight of whom they are playing. It is
  * drawn after the enemies and before the hero, so the hero never shows through itself.
  */
-export function addSilhouette(view) {
-  const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 0.3, 0.55), blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide, fog: false,
+export function addSilhouette(view, strength = 1) {
+  const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 0.3, 0.55).multiplyScalar(strength), blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide, fog: false,
     // Each pixel is lit once, however many folds of cloak lie behind one another.
     stencilWrite: true, stencilRef: ENEMY, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp });
   // Brightest where the body turns away, so it reads as an outline and the enemy keeps its own colours.

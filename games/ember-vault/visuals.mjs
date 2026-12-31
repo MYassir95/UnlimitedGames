@@ -43,6 +43,15 @@ export function hitFlash(until, time) {
   return until === undefined ? 0 : Math.min(1, Math.max(0, (until - time) / HIT_FLASH));
 }
 
+/**
+ * How much light an enemy keeps this many metres from the hero. Those pressing in on him are dimmer, so he stands
+ * out, until they wind up a blow (`windup` from 0 to 1).
+ */
+export function crowdLight(gap, windup = 0) {
+  const t = Math.min(1, Math.max(0, (gap - 1.6) / 1.8)), far = t * t * (3 - 2 * t);
+  return 0.45 + 0.55 * Math.max(far, Math.min(1, windup * 2.5));
+}
+
 export function actorSize(actor) {
   return actor?.boss ? 1.65 : actor?.champion ? 1.42 : actor?.elite ? 1.15 : 1;
 }
