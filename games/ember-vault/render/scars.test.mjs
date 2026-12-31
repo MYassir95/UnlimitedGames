@@ -40,6 +40,15 @@ test("a blow in several places leaves a mark in each of them", () => {
   assert.deepEqual(row("place", 3).slice(0, 2).map(Math.round), [2, 0]);
 });
 
+test("a guardian's next blow on the same spot clears its last mark, and nobody else's", () => {
+  const { scars, row } = setUp(), ends = (i) => row("look", i)[2] + row("look", i)[3];
+  for (const kind of ["vault-heart", "shockwave"]) scars.mark(kind, circle(0, 0), 0);
+  const [own, other] = [ends(0), ends(1)];
+  scars.mark("vault-heart", circle(1, 0), 1);
+  assert.ok(ends(0) < own - 2 && ends(0) > 1);
+  assert.equal(ends(1), other);
+});
+
 test("the floor never holds more than its limit, and a new floor is clean", () => {
   const { scars, planted } = setUp();
   for (let i = 0; i < SCAR_LIMIT * 2; i++) scars.mark("shockwave", circle(i, 0), i);

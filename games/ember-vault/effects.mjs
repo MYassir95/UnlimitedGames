@@ -7,7 +7,7 @@ import { weighBlows, WEIGHTS } from "./weight.mjs";
 import { STEP } from "./sim/world.mjs";
 import { GUARD_LOW, inTimedWindow, isOpen, SHIELD, shieldState } from "./sim/shield.mjs";
 
-export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 900 });
+export const EFFECT_LIMITS = Object.freeze({ particles: 384, quads: 1200 });
 
 const styled = (styles) => Object.fromEntries(Object.entries(styles).map(([key, style]) => [key, defineSoftStyle(style)]));
 // Matter is lit by the scene where it is drawn, so its colours are those of the thing itself.

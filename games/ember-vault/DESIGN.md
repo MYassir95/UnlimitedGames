@@ -556,6 +556,7 @@ that would read as another warning.
 - **Pinning Shot** is one heavy steel bolt. The enemy ploughs two furrows, and the shaft stays in it, with a wisp of
   dust, exactly as long as it is held. Enemies rooted by anything else stand among stakes.
 - **Fan of Arrows** throws no light at the bow, so its five shafts are what is seen.
+- **Focus given back** by a well-placed orb or Pinning Shot runs to the hero as a few pale blue motes.
 - **Statuses** differ in shape, not only in colour: burn licks up the body, slow is frost round the feet, mark is four brackets and
   root a closed ring with wood or a shaft in it. They show with effects off too, and none of them puts orange on the ground.
 
@@ -623,13 +624,15 @@ numbers match the picture.
   ground warnings, which draw after everything else on both quality settings.
 - `scars.mjs` holds what a fight leaves on the floor: broken stone, soot, ash, spent arrows and burning ground.
   `SCARS` says how each blow marks it, by area kind, guardian id or enemy attack. A mark only darkens the stone and its glow is gone
-  within a second, so it never passes for a warning. The oldest go first, so the cost stays the same however long a fight lasts.
+  within a second, so it never passes for a warning. A guardian's new blow clears the soot of its last one there. The oldest go first, so the cost stays the same however long a fight lasts.
 - `overlays.mjs` draws a warning as charred stone with heat in the gaps of the paving. The
   arena's stones come from `SLABS` in `materials.mjs`, which the floor uses too. Until the cue the gaps
   only smoulder and a hot seam closes round the border; at the cue everything ignites. The border's outer side is
   the exact edge of the hit, and only its inner side is ragged. Lines that cross share one outline.
   The heat spreads from the attacker and fills the area as the blow lands. Of several warnings the next to land is on
-  top, and later ones stay darker until their own cue.
+  top, and later ones stay darker until their own cue. Above `FULL_HEAT` square metres an area gives off no more light in all
+  than a normal one: only patches of it burn, and less hotly. Warnings stop where the walkable ground does (`setGround`).
+  That is drawing only and changes nothing about who is hit.
   At the cue to dodge the border thickens to near white, the area lights up and a "!" appears over the attacker.
   That light stays below the luminance where the glow in `post.mjs` starts, so the figures inside stay dark and
   readable. The "!" slides sideways beside its attacker's head rather than cover the hero.
