@@ -10,9 +10,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 test("Broken Gate expansion requires explicit layout 5 on floor one", () => {
   assert.deepEqual(generateZone(campaign), generateZone({ ...campaign, layoutVersion: 4 }));
-  for (const floor of [2, 3]) {
-    assert.throws(() => generateZone({ ...campaign, floor, layoutVersion: 5 }), RangeError);
-  }
+  assert.throws(() => generateZone({ ...campaign, floor: 4, layoutVersion: 5 }), RangeError);
   const expanded = generateZone({ ...campaign, layoutVersion: 5 });
   assert.equal(expanded.layoutVersion, 5);
   assert.deepEqual(expanded, generateZone({ ...campaign, layoutVersion: 5 }));

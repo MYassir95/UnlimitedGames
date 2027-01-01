@@ -3,9 +3,10 @@ import { cell, planZone } from "./zone-plan.mjs";
 
 /** Two routes around the shaft meet on the last island, outside the dome's lock. */
 export function vault(options) {
-  const rng = createRng(`${options.seed}:pit`), wide = options.layoutVersion > 3 ? 2 : 0, axis = 25 + wide;
+  const rng = createRng(`${options.seed}:pit`), wide = options.layoutVersion > 3 ? 2 : 0;
+  const expanded = options.layoutVersion === 5, axis = 25 + wide + (expanded ? 5 : 0);
   const start = cell(axis, 5), join = cell(axis, rng.int(30, 32)), arena = cell(axis, join.y + 13);
-  const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 51 + 2 * wide, start, arena);
+  const { zone, rect, room, pack, hazard, reward } = planZone(options, "vault", 2 * axis + 1, start, arena);
   zone.metadata.ways = [];
   const island = (point, r = 4) => {
     const cut = rng.int(2, Math.min(3, r - 1));
@@ -22,10 +23,12 @@ export function vault(options) {
   island(start, 3);
   island(join);
   const rewards = rng.shuffle(["treasure", wide ? "" : "shop"]), mids = [];
+  let outer;
   for (const side of [-1, 1]) {
     const at = (out, y) => cell(axis + side * out, y);
     const head = at(rng.int(11, 13) + wide, rng.int(5, 6)), mid = at(rng.int(9, 10) + wide, rng.int(17, 18));
     const tail = at(rng.int(11, 13) + wide, join.y + rng.int(-1, 1)), spur = at(20 + wide, mid.y + rng.int(-2, 2));
+    if (side === 1) outer = { spur, tail };
     for (const point of [head, mid, tail]) island(point);
     island(spur, 3);
     mids.push(mid);
@@ -71,5 +74,15 @@ export function vault(options) {
   }
   bridge(join, arena, false);
   pack(join, "guard", rng.pick([-1, 1]), 0, true);
+  if (expanded) {
+    // Two narrow spans reach a detached island around the rim of the shaft.
+    const { spur, tail } = outer, ledge = cell(axis + 25, tail.y + 1);
+    island(ledge, 6);
+    bridge(cell(spur.x + 2, spur.y), cell(ledge.x - 1, ledge.y), false);
+    bridge(cell(tail.x, tail.y + 2), cell(ledge.x, ledge.y + 1), true);
+    pack(cell(ledge.x - 1, ledge.y - 1), "guard", 0, 1, true);
+    const kind = ["shrine", "ambush", "champion"].find((kind) => !zone.events.some((event) => event.kind === kind));
+    zone.events.push({ id: "event-2", kind, cell: cell(ledge.x + 3, ledge.y + 2), radius: 3 });
+  }
   return zone;
 }

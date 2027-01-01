@@ -226,8 +226,8 @@ hears of its first write, stops and says so (`ui/one-tab.mjs`).
 `passives`, `offer`, `dead`, `victory` or `error`.
 
 Only a URL with the `test` query key exposes `window.vaultTest`.
-`ready` becomes true when the title appears. `start({ classId, seed, floor = 1 })`
-starts a normal checkpointed run, so use a separate browser profile for tests.
+`ready` becomes true when the title appears. `start({ classId, seed, floor = 1, fixedRoute = false })`
+starts a normal checkpointed run, so use a separate browser profile for tests. Set `fixedRoute` to keep the campaign map with an explicit seed.
 `advance(seconds, intent)` synchronously repeats the intent for the nearest whole
 number of fixed steps. The regular browser loop continues between calls.
 `snapshot()` returns a detached JSON copy with `screen`, `status`, `floor`,
@@ -239,8 +239,12 @@ number of fixed steps. The regular browser loop continues between calls.
 at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
 a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
 saves, tile for tile, and 3 the floors from before the trials. Layout 4 remains the default
-for expeditions. New fixed-route campaigns use layout 5 on floor one. Its outer path joins
-the first and last pockets, with an elite guard and an optional sealed chest. A saved floor
+for expeditions. Fixed-route campaigns use layout 5 on newly entered floors. The Gate’s outer path joins
+the first and last pockets, with an elite guard and an optional sealed chest. The Court adds an outer
+cloister with a guarded shrine. In the Vault, two bridges lead to a champion island.
+On these expanded maps the Hollow King and Vault Heart each gain a second-phase
+attack chain. Both strikes have separate warnings and a clean dodge opens a counter.
+A saved floor
 keeps its layout on reload and retry. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
 
 `zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and

@@ -3,10 +3,10 @@ import { cell, planZone } from "./zone-plan.mjs";
 
 /** Paired transepts, four chapels and a raised choir on one sight line to the throne. */
 export function hollowCourt(options) {
-  const rng = createRng(`${options.seed}:court`), axis = 20;
+  const rng = createRng(`${options.seed}:court`), expanded = options.layoutVersion === 5, axis = expanded ? 33 : 20;
   const first = rng.int(17, 18), second = first + rng.int(10, 12), choir = second + rng.int(10, 11);
   const start = cell(axis, 5), arena = cell(axis, choir + 13);
-  const { zone, tile, rect, room, pack, hazard, reward } = planZone(options, "court", 41, start, arena);
+  const { zone, tile, rect, room, pack, hazard, reward } = planZone(options, "court", 2 * axis + 1, start, arena);
   const aisle = rng.int(4, 5), pillars = [];
   zone.metadata.pillars = pillars;
   room(start, 3);
@@ -55,5 +55,15 @@ export function hollowCourt(options) {
   const dais = cell(axis, choir);
   room(dais, 4, (x, y) => Math.abs(x) + Math.abs(y) <= 6);
   pack(dais, "guard", 0, 1, true);
+  if (expanded) {
+    // An outer cloister joins the two transepts on one side, with the reward in an alcove beyond its guard.
+    const side = sides[0], x = axis + side * 24, y = Math.round((first + second) / 2);
+    for (const door of [first, second]) rect(axis + side * 19, door, 6, 1);
+    rect(x, y, 1, Math.ceil((second - first) / 2));
+    rect(x + side, y, 6, 5);
+    pack(cell(x, y - 1), "guard", side, 0, true);
+    const kind = ["shrine", "ambush", "champion"].find((kind) => !zone.events.some((event) => event.kind === kind));
+    zone.events.push({ id: "event-2", kind, cell: cell(x + side * 5, y + 2), radius: 3 });
+  }
   return zone;
 }

@@ -1,5 +1,5 @@
 import { aimDirection } from "../aim.mjs";
-import { AFTERBURN, packKind, SECOND_PHASE } from "../attacks.mjs";
+import { AFTERBURN, packKind, secondPhase } from "../attacks.mjs";
 import { areaHits, createEnemyAttack, DODGE, isAttacking, leapStep, moveFar, nextAttackIndex, RISE, updateEnemyAttack } from "../combat.mjs";
 import { insideArena } from "../zone.mjs";
 import { openLane, stepEnemy } from "./behaviours.mjs";
@@ -220,7 +220,7 @@ export function updateEnemies(world, dt) {
   for (const enemy of enemies) {
     if (hero.hp <= 0) return;
     if (enemy.hp <= 0 || (enemy.boss && !world.zone.arenaLocked) || enemy.asleep) continue;
-    const kind = enemy.phase === 2 ? SECOND_PHASE[enemy.kind] ?? kinds[enemy.kind] : kinds[enemy.kind];
+    const kind = secondPhase(world, enemy) ?? kinds[enemy.kind];
     if (isOpen(enemyAttacks.get(enemy.id))) {
       const open = enemyAttacks.get(enemy.id);
       updateEnemyAttack(open, dt, { ...kind, enemy, target: hero, canStart: false });

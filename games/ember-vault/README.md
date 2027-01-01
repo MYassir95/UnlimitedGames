@@ -24,6 +24,13 @@ Gate to find an elite patrol and a sealed chest. Breaking the seal starts
 an ambush. The path rejoins the main route near the trader. You can also
 skip the detour and go straight to the guardian. Existing saves keep their map.
 
+In the Hollow Court, follow the outer cloister to a guarded shrine where you
+can swear an oath. In the Vault, cross the narrow bridges to challenge an island
+champion. Both detours are optional. Below half health the Hollow King can cut
+both flanks before striking down the middle. The Vault Heart can blast the
+outer ring and then the center. Watch for the second warning before committing
+to a counterattack.
+
 Both modes share permanent unlocks.
 Previous winners can already select either mode. An unfinished descent keeps its original length.
 

@@ -145,8 +145,8 @@ async function skillShots(page, url, saved, config) {
 export async function shootVault(page, url, config) {
   const { moments, classId, seed, floor } = config, before = ['title', ...homeMoments, 'preparation'];
   const hook = await title(page);
-  if (!hook && (seed || floor > 1)) {
-    throw new Error('Choosing --seed or a higher --floor requires window.vaultTest, unavailable here even with ?test.');
+  if (!hook && (config.campaign || seed || floor > 1)) {
+    throw new Error('Choosing --campaign, --seed or a higher --floor requires window.vaultTest, unavailable here even with ?test.');
   }
   await quality(page, config.quality);
   if (moments.includes('title')) await capture(page, config, 'title');
@@ -155,9 +155,9 @@ export async function shootVault(page, url, config) {
   if (!hook || moments.includes('preparation')) await prepare(page, classId);
   if (moments.includes('preparation')) await capture(page, config, 'preparation');
   if (moments.every((m) => before.includes(m))) return;
-  await startRun(page, hook, { classId, seed: seed ?? 'shot', floor });
+  await startRun(page, hook, { classId, seed: seed ?? 'shot', floor, fixedRoute: config.campaign });
   const saved = await page.evaluate(checkpoint);
-  if (saved?.data.classId !== classId || saved.floor !== floor || seed && saved.seed !== seed) {
+  if ((config.campaign && !saved?.data.route) || saved?.data.classId !== classId || saved.floor !== floor || seed && saved.seed !== seed) {
     throw new Error(`Unexpected starting checkpoint for ${classId} on floor ${floor}`);
   }
   console.log(`${classId}, seed ${saved.seed}, floor ${saved.floor}`);

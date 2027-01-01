@@ -1,4 +1,4 @@
-import { AFTERBURN, SECOND_PHASE } from "../attacks.mjs";
+import { AFTERBURN, secondPhase } from "../attacks.mjs";
 import { createEnemyAttack, DODGE } from "../combat.mjs";
 import { ROW, SHAKEN } from "./bonuses.mjs";
 import { SHIELD } from "./shield.mjs";
@@ -50,7 +50,7 @@ export function loadFight(world, fight) {
   const { time, actors, kinds, shield, dodge, playerAttack, bonuses, skills } = world;
   const past = (value) => (real(value) && value <= time ? value : -Infinity);
   const carries = ({ statuses }) => statuses === undefined || (Array.isArray(statuses) && statuses.every((status) => world.statuses.isSpec(status)));
-  const attackOf = (enemy, id) => [...enemy.phase === 2 ? SECOND_PHASE[enemy.kind]?.attacks ?? [] : [], ...kinds[enemy.kind]?.attacks ?? [], AFTERBURN].find((attack) => attack.id === id);
+  const attackOf = (enemy, id) => [...secondPhase(world, enemy)?.attacks ?? [], ...kinds[enemy.kind]?.attacks ?? [], AFTERBURN].find((attack) => attack.id === id);
 
   if (Number.isInteger(fight.rng) && fight.rng >= 0 && fight.rng <= 0xffffffff) world.rng.setState(fight.rng);
   world.lastBlow = past(fight.lastBlow);
