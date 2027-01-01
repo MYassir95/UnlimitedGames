@@ -6,6 +6,12 @@ import { icon } from "./icons.mjs";
 import { prompt } from "./prompts.mjs";
 import { HEROES, measure, modeName } from "./words.mjs";
 
+const KEYSTONE_HINTS = {
+  warden: { true: "Evade to gain a ward.", alternate: "Charge farther and empower your next hit." },
+  arcanist: { true: "Deal more damage to burning enemies.", alternate: "Pull foes in and root them with a lit orb." },
+  ranger: { true: "Focus damage on hunted enemies.", alternate: "Dodge to leave a rooting trap." },
+};
+
 const GAUGES = [["Health", "health", (value) => `${value}`], ["Pace", "speed", (value) => `${value} m/s`], ["Reach", "range", (value) => `${value} m`]];
 
 /** Who descends, with what, and the way in. The hero itself stands behind this screen, in the scene. */
@@ -47,8 +53,7 @@ export function createPreparation({ session, presentation, through, showTitle, s
 
   /** A row of things to bring: nothing, or one of what has been found. The line below says what the chosen one does. */
   function loadout(hero) {
-    const subclass = subclassOf(hero.id), known = meta.isUnlocked(subclass.id);
-    const sworn = known && preferences.subclass;
+    const subclass = subclassOf(hero.id), alternate = subclassOf(hero.id, "alternate"), known = meta.isUnlocked(subclass.id);
     const relics = session.relics(), worn = relics.find(({ equipped }) => equipped);
     const line = (entry) => wordsFor(entry).lines[0];
     // A few relics have room for their names. More of them become a row of marks, and the line below names the one in question.
@@ -61,10 +66,17 @@ export function createPreparation({ session, presentation, through, showTitle, s
     return el("section", { class: "loadout", "aria-label": "What the hero brings" },
       el("div", { class: "slot-row" },
         el("h3", {}, "Subclass"),
-        known ? button(subclass.name, () => { preferences.subclass = !preferences.subclass; saveMeta(); show(); },
-          { class: "option", key: "subclass", "aria-pressed": String(sworn), "aria-label": `${subclass.name}: ${line(subclass)}` }, icon(sworn ? "check" : subclass), subclass.name)
-          : el("span", { class: "sealed" }, icon("lock"), subclass.name),
-        el("p", { class: "slot-note" }, known ? line(subclass) : `Clear floor 1 as the ${hero.name} to earn it.`)),
+        known ? el("div", { class: "subclasses", role: "group", "aria-label": "Subclass" },
+          [[false, null], [true, subclass], ...(alternate ? [["alternate", alternate]] : [])].map(([value, entry]) => {
+            const name = entry?.name ?? "None", details = entry ? wordsFor(entry).lines.join(" ") : "No subclass bonuses.";
+            return button(name, () => { preferences.subclass = value; saveMeta(); show(`subclass-${value}`); },
+              { class: "option subclass-choice", key: `subclass-${value}`, "aria-pressed": String(preferences.subclass === value || (value === false && !preferences.subclass)), "aria-label": `${name}: ${details}` },
+              el("span", {}, name), entry && el("small", {}, details));
+          }))
+          : el("span", { class: "sealed" }, icon("lock"), [subclass.name, alternate?.name].filter(Boolean).join(" · ")),
+        el("p", { class: "slot-note" }, known
+          ? (preferences.subclass ? `Keystone · ${KEYSTONE_HINTS[hero.id][preferences.subclass]}` : "Choose a subclass, or descend without one.")
+          : `Clear floor 1 as the ${hero.name} to unlock both subclasses.`)),
       el("div", { class: "slot-row" },
         el("h3", {}, "Relic"),
         el("div", { class: `relics ${many ? "many" : ""}`, role: "group", "aria-label": "Relic", style: { "--count": relics.length } }, relics.map((relic) => {

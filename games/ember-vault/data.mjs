@@ -3,9 +3,12 @@ export { BUILD_LIMIT, LEGACY_META_TREE, META_TREE, REGIONS } from "./web-data.mj
 export { ITEMS, OATHS, RELICS } from "./loot-data.mjs";
 
 export const CLASSES = [
-  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, shield: true, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 10 } },
-  { id: "arcanist", name: "Arcanist", health: 85, damage: 21, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 2 } },
-  { id: "ranger", name: "Ranger", health: 95, damage: 17, range: 5.5, speed: 4.6, color: "#9ccf85", subclass: "Stalker", subclassBonus: { speed: 0.5 } },
+  { id: "warden", name: "Warden", health: 120, damage: 18, range: 2.2, speed: 4, shield: true, color: "#77b7cc", subclass: "Bastion", subclassBonus: { health: 10 },
+    alternate: { name: "Vanguard", effects: { damage: 2 } } },
+  { id: "arcanist", name: "Arcanist", health: 85, damage: 21, range: 4.5, speed: 4, color: "#c5a5ef", subclass: "Pyre", subclassBonus: { damage: 2 },
+    alternate: { name: "Riftweaver", effects: { range: 0.5 } } },
+  { id: "ranger", name: "Ranger", health: 95, damage: 17, range: 5.5, speed: 4.6, color: "#9ccf85", subclass: "Stalker", subclassBonus: { speed: 0.5 },
+    alternate: { name: "Trapper", effects: { speed: 0.3 } } },
 ];
 
 export const BOSSES = [

@@ -44,7 +44,7 @@ export function applyEffects(base, entries) {
 }
 
 export function runTreeFor(classId, subclass) {
-  return RUN_TREE.filter((node) => (!node.classId || node.classId === classId) && (!node.subclass || subclass)
+  return RUN_TREE.filter((node) => (!node.classId || node.classId === classId) && (!node.subclass || node.subclass === subclass)
     && (hasSkills(classId) || !needsSkills(node)));
 }
 

@@ -81,6 +81,9 @@
 .slot-row h3 { color: var(--dust); font-size: .9rem; }
 .slot-row .option, .slot-row .sealed { justify-self: start; }
 .slot-note { grid-column: 2 / -1; font-size: .85rem; line-height: 1.35; color: var(--dust); min-height: 1.35em; }
+.subclasses { display: flex; flex-wrap: wrap; gap: .4rem; }
+.subclass-choice { display: grid; text-align: left; gap: .15rem; }
+.subclass-choice small { max-width: 13rem; font-size: .75rem; line-height: 1.25; white-space: normal; }
 .relics { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sealed { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.4rem; padding: .3rem .85rem; color: #aaa08e; box-shadow: 0 0 0 1px #000, 0 0 0 2px #3d352b, 0 0 0 3px #000, inset 0 0 .8rem #000a; background: #100e0ccc; }
 .sealed .icon { font-size: 1rem; }

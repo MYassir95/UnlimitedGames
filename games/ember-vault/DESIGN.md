@@ -54,8 +54,8 @@ The game should hold up next to the best action RPGs, in motion and at full size
 - Spend persistent embers between runs on a separate, much larger web: rewards for dodging and
   blocking, ways to start a run, new items to find, and hardships that strengthen enemies or thin out
   offers for more embers. It holds 40 nodes besides hardships, and gives any of them back for its price.
-- Defeating a milestone guardian unlocks an item for subsequent runs and a
-  subclass for the selected class. Eight relics, each earned by a different deed,
+- Defeating a milestone guardian unlocks an item for subsequent runs. The first guardian also
+  unlocks both subclasses for the selected class. Choose at most one before starting a run. Eight relics, each earned by a different deed,
   change how a later run starts or plays. One can be carried at a time.
 - Active runs are checkpointed; legacy room-based saves resume at the new
   zone entrance with their character, rewards and defeated guardian preserved.

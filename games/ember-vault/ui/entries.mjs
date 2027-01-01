@@ -34,8 +34,10 @@ export function termsIn(lines, most = 2) {
 }
 
 /** The class's second calling, as an entry that can be put into words. */
-export function subclassOf(classId) {
+export function subclassOf(classId, selection = true) {
   const hero = heroOf(classId);
+  if (!selection || !hero) return null;
+  if (selection === "alternate") return hero.alternate ? { id: `subclass:${classId}`, ...hero.alternate } : null;
   return { id: `subclass:${classId}`, name: hero.subclass, effects: hero.subclassBonus };
 }
 
@@ -44,7 +46,7 @@ export function unlocked(id) {
   const [kind, name] = id.split(":");
   if (id === "floor:3") return { entry: { id, name: "Expeditions", icon: "portal" }, line: "Choose Expedition when preparing your next descent." };
   if (kind === "floor") return { entry: { id, name: `Floor ${name}`, icon: "portal" }, line: "Later runs go one floor deeper." };
-  if (kind === "subclass") return { entry: subclassOf(name), line: `A second calling for the ${heroOf(name).name}.` };
+  if (kind === "subclass") return { entry: { ...subclassOf(name), name: [subclassOf(name).name, subclassOf(name, "alternate")?.name].filter(Boolean).join(" & ") }, line: `Choose a subclass for the ${heroOf(name).name} on your next descent.` };
   const relic = RELICS.find((entry) => entry.id === id), item = ITEMS.find((entry) => entry.unlock === id);
   if (relic) return { entry: relic, line: "A relic to carry into later runs." };
   if (item) return { entry: item, line: "It can now be found in the vault." };
