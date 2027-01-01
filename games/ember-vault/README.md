@@ -208,7 +208,9 @@ without dodging.
   scripts only. They do not predict player win rates or measure crowd control
   against packs.
 - Run `node games/ember-vault/tools/runs.mjs 5 --care=0.75 --campaign` to sample
-  the campaign route with checkpoint retries. Omit `--campaign` for expeditions and use `--depth=5` to test the deepest one.
+  the campaign route with up to three retries per run. Each floor reports
+  retries separately from final defeats, including how many retries occurred
+  in its guardian arena. Omit `--campaign` for expeditions and use `--depth=5` to test the deepest one.
   Care controls how often the simulated player notices an attack warning.
 - The build search models an active loadout. Two items in the same equipment
   slot cannot both contribute. Slotless finds remain active together, as they

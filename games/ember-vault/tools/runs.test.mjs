@@ -29,6 +29,8 @@ test("simulation options reject unknown modes and unbounded retry settings", () 
 test("using the last retry does not invent a floor or report a navigation timeout", () => {
   const run = playRun({ classId: "arcanist", seed: "run-0", care: 0.75, mode: "campaign", maxRetries: 1 });
   assert.equal(run.retries, 1);
+  assert.equal(run.floors.reduce((sum, floor) => sum + floor.retries, 0), run.retries);
+  assert.ok(run.floors.every(floor => floor.arenaRetries >= 0 && floor.arenaRetries <= floor.retries));
   assert.equal(run.floor, run.floors.length);
   assert.ok(run.floor <= 3);
   assert.equal(run.stuck, false);

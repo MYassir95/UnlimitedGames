@@ -103,10 +103,26 @@ function itemsFit(items) {
     && items.every((id) => find(ITEMS, id));
 }
 
+/** Find an order in which the selected gear can be offered. Oaths may be sworn after acquiring gear. */
+function canAcquireItems({ classId, subclass, relic, meta: unlocks, nodes, items }) {
+  const meta = createMetaProgression(createEventBus(), { unlocks: unlocks.map((id) => `meta:${id}`) });
+  const player = { nodes, items: [], equipment: {} };
+  const data = { classId, subclass, relic, player };
+  const pending = items.map((id) => find(ITEMS, id));
+  while (pending.length) {
+    const { entries } = buildFor(data, meta);
+    const next = pending.findIndex((item) => suitsBuild(item, { classId, entries }));
+    if (next === -1) return false;
+    const [item] = pending.splice(next, 1);
+    acquire(player, item.id);
+  }
+  return true;
+}
+
 export const isLegal = (build, floor) => isWhole(nodesOf(build)) && itemsFit(build.items) && nodesFit(build)
   && (build.oaths ?? []).length <= SHRINES[floor - 1] && new Set(build.oaths).size === (build.oaths ?? []).length
   && build.nodes.length <= limitsFor(build, floor).points && goldLeft(build, floor) >= 0
-  && build.items.every((id) => suitsBuild(find(ITEMS, id), { classId: build.classId, entries: [{ triggers: [{ status: { kind: find(ITEMS, id).needs === "held" ? "root" : "burn" } }] }] }));
+  && canAcquireItems(build);
 
 /** An open, sealed arena with the guardian three metres away. */
 export function arena(build, floor, opening = 1) {

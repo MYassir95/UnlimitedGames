@@ -77,7 +77,7 @@ const SHIELDED = [
 const FORGIVING = [
   { classId: "arcanist", relic: "relic:primer",
     nodes: ["vigor", "arcanist-conflagration", "fury", "arcanist-afterimage", "barbs", "sunder", "arcanist-flare", "precision", "arcanist-spark", "cull", "reach", "aftershock", "force", "haste"],
-    items: ["mirror", "mantle", "rosary", "gallows", "censer", "coin", "psalter", "brand", "dagger", "hood", "kiln", "leech", "quiver", "cord", "bowl"],
+    items: ["mirror", "mantle", "rosary", "gallows", "censer", "coin", "psalter", "brand", "dagger", "hood", "kiln", "quiver", "cord", "bowl"],
     purpose: { health: 0.75, damage: 2, range: 0.0000038, speed: 16, punish: 0.99, riposte: 5.2, riposteHeal: 0.74, momentum: 110, momentumStacks: 0.0067, bigGame: 50, opener: 0.45, execute: 24, lastStand: 7, goldDamage: 1500, lastEmber: 16, killHeal: 9.7, zoneHeal: 1.2, startPoints: 9.3, xpGain: 3, startGold: 0.0082, startItem: 19, moving: 27, flank: 1.3 } },
   { classId: "arcanist", relic: "relic:knot",
     nodes: ["vigor", "force", "precision", "arcanist-spark", "arcanist-afterimage", "haste", "bulwark", "arcanist-flare", "swift-strikes", "arcanist-conflagration", "sunder", "reach"],

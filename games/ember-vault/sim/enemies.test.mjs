@@ -137,6 +137,17 @@ test("the Hollow King answers where the hero stands, and his last blow echoes on
   assert.equal(names("attack:strike").length, struck, "his echoes die with him");
 });
 
+test("the Vault Heart gives the hero a roll between a reserved arrow and its follow-up", () => {
+  const { world, boss, run } = bout(3, "fracture", { phase: 2 });
+  const archer = join(world, "archer", boss.x + 6, boss.z + 3, 0.45);
+  const impacts = [];
+  world.bus.on("vault:attack:strike", ({ attackerId, attack }) => impacts.push({ attackerId, attack, time: world.time }));
+  run(4);
+  assert.deepEqual(impacts.slice(0, 3).map(({ attack }) => attack), ["fracture", "arrow", "rupture"]);
+  assert.equal(impacts[1].attackerId, archer.id);
+  assert.ok(impacts[2].time - impacts[1].time >= DODGE.cooldown);
+});
+
 test("near the Vault Heart one step to the side answers each beat of its second half", () => {
   const { attacks } = SECOND_PHASE["vault-heart"], shape = (id) => attacks.find((attack) => attack.id === id).shape;
   const at = (degrees, far) => ({ x: Math.sin(degrees * Math.PI / 180) * far, z: Math.cos(degrees * Math.PI / 180) * far });
