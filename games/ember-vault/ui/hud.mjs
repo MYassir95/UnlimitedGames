@@ -275,7 +275,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   function drawLists(world) {
     const { hero, build, data } = world;
     standing.drawStatuses(world);
-    const carried = [data.relic, ...hero.items, ...hero.oaths ?? []].join();
+    const carried = [data.relic, ...build.items.map(({ id }) => id), ...hero.oaths ?? []].join();
     if (carried !== itemsSeen) {
       const grown = itemsSeen !== "" && carried.length > itemsSeen.length;
       itemsSeen = carried;

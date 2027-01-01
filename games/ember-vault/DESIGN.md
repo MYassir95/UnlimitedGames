@@ -46,7 +46,10 @@ The game should hold up next to the best action RPGs, in motion and at full size
 - Earn XP and spend level-up points on connected nodes in an in-run tree.
   Class and unlocked subclass branches include trade-off keystones. The whole
   run tree can be reset for free. Treasure and elites offer one of three items and
-  the shop sells three. Items last only for the run and belong to families that
+  the shop sells three. The first gear in each of six slots equips immediately.
+  Later pieces stay in inventory until swapped outside danger. Only equipped
+  gear and slotless finds contribute effects and synergies. Existing saves
+  without an equipment map keep all finds active for that descent. Items last only for the run and belong to families that
   combine with each other, with passives and with classes.
 - Spend persistent embers between runs on a separate, much larger web: rewards for dodging and
   blocking, ways to start a run, new items to find, and hardships that strengthen enemies or thin out

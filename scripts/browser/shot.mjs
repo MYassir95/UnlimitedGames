@@ -5,7 +5,7 @@ import { skillSlots } from './options.mjs';
 import { homeMoments, shootHome, shootRun } from './interface.mjs';
 
 // Screens with nothing happening in them are taken at rest: no entrance half done, no camera on its way.
-const atRest = ['title', ...homeMoments, 'preparation', 'tree', 'lesson', 'pause', 'shrine', 'offer', 'trader', 'death', 'victory'];
+const atRest = ['title', ...homeMoments, 'preparation', 'tree', 'lesson', 'pause', 'equipment', 'shrine', 'offer', 'trader', 'death', 'victory'];
 
 function frameTimes(count) {
   return new Promise((resolve) => {

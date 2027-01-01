@@ -1,3 +1,4 @@
+import { slotOf } from "../equipment.mjs";
 import { CLASSES, ITEMS, OATHS, RELICS } from "../data.mjs";
 import { describe, TERMS } from "../describe.mjs";
 import { buildFor } from "../sim/build.mjs";
@@ -18,7 +19,9 @@ export const oathsOf = ({ oaths = [] }) => oaths.map((id) => OATHS.find((oath) =
 /** The build as it would be with one more item or passive, so that a choice can show the pairings it would bring to life. */
 export function buildWith({ world, meta }, { item, node }) {
   const { data } = world, { player } = data, add = (list, id) => (id && !list.includes(id) ? [...list, id] : list);
-  return buildFor({ ...data, player: { ...player, items: add(player.items, item), nodes: add(player.nodes, node) } }, meta);
+  const slot = slotOf(item);
+  const equipment = slot && player.equipment ? { ...player.equipment, [slot]: item } : player.equipment;
+  return buildFor({ ...data, player: { ...player, equipment, items: add(player.items, item), nodes: add(player.nodes, node) } }, meta);
 }
 
 /** Where each explained word shows up. "Struck" is the rule behind every damage bonus, so those call for it too. */

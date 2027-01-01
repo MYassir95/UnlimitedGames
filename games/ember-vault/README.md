@@ -16,6 +16,12 @@ later. Abandoning ends the campaign. Expedition and legacy deaths end the run.
 Both modes share permanent unlocks.
 Previous winners can already select either mode. An unfinished descent keeps its original length.
 
+**Equipment** is in the pause menu. Your first weapon, offhand, helmet, chest
+piece, boots and amulet equip automatically. Later finds for an occupied slot
+stay in your pack. Swap them outside combat. Only equipped gear and slotless
+finds grant bonuses. Checkpoints remember the gear and inventory you had then.
+Descents started before equipment was introduced keep every item active.
+
 **Settings**, on the title screen and in the menu, offers two control layouts, saved
 with your other preferences:
 

@@ -1,3 +1,5 @@
+import { acquire, equip, slotOf } from "./equipment.mjs";
+import { underThreat } from "./sim/threat.mjs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
 import { createSceneManager } from "../../template/src/core/scene-manager.js";
@@ -130,7 +132,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       if (!item) continue;
       const fitting = ITEMS.filter((entry) => (item === "any" || entry.rarity === item) && !player.items.includes(entry.id) && data.itemPool.includes(entry.id) && suitsBuild(entry, { classId: data.classId, entries }));
       const found = pickItem(fitting, createRng(`${seed}:outfit${player.items.length || ""}`));
-      if (found) player.items.push(found.id);
+      if (found) acquire(player, found.id);
     }
   }
 
@@ -152,7 +154,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       deeds: { evades: 0 },
       elapsed: 0,
       floorNumber: 0,
-      player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], oaths: [], gold: 0 },
+      player: { x: 0, z: 0, hp: 0, level: 1, xp: 0, points: 0, nodes: [], items: [], equipment: {}, oaths: [], gold: 0 },
       zone: null,
     };
     paid = null;
@@ -356,8 +358,12 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     world.hero.gold -= choice.price;
     const [effect] = describe(choice.entry).lines;
     if (offer.mode === "swear") swear(choice.entry);
-    else world.hero.items.push(choiceId);
+    else acquire(world.hero, choiceId);
     message = `${offer.mode === "swear" ? "Sworn:" : "Acquired"} ${choice.entry.name}. ${effect}`;
+    const slot = slotOf(choiceId);
+    if (slot && world.hero.equipment && world.hero.equipment[slot] !== choiceId) {
+      message = `${choice.entry.name} stored. Open Equipment in the pause menu to swap.`;
+    }
     if (saved.event) world.events.close(saved.event);
     refreshBuild();
     bus.emit(offer.mode === "swear" ? "vault:oath" : "vault:item", { kind: offer.kind, id: choiceId });
@@ -374,6 +380,14 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   /** Breaks the seal of the chest in reach. Its guards come at once. */
   const breakSeal = (id) => active() && world.events.begin(id);
+
+  const canEquip = () => active() && Boolean(world.hero.equipment) && world.hero.hp > 0 && !underThreat(world);
+  function equipItem(id) {
+    if (!canEquip() || !equip(world.hero, id)) return false;
+    refreshBuild();
+    message = `Equipped ${ITEMS.find((item) => item.id === id).name}.`;
+    return true;
+  }
 
   function refreshBuild() {
     world.setBuild(buildFor(world.data, meta));
@@ -485,7 +499,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   return {
     bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, soften, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
-    restore, retry,
+    restore, retry, equipItem,
+    get canEquip() { return canEquip(); },
     get awaitingRetry() { return active() && Boolean(world.data.awaitingRetry); },
     /** Whether the last restore found a run it could not open. */
     get setAside() { return setAside; },

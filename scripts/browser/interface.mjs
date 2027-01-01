@@ -11,7 +11,7 @@ const fights = {
 
 /** Screens before a run, then states of the interface during and after one. */
 export const homeMoments = ['settings', 'permanent-tree'];
-export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
+export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'equipment', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 runMoments.push(...Object.keys(fights), 'second-phase');
 
@@ -59,6 +59,10 @@ const STAGES = {
   altar: ({ player }, { events }) => Object.assign(player, before(events.shrine)),
   asleep: ({ player }, { events: { champion } }) => Object.assign(player, { x: champion.x, z: champion.z - 7.6 }),
   champion: ({ player }, { events: { champion } }) => Object.assign(player, { x: champion.x, z: champion.z - 2.4 }),
+  equipment({ player }) {
+    player.equipment = { weapon: 'cinder', offhand: 'ward', chest: 'surcoat', boots: 'boots', amulet: 'coal' };
+    player.items = [...Object.values(player.equipment), 'gallows'];
+  },
   pause: ({ player }) => Object.assign(player, { gold: 26, points: 2, oaths: ['oath:duel'] }),
   /** A tree with something learnt, something within reach and something out of it. */
   learnt: ({ player }) => Object.assign(player, { points: 2, nodes: ['force', 'spark', 'fury', 'kindling'] }),
@@ -111,6 +115,7 @@ export function stageInterface(saved, moment, spots) {
   } else STAGES[moment](run.data, spots);
   // One floor is enough to see how a finished run is told.
   if (moment === 'victory') run.maxFloors = run.floor;
+  if (['warded', 'silenced', 'offer'].includes(moment)) delete run.data.player.equipment;
   return run;
 }
 
@@ -180,6 +185,11 @@ const ACTIONS = {
   },
   champion: (page) => page.evaluate(() => window.vaultTest.advance(0.6)),
   lesson: (page) => page.wait('the lesson', () => page.evaluate(() => Boolean(document.querySelector('.lesson:not([hidden])')))),
+  async equipment(page) {
+    await page.press('Escape');
+    await page.click(/^equipment$/i);
+    await page.button(/equip gallows knife/i);
+  },
   async pause(page) { await page.press('Escape'); await screen(page, 'menu'); },
   async learnt(page) { await page.press('KeyT'); await screen(page, 'passives'); },
   async offer(page) { await page.button(/treasure|chest/i); await openOffer(page); },
