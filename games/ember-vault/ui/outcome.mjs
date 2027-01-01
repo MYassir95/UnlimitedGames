@@ -94,7 +94,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
             : el("p", { class: "aside" }, "Nothing new unlocked."))),
       !victory && !abandoned && offersMercy(session) ? mercy() : null,
       el("footer", { class: "actions" },
-        button("Prepare the next descent", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
+        button("Return to Sanctuary", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
         embers ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${embers} in hand` }, icon("tree"), "Spend embers", el("span", { class: "count" }, embers)) : null));
   }
 

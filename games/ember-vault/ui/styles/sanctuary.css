@@ -1,0 +1,23 @@
+.sanctuary-screen { overflow: auto; color: var(--bone); background: linear-gradient(90deg, #090a0aed 0%, #11100dd9 28%, #09090835 50%, #100e0cd9 72%, #090909ef 100%); }
+.sanctuary-layout { box-sizing: border-box; min-height: 100%; padding: clamp(1.5rem, 4vw, 4rem); display: grid; grid-template-columns: minmax(16rem, min(32vw, 24rem)) minmax(0, 1fr) minmax(19rem, min(34vw, 27rem)); gap: 2rem; align-items: center; }
+.sanctuary-intro { grid-column: 1; }
+.sanctuary-collection { grid-column: 3; max-height: 85vh; overflow: auto; padding: 1.4rem; border: 1px solid #8b7050; background: #100e0be8; box-shadow: 0 1rem 3rem #0009, inset 0 0 2rem #0008; }
+.sanctuary-kicker { color: #d3a66e; text-transform: uppercase; letter-spacing: .2em; font-size: .75rem; }
+.sanctuary-intro h2, .sanctuary-collection h3 { font-family: var(--display); font-weight: 400; color: #f0dfc0; }
+.sanctuary-intro h2 { font-size: clamp(3rem, 5vw, 5rem); margin: .4rem 0; }
+.sanctuary-collection h3 { font-size: 2rem; margin: .35rem 0; }
+.sanctuary-lead, .sanctuary-collection header > p:last-child { color: #c5b7a3; line-height: 1.5; }
+.sanctuary-status { display: flex; flex-wrap: wrap; gap: 1.5rem; border-block: 1px solid #8b705077; margin: 2rem 0; padding: 1rem 0; }
+.sanctuary-status p { margin: 0; display: grid; gap: .3rem; }
+.sanctuary-status small { text-transform: uppercase; letter-spacing: .12em; color: #b7a68c; }
+.sanctuary-actions { display: grid; gap: .6rem; }
+.sanctuary-actions button, .sanctuary-relic { text-align: left; color: #eadcc4; background: #1b1712ed; border: 1px solid #806b50; padding: .8rem 1rem; cursor: pointer; }
+.sanctuary-actions .sanctuary-primary { background: #614021; border-color: #d8aa70; }
+.sanctuary-actions button:hover, .sanctuary-relic:hover, .sanctuary-relic[aria-pressed="true"] { border-color: #f4c989; background: #40301f; }
+.sanctuary-screen :focus-visible { outline: 2px solid #ffd99c; outline-offset: 3px; }
+.sanctuary-relics { display: grid; gap: .5rem; margin-top: 1.2rem; }
+.sanctuary-relic { display: grid; gap: .4rem; width: 100%; box-sizing: border-box; font: inherit; line-height: 1.4; }
+.sanctuary-relic.locked { cursor: default; color: #b6aa99; border-color: #50483d; background: #151310; }
+.sanctuary-relic-name { display: flex; justify-content: space-between; gap: 1rem; color: #f1dfbf; font-weight: 700; }
+.sanctuary-relic-name small { color: #d0a774; font-weight: 400; }
+@media (max-width: 850px) { .sanctuary-layout { grid-template-columns: 1fr; align-items: start; padding-top: 2rem; } .sanctuary-intro, .sanctuary-collection { grid-column: 1; } .sanctuary-collection { max-height: none; } .sanctuary-screen { background: #090a0ae8; } }
