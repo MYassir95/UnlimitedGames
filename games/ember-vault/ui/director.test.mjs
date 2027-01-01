@@ -224,3 +224,13 @@ test("zoom has limits and goes back to the game's own framing", () => {
   run(0.1);
   assert.equal(camera.distance, PLAY_VIEW.distance);
 });
+
+test("threat and camera agree at the engagement boundary and ignore sleeping enemies", () => {
+  const world = { hero, zone: {}, enemies: [{ x: 6, z: 8, hp: 1 }, { x: 0, z: 1, hp: 1, asleep: true }],
+    fuses: [], enemyAttacks: new Map(), projectiles: [], areas: [], hazards: { glowing: () => null } };
+  assert.deepEqual(inTheFight(world), []);
+  assert.equal(underThreat(world), false);
+  world.enemies[0].x -= 0.001;
+  assert.deepEqual(inTheFight(world), [world.enemies[0]]);
+  assert.equal(underThreat(world), true);
+});

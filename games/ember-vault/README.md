@@ -213,3 +213,15 @@ without dodging.
 - The build search models an active loadout. Two items in the same equipment
   slot cannot both contribute. Slotless finds remain active together, as they
   do in a new run. Older saves without equipment slots keep their original rules.
+
+### Measuring performance
+
+Run `node games/ember-vault/tools/performance.mjs` from the repository root.
+It moves a hero between known encounter positions in a seeded Vault and measures
+map revisits, camera target selection and threat checks. Compare medians on the
+same machine and Node version. The checksums should agree across runs of the
+same workload. These timings cover individual CPU operations only.
+
+For browser frame intervals, use `npm run shot -- champion second-phase --floor 3 --campaign --size 1920x1080 --frames 180`.
+The two samples cover short staged encounters. Frame intervals measure browser
+callbacks and do not establish sustained GPU throughput.

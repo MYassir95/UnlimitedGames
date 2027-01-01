@@ -318,12 +318,18 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
     return grounds.at(-1);
   };
   /** Drawn for every wind-up, whether or not its owner is on screen. */
-  function drawGround(attacks, time) {
+  function drawGround(attacks, time, bossId) {
     let used = 0;
     // The next blow to land is drawn last, over the ones that still have time.
-    const next = attacks.filter((state) => windupState(state).active).sort((a, b) => b.windup - a.windup), first = next.at(-1)?.windup;
-    for (const state of next) {
+    const next = [];
+    for (const [id, state] of attacks.entries()) {
+      if (state.windup > 0) next.push({ id, state });
+    }
+    next.sort((a, b) => b.state.windup - a.state.windup);
+    const first = next.at(-1)?.state.windup;
+    for (const { id, state } of next) {
       const { fill, cueIn, cued, flash } = windupState(state);
+      const boss = bossId === undefined ? state.boss : id === bossId;
       const { x, z, dx, dz, shape } = state.area, drawn = grounds[used++] ?? makeGround();
       if (!shapes.has(shape)) shapes.set(shape, warningGeometry(shape));
       const { area, edge } = shapes.get(shape);
@@ -344,9 +350,9 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       lines.uGap.value = 1 / 3 + 0.45 * Math.min(1, cueIn / 0.6);
       uniforms.uNear.value = 1 - lines.uGap.value;
       // The larger the area, the fainter its flash, so none of them lights up the whole screen.
-      uniforms.uFlash.value = flash * (state.boss ? 0.48 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
-      lines.uFlash.value = flash * (state.boss ? 1 : 0.3);
-      lines.uCrowd.value = uniforms.uCalm.value = state.boss ? 0 : 1;
+      uniforms.uFlash.value = flash * (boss ? 0.48 : 0.25) * Math.min(1, Math.sqrt(12 / area.userData.size));
+      lines.uFlash.value = flash * (boss ? 1 : 0.3);
+      lines.uCrowd.value = uniforms.uCalm.value = boss ? 0 : 1;
       drawn.edge.geometry = edge;
     }
     for (let i = used; i < grounds.length; i++) grounds[i].root.visible = false;
@@ -365,8 +371,8 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       ground.uTiles.value.set(width, height);
     },
     /** `hero` is where the hero is drawn, so that no "!" covers him. */
-    update(enemies, camera, attacks = [], time = 0, hero = null) {
-      drawGround(attacks, time);
+    update(enemies, camera, attacks = [], time = 0, hero = null, bossId = undefined) {
+      drawGround(attacks, time, bossId);
       let used = 0;
       for (const { enemy, pose, attack } of enemies) {
         // A guardian's health is the bar at the top of the screen.

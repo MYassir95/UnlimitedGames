@@ -4,20 +4,27 @@ import { blocked, cellAt, standsAt, worldAt } from "../zone.mjs";
 
 /** Cells around the hero that go on the map, before anything adds to it. */
 const SIGHT = 4;
+const exploration = new WeakMap();
 
 export function revealMap(world) {
   const { floor, hero, zone, stats } = world, reach = SIGHT + stats.sight, cell = cellAt(hero.x, hero.z);
+  const explored = zone.explored;
+  let map = exploration.get(world);
+  if (!map || map.floor !== floor || map.explored !== explored || map.found.size !== explored?.length) {
+    map = { floor, explored, found: new Set(explored) };
+    exploration.set(world, map);
+  }
   // Nothing new can be seen from the same cell.
   const from = `${cell.x},${cell.y},${reach}`;
-  if (world.seenFrom === from) return;
-  world.seenFrom = from;
-  const found = new Set(zone.explored);
+  if (map.from === from) return;
+  const { found } = map, before = found.size;
   for (let y = Math.max(0, cell.y - reach); y <= Math.min(floor.height - 1, cell.y + reach); y++) {
     for (let x = Math.max(0, cell.x - reach); x <= Math.min(floor.width - 1, cell.x + reach); x++) {
       if (Math.hypot(x - cell.x, y - cell.y) <= reach) found.add(y * floor.width + x);
     }
   }
-  zone.explored = [...found];
+  if (found.size !== before || explored?.length !== before) zone.explored = map.explored = [...found];
+  map.from = from;
 }
 
 export function createNavigation(floor, hero, zone) {
