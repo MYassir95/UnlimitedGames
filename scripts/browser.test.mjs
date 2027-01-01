@@ -101,3 +101,9 @@ test('navigation drops outstanding requests from the previous game but preserves
   client.onEvent('Network.loadingFailed', { requestId: 'new', errorText: 'failed' }, 'session');
   await assert.rejects(page.open('http://localhost/'), /failed/);
 });
+
+test('campaign screenshots require an Ember Vault run', () => {
+  assert.equal(options(['shot', '--campaign', '--floor', '2']).campaign, true);
+  assert.throws(() => options(['shot', 'title', '--campaign']));
+  assert.throws(() => options(['shot', '--game', 'arpg-example', '--campaign']));
+});

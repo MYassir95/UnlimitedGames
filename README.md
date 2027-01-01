@@ -84,7 +84,7 @@ or a single PNG path. The command prints absolute paths.
 - Use `--class warden|arcanist|ranger`, `--quality high|low` and `--size WIDTHxHEIGHT`.
 - Both tools use `window.vaultTest` on `?test` when available. Without it, runs
   start through the game's buttons on floor 1 with a random seed. Choosing a
-  seed or a higher floor requires the hook. With the hook, the default shot
+  seed or a higher floor requires the hook. Use `--campaign` to capture the fixed campaign map while keeping combat and loot seeded. With the hook, the default shot
   seed is `shot`.
 - Moments before a run: `title`, `settings`, `sanctuary`, `permanent-tree`, `preparation`.
   In a run: `start`, `tree`, `combat`, `guardian`, `lesson` (what a new player

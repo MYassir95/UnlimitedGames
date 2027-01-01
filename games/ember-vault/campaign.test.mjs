@@ -101,3 +101,28 @@ test("guardian seal retry restores seal progress and a fresh guardian; legacy ru
   assert.equal(legacy.awaitingRetry, false);
   legacy.dispose();
 });
+
+for (const floor of [2, 3]) for (const layoutVersion of [4, 5]) {
+  test(`campaign floor ${floor} keeps layout ${layoutVersion} through guardian defeat, reload and retry`, () => {
+    const store = createSaveStore({ storage: null });
+    const session = createSession({ store });
+    session.start({ seed: "campaign-v1", fixedRoute: layoutVersion === 5, floor });
+    const original = session.world.floor;
+    assert.equal(original.layoutVersion, layoutVersion);
+    // Seeded layout 4 reproduces a campaign checkpoint from before the expansion.
+    session.state.data.route = "campaign-v1";
+    Object.assign(session.world.hero, worldAt(original.arena.center));
+    session.update(STEP, {});
+    assert.ok(session.world.zone.arenaLocked);
+    defeat(session);
+    session.dispose();
+    const restored = createSession({ store });
+    restored.restore();
+    assert.ok(restored.retry());
+    assert.equal(restored.world.floor.layoutVersion, layoutVersion);
+    assert.deepEqual(restored.world.floor.layers, original.layers);
+    assert.deepEqual(restored.world.floor.events, original.events);
+    assert.equal(restored.world.zone.boss.hp, restored.world.zone.boss.maxHp);
+    restored.dispose();
+  });
+}

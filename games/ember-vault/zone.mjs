@@ -70,7 +70,7 @@ export function generateClassicZone({ seed, floor }) {
 export function generateZone({ seed, floor, layoutVersion = 4 }) {
   if (layoutVersion === 1) return generateClassicZone({ seed, floor });
   if (layoutVersion === 2) return generateCaveZone({ seed, floor });
-  if (layoutVersion === 3 || layoutVersion === 4 || (layoutVersion === 5 && floor === 1)) {
+  if (layoutVersion === 3 || layoutVersion === 4 || layoutVersion === 5) {
     const generate = [brokenGate, hollowCourt, vault][floor - 1];
     if (!generate) throw new RangeError(`Unknown floor ${floor}`);
     const zone = generate({ seed, floor, layoutVersion });

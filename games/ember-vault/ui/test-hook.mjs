@@ -25,8 +25,8 @@ export function installTestHook(target, { session, screens, update, prepareFloor
   let ready = false;
   target.vaultTest = {
     get ready() { return ready; },
-    start({ classId, seed, floor = 1 }) {
-      const start = () => session.start({ classId, seed, floor });
+    start({ classId, seed, floor = 1, fixedRoute = false }) {
+      const start = () => session.start({ classId, seed, floor, fixedRoute });
       const pending = prepareFloor?.(floor);
       return pending ? pending.then(start) : start();
     },

@@ -7,7 +7,10 @@ import { windupState } from "../visuals.mjs";
 import { createEnemy } from "./enemies.mjs";
 import { play, record, room } from "./fixtures.mjs";
 import { EXPOSED } from "./shield.mjs";
-import { STEP } from "./world.mjs";
+import { saveFight } from "./fight.mjs";
+import { createWorld, STEP } from "./world.mjs";
+import { createEventBus } from "../../../template/src/core/event-bus.js";
+import { createRng } from "../../../template/src/procgen/index.js";
 
 const distances = { archer: 8, acolyte: 7, bulwark: 2, stalker: 6, bearer: 2.5 };
 
@@ -141,6 +144,60 @@ test("near the Vault Heart one step to the side answers each beat of its second 
   assert.ok(hits("fracture", at(0, 2.6)) && !hits("fracture", at(30, 2.6)));
   assert.ok(hits("rupture", at(30, 2.6)) && !hits("rupture", at(0, 2.6)));
   assert.ok(!hits("collapse", at(0, 2.6)) && hits("collapse", at(0, 4)));
+});
+
+for (const [floor, first, follow, move] of [
+  [2, "flanking-cuts", "king-thrust", { x: 1, z: 0 }],
+  [3, "shrink", "core-burst", { x: 0, z: 1 }],
+]) test(`campaign floor ${floor}: a saved ${first} leads into an avoidable ${follow}`, () => {
+  const original = arena(plain("ranger"), floor, 0);
+  const { data, zone, build } = original, { boss } = zone;
+  data.mode = "campaign";
+  original.floor.layoutVersion = zone.layoutVersion = 5;
+  original.hit({ targetId: boss.id, attackerId: "hero", amount: boss.maxHp / 2 });
+  for (let frame = 0; frame < 180 && !original.enemyAttacks.get(boss.id)?.windup; frame++) play(original, 1);
+  play(original, 24);
+  const warning = original.enemyAttacks.get(boss.id);
+  assert.equal(warning.attack.id, first);
+  assert.ok(warning.windup > DODGE_CUE);
+  const saved = JSON.stringify({ ...data, fight: saveFight(original) });
+  original.dispose();
+
+  for (const stepAside of [false, true]) {
+    const world = createWorld({ data: JSON.parse(saved), floor: original.floor, build, bus: createEventBus(), rng: createRng("resume") });
+    const state = world.enemyAttacks.get(boss.id);
+    assert.deepEqual(state.area, warning.area);
+    assert.equal(state.windup, warning.windup);
+    const strikes = record(world, "attack:strike"), starts = record(world, "attack:start");
+    for (let frame = 0; frame < 180 && strikes.length < 2; frame++) {
+      play(world, 1, { move: stepAside && starts.length && (floor === 2 ? world.hero.x < boss.x + 1.4 : world.hero.z < boss.z + 5.3) ? move : undefined });
+      if (strikes.length === 1) assert.equal(world.hero.hp, world.stats.health);
+    }
+    assert.deepEqual(strikes.map(({ attack }) => attack), [first, follow]);
+    assert.equal(starts[0].attack, follow);
+    assert.ok(starts[0].windup > DODGE_CUE);
+    assert.equal(world.hero.hp === world.stats.health, stepAside);
+    assert.equal(Boolean(state.exposed), stepAside);
+    world.dispose();
+  }
+});
+
+test("the campaign phase openers require layout 5 and their own floor", () => {
+  for (const [floor, mode, layoutVersion, opener] of [
+    [1, "campaign", 5, "split"],
+    [2, "campaign", 4, "descent"],
+    [3, "campaign", 4, "fracture"],
+    [2, "expedition", 5, "descent"],
+    [3, "expedition", 5, "fracture"],
+  ]) {
+    const world = arena(plain("ranger"), floor, 0);
+    world.data.mode = mode;
+    world.floor.layoutVersion = layoutVersion;
+    world.zone.boss.phase = 2;
+    play(world, 1);
+    assert.equal(world.enemyAttacks.get(world.zone.boss.id).attack.id, opener);
+    world.dispose();
+  }
 });
 
 function duel(kind, distance = distances[kind]) {

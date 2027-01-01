@@ -113,6 +113,33 @@ export const SECOND_PHASE = {
   ] },
 };
 
+const CAMPAIGN_PHASE = {
+  2: { kind: "hollow-king", attacks: [
+    { id: "flanking-cuts", swing: "cleave", windup: 1.05, track: 0.3, recovery: 0.25, reach: 24, damage: 1.6,
+      chain: "king-thrust", shape: { type: "line", length: 14, width: 1.6, turns: [-32 * DEGREE, 32 * DEGREE] } },
+    { id: "king-thrust", swing: "smash", windup: 0.85, track: 0, recovery: 1, reach: 0, damage: 1.75, overreach: 1.8,
+      shape: { type: "line", length: 14, width: 2.2 } },
+  ] },
+  3: { kind: "vault-heart", attacks: [
+    { id: "shrink", swing: "pound", windup: 1.1, track: 0, recovery: 0.25, reach: 24, damage: 1.65,
+      chain: "core-burst", shape: { type: "ring", inner: 3.2, outer: 13 } },
+    { id: "core-burst", swing: "pound", windup: 0.95, track: 0, recovery: 1, reach: 0, damage: 1.8, overreach: 1.8,
+      shape: { type: "circle", radius: 5 } },
+  ] },
+};
+
+for (const pattern of Object.values(CAMPAIGN_PHASE)) {
+  pattern.phase = { ...SECOND_PHASE[pattern.kind], attacks: [...pattern.attacks, ...SECOND_PHASE[pattern.kind].attacks] };
+}
+
+/** Second-phase attacks for both live combat and saved warnings. */
+export function secondPhase({ data, floor }, enemy) {
+  if (enemy.phase !== 2) return undefined;
+  const campaign = CAMPAIGN_PHASE[floor.floor];
+  if (enemy.boss && campaign?.kind === enemy.kind && data.mode === "campaign" && floor.layoutVersion === 5) return campaign.phase;
+  return SECOND_PHASE[enemy.kind];
+}
+
 /** The attack that follows this one when the hero stands `distance` metres away, or undefined. */
 export function chainedAttack({ chain }, attacks, distance) {
   const name = chain?.within ? (distance <= chain.within ? chain.near : chain.far) : chain;

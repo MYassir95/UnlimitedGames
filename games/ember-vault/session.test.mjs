@@ -305,6 +305,7 @@ test("the three campaign guardians unlock expeditions and the selected mode surv
     assert.equal(session.state.data.mode, "campaign");
     assert.equal(session.expeditionsUnlocked, false);
     const { world } = session;
+    assert.equal(world.floor.layoutVersion, 5);
     assert.equal(world.zone.boss.id, boss);
     Object.assign(world.hero, worldAt(world.floor.arena.center));
     session.update(STEP);
