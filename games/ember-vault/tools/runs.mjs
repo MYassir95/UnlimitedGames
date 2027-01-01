@@ -50,7 +50,7 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   let last = null;
   bus.on("vault:zone:entered", () => {
     // Retries add time and damage to the same floor.
-    floors[session.state.floor - 1] ??= { lost: {}, seconds: 0 };
+    floors[session.state.floor - 1] ??= { lost: {}, seconds: 0, retries: 0, arenaRetries: 0 };
   });
   bus.on("vault:attack:start", ({ attackerId, attack }) => { if (attackerId !== "hero") read.set(`${attackerId} ${attack}`, rng.chance(care)); });
   bus.on("vault:hazard:warn", ({ id }) => read.set(id, rng.chance(care)));
@@ -96,6 +96,9 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   while (session.active && steps++ < STUCK / STEP) {
     if (session.awaitingRetry) {
       if (retries >= maxRetries) break;
+      const current = floors.at(-1);
+      current.retries++;
+      if (session.world.zone.arenaLocked) current.arenaRetries++;
       retries++;
       session.retry();
       continue;
@@ -134,7 +137,7 @@ function report(results, care) {
   const mean = (list) => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : NaN, percent = (value) => Number.isNaN(value) ? " - " : `${Math.round(value * 100)}%`;
   for (const { id } of CLASSES) {
     const runs = results.filter((run) => run.classId === id && run.care === care);
-    console.log(`\n${id}, reads ${percent(care)} of blows: ${percent(mean(runs.map(({ won }) => Number(won))))} of runs won${runs.some(({ stuck }) => stuck) ? `, ${runs.filter(({ stuck }) => stuck).length} stuck` : ""}`);
+    console.log(`\n${id}, reads ${percent(care)} of blows: ${percent(mean(runs.map(({ won }) => Number(won))))} of runs won (${runs.filter(run => run.won).length}/${runs.length})${runs.some(({ stuck }) => stuck) ? `, ${runs.filter(({ stuck }) => stuck).length} stuck` : ""}`);
     if (runs[0]?.mode === "campaign") console.log(`  Mean checkpoint retries: ${mean(runs.map(run => run.retries)).toFixed(1)}`);
     for (let floor = 1; floor <= BOSSES.length; floor++) {
       const there = runs.filter((run) => run.floors.length >= floor), at = there.map((run) => run.floors[floor - 1]);
@@ -142,7 +145,12 @@ function report(results, care) {
       const died = there.filter((run) => run.floor === floor && !run.won && !run.stuck), lost = {};
       for (const part of at) for (const [kind, amount] of Object.entries(part.lost)) lost[kind] = (lost[kind] ?? 0) + amount / at.length;
       console.log(`  floor ${floor}: reached by ${percent(there.length / runs.length)}, ${(mean(at.map(({ seconds }) => seconds)) / 60).toFixed(1)} min, meets the guardian with ${percent(mean(at.filter(({ sealed }) => sealed !== undefined).map(({ sealed }) => sealed)))} health, `
-        + `${percent(died.length / there.length)} fall here${died.length ? ` (${percent(died.filter(({ guardian }) => guardian).length / died.length)} of them to the guardian)` : ""}`);
+        + `${percent(died.length / there.length)} end their run here${died.length ? ` (${percent(died.filter(({ guardian }) => guardian).length / died.length)} of them to the guardian)` : ""}`);
+      if (runs[0].mode === "campaign") {
+        const total = at.reduce((sum, part) => sum + part.retries, 0);
+        const arena = at.reduce((sum, part) => sum + part.arenaRetries, 0);
+        console.log(`    Retries: ${total} (${arena} in the guardian arena), runs reaching this floor: ${there.length}`);
+      }
       console.log(`    health lost to ${Object.entries(lost).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([kind, amount]) => `${kind} ${percent(amount)}`).join(", ")}`);
     }
     const tried = runs.flatMap(({ trials }) => trials), won = (kind) => tried.filter((trial) => trial.kind === kind).map(({ lost }) => Number(!lost));

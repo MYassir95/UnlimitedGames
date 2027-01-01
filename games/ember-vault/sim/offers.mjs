@@ -12,7 +12,8 @@ export function priceOf(item, floor, factor = 1) {
 
 const pairs = (item, other) => [[item, other], [other, item]].some(([{ synergies = [] }, { id }]) => synergies.some((synergy) => synergy.with === id));
 /** Whether an item builds on what is owned: its family has been begun, or it has a synergy with something. */
-export const buildsOn = (item, { items, entries }) => items.some(({ family }) => family === item.family) || entries.some((entry) => pairs(item, entry));
+export const buildsOn = (item, { items, entries, hero }) => items.some(({ family }) => family === item.family)
+  || entries.some((entry) => pairs(item, entry)) || Boolean(hero && pairs(item, hero));
 
 /**
  * What the next choice of an offer is drawn from. No family fills an offer, and its last choice sees to it that there is
@@ -29,14 +30,24 @@ function worthOffering(pool, choices, build, left) {
 
 /**
  * Rolls an offer once, for good: it belongs to the saved zone, so opening the game again cannot change it. It leaves out
- * everything owned, everything already on offer in the zone, and everything this class or build has no use for.
+ * owned and unsuitable items. Previously offered items are reserved unless an earned reward would be empty,
+ * in which case declined choices from closed offers are eligible again.
  * `rarer` counts as that many floors further down, and `sure` is a rarity the first choice has while any is left.
  * Returns null when nothing is left to offer.
  */
 export function createOffer({ data, build, floor, rng, offers = [], id, kind, point, title, rarer = 0, sure }) {
   const { player, itemPool, classId } = data;
-  const gone = new Set([...player.items, ...offers.flatMap(({ choices }) => choices.map((choice) => choice.id))]);
-  const pool = ITEMS.filter((item) => itemPool.includes(item.id) && !gone.has(item.id) && suitsBuild(item, { classId, entries: build.entries }));
+  const owned = new Set(player.items);
+  const fitting = ITEMS.filter((item) => itemPool.includes(item.id) && !owned.has(item.id) && suitsBuild(item, { classId, entries: build.entries }));
+  const reserved = (source) => new Set(source.flatMap(({ choices }) => choices.map(({ id }) => id)));
+  const gone = reserved(offers);
+  let pool = fitting.filter(({ id }) => !gone.has(id));
+  // An earned reward can reuse declined gear when every fitting item has already been offered.
+  if (!pool.length && (kind === "elite" || kind === "event")) {
+    const unavailable = new Set(offers.flatMap(({ closed, choices }) => choices
+      .filter(({ taken }) => !closed || taken).map(({ id }) => id)));
+    pool = fitting.filter(({ id }) => !unavailable.has(id));
+  }
   const families = build.items.map(({ family }) => family), choices = [];
   const count = build.stats.choices + (kind === "shop" ? build.stats.restock : 0);
   while (pool.length && choices.length < count) {

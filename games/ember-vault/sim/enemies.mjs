@@ -163,7 +163,11 @@ function announce(world, enemy, state) {
 }
 
 function advance(world, enemy, state, dt, kind) {
-  const event = updateEnemyAttack(state, dt, { ...kind, enemy, target: world.hero, canStart: false });
+  const event = updateEnemyAttack(state, dt, { ...kind, enemy, target: world.hero, canStart: false,
+    canChain: (attack) => {
+      const { next, slots } = impactSchedule(world);
+      return fitsImpact(world.time, attack, next, slots);
+    } });
   enemy.timer = state.cooldown;
   if (event === "start") announce(world, enemy, state);
   if (event === "swing") world.bus.emit("vault:attack:swing", { attackerId: enemy.id, attack: state.attack.id });
@@ -177,18 +181,26 @@ function advance(world, enemy, state, dt, kind) {
     moveFar(enemy, direction, leap, (actor, x, z) => stepEnemy(world, actor, x, z));
   }
   if (event === "impact") strike(world, enemy, state);
+  return event;
 }
 
-/** Reserve impact times, not start times. Leave a roll between them even for a long cast followed by a quick rake.
- * Oldest ready goes first so a short attack can never be starved by the back rank. */
-function takeTurns(world, ready) {
-  const { enemyAttacks, fuses, time, hero } = world;
+function impactSchedule(world) {
+  const { enemyAttacks, time } = world;
   let next = world.lastBlow, slots = world.floor.floor === 1 ? 2 : 3;
   for (const state of enemyAttacks.values()) if (state.windup > 0) {
     slots--;
     next = Math.max(next, time + state.windup);
   }
-  const fits = (attack) => slots > 0 && time + attack.windup >= next + DODGE.cooldown + 0.05 - 1e-9;
+  return { next, slots };
+}
+
+const fitsImpact = (time, attack, next, slots) => slots > 0 && time + attack.windup >= next + DODGE.cooldown + 0.05 - 1e-9;
+
+/** Reserve impact times, not start times. Oldest ready goes first so a short attack cannot be starved. */
+function takeTurns(world, ready) {
+  const { enemyAttacks, fuses, time, hero } = world;
+  let { next, slots } = impactSchedule(world);
+  const fits = (attack) => fitsImpact(time, attack, next, slots);
   while (fuses.length && fits(fuses[0].attack)) {
     const { enemy, attack, x, z } = fuses.shift();
     const state = { detached: enemy.id, attack, windup: attack.windup, area: { x, z, dx: 0, dz: 1, shape: attack.shape } };
@@ -211,6 +223,7 @@ function takeTurns(world, ready) {
 
 export function updateEnemies(world, dt) {
   const { enemies, hero, enemyAttacks, behaviours, kinds } = world, ready = [];
+  let chainWaiting = false;
   for (const [id, state] of enemyAttacks) if (state.detached) {
     state.windup -= dt;
     if (state.windup > 1e-9) continue;
@@ -239,7 +252,7 @@ export function updateEnemies(world, dt) {
       enemyAttacks.set(enemy.id, state);
     }
     if (isAttacking(state)) {
-      advance(world, enemy, state, dt, kind);
+      if (advance(world, enemy, state, dt, kind) === "waiting") chainWaiting = true;
       continue;
     }
     state.cooldown = enemy.timer = Math.max(0, state.cooldown - dt);
@@ -250,5 +263,6 @@ export function updateEnemies(world, dt) {
     state.waiting ??= world.time;
     ready.push({ enemy, state, kind, attack: kind.attacks[index] });
   }
-  if (hero.hp > 0 && (ready.length || world.fuses.length)) takeTurns(world, ready);
+  // Give an already committed chain the next opening before accepting new attacks.
+  if (!chainWaiting && hero.hp > 0 && (ready.length || world.fuses.length)) takeTurns(world, ready);
 }

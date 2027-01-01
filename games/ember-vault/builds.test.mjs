@@ -57,3 +57,10 @@ test("search explores all subclass choices and preserves an explicit starting ch
     from: { ...plain("warden"), items: ["cinder", "hammer"] },
   }), RangeError);
 });
+
+test("acquisition requires setup from an earlier item or a passive", () => {
+  const build = { ...plain("warden"), items: ["pitch"] };
+  assert.ok(!isLegal(build, 1));
+  assert.ok(isLegal({ ...build, items: ["pitch", "cinder"] }, 1));
+  assert.ok(isLegal({ ...build, nodes: ["force", "fury", "kindling"] }, 1));
+});

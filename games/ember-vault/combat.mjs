@@ -133,10 +133,11 @@ function beginEnemyAttack(state, attack, enemy, target, keepFacing = false) {
 
 /**
  * Runs one enemy's attack. Returns "start" when a wind-up begins, "swing" when the blow itself starts,
- * "impact" at the instant the area is hit, and null otherwise. `state.leap` is then the distance still to cover.
+ * "impact" at the instant the area is hit, "waiting" when a follow-up needs a turn, and null otherwise.
+ * `state.leap` is the distance still to cover.
  * An enemy standing open (sim/shield.mjs) only waits.
  */
-export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart }) {
+export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, canStart, canChain }) {
   if (state.opened > 0) {
     state.opened = Math.max(0, state.opened - dt);
     if (state.opened === 0) Object.assign(state, { counter: false, exposed: false, cooldown: rest });
@@ -156,10 +157,14 @@ export function updateEnemyAttack(state, dt, { attacks, rest, enemy, target, can
     return "swing";
   }
   if (state.attack) {
-    state.recovery -= dt;
+    state.recovery = Math.max(0, state.recovery - dt);
     if (state.recovery > 0) return null;
     const next = chainedAttack(state.attack, attacks, Math.hypot(target.x - enemy.x, target.z - enemy.z));
-    if (next) { beginEnemyAttack(state, next, enemy, target, true); return "start"; }
+    if (next) {
+      if (canChain && !canChain(next)) return "waiting";
+      beginEnemyAttack(state, next, enemy, target, true);
+      return "start";
+    }
     Object.assign(state, { attack: null, area: null, cooldown: rest });
     return null;
   }

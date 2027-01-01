@@ -150,3 +150,26 @@ test("an offer always holds something that builds on what is owned and something
     assert.ok(new Set(found.map(({ family }) => family)).size > 1);
   }
 });
+
+test("class synergies count toward building on a loadout", () => {
+  const ward = ITEMS.find(({ id }) => id === "ward");
+  const { session } = begin({ classId: "warden" });
+  assert.ok(buildsOn(ward, session.world.build));
+});
+
+test("exhausted earned offers reuse declined gear from closed offers only", () => {
+  const { session } = begin({ classId: "warden" });
+  const { data, build } = session.world;
+  const closed = { closed: true, choices: [{ id: "cinder" }, { id: "heart" }] };
+  const make = (kind, offers, items = [], itemPool = ["cinder", "heart"]) => createOffer({
+    data: { ...data, itemPool, player: { ...data.player, items } }, build,
+    floor: 1, rng: createRng("fallback"), kind, offers, point: { x: 0, z: 0 },
+  });
+  const active = { closed: false, choices: [{ id: "heart" }] };
+  for (const kind of ["elite", "event"]) {
+    assert.deepEqual(make(kind, [closed, active]).choices.map(({ id }) => id), ["cinder"]);
+    assert.equal(make(kind, [closed, active], ["cinder"]), null);
+    assert.deepEqual(make(kind, [closed], [], ["cinder", "heart", "mirror"]).choices.map(({ id }) => id), ["mirror"]);
+  }
+  for (const kind of ["treasure", "shop"]) assert.equal(make(kind, [closed]), null);
+});
