@@ -45,7 +45,7 @@ play, create the directory `ember-vault-running` inside the directory printed
 by `git rev-parse --git-common-dir` before opening the game. If it exists, wait
 and retry. Remove only your own lock after closing the browser and server.
 
-CI runs the three test suites and smoke on every push and PR, and again before each deployment.
+CI runs the three test suites and smoke on PRs and before each deployment.
 A failure there stops the deployment and the release.
 
 ## Always ask the user first
