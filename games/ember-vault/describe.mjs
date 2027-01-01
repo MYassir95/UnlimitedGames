@@ -258,7 +258,7 @@ const DEED = {
   purse: ({ count }) => `Carry ${count} gold at once.`,
   untouched: () => "Defeat a guardian without being struck in its arena.",
   falls: ({ count }) => `Fall ${count} times.`,
-  ordeals: () => "Win a run with a hardship that strengthens enemies.",
+  ordeals: () => "Win at expedition depth 2 or higher, or with a hardship that strengthens enemies.",
   level: ({ count }) => `Reach level ${count} in one run.`,
   flurry: ({ count, seconds }) => `Kill ${count} enemies within ${number(seconds)} s.`,
 };

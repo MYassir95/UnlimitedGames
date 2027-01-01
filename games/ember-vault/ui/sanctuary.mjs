@@ -20,7 +20,7 @@ export function createSanctuary({ session, presentation, showTitle, showTree, sh
           el("div", { class: "sanctuary-status" },
             el("p", {}, el("small", {}, "Embers"), el("b", {}, String(meta.getCurrency("embers")))),
             el("p", {}, el("small", {}, "Hero"), el("b", {}, hero.name)),
-            el("p", {}, el("small", {}, "Descent"), el("b", {}, modeName(session.mode)))),
+            el("p", {}, el("small", {}, "Descent"), el("b", {}, `${modeName(session.mode)}${session.mode === "expedition" ? ` · Depth ${session.depth}` : ""}`))),
           el("nav", { class: "sanctuary-actions", "aria-label": "Sanctuary" },
             button("Prepare the next descent", showPreparation, { class: "sanctuary-primary" }),
             button("Permanent tree", showTree), button("Title", showTitle))),

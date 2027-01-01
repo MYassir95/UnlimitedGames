@@ -33,3 +33,9 @@ test("using the last retry does not invent a floor or report a navigation timeou
   assert.ok(run.floor <= 3);
   assert.equal(run.stuck, false);
 });
+
+test("the simulator rejects unsupported depths and campaign depth bonuses", () => {
+  for (const options of [{ depth: 6 }, { depth: 1.5 }, { mode: "campaign", depth: 2 }]) {
+    assert.throws(() => playRun(options), /Invalid expedition depth/);
+  }
+});

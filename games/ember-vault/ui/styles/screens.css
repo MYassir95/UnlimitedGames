@@ -272,3 +272,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
 .equipment-equip { justify-self: start; padding: .3rem .8rem; border: 1px solid #9a7652; color: #ffe3ad; }
 .equipment-equip:hover, .equipment-equip:focus-visible { border-color: #ffd9a0; background: #6b432c80; }
 .equipment-equip:disabled { opacity: .5; }
+
+.depth-picker { margin: .5rem 0; }
+.depth-picker [role="group"] { display: flex; gap: .35rem; margin: .45rem 0; }
+.depth-picker .option { min-width: 2.5rem; justify-content: center; }
+.depth-picker p { margin: .25rem 0; }
+.depth-picker + .gauges { margin-top: .75rem; gap: .5rem; }

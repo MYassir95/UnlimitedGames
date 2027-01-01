@@ -1,4 +1,5 @@
 import { CLASSES } from "../data.mjs";
+import { DEPTHS } from "../expeditions.mjs";
 import { abilitiesOf } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
 import { subclassOf, wordsFor } from "./entries.mjs";
@@ -128,9 +129,16 @@ export function createPreparation({ session, presentation, through, showSanctuar
           ? `Campaign · Retry from a checkpoint after falling. Clear all ${session.maxFloors} floors to unlock expeditions.`
           : session.mode === "campaign" ? "Campaign · The same route each time. Retry from a checkpoint after falling." : "Expedition · A new route each time. Death ends the run."),
         el("h2", { class: "metal" }, hero.name),
-        words && el("p", { class: "creed" }, words.creed),
-        el("span", { class: "rule left" }),
-        words && el("p", { class: "how" }, words.how),
+        session.mode === "expedition" ? el("div", { class: "depth-picker" },
+          el("b", {}, `Depth ${session.depth} · ${DEPTHS[session.depth - 1].name}`),
+          el("div", { role: "group", "aria-label": "Expedition depth" }, DEPTHS.map(({ depth, name }) =>
+            button(`Depth ${depth}`, () => { if (session.selectDepth(depth)) show(`depth-${depth}`); },
+              { key: `depth-${depth}`, class: "option", disabled: depth > session.maxDepth, "aria-label": `Depth ${depth} · ${name}`,
+                "aria-pressed": String(depth === session.depth) }, String(depth)))),
+          el("p", { class: "aside", "aria-live": "polite" }, DEPTHS[session.depth - 1].description),
+          session.maxDepth < DEPTHS.length ? el("p", { class: "aside" }, `Clear depth ${session.maxDepth} to unlock ${session.maxDepth + 1}.`) : null)
+          : [words && el("p", { class: "creed" }, words.creed), el("span", { class: "rule left" }),
+            words && el("p", { class: "how" }, words.how)],
         gauges(hero)),
       skillList(hero.id),
       el("footer", { class: "prep-foot" },

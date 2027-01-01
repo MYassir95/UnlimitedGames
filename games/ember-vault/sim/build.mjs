@@ -1,3 +1,4 @@
+import { expeditionDepth } from "../expeditions.mjs";
 import { activeItems } from "../equipment.mjs";
 import { CLASSES, ITEMS, OATHS, RELICS, RUN_TREE } from "../data.mjs";
 import { legacyNodes, ownedNodes } from "../permanent.mjs";
@@ -31,7 +32,9 @@ export function buildFor(data, meta) {
   const subclassEffects = data.subclass === "alternate" ? hero.alternate.effects
     : data.subclass === true ? hero.subclassBonus : undefined;
   const owned = [...items, ...passives, ...relic, hero].map(({ id }) => id);
+  const depth = expeditionDepth(data);
   const sources = {
+    ...(depth?.depth > 1 && { expedition: [{ id: "expedition", effects: depth.effects }] }),
     passives,
     meta: metaEntries(meta),
     items: [...items, ...activeSynergies([...items, ...passives, ...relic], owned)],

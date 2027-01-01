@@ -1,3 +1,4 @@
+import { DEPTHS, expeditionDepth } from "../expeditions.mjs";
 import { BOSSES } from "../data.mjs";
 import { button, el, focusScreen, openScreen } from "./elements.mjs";
 import { oathsOf, subclassOf, unlocked as unlockedThing } from "./entries.mjs";
@@ -73,11 +74,15 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
     const calling = [run.subclass?.name, run.relic?.name].filter(Boolean).join(" · ");
     const gains = [...new Set(unlocked)].map((id) => unlockedThing(id)).filter(Boolean);
     const name = victory ? "The vault is conquered" : abandoned ? "The descent is over" : "You have fallen";
+    const depth = expeditionDepth(session.state.data)?.depth;
+    const progress = victory && unlocked.includes(`depth-cleared:${depth}`)
+      ? (depth < DEPTHS.length ? ` · Depth ${depth + 1} unlocked` : " · Maximum depth cleared") : "";
     const story = victory ? `The ${run.hero.name} cleared ${floor === 1 ? "the floor" : `all ${floor} floors`} and carried the embers home.`
       : `The ${run.hero.name} ${abandoned ? "turned back" : "fell"} on floor ${floor}, ${placeName(floor)}${killer ? `, to ${killer.replace(/^The /, "the ")}` : ""}.`;
     const things = [...run.items, ...run.oaths, ...run.passives], carried = things.map((item) => el("li", {}, el("span", { class: `tile small ${item.rarity ?? ""}`, "aria-hidden": "true" }, icon(item)), item.name));
     openScreen(victory ? "victory" : "dead", { label: name, back: () => showHome(), class: `outcome-screen veiled ${victory ? "won" : "lost"}` },
       el("div", { class: "outcome-head" }, el("h2", { class: `metal ${victory || abandoned ? "" : "cold"}` }, name), el("span", { class: "rule" }), el("p", { class: "story" }, story)),
+      depth ? el("p", { class: "aside" }, `Expedition · Depth ${depth}${progress}`) : null,
       descent(victory, floor, abandoned),
       deeds(time),
       el("div", { class: "outcome-body" },
@@ -91,7 +96,7 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
           el("h3", {}, "What it earned"),
           el("p", { class: "earned" }, icon("flame"), el("b", {}, `+${earned}`), el("span", {}, `ember${earned === 1 ? "" : "s"}`, el("small", {}, `${session.meta.getCurrency("embers")} in all`))),
           gains.length ? el("ul", { class: "gains" }, gains.map(({ entry, line }) => el("li", {}, el("span", { class: "tile gilt", "aria-hidden": "true" }, icon(entry)), el("span", {}, el("b", {}, entry.name), el("small", {}, line)))))
-            : el("p", { class: "aside" }, "Nothing new unlocked."))),
+            : progress ? null : el("p", { class: "aside" }, "Nothing new unlocked."))),
       !victory && !abandoned && offersMercy(session) ? mercy() : null,
       el("footer", { class: "actions" },
         button("Return to Sanctuary", () => showHome(), { class: "primary slab gilt", data: { start: "" } }),
