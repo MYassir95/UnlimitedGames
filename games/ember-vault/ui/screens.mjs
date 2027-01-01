@@ -55,6 +55,7 @@ export function createScreens({ session, controls, presentation, title, version,
   }
 
   function goOn() {
+    if (session.awaitingRetry) { session.retry(); return; }
     resume();
     display.returnToZone();
     // A blow may be on its way already.
@@ -86,6 +87,10 @@ export function createScreens({ session, controls, presentation, title, version,
   bus.on("vault:zone:entered", () => {
     resume();
     display.enterZone();
+  });
+  bus.on("vault:campaign:fall", ({ floor, guardian }) => {
+    hud.hidden = true;
+    outcome.showRecovery(floor, guardian, showTitle);
   });
   bus.on("vault:outcome", ({ victory, floor, abandoned }) => {
     hud.hidden = true;

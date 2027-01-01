@@ -15,6 +15,7 @@ import { enemyPower } from "./sim/enemies.mjs";
 import { createOffer } from "./sim/offers.mjs";
 import { prepareZone } from "./sim/zone-state.mjs";
 import { saveFight } from "./sim/fight.mjs";
+import { captureRecovery, applyRecovery } from "./sim/recovery.mjs";
 import { createWorld } from "./sim/world.mjs";
 
 /** How near the hero must stand to an offer, in metres. */
@@ -164,7 +165,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     for (let i = 1; i < floor; i++) run.advanceFloor();
   }
 
-  scenes.add("run", { enter(context) {
+  function enterZone(context) {
     if (context.state.floor < firstFloor) return;
     state = context.state;
     const { data, seed, floor } = state;
@@ -183,6 +184,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     world?.dispose();
     world = null;
     world = createWorld({ data, floor: context.floor, build, bus, rng: createRng(`${seed}:${floor}:combat`) });
+    if (data.mode === "campaign" && (!resumed || !data.recovery)) {
+      data.recovery = captureRecovery(world, world.zone.arenaLocked);
+    }
     saveTimer = 0;
     // The last kills still count toward a flurry.
     kills = resumed && Array.isArray(before) ? before.filter((time) => Number.isFinite(time) && time <= world.time) : [];
@@ -190,7 +194,18 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     // Whoever draws them has just cleared the picture.
     for (const area of world.areas) bus.emit("vault:area:created", { ...area });
     checkpoint();
-  } });
+  }
+  scenes.add("run", { enter: enterZone });
+
+  function retry() {
+    if (!active() || !world.data.awaitingRetry) return false;
+    const { data } = state;
+    applyRecovery(data, buildFor({ ...data, player: data.recovery.player }, meta).stats.health);
+    delete data.awaitingRetry;
+    enterZone({ state, floor: world.floor });
+    return true;
+  }
+
   for (const name of ["gameOver", "victory"]) scenes.add(name, { enter(context) {
     state = context.state;
     bus.emit("vault:outcome", { victory: name === "victory", floor: state.floor, abandoned: state.details?.reason === "abandoned" });
@@ -254,6 +269,10 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     bus.on("vault:event:end", rewardEvent),
     bus.on("vault:arena:sealed", () => {
       world.zone.blowsAtSeal = world.zone.blows ?? 0;
+      if (world.data.mode === "campaign") {
+        world.data.recovery = captureRecovery(world, true);
+        checkpoint();
+      }
     }),
     bus.on("vault:gold", ({ gold }) => deed("purse", gold)),
     bus.on("vault:evaded", () => deed("evades", ++world.data.deeds.evades)),
@@ -443,14 +462,19 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   }
 
   function update(dt, intent = {}) {
-    if (!active()) return;
+    if (!active() || world.data.awaitingRetry) return;
     // Runs saved before their time was kept have none, rather than a wrong one.
     if (world.data.elapsed !== undefined) world.data.elapsed += dt;
     stepping = true;
     let result;
     try { result = world.update(dt, intent); } finally { stepping = false; }
     if (unsaved) checkpoint();
-    if (result === "dead") finish(false);
+    if (result === "dead" && world.data.mode === "campaign") {
+      world.data.awaitingRetry = true;
+      deed("falls", meta.grant("falls", 1, "death"));
+      checkpoint();
+      bus.emit("vault:campaign:fall", { floor: state.floor, guardian: world.data.recovery.guardian });
+    } else if (result === "dead") finish(false);
     if (result === "played") {
       saveTimer += dt;
       if (saveTimer >= 1) { saveTimer = 0; checkpoint(); }
@@ -461,7 +485,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
 
   return {
     bus, meta, preferences, saveMeta, checkpoint, start, update, offers, takeOffer, breakSeal, soften, relics, equipRelic, nextFloor, abandon, metaTree, runTree,
-    restore,
+    restore, retry,
+    get awaitingRetry() { return active() && Boolean(world.data.awaitingRetry); },
     /** Whether the last restore found a run it could not open. */
     get setAside() { return setAside; },
     get state() { return state; },

@@ -9,7 +9,11 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 **Campaign** follows the same route through three floors so you can learn the way.
 Defeat the last guardian and leave through the portal to unlock **Expeditions**.
 Choose an expedition on the preparation screen for a fresh layout each time.
-Both modes currently start a new hero after death and share permanent unlocks.
+Campaign saves a recovery point at each floor entrance and when the guardian arena
+closes. After defeat, retry at full health with the levels, gold, items and passives
+you had at that point. Later gains are lost. Leaving to the title lets you retry
+later. Abandoning ends the campaign. Expedition and legacy deaths end the run.
+Both modes share permanent unlocks.
 Previous winners can already select either mode. An unfinished descent keeps its original length.
 
 **Settings**, on the title screen and in the menu, offers two control layouts, saved

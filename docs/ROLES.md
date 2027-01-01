@@ -5,15 +5,36 @@ documents link here. [`AGENTS.md`](../AGENTS.md) has the rules they all follow.
 
 | Role | Owns |
 | --- | --- |
+| Project lead | Architecture, integration, milestone planning and final review |
 | Combat | Attacks, enemies and skills |
 | Visuals | Characters, lighting and the overall look |
 | World | Zones, bosses, portals and the minimap |
-| Progression | Passive trees and balance |
+| Progression | Equipment, passive trees, balance and character progression |
 | UI | Start screen, class selection, tree screens, pause and settings, outcome screens and the in-game display (HUD); not what the passives do or the minimap's contents |
 | VFX | Trails, impacts and particles |
 | Audio | Sound and music |
 | DevOps | Pull requests, CI, deployment and versions; `.github/`, `scripts/` and the process documents |
 | Testing | Independent checks. Reports problems; the owning role fixes them |
+
+## Delegation and usage
+
+The lead assigns only the roles needed for the current milestone. Use low reasoning
+effort by default and at most two active specialists at once. Give each a short
+standalone brief with its files, responsibilities and acceptance criteria. Keep
+idle roles inactive. Escalate complex decisions to the lead and report blockers,
+changed files and test results concisely.
+
+| Responsibility | Preferred model |
+| --- | --- |
+| Project lead | GPT-6.3 Astra |
+| Combat, Progression, World | GPT-6.2 Sol |
+| Visuals (graphics), UI/UX, VFX | GPT-6.1 Terra |
+| Audio, Testing (QA), DevOps | GPT-6 Luna |
+
+If a model is unavailable, tell the owner before changing assignments. Track
+responsibilities and completion in milestone updates. Run focused tests during
+development and all suites at each milestone. The lead coordinates the single
+browser session and records verification gaps in the PR.
 
 ## Template modules
 

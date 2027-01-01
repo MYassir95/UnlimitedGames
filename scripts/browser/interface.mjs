@@ -192,7 +192,7 @@ const ACTIONS = {
   },
   warded: (page) => fight(page, 'ward'),
   silenced: (page) => fight(page, 'shaken'),
-  death: (page) => screen(page, 'dead'),
+  death: (page) => screen(page, 'recovery'),
   async victory(page) { await page.button(/leave the vault/i); await page.press('KeyG'); await screen(page, 'victory'); },
 };
 

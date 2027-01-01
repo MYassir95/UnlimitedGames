@@ -13,6 +13,7 @@ function setup({ unlocks = [], relic = "", stash = 0, classId = "warden", seed =
   const store = createSaveStore({ storage: null });
   const session = createSession({ store });
   session.meta.restore({ unlocks: [...unlocks, ...(relic ? [relic] : [])], currencies: { embers: 0, stash } });
+  if (unlocks.includes("floor:3")) session.selectMode("expedition");
   if (relic) session.equipRelic(relic);
   const begin = () => session.start({ classId, seed });
   begin();
@@ -77,7 +78,7 @@ test("effects on entering a zone happen once in it, also after a reload", () => 
 test("old debts keep a share of the gold for the next run, up to its limit", () => {
   const { stash } = webEntry(META_TREE.filter(({ id }) => id === "old-debts")), way = wayTo("old-debts");
   for (const [gold, kept] of [[40, 40 * stash.share], [900, stash.limit]]) {
-    const { session, begin } = setup({ unlocks: way }), begun = session.world.hero.gold;
+    const { session, begin } = setup({ unlocks: [...way, "floor:3"] }), begun = session.world.hero.gold;
     session.world.hero.gold = gold;
     die(session);
     begin();
@@ -137,7 +138,7 @@ test("each relic is earned by a different thing the player does", () => {
   for (let i = 0; i < 3; i++) {
     assert.equal(unlocked(session, "relic:nail"), false);
     die(session);
-    if (i < 2) begin();
+    if (i < 2) assert.ok(session.retry());
   }
   assert.equal(unlocked(session, "relic:nail"), true);
 });

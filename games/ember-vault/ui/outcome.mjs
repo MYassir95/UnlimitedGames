@@ -98,5 +98,17 @@ export function createOutcome({ session, showHome, showTree, unspent }) {
         embers ? button("Spend embers", () => showTree(), { class: "option", "aria-label": `Spend embers, ${embers} in hand` }, icon("tree"), "Spend embers", el("span", { class: "count" }, embers)) : null));
   }
 
-  return { show };
+  function showRecovery(floor, guardian, showTitle) {
+    const checkpoint = guardian ? "guardian checkpoint" : "floor entrance";
+    openScreen("recovery", { label: "You have fallen", class: "outcome-screen veiled lost" },
+      el("div", { class: "outcome-head" }, el("h2", { class: "metal cold" }, "You have fallen"),
+        el("span", { class: "rule" }),
+        el("p", { class: "story" }, `Retry from the ${checkpoint} on floor ${floor}. Progress since that checkpoint will be lost.`)),
+      offersMercy(session) ? mercy() : null,
+      el("footer", { class: "actions" },
+        button("Retry checkpoint", () => session.retry(), { class: "primary slab gilt", data: { start: "" } }),
+        button("Leave to title", showTitle, { class: "option" })));
+  }
+
+  return { show, showRecovery };
 }
