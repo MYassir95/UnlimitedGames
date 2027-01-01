@@ -41,10 +41,10 @@ const BLOWS = { light: ["tap", "spell"], medium: ["blow", "arcane"], heavy: ["sm
 export function createBlast({ bus, poseOf, actorOf }) {
   let lit = null;
   const left = () => (lit ? Math.max(0, 1 - lit.age / BLASTS[lit.name].life) : 0);
-  function flash(name, { x, z }) {
-    const { strength } = BLASTS[name];
-    if (lit && BLASTS[lit.name].strength * left() ** 2 > strength) return;
-    lit = { name, x, z, age: 0 };
+  function flash(name, { x, z }, scale = 1) {
+    const strength = BLASTS[name].strength * scale;
+    if (lit && lit.strength * left() ** 2 > strength) return;
+    lit = { name, x, z, strength, age: 0 };
   }
   const blows = weighBlows(bus);
   const unsubscribe = [
@@ -74,7 +74,7 @@ export function createBlast({ bus, poseOf, actorOf }) {
       const { targetId, x, z, killing, projectileKind, overTime } = blow;
       if (overTime && !killing) return;
       const spell = Number(Boolean(projectileKind && projectileKind !== "ranger"));
-      flash(targetId === "hero" ? "wound" : BLOWS[blows.of(blow)][spell], poseOf(targetId) ?? { x, z });
+      flash(targetId === "hero" ? "wound" : BLOWS[blows.of(blow)][spell], poseOf(targetId) ?? { x, z }, targetId === "hero" ? 1 : 0.8);
     }),
     bus.on("rpg:level:up", ({ ownerId }) => { const hero = ownerId === "hero" && poseOf("hero"); if (hero) flash("ascend", hero); }),
     bus.on("vault:oath", () => { const hero = poseOf("hero"); if (hero) flash("swear", hero); }),
@@ -98,8 +98,8 @@ export function createBlast({ bus, poseOf, actorOf }) {
     /** Writes the light as it stands into the uniforms every surface shares. */
     write({ uBlast, uBlastColor }) {
       if (!lit) { uBlast.value.w = 0; return; }
-      const { strength, y } = BLASTS[lit.name];
-      uBlast.value.set(lit.x, y, lit.z, strength * left() ** 2);
+      const { y } = BLASTS[lit.name];
+      uBlast.value.set(lit.x, y, lit.z, lit.strength * left() ** 2);
       uBlastColor.value.copy(COLORS[lit.name]);
     },
     reset() { lit = null; },

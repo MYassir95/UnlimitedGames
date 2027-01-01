@@ -363,3 +363,48 @@ test("the campaign route repeats across runs and reloads while explicit seeds re
   assert.deepEqual(session.world.floor.layers, generateZone({ seed: "route-check:floor:1", floor: 1 }).layers);
   session.dispose();
 });
+
+test("the expanded Gate stays with new campaigns and never replaces an existing floor", () => {
+  const store = createSaveStore({ storage: null });
+  const session = createSession({ store });
+  session.start();
+  const gate = session.world.floor;
+  assert.equal(gate.layoutVersion, 5);
+  session.restore();
+  assert.deepEqual(session.world.floor.layers, gate.layers);
+  assert.deepEqual(session.world.floor.events, gate.events);
+  session.abandon();
+
+  // Recreate a pre-expansion campaign with its original fixed seed and save marker.
+  session.start({ seed: "campaign-v1" });
+  assert.equal(session.world.floor.layoutVersion, 4);
+  const old = store.load("roguelike:run");
+  old.data.route = "campaign-v1";
+  store.save("roguelike:run", old);
+  session.restore();
+  assert.equal(session.world.floor.layoutVersion, 4);
+  assert.deepEqual(session.world.floor.layers, generateZone({ seed: "campaign-v1:floor:1", floor: 1 }).layers);
+  session.abandon();
+  session.meta.unlock("floor:3");
+  session.selectMode("expedition");
+  session.start();
+  assert.equal(session.world.floor.layoutVersion, 4);
+  session.dispose();
+});
+
+test("the optional Gate ambush survives a reload without starting twice", () => {
+  const session = createSession();
+  session.start();
+  const chest = session.world.floor.events.find(event => event.kind === "ambush");
+  Object.assign(session.world.hero, worldAt(chest.cell));
+  session.update(STEP, {});
+  assert.equal(session.sealed.id, chest.id);
+  assert.ok(session.breakSeal(chest.id));
+  session.update(STEP, {});
+  session.checkpoint();
+  session.restore();
+  assert.equal(session.world.zone.eventStates[chest.id], "active");
+  assert.ok(session.world.zone.enemies.some(enemy => enemy.event === chest.id));
+  assert.equal(session.breakSeal(chest.id), false);
+  session.dispose();
+});

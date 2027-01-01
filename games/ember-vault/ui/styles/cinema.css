@@ -17,7 +17,8 @@
 [data-scene="phase"] .cinema-name { animation: named 1s both; }
 [data-scene="phase"] .cinema-name b { color: #ffd9a0; font-size: 4.6vh; }
 @keyframes named { from { opacity: 0; letter-spacing: .12em; } 22% { opacity: 1; } 74% { opacity: 1; } to { opacity: 0; letter-spacing: 0; } }
-#hud { transition: opacity .3s; }
+#hud { transition: opacity .3s .24s; }
+[data-scene="guardian"] #hud { transition: none; }
 [data-scene="guardian"] #hud, [data-scene="triumph"] #hud, [data-scene="defeat"] #hud { opacity: 0; }
 [data-scene="triumph"] .cinema i { transform: scaleY(.62); transform-origin: top; }
 [data-scene="triumph"] .cinema i:last-child { transform-origin: bottom; }

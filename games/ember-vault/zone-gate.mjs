@@ -4,17 +4,19 @@ import { cell, planZone } from "./zone-plan.mjs";
 /**
  * The ravine doubles back at three broad shelves. Each outside bend hides a reward. Since layout 4 a goat path joins the
  * first and last of these behind the second shelf, by way of a trial, and the trader waits on the last shelf.
+ * Layout 5 adds a longer route around the outside of that path.
  */
 export function brokenGate(options) {
   const rng = createRng(`${options.seed}:ravine`), side = rng.pick([-1, 1]);
-  const start = cell(22 + rng.int(-2, 2), 5), bends = [];
+  const expanded = options.layoutVersion === 5, axis = expanded ? 36 : 22;
+  const start = cell(axis + rng.int(-2, 2), 5), bends = [];
   for (let i = 0, y = 5; i < 3; i++) {
     const out = i === 1 ? -side : side;
     y += rng.int(10, 12);
-    bends.push(cell(22 + out * rng.int(4, 7), y));
+    bends.push(cell(axis + out * rng.int(4, 7), y));
   }
   const last = bends[2], arena = cell(last.x + rng.int(-2, 2), last.y + 14);
-  const { zone, tile, room, pack, hazard, reward } = planZone(options, "gate", 45, start, arena);
+  const { zone, tile, room, pack, hazard, reward } = planZone(options, "gate", axis * 2 + 1, start, arena);
   // Keep the curve in cell coordinates for the worn way through each fork.
   const way = [start];
   zone.metadata.ways = [way];
@@ -23,13 +25,13 @@ export function brokenGate(options) {
     room(point, r, (x, y) => Math.hypot(x, y) <= radius);
   };
   // A sweep of overlapping discs leaves no pinched diagonal corners, even on the steepest turn.
-  const trail = (a, b, bow, edge = 0) => {
+  const trail = (a, b, bow, edge = 0, worn = b === arena || bends.includes(b) ? way : null) => {
     const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
     const r = 1.65 + rng.next() * 0.35, lip = new Map();
     for (let i = 0; i <= 32; i++) {
       const t = i / 32, bend = bow * 4 * t * (1 - t) / length;
       const x = a.x + dx * t - dy * bend, y = a.y + dy * t + dx * bend;
-      if (i && i % 4 === 0 && (b === arena || bends.includes(b))) way.push(cell(x, y));
+      if (i && i % 4 === 0) worn?.push(cell(x, y));
       for (let j = Math.ceil(y - r); j <= y + r; j++) for (let k = Math.ceil(x - r); k <= x + r; k++) {
         if (Math.hypot(k - x, j - y) > r) continue;
         tile(k, j);
@@ -46,7 +48,7 @@ export function brokenGate(options) {
   const late = zone.layoutVersion > 3, rewards = rng.shuffle([late ? "" : "shop", "treasure", "event"]), pockets = [];
   bends.forEach((point, i) => {
     const out = i === 1 ? -side : side;
-    const pocket = cell(22 + out * 17, point.y + rng.int(-2, 2));
+    const pocket = cell(axis + out * 17, point.y + rng.int(-2, 2));
     trail(i ? bends[i - 1] : start, point, rng.pick([-1, 1]) * (1 + rng.next()), i === 2 ? -side : 0);
     shelf(point, 4);
     pack(point, i === 2 ? "guard" : "path", 0, 1, i === 2);
@@ -59,7 +61,7 @@ export function brokenGate(options) {
     if (kind !== "event") pack(pocket, "pocket", out, 0);
   });
   if (late) {
-    const [upper, lower] = pockets, yard = cell(22 + side * 14, Math.round((upper.y + lower.y) / 2));
+    const [upper, lower] = pockets, yard = cell(axis + side * 14, Math.round((upper.y + lower.y) / 2));
     trail(upper, yard, side * 1.5);
     trail(yard, lower, side * 1.5);
     shelf(yard, 5);
@@ -70,6 +72,21 @@ export function brokenGate(options) {
     reward("shop", nook);
   }
   trail(last, arena, 0, side);
+  if (expanded) {
+    const [upper, lower] = pockets, middle = Math.round((upper.y + lower.y) / 2);
+    const watch = cell(axis + side * 29, middle - 6), hollow = cell(watch.x, middle + 6);
+    const entry = cell(upper.x + side * 2, upper.y), exit = cell(lower.x + side * 2, lower.y);
+    const loop = [entry];
+    zone.metadata.ways.push(loop);
+    trail(entry, watch, -side * 1.5, 0, loop);
+    trail(watch, hollow, 0, 0, loop);
+    trail(hollow, exit, -side * 1.5, 0, loop);
+    shelf(watch, 6);
+    shelf(hollow, 6);
+    pack(watch, "guard", 0, 1, true);
+    const kind = zone.events.some((event) => event.kind === "ambush") ? "champion" : "ambush";
+    zone.events.push({ id: "event-1", kind, cell: cell(hollow.x + side * 2, hollow.y), radius: 3 });
+  }
   // A disc grazing a cell centre on the outside of a curve can leave a one-tile spur.
   const { width, layers } = zone, ground = layers[0].data;
   for (let i = 0; i < ground.length; i++) {

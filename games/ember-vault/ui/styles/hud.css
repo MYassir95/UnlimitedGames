@@ -126,7 +126,7 @@ body[data-device="pad"] .lesson button { display: none; }
 .hud-top-right { position: absolute; right: var(--inset); top: 1.1rem; }
 /* The map lies on a dark plate with the same thin iron edge as the slots, so its lines hold over bright ground. */
 .map { padding: .35rem; background: radial-gradient(ellipse at 50% 40%, #1a161299, #0b0a09c7); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5c4e3b, 0 0 0 3px #000, 0 .3rem .9rem #0009; }
-.minimap { display: block; width: 14.5rem; height: 11.8rem; }
+.minimap { display: block; width: 13rem; height: 10.6rem; }
 .hud-left { position: absolute; left: var(--inset); bottom: 1.3rem; width: 11.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .items { display: flex; flex-wrap: wrap-reverse; gap: .5rem; padding-left: 3px; }
 .items li { position: relative; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-size: 1.3rem; background: radial-gradient(circle at 50% 28%, #352c23f2, #100d0bf2 78%); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--mid), 0 0 0 3px #000, 0 .15rem .5rem #000a; }
@@ -200,7 +200,7 @@ body[data-device="pad"] .lesson button { display: none; }
 @media (max-width: 1180px) {
   .rail { grid-template-columns: 12rem auto 12rem; gap: .8rem; }
   .hud-left { width: 9.4rem; }
-  .minimap { width: 12.4rem; height: 10rem; }
+  .minimap { width: 11.2rem; height: 9rem; }
 }
 
 /* On a low window the fight needs the room more than its frame does. */

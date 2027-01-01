@@ -13,6 +13,11 @@ Campaign saves a recovery point at each floor entrance and when the guardian are
 closes. After defeat, retry at full health with the levels, gold, items and passives
 you had at that point. Later gains are lost. Leaving to the title lets you retry
 later. Abandoning ends the campaign. Expedition and legacy deaths end the run.
+On a new campaign, follow the outer path from the first bend of the Broken
+Gate to find an elite patrol and a sealed chest. Breaking the seal starts
+an ambush. The path rejoins the main route near the trader. You can also
+skip the detour and go straight to the guardian. Existing saves keep their map.
+
 Both modes share permanent unlocks.
 Previous winners can already select either mode. An unfinished descent keeps its original length.
 
