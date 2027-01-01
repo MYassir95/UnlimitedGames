@@ -14,7 +14,7 @@ repository owner. These rules apply to every agent, whatever its role.
 | `scripts/`, `.github/` | Launcher, site build, versions, PR helper, CI, skills | [Repository management](docs/REPO_MANAGEMENT.md) |
 | `docs/` | Process and architecture | [Roles](docs/ROLES.md) |
 
-Find your role in [Roles](docs/ROLES.md) and stay within what it owns. If the
+Follow the delegation and model guidance and find your role in [Roles](docs/ROLES.md) and stay within what it owns. If the
 work needs a change elsewhere, tell the owning role or the user.
 
 ## Run, test and build
