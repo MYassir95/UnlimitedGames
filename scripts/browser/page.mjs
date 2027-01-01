@@ -92,6 +92,8 @@ export async function createPage(client, sessionId, size, signal) {
 
   const wait = (name, test, timeout) => waitFor(name, () => { check(); return test(); }, signal, timeout);
   async function open(url) {
+    // A new page must not wait on the previous game's outstanding assets.
+    requests.clear();
     loaded = false;
     const result = url ? await send('Page.navigate', { url }) : await send('Page.reload');
     if (result.errorText) throw new Error(`${url}: ${result.errorText}`);
@@ -102,9 +104,13 @@ export async function createPage(client, sessionId, size, signal) {
     await wait('page requests to finish', () => !requests.size);
   }
 
-  async function canvas() {
+  async function canvas({ retryIdle = false } = {}) {
     await wait('a visible, non-blank game canvas', () => evaluate(drawnCanvas));
-    await idle();
+    try { await idle(); } catch (error) {
+      if (!retryIdle || !/^Timed out after .* waiting for page requests to finish$/.test(error.message)) throw error;
+      console.warn('Still waiting for example assets:', ...requests.values());
+      await idle();
+    }
   }
 
   async function screenshot(file) {

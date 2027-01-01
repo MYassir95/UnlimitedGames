@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { options } from './browser/options.mjs';
 import { stageInterface } from './browser/interface.mjs';
-import { browserError } from './browser/page.mjs';
+import { browserError, createPage } from './browser/page.mjs';
 import { stageEncounter } from './browser/shot.mjs';
 
 test('parses deterministic shot requests and keeps output paths absolute', () => {
@@ -87,4 +87,17 @@ test('distinguishes HTTP errors and failed transfers and tracks outstanding requ
   assert.equal(event('responseReceived', { response: { url, status: 404 } }), `HTTP 404 ${url}`);
   event('loadingFinished');
   assert.equal(requests.size, 0);
+});
+
+test('navigation drops outstanding requests from the previous game but preserves errors', async () => {
+  const client = { async send(method) {
+    if (method === 'Page.navigate') client.onEvent('Page.loadEventFired', {}, 'session');
+    return {};
+  } };
+  const page = await createPage(client, 'session', { width: 512, height: 320 }, new AbortController().signal);
+  client.onEvent('Network.requestWillBeSent', { requestId: 'old', request: { url: 'old.glb' } }, 'session');
+  await page.open('http://localhost/rhythm-example/');
+  await page.idle();
+  client.onEvent('Network.loadingFailed', { requestId: 'new', errorText: 'failed' }, 'session');
+  await assert.rejects(page.open('http://localhost/'), /failed/);
 });

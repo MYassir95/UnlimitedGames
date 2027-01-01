@@ -21,7 +21,7 @@ async function visit(page, name, url, config) {
   if (name === 'rhythm-example') await page.click(/\bstart game\b/i);
   if (name === 'roguelike-example') await page.click(/\bnew seeded run\b/i);
   if (config.game) await capture(page, config, 'start');
-  else await page.canvas();
+  else await page.canvas({ retryIdle: name.endsWith('-example') });
 }
 
 async function run(signal) {
