@@ -18,6 +18,11 @@ documents link here. [`AGENTS.md`](../AGENTS.md) has the rules they all follow.
 
 ## Delegation and usage
 
+Name each specialist thread with its role and area, for example
+`World — Zones and encounters` or `UI — Menus and HUD`. Reuse that specialist
+across related milestones when available. Start a fresh thread with a short
+handoff if its history gets unwieldy or the assignment changes roles.
+
 The lead assigns only the roles needed for the current milestone. Use low reasoning
 effort by default and at most two active specialists at once. Give each a short
 standalone brief with its files, responsibilities and acceptance criteria. Keep

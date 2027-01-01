@@ -41,7 +41,8 @@ const LOOT_VERSION = 3;
 /** Pin only the restored floor. The next one must use the generator's current default. */
 export function floorForRun(options, data) {
   const restoring = data?.zone && data.floorNumber === options.floor;
-  const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : undefined;
+  const campaignGate = data?.route === "campaign-v1" && options.floor === 1;
+  const layoutVersion = restoring ? data.zone.layoutVersion ?? 1 : campaignGate ? 5 : undefined;
   const seed = data?.route ? `${data.route}:floor:${options.floor}` : options.seed;
   return generateFloor({ ...options, seed, layoutVersion });
 }

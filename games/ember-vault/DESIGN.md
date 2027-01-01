@@ -238,7 +238,10 @@ number of fixed steps. The regular browser loop continues between calls.
 `generateZone` in `zone.mjs` calls one generator per floor: `zone-gate.mjs` (a ravine that doubles back
 at three shelves), `zone-court.mjs` (a pillared nave with four chapels) and `zone-vault.mjs` (two routes round
 a pit). `zone-plan.mjs` holds what they share. `layoutVersion` 1 and 2 still give the caves of older
-saves, tile for tile, and 3 the floors from before the trials. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
+saves, tile for tile, and 3 the floors from before the trials. Layout 4 remains the default
+for expeditions. New fixed-route campaigns use layout 5 on floor one. Its outer path joins
+the first and last pockets, with an elite guard and an optional sealed chest. A saved floor
+keeps its layout on reload and retry. `zone.theme` chooses the light, stone and growth in `render/environment.mjs`.
 
 `zone.hazards` lists the traps: ledges that drop, blades under plates and vents of fire, each with its cells and
 its beat. `hazardPhase(hazard, time)` tells idle, warning and active apart, on the simulation clock. The renderer,
