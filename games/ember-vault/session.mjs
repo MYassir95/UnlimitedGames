@@ -136,13 +136,13 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     }
   }
 
-  function start({ classId = preferences.classId, seed, floor = 1 } = {}) {
+  function start({ classId = preferences.classId, seed, floor = 1, fixedRoute = false } = {}) {
     if (!CLASSES.some((entry) => entry.id === classId)) throw new RangeError("Unknown class");
     if (!Number.isInteger(floor) || floor < 1 || floor > BOSSES.length) throw new RangeError("Unknown floor");
     firstFloor = floor;
     const mode = selectedMode();
     // Keep loot, combat rolls and payout IDs independent of the campaign map.
-    const route = mode === "campaign" && seed === undefined ? "campaign-v1" : null;
+    const route = mode === "campaign" && (seed === undefined || fixedRoute) ? "campaign-v1" : null;
     seed = seed === undefined ? `run:${Date.now().toString(36)}` : String(seed);
     const data = {
       classId, mode, route,

@@ -166,3 +166,18 @@ appear without a scene.
 Run the game tests from the repository root with `npm run test:games`. After changing items,
 passives, classes or guardians, `node games/ember-vault/tools/builds.mjs` looks for builds that win
 without dodging.
+
+### Checking balance
+
+- Run `node games/ember-vault/tools/specializations.mjs` to compare each subclass
+  against all three guardians. Each hero buys only the path to their keystone,
+  with no gear, relic or permanent upgrades. The four scripts dodge no warnings,
+  alternating warnings (both offsets), or every warning. Wins describe these
+  scripts only. They do not predict player win rates or measure crowd control
+  against packs.
+- Run `node games/ember-vault/tools/runs.mjs 5 --care=0.75 --campaign` to sample
+  the campaign route with checkpoint retries. Omit `--campaign` for expeditions.
+  Care controls how often the simulated player notices an attack warning.
+- The build search models an active loadout. Two items in the same equipment
+  slot cannot both contribute. Slotless finds remain active together, as they
+  do in a new run. Older saves without equipment slots keep their original rules.

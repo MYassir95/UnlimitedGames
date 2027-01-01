@@ -500,6 +500,8 @@ counts, in the run for deeds of one run and in the permanent progress for falls.
 in time with a given chance (`--care=0.5,0.7,0.9`). It shows who falls where and to what, and finds dead ends and crashes. With
 nothing bought, about 7% win at 0.7, a third at 0.85 and more than four in five at 0.95. With a full web that heals and answers
 dodges, and no hardship, it is one in four at 0.7 and three in four at 0.85, so upgrades help but reading the blows decides.
+Pass `--campaign` to use the fixed campaign route. Campaign falls restore the last checkpoint up to three times per run;
+the default remains expedition. The exported `playRun` also accepts `mode` and `maxRetries` for focused samples.
 
 ### The Warden's shield
 

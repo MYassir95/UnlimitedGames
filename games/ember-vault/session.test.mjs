@@ -355,6 +355,10 @@ test("the campaign route repeats across runs and reloads while explicit seeds re
   session.start();
   assert.deepEqual(session.world.floor.layers, first);
   session.abandon();
+  session.start({ seed: "route-check", fixedRoute: true });
+  assert.equal(session.state.seed, "route-check");
+  assert.deepEqual(session.world.floor.layers, first);
+  session.abandon();
   session.start({ seed: "route-check" });
   assert.deepEqual(session.world.floor.layers, generateZone({ seed: "route-check:floor:1", floor: 1 }).layers);
   session.dispose();
