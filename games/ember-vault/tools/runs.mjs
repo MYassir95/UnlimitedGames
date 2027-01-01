@@ -1,7 +1,7 @@
 /**
  * Plays whole descents without a screen, to see how hard they are for players of different skill.
  *
- *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened] [--items]
+ *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened] [--items] [--campaign]
  *
  * The player clears each floor, takes a random offer and a random passive, and reads a warned blow in time as often as
  * `care` says. It never plans ahead, holds its attack four fifths of the time and forgets its skills now and then, so
@@ -32,15 +32,20 @@ const ATTENTIVE = { riposte: 20, punish: 40, riposteHeal: 5, health: 1, damage: 
 const SLOTS = ["ultimate", "skill2", "skill1", "secondary"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false }) {
+export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false, mode = "expedition", maxRetries = 3 }) {
+  if (mode !== "campaign" && mode !== "expedition") throw new RangeError("Unknown simulation mode");
+  if (!Number.isInteger(maxRetries) || maxRetries < 0) throw new RangeError("maxRetries must be a non-negative integer");
   const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map(), seen = new Map();
-  session.meta.unlock("floor:3");
-  session.selectMode("expedition");
+  if (mode === "expedition") session.meta.unlock("floor:3");
+  session.selectMode(mode);
   if (veteran) for (const id of weave(ATTENTIVE)) session.meta.unlock(`meta:${id}`);
   if (everything) for (const { unlock } of ITEMS) if (unlock) session.meta.unlock(unlock);
   session.soften(softened);
   let last = null;
-  bus.on("vault:zone:entered", () => floors.push({ lost: {}, seconds: 0 }));
+  bus.on("vault:zone:entered", () => {
+    // Retries add time and damage to the same floor.
+    floors[session.state.floor - 1] ??= { lost: {}, seconds: 0 };
+  });
   bus.on("vault:attack:start", ({ attackerId, attack }) => { if (attackerId !== "hero") read.set(`${attackerId} ${attack}`, rng.chance(care)); });
   bus.on("vault:hazard:warn", ({ id }) => read.set(id, rng.chance(care)));
   bus.on("vault:arena:sealed", () => { floors.at(-1).sealed = share(); floors.at(-1).fight = session.world.time; });
@@ -54,9 +59,9 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   const trials = [];
   session.bus.on("vault:event:end", ({ kind, lost = false }) => { if (TERMS[kind]) trials.push({ kind, lost }); });
   const share = () => session.world.hero.hp / session.world.stats.health;
-  session.start({ classId, seed });
+  session.start({ classId, seed: String(seed), fixedRoute: mode === "campaign" });
 
-  let world = null, goal = null, think = 0, hands = true, skill = null, steps = 0;
+  let world = null, goal = null, think = 0, hands = true, skill = null, steps = 0, retries = 0;
   /** The nearest thing left to do on this floor, by the way there. */
   function choose() {
     const { zone, navigation, hero, floor } = world, seen = (point) => navigation.routeTo(point).length || (away(point, hero) < 3 ? 0 : Infinity);
@@ -83,6 +88,12 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
   }
 
   while (session.active && steps++ < STUCK / STEP) {
+    if (session.awaitingRetry) {
+      if (retries >= maxRetries) break;
+      retries++;
+      session.retry();
+      continue;
+    }
     if (world !== session.world) { world = session.world; goal = null; think = 0; }
     const { hero, zone, floor, enemies, enemyAttacks, stats, controls } = world, own = floors.at(-1);
     own.seconds += STEP;
@@ -107,7 +118,7 @@ export function playRun({ classId, seed, care, veteran = false, softened = false
     if (skill && !world.skills.canCast(skill)) skill = null;
   }
   const { state } = session, end = session.world;
-  const result = { classId, care, won: state?.status === "victory" || (!session.active && end.hero.hp > 0), stuck: session.active, floor: floors.length, by: end.hero.hp > 0 ? null : last,
+  const result = { classId, care, mode, route: state?.data.route ?? null, retries, won: state?.status === "victory" || (!session.active && end.hero.hp > 0), stuck: session.active && !session.awaitingRetry, floor: state.floor, by: end.hero.hp > 0 ? null : last,
     guardian: end.zone.arenaLocked, level: end.hero.level, items: [...end.hero.items], gold: end.hero.gold, offers: [...seen.values()], left: share(), floors, trials };
   session.dispose();
   return result;
@@ -118,6 +129,7 @@ function report(results, care) {
   for (const { id } of CLASSES) {
     const runs = results.filter((run) => run.classId === id && run.care === care);
     console.log(`\n${id}, reads ${percent(care)} of blows: ${percent(mean(runs.map(({ won }) => Number(won))))} of runs won${runs.some(({ stuck }) => stuck) ? `, ${runs.filter(({ stuck }) => stuck).length} stuck` : ""}`);
+    if (runs[0]?.mode === "campaign") console.log(`  Mean checkpoint retries: ${mean(runs.map(run => run.retries)).toFixed(1)}`);
     for (let floor = 1; floor <= BOSSES.length; floor++) {
       const there = runs.filter((run) => run.floors.length >= floor), at = there.map((run) => run.floors[floor - 1]);
       if (!there.length) continue;
@@ -155,8 +167,8 @@ function reportItems(results) {
 
 if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [count = 30] = process.argv.slice(2).filter((word) => !word.startsWith("--")).map(Number);
-  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened"), everything = process.argv.includes("--items");
-  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened, everything })))), results = [];
+  const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened"), everything = process.argv.includes("--items"), mode = process.argv.includes("--campaign") ? "campaign" : "expedition";
+  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened, everything, mode })))), results = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: "play" }), give = () => jobs.length ? worker.postMessage(jobs.shift()) : resolve(worker.terminate());
     worker.on("message", (result) => { results.push(result); give(); });

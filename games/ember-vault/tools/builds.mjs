@@ -14,6 +14,7 @@ import { createRng } from "../../../template/src/procgen/index.js";
 import { createMetaProgression } from "../../../template/src/rpg/index.js";
 import { BOSSES, BUILD_LIMIT, CLASSES, ITEMS, META_TREE, OATHS, RELICS, RUN_TREE } from "../data.mjs";
 import { describeWhole } from "../describe.mjs";
+import { acquire, slotOf } from "../equipment.mjs";
 import { ECONOMY } from "../loot-data.mjs";
 import { isWhole } from "../permanent.mjs";
 import { canBuyNode, runTreeFor, suitsBuild } from "../rules.mjs";
@@ -85,17 +86,24 @@ function goldLeft(build, floor) {
   return gold - sum(prices.slice(free));
 }
 
-const nodesFit = ({ classId, nodes }) => {
-  const tree = runTreeFor(classId, true), owned = [];
+const nodesFit = ({ classId, subclass, nodes }) => {
+  const tree = runTreeFor(classId, subclass), owned = [];
   for (let left = [...nodes]; left.length;) {
     const next = left.find((id) => canBuyNode(tree, owned, id));
     if (!next) return false;
     owned.push(next);
-    left = left.filter((id) => id !== next);
+    left.splice(left.indexOf(next), 1);
   }
   return true;
 };
-export const isLegal = (build, floor) => isWhole(nodesOf(build)) && new Set(build.items).size === build.items.length && nodesFit(build)
+function itemsFit(items) {
+  const slots = items.map(slotOf).filter(Boolean);
+  return new Set(slots).size === slots.length
+    && new Set(items).size === items.length
+    && items.every((id) => find(ITEMS, id));
+}
+
+export const isLegal = (build, floor) => isWhole(nodesOf(build)) && itemsFit(build.items) && nodesFit(build)
   && (build.oaths ?? []).length <= SHRINES[floor - 1] && new Set(build.oaths).size === (build.oaths ?? []).length
   && build.nodes.length <= limitsFor(build, floor).points && goldLeft(build, floor) >= 0
   && build.items.every((id) => suitsBuild(find(ITEMS, id), { classId: build.classId, entries: [{ triggers: [{ status: { kind: find(ITEMS, id).needs === "held" ? "root" : "burn" } }] }] }));
@@ -104,7 +112,8 @@ export const isLegal = (build, floor) => isWhole(nodesOf(build)) && new Set(buil
 export function arena(build, floor, opening = 1) {
   const bus = createEventBus(), definition = BOSSES[floor - 1], center = { x: 8, y: 8 }, at = worldAt(center);
   const meta = createMetaProgression(bus, { unlocks: build.meta.map((id) => `meta:${id}`) });
-  const player = { x: at.x, z: at.z + 3, hp: 1, level: 1, xp: 0, points: 0, items: build.items, nodes: build.nodes, oaths: build.oaths, gold: goldLeft(build, floor), focus: 100 };
+  const player = { x: at.x, z: at.z + 3, hp: 1, level: 1, xp: 0, points: 0, items: [], equipment: {}, nodes: build.nodes, oaths: build.oaths, gold: goldLeft(build, floor), focus: 100 };
+  for (const id of build.items) acquire(player, id);
   const data = { classId: build.classId, subclass: build.subclass, relic: build.relic, player };
   const effects = buildFor(data, meta), strength = effects.stats.enemyMultiplier;
   const boss = { id: definition.id, kind: definition.id, ...at, hp: definition.health * strength, maxHp: definition.health * strength,
@@ -170,7 +179,7 @@ export const veteran = (classId, purpose = STUBBORN) => ({ ...plain(classId), su
 const anyPurpose = (rng) => Object.fromEntries(PURPOSES.map((key) => [key, Number(((SCALE[key] ?? 1) * rng.next() ** 3).toPrecision(2))]));
 
 function change(build, floor, rng) {
-  const next = structuredClone(build), tree = runTreeFor(build.classId, true);
+  const next = structuredClone(build), tree = runTreeFor(build.classId, build.subclass);
   const roll = rng.next();
   if (rng.chance(0.15)) {
     next.purpose = anyPurpose(rng);
@@ -186,17 +195,26 @@ function change(build, floor, rng) {
     }
   } else {
     if (next.items.length && rng.chance(0.75)) next.items.splice(rng.int(0, next.items.length - 1), 1);
-    if (rng.chance(0.85)) next.items.push(rng.pick(ITEMS).id);
+    if (rng.chance(0.85)) {
+      const { id } = rng.pick(ITEMS), slot = slotOf(id);
+      const equipped = slot ? next.items.findIndex((item) => slotOf(item) === slot) : -1;
+      if (equipped >= 0) next.items.splice(equipped, 1, id);
+      else next.items.push(id);
+    }
   }
   return isLegal(next, floor) ? next : null;
 }
 
-/** Climbs from a veteran without a build, or `from` another one, several times over, and returns the best of all. */
-export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from = veteran(classId), answers, rate = (build) => tradeScore(build, floor, answers) } = {}) {
+/** Searches each subclass choice, or climbs only from the supplied build. */
+export function search(classId, floor, { rounds = 200, climbs = 1, seed = "builds", from, answers, rate = (build) => tradeScore(build, floor, answers) } = {}) {
+  const starts = from ? [from] : [true, "alternate", false].map((subclass) => ({ ...veteran(classId), subclass }));
+  if (starts.some((build) => build.classId !== classId || !isLegal(build, floor))) {
+    throw new RangeError("Search requires a legal starting build for this class and floor");
+  }
   let best = null;
-  for (let climb = 0; climb < climbs; climb++) {
+  for (const start of starts) for (let climb = 0; climb < climbs; climb++) {
     const rng = createRng(`${seed}:${classId}:${floor}:${climb}`);
-    let build = from, score = rate(build, floor);
+    let build = start, score = rate(build, floor);
     for (let i = 0; i < rounds; i++) {
       const next = change(build, floor, rng);
       if (!next) continue;
@@ -211,7 +229,9 @@ export function search(classId, floor, { rounds = 200, climbs = 1, seed = "build
 export function summary({ score, build }, floor) {
   const world = arena(build, floor), names = (table, ids) => ids.map((id) => find(table, id).name).join(", ") || "none";
   const { health, damage } = world.stats;
-  return `${score.toFixed(2)}  ${build.classId} floor ${floor}: ${health} health, ${damage} damage, ${world.hero.gold} gold\n`
+  const hero = find(CLASSES, build.classId);
+  const subclass = build.subclass === "alternate" ? hero.alternate.name : build.subclass === true ? hero.subclass : "no subclass";
+  return `${score.toFixed(2)}  ${build.classId} (${subclass}) floor ${floor}: ${health} health, ${damage} damage, ${world.hero.gold} gold\n`
     + `      ${names(ITEMS, build.items)}\n      ${names(RUN_TREE, build.nodes)} | ${build.relic || "no relic"} | ${names(OATHS, build.oaths ?? [])}\n      ${describeWhole(webEntry(nodesOf(build))).join(" ")}`;
 }
 
