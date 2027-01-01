@@ -1,5 +1,7 @@
+import { ITEMS } from "../data.mjs";
+import { SLOTS, slotOf } from "../equipment.mjs";
 import { abilitiesOf } from "./contracts.mjs";
-import { button, el, openScreen, resume, worded } from "./elements.mjs";
+import { button, el, focusScreen, openScreen, resume, worded } from "./elements.mjs";
 import { wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
 import { momentsOf } from "./moments.mjs";
@@ -44,6 +46,24 @@ export function createPause({ session, showTree, showSettings, showTitle, giveUp
       learned: { name: "Passives", count: run.passives.length, content: () => [run.passives.length ? el("ul", { class: "entries" }, run.passives.map((entry) => entryLine(entry, run.build)))
         : el("p", { class: "aside" }, "None yet. Every level brings a point for the passive tree.")] },
     };
+    if (hero.equipment) {
+      pages.equipment = { name: "Equipment", content: () => {
+        const owned = (hero.items ?? []).map((id) => ITEMS.find((item) => item.id === id)).filter(Boolean);
+        const slots = Object.entries(SLOTS).map(([slot, label]) => {
+          const equipped = ITEMS.find(({ id }) => id === hero.equipment[slot]);
+          const alternatives = owned.filter(({ id }) => slotOf(id) === slot && id !== hero.equipment[slot]);
+          return el("li", { class: "equipment-slot" },
+            el("h5", {}, label),
+            equipped ? el("ul", { class: "equipment-current" }, entryLine(equipped, run.build)) : el("p", { class: "equipment-empty" }, "Empty slot"),
+            alternatives.length ? el("ul", { class: "equipment-alternatives", "aria-label": `${label} alternatives` }, alternatives.map((item) =>
+              el("li", {}, el("ul", {}, entryLine(item, run.build)), button(`Equip ${item.name}`, () => {
+                if (session.equipItem(item.id)) { show(); focusScreen("page:equipment"); }
+              }, { class: "equipment-equip", "aria-label": `Equip ${item.name}`, key: `equip:${item.id}`, disabled: !session.canEquip }, "Equip")))) : null);
+        });
+        return [el("p", { class: "aside equipment-note" }, session.canEquip ? "Choose an item to equip it in its slot." : "Equipment can be changed outside combat."),
+          el("ul", { class: "equipment-slots", "aria-label": "Equipment slots" }, slots)];
+      } };
+    } else if (page === "equipment") page = "fight";
     const holdings = el("div", { class: "holdings", tabindex: "0", role: "group", "aria-label": "Your build" });
     const tabs = Object.entries(pages).map(([id, { name, count }]) => button(name, () => turn(id), { class: "tab", key: `page:${id}`, "aria-label": count === undefined ? name : `${name}, ${count}` }, name, count === undefined ? null : el("small", {}, count)));
     function turn(id) {

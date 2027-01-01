@@ -256,3 +256,16 @@ input[type="range"]:focus-visible::-moz-range-thumb { background: linear-gradien
   .prep-embers { gap: .5rem; }
   .mode-picker { order: 1; width: 100%; justify-content: center; }
 }
+
+/* Equipment keeps each equipped item beside the alternatives for its slot. */
+.pause-screen .tabs { flex-wrap: wrap; gap: .3rem 1.6rem; }
+.equipment-note { line-height: 1.4; }
+.equipment-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
+.equipment-slot { min-width: 0; padding: .9rem; border: 1px solid #6b5a4280; background: #100e0cbf; }
+.equipment-slot h5 { margin: 0 0 .7rem; padding-bottom: .45rem; border-bottom: 1px solid #6b5a4266; color: #f0d6a8; font-family: var(--display); font-size: 1.05rem; }
+.equipment-empty { color: var(--dust); font-style: italic; }
+.equipment-alternatives { display: grid; gap: .7rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid #6b5a4266; }
+.equipment-alternatives > li { display: grid; gap: .5rem; }
+.equipment-equip { justify-self: start; padding: .3rem .8rem; border: 1px solid #9a7652; color: #ffe3ad; }
+.equipment-equip:hover, .equipment-equip:focus-visible { border-color: #ffd9a0; background: #6b432c80; }
+.equipment-equip:disabled { opacity: .5; }

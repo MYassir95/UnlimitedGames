@@ -216,7 +216,11 @@ export async function smokeVault(page, url) {
       if (hook) {
         report('falling and retrying the campaign checkpoint');
         const { stageInterface } = await import('./interface.mjs');
-        await restoreCheckpoint(page, url, stageInterface(restored, 'death'));
+        const fallen = stageInterface(restored, 'death');
+        const pack = fallen.data.recovery.player;
+        pack.items = ['cinder', 'gallows'];
+        pack.equipment = { weapon: 'cinder' };
+        await restoreCheckpoint(page, url, fallen);
         await page.evaluate(() => window.vaultTest.advance(12));
         await page.click(/^retry checkpoint$/i);
         await page.button(passives);
@@ -224,6 +228,13 @@ export async function smokeVault(page, url) {
         if (retry.seed !== run.seed || retry.data.awaitingRetry || retry.hero.hp !== retry.hero.maxHp) {
           throw new Error('Campaign retry did not restore the hero');
         }
+        report('equipping a spare weapon and saving the swap');
+        await page.press('Escape');
+        await page.click(/^equipment$/i);
+        await page.click(/^equip gallows knife$/i);
+        await page.button(/^equip cinder blade$/i);
+        const equipped = await page.evaluate(checkpoint);
+        if (equipped.data.player.equipment.weapon !== 'gallows') throw new Error('Equipment swap was not saved');
       }
       report('abandoning the run');
       await abandon(page);

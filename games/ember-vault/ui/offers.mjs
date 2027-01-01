@@ -1,3 +1,4 @@
+import { SLOTS, slotOf } from "../equipment.mjs";
 import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { buildWith, termsIn, wordsFor } from "./entries.mjs";
 import { icon } from "./icons.mjs";
@@ -61,6 +62,11 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
   function card(offerId, choice, index, gold, swear) {
     const { world } = session, after = buildWith(session, { item: choice.id });
     const { name, kind, rarity = swear ? "oath" : "common", lines, price, synergies: named } = wordsFor(choice.entry, after);
+    const slot = world.hero.equipment && slotOf(choice.id);
+    if (slot && !choice.taken) {
+      const current = world.build.items.find(({ id }) => id === world.hero.equipment[slot]);
+      lines.unshift(current ? `${SLOTS[slot]} · Stored until equipped in place of ${current.name}.` : `${SLOTS[slot]} · Equips automatically.`);
+    }
     const changes = swear || choice.taken ? [] : statChanges(world.build, after), pairs = named.filter(({ active }) => active).map(({ text }) => text).join(" ");
     const bonds = swear || choice.taken ? [] : bondsOf(choice.entry, world.build, world.data, pairs).slice(0, MOST_BONDS), works = [...named, ...bonds].some(({ active }) => active);
     // What works now is said first, and a pairing for later only where there is room for it.

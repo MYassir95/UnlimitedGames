@@ -72,6 +72,7 @@ test("the silence after a blow is shown only to a build with extra damage to los
   assert.equal(session.world.bonuses.shaken, true);
   assert.equal(standingState(session.world, 1).silent, false);
   session.world.hero.items = ["gallows"];
+  session.world.hero.equipment.weapon = "gallows";
   session.checkpoint();
   session.restore();
   assert.equal(standingState(session.world, 1).silent, true, "leaving does not end it");

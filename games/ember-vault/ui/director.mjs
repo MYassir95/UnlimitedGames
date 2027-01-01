@@ -4,8 +4,8 @@ export const PLAY_VIEW = { yaw: 0, pitch: 1.02, distance: 15.5, fov: 42 };
 /** How far the player may zoom, as a share of the framing chosen here. */
 const ZOOM = { from: 0.75, to: 1.55 };
 
-/** An enemy this near shares the frame. `ROOM` is how far away one may stand before the camera steps back for it. */
-const ENGAGED = 10, ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
+/** `ROOM` is how far away one may stand before the camera steps back for it. */
+const ROOM = 4.2, STEP_BACK = 0.8, FARTHEST = 5;
 /**
  * A guardian towers over everyone and marks lines that run through the hero and far beyond him. So the camera always
  * stands `least` metres further back, keeps the hero `lift` higher, and looks at the ground between the two only once
@@ -172,10 +172,4 @@ export function createDirector({ camera, bus, still = reduced }) {
   };
 }
 
-/** Everyone the camera has to keep in view: whoever is near and awake, and a guardian wherever it stands in its arena. */
-export const inTheFight = ({ hero, zone, enemies }) => enemies.filter((enemy) => enemy.hp > 0 && !enemy.asleep
-  && (enemy.boss ? zone.arenaLocked : Math.hypot(enemy.x - hero.x, enemy.z - hero.z) < ENGAGED));
-
-/** Whether anything may strike the hero at any moment: an enemy near, or a blow, a shot, a fire or a trap on its own. */
-export const underThreat = (world) => inTheFight(world).length > 0 || world.fuses.length > 0 || [...world.enemyAttacks.values()].some(({ windup }) => windup > 0)
-  || [...world.projectiles, ...world.areas].some(({ team }) => team === "enemy") || Boolean(world.hazards.glowing(world.hero, 3));
+export { inTheFight, underThreat } from "../sim/threat.mjs";

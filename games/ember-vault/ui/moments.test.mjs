@@ -10,6 +10,7 @@ function run(items = [], nodes = []) {
   const session = createSession();
   session.start({ classId: "warden", seed: "moments" });
   const { world } = session, data = { ...world.data, player: { ...world.data.player, items, nodes, oaths: ["duel"].filter((id) => OATHS.some((oath) => oath.id === id)) } };
+  delete world.data.player.equipment; // Exercise the full catalog together as a legacy build.
   world.data.player.items = items;
   world.data.player.nodes = nodes;
   return { session, data, build: buildWith(session, {}) };

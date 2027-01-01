@@ -39,6 +39,7 @@ test("a choice shows the pairings it would bring to life, before it is made and 
   const actives = () => wordsFor(heart, buildWith(session, { item: "heart" })).synergies.filter(({ active }) => active).length;
   assert.equal(actives(), 0);
   session.world.hero.items = ["coal"];
+  session.world.hero.equipment.amulet = "coal";
   assert.equal(actives(), 1);
   assert.deepEqual(session.world.hero.items, ["coal"]);
   session.dispose();
