@@ -43,7 +43,7 @@ npm run smoke                 # real browser, Node.js 22+
 
 `test:games` runs each file in `games/` whose name ends in `.test.js` or
 `.test.mjs`, so a new game's tests need no setup. It fails if it finds none.
-GitHub runs all four checks on every push and pull request, and again before each
+GitHub runs all four checks on pull requests and before each
 deployment. A failure blocks publishing, tagging and release.
 
 ### Browser checks and screenshots

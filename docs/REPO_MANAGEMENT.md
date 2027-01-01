@@ -36,7 +36,10 @@ Address review feedback and wait for the checks to pass. GitHub does not current
 ## Automation boundaries
 
 The Tests and Pages workflows both call [the browser workflow](../.github/workflows/browser.yml).
-Its job uses Node.js 22 for the built-in WebSocket and the runner's installed
+Tests runs on pull requests, including updates. Pages checks pushes to main before deployment.
+Branch pushes without a PR do not trigger a separate run. Example games get one extra wait for slow
+page requests. Browser errors and a second timeout still fail the check.
+The browser job uses Node.js 22 for the built-in WebSocket and the runner's installed
 Chrome with SwiftShader. The other jobs keep Node.js 20. The Pages deployment
 needs both the site build and browser job to pass, so a smoke failure also
 prevents the release job from running.
