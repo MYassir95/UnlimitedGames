@@ -200,3 +200,25 @@ test("legacy descents retain their original two or three floors through the last
     session.dispose();
   }
 });
+
+test("subclass choices require the class unlock and persist independently of later preferences", () => {
+  for (const choice of [true, "alternate", false, "unknown"]) {
+    const { session, store } = open({});
+    session.preferences.subclass = choice;
+    session.meta.unlock("subclass:warden");
+    session.saveMeta();
+    session.start({ classId: "ranger", seed: "locked" });
+    assert.equal(session.world.data.subclass, false);
+    session.abandon();
+    session.start({ classId: "warden", seed: "chosen" });
+    const expected = choice === "unknown" ? false : choice;
+    assert.equal(session.world.data.subclass, expected);
+    session.checkpoint();
+    session.preferences.subclass = !expected;
+    session.saveMeta();
+    const resumed = createSession({ store });
+    resumed.restore();
+    assert.equal(resumed.world.data.subclass, expected);
+    assert.deepEqual(resumed.runTree().tree.map(node => node.id), session.runTree().tree.map(node => node.id));
+  }
+});

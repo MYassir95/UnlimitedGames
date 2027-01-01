@@ -28,12 +28,14 @@ export function buildFor(data, meta) {
   const items = ITEMS.filter((item) => active.includes(item.id));
   const passives = RUN_TREE.filter((node) => data.player.nodes.includes(node.id));
   const relic = RELICS.filter((item) => item.id === data.relic);
+  const subclassEffects = data.subclass === "alternate" ? hero.alternate.effects
+    : data.subclass === true ? hero.subclassBonus : undefined;
   const owned = [...items, ...passives, ...relic, hero].map(({ id }) => id);
   const sources = {
     passives,
     meta: metaEntries(meta),
     items: [...items, ...activeSynergies([...items, ...passives, ...relic], owned)],
-    subclass: data.subclass ? [{ id: "subclass", effects: hero.subclassBonus }] : [],
+    subclass: subclassEffects ? [{ id: "subclass", effects: subclassEffects }] : [],
     relic,
     // Swearing one takes both halves.
     oaths: OATHS.filter(({ id }) => data.player.oaths?.includes(id)).flatMap(({ id, boon, price }) => [{ id, ...boon }, { id: `${id}:price`, ...price }]),

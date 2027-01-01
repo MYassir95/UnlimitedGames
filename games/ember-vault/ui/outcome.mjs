@@ -19,7 +19,7 @@ export const isReward = ({ currency, delta, source }) => currency === "embers" &
 export function buildOf({ world }) {
   const { hero, items, sources } = world.build, { data } = world;
   return { hero, level: data.player.level, gold: data.player.gold, items, passives: sources.passives, build: world.build,
-    subclass: data.subclass ? subclassOf(hero.id) : null, relic: sources.relic?.[0] ?? null, oaths: oathsOf(data.player) };
+    subclass: data.subclass ? subclassOf(hero.id, data.subclass) : null, relic: sources.relic?.[0] ?? null, oaths: oathsOf(data.player) };
 }
 
 /** Falls before the first victory at which softer blows are offered, once. After that the setting speaks for itself. */

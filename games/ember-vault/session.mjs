@@ -146,7 +146,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     seed = seed === undefined ? `run:${Date.now().toString(36)}` : String(seed);
     const data = {
       classId, mode, route,
-      subclass: preferences.subclass && meta.isUnlocked(`subclass:${classId}`),
+      subclass: meta.isUnlocked(`subclass:${classId}`) &&
+        (preferences.subclass === "alternate" ? "alternate" : preferences.subclass === true),
       relic: meta.isUnlocked(preferences.relic) ? preferences.relic : "",
       itemPool: itemPool(),
       loot: LOOT_VERSION,

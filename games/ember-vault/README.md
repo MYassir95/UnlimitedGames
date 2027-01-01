@@ -121,8 +121,12 @@ Room-based active saves migrate to the zone entrance, retaining character
 progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.
 
-Each class has a shared branching passive tree plus a class branch and an
-additional subclass keystone once unlocked and selected. Point at a node, or move to
+Clear floor 1 with a class to unlock both of its subclasses. Before your next run,
+choose one for a starting bonus and a unique keystone in the passive tree, or leave
+both off. Resetting passive points keeps your subclass until the run ends.
+Earlier saves keep their original subclass and unlock both choices for future runs.
+
+Each class has a shared branching passive tree plus a class branch. Point at a node, or move to
 it, to read what it does; a locked one shows the way there and what it costs in all.
 Drag to pan and scroll to zoom. Passive points may be fully reset for free during a run. Of some
 passives, only one can be learnt at a time, and the tree says which ones a choice shuts out.
