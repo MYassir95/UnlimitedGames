@@ -10,7 +10,7 @@ const fights = {
 };
 
 /** Screens before a run, then states of the interface during and after one. */
-export const homeMoments = ['settings', 'permanent-tree'];
+export const homeMoments = ['settings', 'sanctuary', 'permanent-tree'];
 export const runMoments = ['lesson', 'trap-warning', 'trap', 'altar', 'shrine', 'sealed', 'ambush', 'opened', 'asleep', 'champion', 'pause', 'equipment', 'learnt', 'chest', 'offer', 'merchant', 'trader', 'spoils', 'cooldown', 'refused', 'ready', 'warded', 'silenced', 'low-health', 'death', 'victory'];
 
 runMoments.push(...Object.keys(fights), 'second-phase');
@@ -212,11 +212,17 @@ export async function shootHome(page, config, capture) {
     await capture(page, config, 'settings');
     await page.click(/\bback\b/i);
   }
+  if (config.moments.includes('sanctuary')) {
+    await page.click(/enter sanctuary/i);
+    await capture(page, config, 'sanctuary');
+    await page.click(/^title$/i);
+  }
   if (!config.moments.includes('permanent-tree')) return;
   await prepare(page, config.classId);
   await page.click(/permanent tree/i);
   await capture(page, config, 'permanent-tree');
   await page.click(/\bclose\b/i);
+  await page.click(/^sanctuary$/i);
   await page.click(/^title$/i);
 }
 

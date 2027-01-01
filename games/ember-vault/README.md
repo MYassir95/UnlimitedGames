@@ -6,6 +6,12 @@ needed; Three.js, textures, models and sounds are stored in this folder. See
 [DESIGN.md](DESIGN.md) for scope, progression and rendering, and
 [CREDITS.md](CREDITS.md) for sources and licences.
 
+**Sanctuary** is the hub between descents. Enter from the title or return after
+victory, an expedition defeat or abandonment. Spend embers at the permanent tree,
+read the unlock conditions for each relic, and select one unlocked relic to carry.
+Select it again to leave it behind. Choose **Prepare the next descent** to pick a
+hero and mode. Continue and checkpoint retries go straight back to the active run.
+
 **Campaign** follows the same route through three floors so you can learn the way.
 Defeat the last guardian and leave through the portal to unlock **Expeditions**.
 Choose an expedition on the preparation screen for a fresh layout each time.

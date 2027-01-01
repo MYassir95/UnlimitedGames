@@ -15,7 +15,7 @@ const KEYSTONE_HINTS = {
 const GAUGES = [["Health", "health", (value) => `${value}`], ["Pace", "speed", (value) => `${value} m/s`], ["Reach", "range", (value) => `${value} m`]];
 
 /** Who descends, with what, and the way in. The hero itself stands behind this screen, in the scene. */
-export function createPreparation({ session, presentation, through, showTitle, showTree, unspent }) {
+export function createPreparation({ session, presentation, through, showSanctuary, showTree, unspent }) {
   const { preferences, meta, saveMeta } = session;
   // Gauges start from the hero shown before, so changing hero shows who is quicker or tougher.
   let before = {};
@@ -115,9 +115,9 @@ export function createPreparation({ session, presentation, through, showTitle, s
     const hero = CLASSES.find((entry) => entry.id === preferences.classId) ?? CLASSES[0], words = HEROES[hero.id];
     presentation.showHero("hero", hero.id);
     const embers = meta.getCurrency("embers"), toSpend = unspent();
-    const root = openScreen("home", { label: "Prepare the descent", back: showTitle, focus, class: "prep-screen" },
+    const root = openScreen("home", { label: "Prepare the descent", back: showSanctuary, focus, class: "prep-screen" },
       el("header", { class: "bar" },
-        button("Title", showTitle, { class: "quiet" }, prompt("back"), "Title"),
+        button("Sanctuary", showSanctuary, { class: "quiet" }, prompt("back"), "Sanctuary"),
         modePicker(),
         el("div", { class: "prep-embers" },
           el("p", { class: "purse" }, icon("flame"), el("b", {}, embers), ` ember${embers === 1 ? "" : "s"}`),

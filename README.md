@@ -71,7 +71,7 @@ Ctrl+C stops the command. Add `--software` to use SwiftShader as CI does.
 `smoke` loads each game and checks for JavaScript errors, unhandled rejections,
 console errors, failed requests and a missing or blank game canvas. It starts
 the rhythm and roguelike examples so they draw. For each Ember Vault class it
-enters through the title and preparation screens, starts a run, moves, attacks,
+enters through the title, Sanctuary and preparation screens, starts a run, moves, attacks,
 dodges, opens and closes the menu and passive tree, then reloads and continues
 the saved run. It also switches between High and Low quality in the settings. Failures produce a
 report and, when possible, a screenshot in `_browser/failures/`.
@@ -86,7 +86,7 @@ or a single PNG path. The command prints absolute paths.
   start through the game's buttons on floor 1 with a random seed. Choosing a
   seed or a higher floor requires the hook. With the hook, the default shot
   seed is `shot`.
-- Moments before a run: `title`, `settings`, `permanent-tree`, `preparation`.
+- Moments before a run: `title`, `settings`, `sanctuary`, `permanent-tree`, `preparation`.
   In a run: `start`, `tree`, `combat`, `guardian`, `lesson` (what a new player
   is told), `trap-warning`, `trap` (as it strikes), `altar` and `shrine` (the
   oaths it offers), `sealed`, `ambush` and `opened` (the chest and its guards),

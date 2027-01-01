@@ -7,6 +7,7 @@ import { createLessons } from "./lessons.mjs";
 import { createOffers } from "./offers.mjs";
 import { createOutcome } from "./outcome.mjs";
 import { createPause } from "./pause.mjs";
+import { createSanctuary } from "./sanctuary.mjs";
 import { createPreparation } from "./preparation.mjs";
 import { prompt } from "./prompts.mjs";
 import { createSettings } from "./settings.mjs";
@@ -28,8 +29,13 @@ export function createScreens({ session, controls, presentation, title, version,
   const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle, giveUp });
   const display = createHud({ session, camera: presentation.camera, lessons, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
   const offers = createOffers({ session, taken: display.refresh, play: audio.play });
-  const preparation = createPreparation({ session, presentation, through, showTitle, showTree: () => trees.showMetaTree(preparation.show), unspent });
-  const showHome = () => { hud.hidden = true; preparation.show(); };
+  const preparation = createPreparation({ session, presentation, through, showSanctuary: showHome, showTree: () => trees.showMetaTree(preparation.show), unspent });
+  const sanctuary = createSanctuary({ session, presentation, showTitle,
+    showPreparation: () => preparation.show(), showTree: () => trees.showMetaTree(showHome) });
+  function showHome() {
+    hud.hidden = true;
+    sanctuary();
+  }
   const outcome = createOutcome({ session, showHome, unspent, showTree: () => trees.showMetaTree(showHome) });
   overlay.addEventListener("cycle", ({ detail }) => { if (overlay.dataset.screen === "home") preparation.cycle(detail); });
 
@@ -71,7 +77,7 @@ export function createScreens({ session, controls, presentation, title, version,
       el("h2", { class: "wordmark metal" }, title), el("span", { class: "rule left" }),
       el("nav", { class: "menu", "aria-label": title },
         run ? button("Continue descent", goOn, { class: "line", data: { start: "" }, "aria-label": `Continue descent: ${about}` }, el("span", {}, "Continue descent"), el("small", {}, about))
-          : button("Enter the vault", showHome, { class: "line", data: { start: "" } }),
+          : button("Enter Sanctuary", showHome, { class: "line", data: { start: "" } }),
         run ? giveUp(sure, showTitle) : null,
         button("Settings", () => settings.show(showTitle), { class: "line" })),
       el("p", { class: "foot-prompts", "aria-hidden": "true" }, prompt("browse"), " choose ", prompt("confirm"), " open"));
