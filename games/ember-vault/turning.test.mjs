@@ -26,7 +26,7 @@ function play(kind, { seconds, facing = () => 0, velocity = [0, 0], attackEvery 
     const pose = body.sample(1);
     actor.update(pose, { time: time + 2 });
     actor.object.updateMatrixWorld(true);
-    if (i >= 0) frames.push({ time, yaw: pose.yaw, attack: pose.attack, left: at("foot_l"), right: at("foot_r"),
+    if (i >= 0) frames.push({ time, yaw: pose.yaw, attack: pose.attack, height: at("pelvis").y, left: at("foot_l"), right: at("foot_r"),
       hips: across(at("thigh_l"), at("thigh_r")), chest: across(at("clavicle_l"), at("clavicle_r")) });
   }
   return frames;
@@ -94,4 +94,14 @@ test("a fall is not held up by planted feet", () => {
   const turned = play("husk", { seconds: 0.5, facing: () => 0.7, dead: (time) => time > 0.15 }).at(-1);
   const straight = play("husk", { seconds: 0.5, dead: (time) => time > 0.15 }).at(-1);
   assert.ok(Math.abs(flat(turned.left, turned.right) - flat(straight.left, straight.right)) < 0.02);
+});
+
+test("running keeps the guard steady and each hero has a distinct vertical stride", () => {
+  const span = values => Math.max(...values) - Math.min(...values);
+  for (const [kind, speed, low, high] of [["warden", 4, 0.06, 0.09], ["ranger", 4.6, 0.1, 0.14], ["arcanist", 4, 0.03, 0.06]]) {
+    const frames = play(kind, { seconds: 2, velocity: [0, speed] });
+    const rise = span(frames.map(frame => frame.height));
+    assert.ok(rise >= low && rise <= high, `${kind} pelvis travel: ${rise} m`);
+    assert.ok(span(frames.map(frame => frame.chest)) < 0.65, `${kind} excessive torso swing`);
+  }
 });

@@ -13,12 +13,12 @@ export function createControlState() {
   return { path: [], targetId: null, asked: false, routeTimer: 0, bufferedAttack: false, attackUntil: 0, bufferedSkill: null };
 }
 
-function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies) {
+function targetInReach({ floor, hero, aim, enemies, stats, zone }, candidates = enemies, extraRange = 0) {
   const targets = zone.arenaLocked ? candidates.filter((enemy) => insideArena(floor, enemy)) : candidates;
-  return selectAimedTarget(floor, hero, aim, targets, stats.range, zone.arenaLocked);
+  return selectAimedTarget(floor, hero, aim, targets, stats.range + extraRange, zone.arenaLocked);
 }
 
-function aimAndRoute(world, dt, intent) {
+function aimAndRoute(world, dt, intent, extraRange) {
   const { controls, hero, navigation } = world;
   if (intent.targetId) {
     const target = world.actors.get(intent.targetId);
@@ -42,7 +42,7 @@ function aimAndRoute(world, dt, intent) {
   // Behind the shield the hero looks where the player points, not at whoever was clicked.
   if (controls.targetId) {
     if (!world.shield?.raised) world.aim = aimDirection(hero, enemy, world.aim);
-    if (controls.path.length && targetInReach(world, [enemy])) controls.path = [];
+    if (controls.path.length && targetInReach(world, [enemy], extraRange)) controls.path = [];
   }
 }
 
@@ -127,14 +127,22 @@ export function updateHero(world, dt, intent) {
   else if (intent.cursor) world.aim = aimDirection(hero, intent.cursor, world.aim);
   const toCursor = world.aim;
   const { x, z } = hero;
-  aimAndRoute(world, dt, intent);
+  const basic = world.skills.table.basic, drawRange = basic.drawRange ?? 0;
+  const extraRange = intent.holdingEnemy ? drawRange : 0;
+  aimAndRoute(world, dt, intent, extraRange);
   moveHero(world, dt, intent, toCursor);
   /** How fast the hero really got anywhere in this step, in metres a second. */
   world.pace = Math.hypot(hero.x - x, hero.z - z) / dt;
   holdShield(world, dt, intent);
   const held = (intent.attack || intent.holdingEnemy) && !intent.skill && !controls.bufferedSkill;
   if (advancePlayerAttack(playerAttack, dt, held)) {
-    world.skills.table.basic.land(world, { target: aimedOrb(world, toCursor) ?? targetInReach(world), charge: playerAttack.charge });
+    const { charge } = playerAttack, range = drawRange ? drawRange * charge : 0;
+    const clicked = world.actors.get(controls.targetId);
+    const target = drawRange && clicked ? targetInReach(world, [clicked], range) : targetInReach(world, undefined, range);
+    if (drawRange && clicked && !target) {
+      // Releasing too early behaves like a tap from outside range: approach the clicked enemy.
+      playerAttack.cooldown = 0;
+    } else basic.land(world, { target: aimedOrb(world, toCursor) ?? target, charge });
     if (playerAttack.draw) playerAttack.charge = playerAttack.elapsed = 0;
   }
   world.skills.advance(dt);
@@ -155,11 +163,12 @@ export function updateHero(world, dt, intent) {
   // Whoever holds the shield strikes nobody by themselves: the player has to ask for it, and each click asks once.
   const goesOn = controls.targetId && (controls.asked || !(world.shield && (intent.block || world.shield.raised)));
   if ((intent.attack || controls.bufferedAttack || goesOn) && playerAttack.cooldown <= 0) {
-    if (!controls.targetId || targetInReach(world)) {
+    const clicked = world.actors.get(controls.targetId);
+    if (!controls.targetId || targetInReach(world, drawRange ? [clicked] : undefined, extraRange)) {
       lowerShield(world.shield);
-      startPlayerAttack(playerAttack, world.skills.table.basic.draw);
+      startPlayerAttack(playerAttack, basic.draw);
       controls.bufferedAttack = controls.asked = false;
-      world.skills.table.basic.start?.(world);
+      basic.start?.(world);
       world.bus.emit("vault:attack:start", { attackerId: "hero", classId: world.data.classId, chain: playerAttack.chain });
     } else if (!controls.path.length) controls.path = world.navigation.routeTo(world.actors.get(controls.targetId));
   }

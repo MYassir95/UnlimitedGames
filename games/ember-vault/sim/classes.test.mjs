@@ -425,6 +425,35 @@ test("the Ranger can tap, release a partial draw, or roll out of a held shot", (
   assert.equal(shots.length, 2);
 });
 
+test("Ranger target clicks draw at extended range and approach if released short", () => {
+  for (const [heldFrames, landsFromStart] of [[0, false], [1, false], [12, false], [32, true], [45, true]]) {
+    const world = practice("ranger", 14.5), [foe] = world.enemies;
+    play(world, 1, { targetId: foe.id, holdingEnemy: heldFrames > 0 });
+    if (heldFrames > 0) play(world, heldFrames - 1, { holdingEnemy: true });
+    if (landsFromStart) assert.equal(world.hero.z, 8);
+    play(world, 1);
+    if (heldFrames === 32) {
+      const [shot] = world.projectiles;
+      assert.ok(shot.remaining < 8 && shot.remaining > 6.5);
+    }
+    play(world, 20);
+    if (landsFromStart) {
+      assert.ok(foe.hp < foe.maxHp);
+    } else {
+      assert.ok(world.hero.z > 8);
+      assert.equal(foe.hp, foe.maxHp);
+      play(world, 45);
+      assert.ok(foe.hp < foe.maxHp);
+    }
+  }
+  const blocked = practice("ranger", 14.5);
+  wall(blocked);
+  play(blocked, 1, { targetId: blocked.enemies[0].id, holdingEnemy: true });
+  play(blocked, 45, { holdingEnemy: true });
+  assert.equal(blocked.playerAttack.pending, 0);
+  assert.equal(blocked.projectiles.length, 0);
+});
+
 test("a full draw pierces three more bodies once each, out to eight metres, for one Focus reward", () => {
   const world = practice("ranger", 9);
   world.addFocus(-100);
@@ -609,4 +638,14 @@ test("a wound gives the guardian two seconds of resistance, then damage and stag
   heavy();
   assert.equal(boss.hp, 72);
   assert.equal(world.statuses.buildup.get(boss.id), 36);
+});
+
+test("an early Ranger release keeps approaching the clicked foe even with another in range", () => {
+  const world = practice("ranger", 15), [foe] = world.enemies;
+  another(world, 8, 11);
+  play(world, 1, { targetId: foe.id, holdingEnemy: true });
+  play(world, 11, { holdingEnemy: true });
+  play(world, 20);
+  assert.ok(world.hero.z > 8);
+  assert.equal(world.controls.targetId, foe.id);
 });
