@@ -1,13 +1,15 @@
 import { fireBasic } from "./ranged.mjs";
 import { ground, heroArea, reach, stagger } from "./targeting.mjs";
 
+const DRAW_RANGE = 2.5;
+
 export const RANGER = {
   basic: {
-    draw: 0.65,
+    draw: 0.65, drawRange: DRAW_RANGE,
     land(world, { target, charge }) {
       const full = charge === 1;
       fireBasic(world, { target }, { charge, damage: world.stats.damage * (1 + 1.3 * charge),
-        speed: 18 + 7 * charge, range: world.stats.range + charge * 2.5,
+        speed: 18 + 7 * charge, range: world.stats.range + charge * DRAW_RANGE,
         ...(full && { pierce: 3, attack: "piercing-shot", statuses: [stagger(14)] }) });
     },
   },

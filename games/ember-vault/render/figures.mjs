@@ -5,6 +5,7 @@
  * Enemy attacks name a swing instead (see attacks.mjs): 0 to 1 is the wind-up and 1 to 2 the attack, so the blow lands at 1.5.
  * `ease` mixes the relaxed idle into a guard stance per [legs, body, right arm]; `upright` straightens the back.
  * `carry` is how far the arms keep to the idle stance while moving, per [body, right arm].
+ * `gait` damps pelvis bounce, lowers the stance and leans the body while moving.
  * `reach` is the distance from the grip to the weapon's far end, or to the crystal for a staff.
  */
 export const SWINGS = {
@@ -71,9 +72,9 @@ export const BODY = {
 };
 
 export const FIGURES = {
-  warden: { idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, carry: [0, 0.6], reach: 0.99, attack: { body: "swing", clip: "slash", keys: [[0, 3], [0.33, 8, -1.6], [0.5, 10.5, 1.4], [0.6, 12], [0.75, 19, -1.4], [1.6, 33]], fade: [0.14, 1.05] } },
-  ranger: { idle: "bow_idle", carry: [0.85, 0.9], reach: 0.3, arrow: true, attack: { body: "loose", clip: "bow", keys: [[0, 3], [0.3, 11, -1.6], [0.5, 15], [0.68, 19, -1.5], [1.6, 30]], fade: [0.16, 0.8] } },
-  arcanist: { idle: "staff_idle", carry: [0.25, 0.8], reach: 0.85, glow: "#8d5bff", attack: { body: "cast", clip: "cast", keys: [[0, 1], [0.3, 6, -1.6], [0.5, 12, 1.8], [0.68, 16], [1.6, 29, -1.2]], fade: [0.16, 0.78] } },
+  warden: { idle: "guard", ease: [0.8, 0.72, 0.2], upright: 0.16, gait: { bounce: 0.7, drop: 0.035, lean: 0.18 }, carry: [0.65, 0.8], reach: 0.99, attack: { body: "swing", clip: "slash", keys: [[0, 3], [0.33, 8, -1.6], [0.5, 10.5, 1.4], [0.6, 12], [0.75, 19, -1.4], [1.6, 33]], fade: [0.14, 1.05] } },
+  ranger: { idle: "bow_idle", gait: { bounce: 0.5, drop: 0.07, lean: 0.2 }, carry: [0.85, 0.9], reach: 0.3, arrow: true, attack: { body: "loose", clip: "bow", keys: [[0, 3], [0.3, 11, -1.6], [0.5, 15], [0.68, 19, -1.5], [1.6, 30]], fade: [0.16, 0.8] } },
+  arcanist: { idle: "staff_idle", gait: { bounce: 0.8, drop: 0.015, lean: 0.06 }, carry: [0.6, 0.85], reach: 0.85, glow: "#8d5bff", attack: { body: "cast", clip: "cast", keys: [[0, 1], [0.3, 6, -1.6], [0.5, 12, 1.8], [0.68, 16], [1.6, 29, -1.2]], fade: [0.16, 0.78] } },
   cultist: { idle: "lurk", carry: [0, 0.2], reach: 0.4 },
   husk: { idle: "lurk", walk: "shamble", walkOnly: true, cycle: 1.3, carry: [0, 0], reach: 0.2 },
   archer: { idle: "hunter", carry: [0.96, 0.96], reach: 0.3, arrow: true },

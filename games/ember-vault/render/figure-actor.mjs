@@ -205,11 +205,23 @@ export function createFigureActor({ kind, hostile = true, actor = null, motion, 
     const walk = figure.walk ?? "walk";
     puppet.lay(figure.idle, time * FRAME_RATE * (figure.idlePace ?? 1) + offset, all(1));
     if (figure.ease) puppet.lay("idle", time * FRAME_RATE + offset, figure.ease);
+    // The motion rig is Z-up in the pelvis parent space.
+    const idleHeight = named.pelvis.position.z;
     for (const foot of feet) foot.ahead = foot.along = 0;
     stepOut(walk, strides.walk, moving);
     stepOut("run", strides.run, moving * running);
     // A drawn weapon stays closer to its guard than an empty hand would.
     if (figure.carry) puppet.lay(figure.idle, time * FRAME_RATE + offset, [0, moving * figure.carry[0], moving * figure.carry[1]]);
+    if (figure.gait && moving > 0) {
+      // Keep the sampled footfalls in place while damping the clip's vertical travel.
+      feet.forEach(({ side }, i) => {
+        puppet.place(named[`foot_${side}`], ankles[i]);
+        puppet.facing(named[`foot_${side}`], soles[i]);
+      });
+      named.pelvis.position.z += (idleHeight - named.pelvis.position.z) * figure.gait.bounce * moving - figure.gait.drop * moving;
+      feet.forEach(({ side }, i) => puppet.reach(side, ankles[i], soles[i]));
+      for (const name of SPINE) puppet.turn(named[name], turn.setFromAxisAngle(X, figure.gait.lean * moving / SPINE.length));
+    }
     if (figure.upright) for (const name of SPINE) puppet.turn(named[name], turn.setFromAxisAngle(X, -figure.upright * (0.35 + 0.65 * moving) * (1 - smoothstep(pose.death, 0, 0.1)) / SPINE.length));
     return moving;
   }
