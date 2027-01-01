@@ -12,6 +12,8 @@ import { createWorld, STEP } from "./world.mjs";
 
 function facingGuardian(floor, classId = "warden", seed = "review") {
   const store = createSaveStore({ storage: null }), session = createSession({ store });
+  session.meta.unlock("floor:3");
+  session.selectMode("expedition");
   session.start({ classId, seed, floor });
   const { world } = session, { boss } = world.zone, middle = worldAt(world.floor.arena.center);
   Object.assign(boss, { timer: 0.5 });

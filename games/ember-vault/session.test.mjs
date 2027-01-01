@@ -8,9 +8,13 @@ import { STEP } from "./sim/world.mjs";
 import { META_TREE } from "./data.mjs";
 import { pathTo } from "./ui/tree-model.mjs";
 
-function setup() {
+function setup(expedition = false) {
   const store = createSaveStore({ storage: null });
   const session = createSession({ store });
+  if (expedition) {
+    session.meta.unlock("floor:3");
+    session.selectMode("expedition");
+  }
   session.start({ seed: "before", classId: "ranger" });
   return { session, store };
 }
@@ -124,7 +128,7 @@ test("layout 1 (including an absent version) and 2 regenerate their exact tiles 
 });
 
 test("treasure, passive purchases, reset and death use the same headless session and save slots", () => {
-  const { session, store } = setup();
+  const { session, store } = setup(true);
   const { world } = session;
   Object.assign(world.hero, worldAt(world.floor.treasure));
   const [{ id, choices: [item] }] = session.offers();
@@ -242,6 +246,10 @@ test("a finished run gives everything once, whatever write to the storage fails 
         return session.active;
       };
       const first = createSession({ store: createSaveStore({ storage }) });
+      if (end === "die") {
+        first.meta.unlock("floor:3");
+        first.selectMode("expedition");
+      }
       first.start({ classId: "warden", seed, floor: 3 });
       room = writes;
       assert.equal(finish(first), false, `${end} ends the run`);
@@ -257,7 +265,7 @@ test("a finished run gives everything once, whatever write to the storage fails 
     const whole = play(1e6), { currencies, unlocks } = whole.kept;
     assert.ok(currencies.embers > 0 && !whole.reopened, `${end} pays`);
     assert.equal(currencies.falls ?? 0, end === "die" ? 1 : 0);
-    assert.equal(unlocks.includes("floor:3"), end === "win");
+    assert.equal(unlocks.includes("floor:3"), end !== "abandon");
     for (let writes = 0; writes < whole.used; writes++) assert.deepEqual(play(writes).kept, whole.kept, `${end}, after ${writes} of ${whole.used} writes`);
   }
 });

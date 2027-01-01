@@ -35,6 +35,7 @@ const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false }) {
   const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map(), seen = new Map();
   session.meta.unlock("floor:3");
+  session.selectMode("expedition");
   if (veteran) for (const id of weave(ATTENTIVE)) session.meta.unlock(`meta:${id}`);
   if (everything) for (const { unlock } of ITEMS) if (unlock) session.meta.unlock(unlock);
   session.soften(softened);

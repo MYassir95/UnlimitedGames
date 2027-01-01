@@ -213,6 +213,18 @@ export async function smokeVault(page, url) {
     await page.canvas();
     // Exercise the extra floor loads on Low. The last class still checks High through reload.
     if (!index) {
+      if (hook) {
+        report('falling and retrying the campaign checkpoint');
+        const { stageInterface } = await import('./interface.mjs');
+        await restoreCheckpoint(page, url, stageInterface(restored, 'death'));
+        await page.evaluate(() => window.vaultTest.advance(12));
+        await page.click(/^retry checkpoint$/i);
+        await page.button(passives);
+        const retry = await inspect(page, hook, classId);
+        if (retry.seed !== run.seed || retry.data.awaitingRetry || retry.hero.hp !== retry.hero.maxHp) {
+          throw new Error('Campaign retry did not restore the hero');
+        }
+      }
       report('abandoning the run');
       await abandon(page);
       if (hook) {

@@ -1,7 +1,7 @@
 # Ember Vault: design
 
 Descend through continuous procedural zones as one of three exiles, defeat each floor's
-guardian, and carry knowledge back after victory or permanent death. Combat is
+guardian, and carry knowledge back after victory or defeat. Combat is
 real-time in a mouse-controlled, tilted 3D view. Three.js renders textured stone, real
 shadows and torchlight; heroes and enemies are skinned, animated models.
 
@@ -59,7 +59,12 @@ The game should hold up next to the best action RPGs, in motion and at full size
   Leaving a fight changes nothing in it: it goes on at the same blow, after a moment to look.
   A run that cannot be opened moves to the slot `roguelike:set-aside`, so it never keeps
   the player out of the game. Permanent progress is read apart from it.
-  Death and victory end the run permanently.
+  Campaign defeat keeps the run active and pauses it until retry or abandonment.
+  Floor entry and arena sealing capture independent copies of the hero and zone.
+  A retry restores full health and clears the fight. Guardian retries begin outside
+  the unlocked arena with the guardian restored. Ordinary autosaves preserve the
+  current fight without moving the recovery point. Falls count toward mercy and
+  relics but pay no embers. Expedition and legacy deaths, victory and abandonment end the run.
   Only meta currency, unlocks, tree purchases, and owned/equipped relics persist.
 
 ## Data and composition

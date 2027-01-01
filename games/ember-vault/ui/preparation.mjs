@@ -113,8 +113,8 @@ export function createPreparation({ session, presentation, through, showTitle, s
             toSpend ? el("span", { class: "count" }, toSpend) : null))),
       el("div", { class: "prep-who" },
         el("p", { class: "aside", id: "mode-note" }, !session.expeditionsUnlocked
-          ? `Clear all ${session.maxFloors} floors to unlock expeditions.`
-          : session.mode === "campaign" ? "Campaign · The same route each time" : "Expedition · A new route each time"),
+          ? `Campaign · Retry from a checkpoint after falling. Clear all ${session.maxFloors} floors to unlock expeditions.`
+          : session.mode === "campaign" ? "Campaign · The same route each time. Retry from a checkpoint after falling." : "Expedition · A new route each time. Death ends the run."),
         el("h2", { class: "metal" }, hero.name),
         words && el("p", { class: "creed" }, words.creed),
         el("span", { class: "rule left" }),
