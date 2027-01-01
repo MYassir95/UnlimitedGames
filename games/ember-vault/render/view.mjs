@@ -46,7 +46,7 @@ function createSurroundings(renderer) {
  * Draws the vault. Game state goes in through `render`; nothing here writes back to it.
  * The caller's template camera stays authoritative, so picking and damage numbers line up.
  */
-export function createVaultView(canvas, { onProgress } = {}) {
+export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -321,7 +321,9 @@ export function createVaultView(canvas, { onProgress } = {}) {
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
       scars.update(time);
+      const overlayStart = diagnostics && performance.now();
       overlays.update(seen, camera, zone ? enemyAttacks : [], time, heroPose, zone?.boss.id);
+      diagnostics?.add("overlays", overlayStart);
       const pixels = renderer.getPixelRatio() * size.height * camera.projectionMatrix.elements[5];
       const lit = environment.update({ zone, hero: heroPose, staged, time, hazardTime, eventStates, yaw: source.yaw, focus: target, pixels });
       feature.intensity = lit ? 7 : 0;
@@ -329,8 +331,10 @@ export function createVaultView(canvas, { onProgress } = {}) {
       shared.uArena.value.w = zone?.bossDefeated ? 0 : zone?.arenaLocked ? 0.75 : 0.16;
       batch.clear();
       drawEffects?.(batch);
+      const drawStart = diagnostics && performance.now();
       if (post) post.render(scene, camera);
       else renderer.render(scene, camera);
+      diagnostics?.add("draw", drawStart);
       keepPrograms();
     },
     dispose() {

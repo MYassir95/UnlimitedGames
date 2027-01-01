@@ -47,7 +47,7 @@ export function floorForRun(options, data) {
   return generateFloor({ ...options, seed, layoutVersion });
 }
 
-export function createSession({ bus = createEventBus(), store = createSaveStore({ storage: null }) } = {}) {
+export function createSession({ diagnostics, bus = createEventBus(), store = createSaveStore({ storage: null }) } = {}) {
   const meta = createMetaProgression(bus, { currencies: { embers: 0 } });
   const preferences = store.load("preferences", { classId: "warden", subclass: false, relic: "" });
   const scenes = createSceneManager();
@@ -103,10 +103,12 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     if (!active()) return;
     unsaved = stepping;
     if (stepping) return;
+    const start = diagnostics && performance.now();
     world.hero.level = world.runtime.progression.level;
     world.hero.xp = world.runtime.progression.xp;
     world.data.fight = { ...saveFight(world), kills };
     run.checkpoint(world.data);
+    diagnostics?.add("save", start);
     bus.emit("vault:saved");
   }
 
@@ -196,7 +198,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     message = legacy ? "Your old run was restored at the zone entrance." : "Find the guardian's arena.";
     world?.dispose();
     world = null;
-    world = createWorld({ data, floor: context.floor, build, bus, rng: createRng(`${seed}:${floor}:combat`) });
+    world = createWorld({ diagnostics, data, floor: context.floor, build, bus, rng: createRng(`${seed}:${floor}:combat`) });
     if (data.mode === "campaign" && (!resumed || !data.recovery)) {
       data.recovery = captureRecovery(world, world.zone.arenaLocked);
     }

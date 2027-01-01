@@ -227,3 +227,19 @@ same workload. These timings cover individual CPU operations only.
 For browser frame intervals, use `npm run shot -- champion second-phase --floor 3 --campaign --size 1920x1080 --frames 180`.
 The two samples cover short staged encounters. Frame intervals measure browser
 callbacks and do not establish sustained GPU throughput.
+
+### Diagnosing combat stalls
+
+Append `?diagnostics` to the game URL before opening it. Play until the
+freeze repeats, pause, then select **Export diagnostics** before reloading.
+The button counts active gameplay frame gaps of at least 100 ms. The JSON
+file contains the last 60 stalls, recent enemy attack markers and game version.
+Recording stays in memory. Nothing is sent automatically. Remove the query
+parameter and reload to disable it.
+
+Timings use milliseconds from page load. A gap spans two animation callbacks.
+The first callback includes update (including checkpoint saves and enemy
+attack announcements) and render (including overlays and draw submission).
+Do not add nested times together. Time outside the callback can include browser
+scheduling, other scripts or GPU waits. Draw time does not measure GPU completion.
+Attack markers indicate proximity, not causation.

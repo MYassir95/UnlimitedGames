@@ -158,8 +158,10 @@ function announce(world, enemy, state) {
   state.broken = false;
   state.retreat = 0.9;
   state.hunt = 0;
+  const start = world.diagnostics && performance.now();
   world.bus.emit("vault:attack:start", { attackerId: enemy.id, boss: Boolean(enemy.boss), attack: state.attack.id,
     windup: state.windup, x: enemy.x, z: enemy.z, ...(state.detached && state.attack.echo && { again: true }) });
+  world.diagnostics?.add("attackStart", start);
 }
 
 function advance(world, enemy, state, dt, kind) {

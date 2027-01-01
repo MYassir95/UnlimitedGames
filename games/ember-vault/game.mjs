@@ -1,3 +1,4 @@
+import { createRecorder, installDiagnostics } from "./diagnostics.mjs";
 import { createGameLoop } from "../../template/src/core/game-loop.js";
 import { observeCanvasResize } from "../../template/src/core/resize.js";
 import { createSaveStore } from "../../template/src/core/save-store.js";
@@ -29,7 +30,8 @@ const store = onlyOneTab(createSaveStore({ key: SAVE_KEY, version: 1 }), { key: 
   hud.hidden = true;
   showTaken();
 } });
-const session = readSaves(() => createSession({ store }));
+const diagnostics = new URLSearchParams(location.search).has("diagnostics") ? createRecorder() : null;
+const session = readSaves(() => createSession({ store, diagnostics }));
 const view = openView();
 const resize = observeCanvasResize(canvas, { onResize: (size) => view.resize(size) });
 const presentation = createPresentation({ session, view });
@@ -50,7 +52,7 @@ function readSaves(read) {
 
 function openView() {
   try {
-    return createVaultView(canvas, { onProgress: (share) => {
+    return createVaultView(canvas, { diagnostics, onProgress: (share) => {
       const bar = overlay.querySelector("progress");
       if (bar) bar.value = share;
     } });
@@ -104,9 +106,17 @@ function update(dt, intent) {
   controls.endFrame();
 }
 
-const loop = createGameLoop({ fixedStep: STEP, update,
+const loop = createGameLoop({ fixedStep: STEP,
+  requestFrame: diagnostics ? installDiagnostics(diagnostics, session, GAME_VERSION, playing) : undefined,
+  update: diagnostics ? dt => {
+    const start = performance.now();
+    update(dt);
+    diagnostics.add("update", start);
+  } : update,
   render(alpha) {
+    const start = diagnostics && performance.now();
     presentation.render(alpha, !hud.hidden && overlay.children.length > 0);
+    diagnostics?.add("render", start);
     if (screens.ease()) notice("The game ran slowly, so it now uses low quality. You can change this in Settings.");
   } });
 async function openGame() {
