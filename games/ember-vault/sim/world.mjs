@@ -21,7 +21,7 @@ import { connectTriggers } from "./triggers.mjs";
 export const STEP = 1 / 60;
 
 /** A single zone. Only `data` is checkpointed, with the fight in it as sim/fight.mjs writes it down. The rest is rebuilt at entry. */
-export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS,
+export function createWorld({ diagnostics, data, floor, build, bus, rng, kinds = ENEMY_ATTACKS, behaviours = BEHAVIOURS,
   statuses, skills, actions }) {
   const { player: hero, zone } = data;
   hero.focus ??= 0;
@@ -33,6 +33,7 @@ export function createWorld({ data, floor, build, bus, rng, kinds = ENEMY_ATTACK
     level: hero.level, xp: hero.xp, curve: { baseXp: 24, growth: 1.1 },
   } });
   const world = {
+    diagnostics,
     data, floor, zone, hero, enemies, actors, bus, rng, runtime, kinds, behaviours, build,
     navigation, move: navigation.move, controls: createControlState(), velocity: { x: 0, z: 0 }, pace: 0, aim: { x: 0, z: 1 },
     playerAttack: { cooldown: 0, pending: 0 }, enemyAttacks: new Map(), dodge: createDodge(),
