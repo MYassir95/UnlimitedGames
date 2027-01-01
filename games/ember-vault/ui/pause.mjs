@@ -85,7 +85,7 @@ export function createPause({ session, showTree, showSettings, showTitle, giveUp
         el("p", { class: "aside" }, "Leaving keeps the run as it is. Abandoning ends it.")),
       el("section", { class: "run slab", "aria-label": "This run" },
         el("header", {}, el("span", { class: "medal", "aria-hidden": "true" }, icon(run.hero.id)),
-          el("div", {}, el("h3", {}, [run.hero.name, run.subclass?.name].filter(Boolean).join(" · ")), el("p", { class: "aside" }, `${modeName(session.state.data.mode)} · ${placeName(floor)}, floor ${floor} of ${maxFloors}`)),
+          el("div", {}, el("h3", {}, [run.hero.name, run.subclass?.name].filter(Boolean).join(" · ")), el("p", { class: "aside" }, `${modeName(session.state.data.mode)}${session.state.data.mode === "expedition" ? ` · Depth ${session.state.data.depth ?? 1}` : ""} · ${placeName(floor)}, floor ${floor} of ${maxFloors}`)),
           el("p", { class: "standing-run" }, el("span", {}, "Level ", el("b", {}, hero.level)), el("span", {}, icon("coin"), el("b", {}, hero.gold), el("span", { class: "visually-hidden" }, " gold")))),
         el("dl", { class: "measures" }, measures.map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value)))),
         el("div", { class: "tabs", role: "group", "aria-label": "Parts of the build" }, tabs), holdings),

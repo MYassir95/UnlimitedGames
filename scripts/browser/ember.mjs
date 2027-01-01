@@ -159,7 +159,7 @@ const disabled = (button) => button.properties.some(({ name, value }) => name ==
 
 // Stage the cleared final arena and one earned relic in the temporary profile. The portal, unlock and next run use real controls.
 async function checkExpedition(page, url, classId) {
-  const { floorSpots, stageInterface } = await import('./interface.mjs');
+  const { floorSpots } = await import('./interface.mjs');
   await startRun(page, true, { classId, floor: 3 });
   const saved = await page.evaluate(checkpoint);
   if (saved.floor !== 3 || saved.maxFloors !== 3 || saved.data.mode !== 'campaign') throw new Error('Expected the final campaign floor');
@@ -172,15 +172,7 @@ async function checkExpedition(page, url, classId) {
     if (!unlocks.includes('relic:purse')) unlocks.push('relic:purse');
     localStorage.setItem(key, JSON.stringify(save));
   });
-  await restoreCheckpoint(page, url, stageInterface(saved, 'victory', spots));
-  await page.button(/leave the vault/i);
-  await page.wait('campaign victory', async () => {
-    if (await page.evaluate(() => document.querySelector('#overlay').dataset.screen === 'victory')) return true;
-    await page.press('KeyG');
-    return false;
-  });
-  // The outcome appears before the portal transition accepts a new descent.
-  await page.wait('final portal to reopen', () => page.evaluate(() => !document.querySelector('.cinema-veil.shut')));
+  await finishArena(page, url, saved, spots);
   await page.click(/return to sanctuary/i);
   await page.click(/^grave purse/i);
   if (!selected(await page.button(/^grave purse/i))) throw new Error('Grave Purse was not equipped');
@@ -188,10 +180,36 @@ async function checkExpedition(page, url, classId) {
   if (disabled(await page.button(expedition))) throw new Error('Campaign victory did not unlock Expedition');
   await page.click(expedition);
   await page.wait('Expedition selection', async () => selected(await page.control(expedition)));
+  if (!disabled(await page.button(/^depth 2 /i))) throw new Error('Depth 2 should start locked');
   await startRun(page, false);
   const run = await page.evaluate(checkpoint);
+  if (run.data.depth !== 1) throw new Error('Expected depth 1');
   if (run.data.relic !== 'relic:purse') throw new Error('Sanctuary relic did not carry into the expedition');
   if (run.status !== 'active' || run.floor !== 1 || run.data.mode !== 'expedition') throw new Error('Expected a new Expedition checkpoint');
+  await startRun(page, true, { classId, floor: 3 });
+  const final = await page.evaluate(checkpoint);
+  await finishArena(page, url, final, await page.evaluate(floorSpots, final));
+  if (!await page.evaluate(() => document.querySelector('#overlay').textContent.includes('Depth 2 unlocked'))) {
+    throw new Error('Missing first-clear notice');
+  }
+  await page.click(/return to sanctuary/i);
+  await page.click(/prepare the next descent/i);
+  await page.click(/^depth 2 /i);
+  await startRun(page, false);
+  if ((await page.evaluate(checkpoint)).data.depth !== 2) throw new Error('Depth choice was not saved');
+}
+
+async function finishArena(page, url, saved, spots) {
+  const { stageInterface } = await import('./interface.mjs');
+  await restoreCheckpoint(page, url, stageInterface(saved, 'victory', spots));
+  await page.button(/leave the vault/i);
+  await page.wait('guardian victory', async () => {
+    if (await page.evaluate(() => document.querySelector('#overlay').dataset.screen === 'victory')) return true;
+    await page.press('KeyG');
+    return false;
+  });
+  // The outcome appears before the portal transition accepts a new descent.
+  await page.wait('final portal to reopen', () => page.evaluate(() => !document.querySelector('.cinema-veil.shut')));
 }
 
 export async function smokeVault(page, url) {

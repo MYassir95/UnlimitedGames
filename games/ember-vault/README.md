@@ -15,6 +15,20 @@ hero and mode. Continue and checkpoint retries go straight back to the active ru
 **Campaign** follows the same route through three floors so you can learn the way.
 Defeat the last guardian and leave through the portal to unlock **Expeditions**.
 Choose an expedition on the preparation screen for a fresh layout each time.
+Clear all three floors at your highest expedition depth to open the next one.
+Choose any unlocked depth before starting. Defeat or abandonment ends the run
+without taking away your unlocked depths.
+
+| Depth | Threats | Extra floor and guardian embers |
+| --- | --- | --- |
+| 1 · Threshold | Standard expedition | 0% |
+| 2 · Patrol | One extra elite per floor | 20% |
+| 3 · Pursuit | Patrol plus 12% faster enemies | 40% |
+| 4 · Reckoning | Two extra elites per floor, 12% faster enemies, advanced Hollow King and Vault Heart attacks | 60% |
+| 5 · Abyss | Reckoning plus 15% extra enemy and trap damage, with an additional 25% guardian health and damage | 80% |
+
+These bonuses add to permanent upgrades. The flat run payout stays the same.
+
 Campaign saves a recovery point at each floor entrance and when the guardian arena
 closes. After defeat, retry at full health with the levels, gold, items and passives
 you had at that point. Later gains are lost. Leaving to the title lets you retry
@@ -194,7 +208,7 @@ without dodging.
   scripts only. They do not predict player win rates or measure crowd control
   against packs.
 - Run `node games/ember-vault/tools/runs.mjs 5 --care=0.75 --campaign` to sample
-  the campaign route with checkpoint retries. Omit `--campaign` for expeditions.
+  the campaign route with checkpoint retries. Omit `--campaign` for expeditions and use `--depth=5` to test the deepest one.
   Care controls how often the simulated player notices an attack warning.
 - The build search models an active loadout. Two items in the same equipment
   slot cannot both contribute. Slotless finds remain active together, as they

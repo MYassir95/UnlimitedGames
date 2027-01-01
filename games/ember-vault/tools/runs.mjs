@@ -1,7 +1,8 @@
+import { DEPTHS } from "../expeditions.mjs";
 /**
  * Plays whole descents without a screen, to see how hard they are for players of different skill.
  *
- *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened] [--items] [--campaign]
+ *   node games/ember-vault/tools/runs.mjs [runs] [--care=0.5,0.75,0.9] [--veteran] [--softened] [--items] [--campaign | --depth=1..5]
  *
  * The player clears each floor, takes a random offer and a random passive, and reads a warned blow in time as often as
  * `care` says. It never plans ahead, holds its attack four fifths of the time and forgets its skills now and then, so
@@ -32,12 +33,17 @@ const ATTENTIVE = { riposte: 20, punish: 40, riposteHeal: 5, health: 1, damage: 
 const SLOTS = ["ultimate", "skill2", "skill1", "secondary"];
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false, mode = "expedition", maxRetries = 3 }) {
+export function playRun({ classId, seed, care, veteran = false, softened = false, everything = false, mode = "expedition", depth = 1, maxRetries = 3 }) {
   if (mode !== "campaign" && mode !== "expedition") throw new RangeError("Unknown simulation mode");
   if (!Number.isInteger(maxRetries) || maxRetries < 0) throw new RangeError("maxRetries must be a non-negative integer");
+  if (!DEPTHS.some(entry => entry.depth === depth) || (mode === "campaign" && depth !== 1)) throw new RangeError("Invalid expedition depth");
   const session = createSession(), rng = createRng(`player:${seed}`), { bus } = session, floors = [], read = new Map(), seen = new Map();
   if (mode === "expedition") session.meta.unlock("floor:3");
   session.selectMode(mode);
+  if (mode === "expedition") {
+    for (let i = 1; i < depth; i++) session.meta.unlock(`depth-cleared:${i}`);
+    session.selectDepth(depth);
+  }
   if (veteran) for (const id of weave(ATTENTIVE)) session.meta.unlock(`meta:${id}`);
   if (everything) for (const { unlock } of ITEMS) if (unlock) session.meta.unlock(unlock);
   session.soften(softened);
@@ -168,7 +174,8 @@ function reportItems(results) {
 if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [count = 30] = process.argv.slice(2).filter((word) => !word.startsWith("--")).map(Number);
   const cares = (process.argv.find((word) => word.startsWith("--care="))?.slice(7) ?? "0.5,0.75,0.9").split(",").map(Number), veteran = process.argv.includes("--veteran"), softened = process.argv.includes("--softened"), everything = process.argv.includes("--items"), mode = process.argv.includes("--campaign") ? "campaign" : "expedition";
-  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened, everything, mode })))), results = [];
+  const depth = Number(process.argv.find(word => word.startsWith("--depth="))?.slice(8) ?? 1);
+  const jobs = cares.flatMap((care) => CLASSES.flatMap(({ id }) => Array.from({ length: count }, (_, i) => ({ classId: id, seed: `run-${i}`, care, veteran, softened, everything, mode, depth })))), results = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: "play" }), give = () => jobs.length ? worker.postMessage(jobs.shift()) : resolve(worker.terminate());
     worker.on("message", (result) => { results.push(result); give(); });

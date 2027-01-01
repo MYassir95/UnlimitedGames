@@ -1,3 +1,4 @@
+import { expeditionDepth, highestDepth } from "./expeditions.mjs";
 import { acquire, equip, slotOf } from "./equipment.mjs";
 import { underThreat } from "./sim/threat.mjs";
 import { createEventBus } from "../../template/src/core/event-bus.js";
@@ -55,6 +56,14 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
   // The original two-floor victory already awarded this flag. Respect existing winners.
   const expeditionsUnlocked = () => meta.isUnlocked("floor:3");
   const selectedMode = () => preferences.mode === "expedition" && expeditionsUnlocked() ? "expedition" : "campaign";
+  const selectable = (depth) => Number.isInteger(depth) && depth >= 1 && depth <= highestDepth(meta);
+  const selectedDepth = () => expeditionsUnlocked() && selectable(preferences.depth) ? preferences.depth : 1;
+  function selectDepth(depth) {
+    if (active() || selectedMode() !== "expedition" || !selectable(depth)) return false;
+    preferences.depth = depth;
+    saveMeta();
+    return true;
+  }
   function selectMode(mode) {
     if (active() || (mode !== "campaign" && !(mode === "expedition" && expeditionsUnlocked()))) return false;
     preferences.mode = mode;
@@ -146,6 +155,7 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     seed = seed === undefined ? `run:${Date.now().toString(36)}` : String(seed);
     const data = {
       classId, mode, route,
+      ...(mode === "expedition" && { depth: selectedDepth() }),
       subclass: meta.isUnlocked(`subclass:${classId}`) &&
         (preferences.subclass === "alternate" ? "alternate" : preferences.subclass === true),
       relic: meta.isUnlocked(preferences.relic) ? preferences.relic : "",
@@ -303,6 +313,8 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
       meta.grant("embers", earnings(), victory ? "victory" : "death");
       unlock("completion", {});
       if (victory) unlock("victory", {});
+      const depth = expeditionDepth(world.data);
+      if (victory && depth) meta.unlock(`depth-cleared:${depth.depth}`);
       if (victory && isHarder(world.stats)) deed("ordeals", 1);
       if (!victory) deed("falls", meta.grant("falls", 1, "death"));
       for (const { stash } of metaEntries(meta)) if (stash) meta.grant("stash", Math.min(stash.limit, Math.floor(world.hero.gold * stash.share)), "run-end");
@@ -511,7 +523,9 @@ export function createSession({ bus = createEventBus(), store = createSaveStore(
     get homecoming() { return active() ? earnings(true) : 0; },
     get world() { return world; },
     get message() { return message; },
-    selectMode,
+    selectMode, selectDepth,
+    get depth() { return selectedDepth(); },
+    get maxDepth() { return expeditionsUnlocked() ? highestDepth(meta) : 0; },
     get mode() { return selectedMode(); },
     get expeditionsUnlocked() { return expeditionsUnlocked(); },
     get maxFloors() { return BOSSES.length; },

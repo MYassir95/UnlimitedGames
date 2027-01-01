@@ -1,3 +1,4 @@
+import { expeditionDepth } from "./expeditions.mjs";
 /**
  * Every enemy attack in the game, as data.
  *
@@ -136,7 +137,8 @@ for (const pattern of Object.values(CAMPAIGN_PHASE)) {
 export function secondPhase({ data, floor }, enemy) {
   if (enemy.phase !== 2) return undefined;
   const campaign = CAMPAIGN_PHASE[floor.floor];
-  if (enemy.boss && campaign?.kind === enemy.kind && data.mode === "campaign" && floor.layoutVersion === 5) return campaign.phase;
+  const advanced = (data.mode === "campaign" && floor.layoutVersion === 5) || expeditionDepth(data)?.depth >= 4;
+  if (enemy.boss && campaign?.kind === enemy.kind && advanced) return campaign.phase;
   return SECOND_PHASE[enemy.kind];
 }
 
