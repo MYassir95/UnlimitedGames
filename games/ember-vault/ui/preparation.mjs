@@ -1,4 +1,5 @@
 import { CLASSES } from "../data.mjs";
+import { subclassTrait } from "../subclasses.mjs";
 import { DEPTHS } from "../expeditions.mjs";
 import { abilitiesOf } from "./contracts.mjs";
 import { button, el, openScreen } from "./elements.mjs";
@@ -76,7 +77,7 @@ export function createPreparation({ session, presentation, through, showSanctuar
           }))
           : el("span", { class: "sealed" }, icon("lock"), [subclass.name, alternate?.name].filter(Boolean).join(" · ")),
         el("p", { class: "slot-note" }, known
-          ? (preferences.subclass ? `Keystone · ${KEYSTONE_HINTS[hero.id][preferences.subclass]}` : "Choose a subclass, or descend without one.")
+          ? (preferences.subclass ? `Innate · ${subclassTrait(hero.id, preferences.subclass)?.description ?? ""} Optional keystone · ${KEYSTONE_HINTS[hero.id][preferences.subclass]}` : "Choose a subclass, or descend without one.")
           : `Clear floor 1 as the ${hero.name} to unlock both subclasses.`)),
       el("div", { class: "slot-row" },
         el("h3", {}, "Relic"),

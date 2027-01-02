@@ -31,14 +31,21 @@ export const TRIGGER_ACTIONS = {
   focus(world, { amount }) { world.addFocus(amount); },
   heal(world, { amount, share }, event, source) { world.heal(amount ?? world.stats.health * share, source.id); },
   /** On the event's enemy, on the hero, or with a `radius` on everyone else near it, `nearest` limiting how many. */
-  status(world, { status, target, radius, nearest }, event) {
+  status(world, { status, target, radius, nearest }, event, source) {
     const spec = resolved(world, status, (event.depth ?? 0) + 1);
+    function apply(id) {
+      // An innate proc must never replace a stronger skill or equipment effect.
+      const current = world.statuses.get(id, spec.kind);
+      if (source?.id === "subclass" && current &&
+          (current.factor > spec.factor || current.damage > spec.damage)) return;
+      world.statuses.apply(id, spec);
+    }
     if (radius) {
-      for (const enemy of enemiesNear(world, originOf(world, event), radius, event.targetId).slice(0, nearest)) world.statuses.apply(enemy.id, spec);
+      for (const enemy of enemiesNear(world, originOf(world, event), radius, event.targetId).slice(0, nearest)) apply(enemy.id);
       return;
     }
     const id = target === "hero" ? "hero" : event.targetId ?? event.attackerId;
-    if (id) world.statuses.apply(id, spec);
+    if (id) apply(id);
   },
   /** Bursts once after `delay`, or with an `interval` keeps hurting whoever stands in it for `duration`. */
   area(world, { kind, radius, share, delay = 0.05, duration = delay, interval, statuses, at, within, most }, event) {

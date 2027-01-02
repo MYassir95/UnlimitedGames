@@ -76,3 +76,62 @@ test("Trapper leaves a delayed root at the start of the dodge", () => {
   assert.ok(foe.hp < 100);
   assert.ok(world.statuses.get(foe.id, "root"));
 });
+
+function innate(classId, subclass) {
+  const world = room({ classId });
+  world.data.subclass = subclass;
+  world.setBuild(buildFor(world.data, meta));
+  return world;
+}
+
+test("Bastion counters grant a ward without a keystone, while Vanguard needs a connected bash", () => {
+  const guard = innate("warden", true), assault = innate("warden", "alternate");
+  const raised = record(guard, "ward:raised");
+  guard.bus.emit("vault:shield:counter", { targetId: "one" });
+  assert.equal(raised[0].amount, guard.stats.health * 0.06);
+  assert.equal(raised[0].duration, 4);
+  assault.bus.emit("vault:area:ended", { kind: "shield-bash", contacts: 0 });
+  assert.equal(assault.statuses.speed("hero"), 1);
+  assault.bus.emit("vault:area:ended", { kind: "shield-bash", contacts: 1 });
+  assert.equal(assault.statuses.speed("hero"), 1.2);
+});
+
+test("Pyre needs an ignited orb and Riftweaver rewards one evade per roll", () => {
+  const fire = innate("arcanist", true), blink = innate("arcanist", "alternate");
+  const burst = lit => fire.bus.emit("vault:area:burst", { x: 8, z: 12, lit });
+  burst(false);
+  assert.ok(!fire.statuses.get("one", "burn"));
+  burst(true);
+  assert.ok(fire.statuses.get("one", "burn"));
+  const before = blink.hero.focus;
+  for (let i = 0; i < 2; i++) blink.bus.emit("vault:dodge:evade", { attackerId: "one" });
+  assert.equal(blink.hero.focus, before + 8);
+});
+
+test("Stalker marks only a timely answer and Trapper cannot stack simultaneous pin refunds", () => {
+  for (const delay of [1, 3]) {
+    const hunt = innate("ranger", true);
+    hunt.bus.emit("vault:dodge:evade", { attackerId: "one" });
+    hunt.time += delay;
+    hunt.hit({ attackerId: "hero", targetId: "one", amount: 1 });
+    assert.equal(Boolean(hunt.statuses.get("one", "mark")), delay === 1);
+  }
+  const trap = innate("ranger", "alternate");
+  trap.skills.cooldowns.skill1 = 4;
+  for (const crash of [true, false, false]) trap.bus.emit("vault:pinned", { id: "one", crash });
+  assert.equal(trap.skills.cooldowns.skill1, 3);
+});
+
+test("innate effects leave stronger existing marks, burns and haste intact", () => {
+  const hunt = innate("ranger", true), fire = innate("arcanist", true), rush = innate("warden", "alternate");
+  hunt.statuses.apply("one", { kind: "mark", factor: 1.35, duration: 3 });
+  hunt.bus.emit("vault:dodge:evade", { attackerId: "one" });
+  hunt.hit({ attackerId: "hero", targetId: "one", amount: 1 });
+  assert.equal(hunt.statuses.incoming("one"), 1.35);
+  fire.statuses.apply("one", { kind: "burn", damage: 10, duration: 3 });
+  fire.bus.emit("vault:area:burst", { x: 8, z: 12, lit: true });
+  assert.equal(fire.statuses.get("one", "burn").damage, 10);
+  rush.statuses.apply("hero", { kind: "haste", duration: 2, factor: 1.35 });
+  rush.bus.emit("vault:area:ended", { kind: "shield-bash", contacts: 1 });
+  assert.equal(rush.statuses.speed("hero"), 1.35);
+});

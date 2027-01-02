@@ -1,4 +1,5 @@
 import { ITEMS } from "../data.mjs";
+import { subclassTrait } from "../subclasses.mjs";
 import { SLOTS, slotOf } from "../equipment.mjs";
 import { abilitiesOf } from "./contracts.mjs";
 import { button, el, focusScreen, openScreen, resume, worded } from "./elements.mjs";
@@ -37,8 +38,10 @@ export function createPause({ session, showTree, showSettings, showTitle, giveUp
     const run = buildOf(session), { floor, maxFloors } = session.state, { hero, build } = session.world, { stats } = build;
     const entries = [run.relic, ...run.items, ...run.oaths].filter(Boolean), skills = abilitiesOf(run.hero.id).map((ability) => ({ ...ability, ...session.world.skills.table[ability.slot] }));
     const moments = momentsOf(build, session.world.data);
+    const innate = subclassTrait(run.hero.id, session.state.data.subclass);
     const pages = {
       fight: { name: "In a fight", content: () => [
+        innate ? section("Subclass innate", el("p", { class: "aside" }, innate.description)) : null,
         moments.length ? section("What your actions set off", el("ul", { class: "moments" }, moments.map(momentLine))) : el("p", { class: "aside" }, "Items and passives will show here by what sets them off."),
         skills.length ? section("Abilities", el("ul", { class: "entries skills" }, skills.map(skillLine))) : null] },
       carried: { name: "Carried", count: entries.length, content: () => [entries.length ? el("ul", { class: "entries" }, entries.map((entry) => entryLine(entry, run.build)))
