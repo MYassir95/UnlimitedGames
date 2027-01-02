@@ -32,7 +32,7 @@ const momentLine = ({ name, icon: shape, action, parts }) => el("li", { class: "
 
 const section = (title, ...content) => el("section", {}, title ? el("h4", {}, title) : null, ...content);
 
-export function createPause({ session, showTree, showSettings, showTitle, giveUp }) {
+export function createPause({ session, inventory, showTree, showSettings, showTitle, giveUp }) {
   let page = "fight";
   return function show({ sure = false } = {}) {
     const run = buildOf(session), { floor, maxFloors } = session.state, { hero, build } = session.world, { stats } = build;
@@ -81,6 +81,7 @@ export function createPause({ session, showTree, showSettings, showTitle, giveUp
       el("nav", { class: "menu", "aria-label": "Paused" },
         el("h2", { class: "metal" }, "Paused"), el("span", { class: "rule left" }),
         button("Resume", resume, { class: "line", data: { start: "" } }),
+        button("Inventory", inventory, { class: "line" }, "Inventory", prompt("inventory")),
         button("Passive tree", showTree, { class: "line", "aria-label": hero.points ? `Passive tree, ${hero.points} to spend` : null }, "Passive tree", hero.points ? el("span", { class: "count" }, hero.points) : null),
         button("Settings", () => showSettings(show), { class: "line" }),
         button("Leave to title", () => { session.checkpoint(); showTitle(); }, { class: "line" }),

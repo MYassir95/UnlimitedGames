@@ -364,20 +364,25 @@ export function createSession({ diagnostics, bus = createEventBus(), store = cre
       .filter((offer) => offer.choices.length);
   }
 
-  function takeOffer(offerId, choiceId) {
+  function takeOffer(offerId, choiceId, { equipNow = false } = {}) {
     const offer = offers().find(({ id }) => id === offerId), choice = offer?.choices.find(({ id }) => id === choiceId);
     if (!choice || choice.taken || !choice.affordable) return false;
+    const slot = slotOf(choiceId);
+    if (equipNow && (!slot || !canEquip())) return false;
     const saved = world.zone.offers.find(({ id }) => id === offerId);
     saved.choices.find(({ id }) => id === choiceId).taken = true;
     saved.closed = offer.mode !== "buy" || saved.choices.every(({ taken }) => taken);
     world.hero.gold -= choice.price;
     const [effect] = describe(choice.entry).lines;
     if (offer.mode === "swear") swear(choice.entry);
-    else acquire(world.hero, choiceId);
+    else {
+      acquire(world.hero, choiceId);
+      if (equipNow) equip(world.hero, choiceId);
+    }
     message = `${offer.mode === "swear" ? "Sworn:" : "Acquired"} ${choice.entry.name}. ${effect}`;
-    const slot = slotOf(choiceId);
-    if (slot && world.hero.equipment && world.hero.equipment[slot] !== choiceId) {
-      message = `${choice.entry.name} stored. Open Equipment in the pause menu to swap.`;
+    if (equipNow) message = `Equipped ${choice.entry.name}.`;
+    else if (slot && world.hero.equipment && world.hero.equipment[slot] !== choiceId) {
+      message = `In backpack: ${choice.entry.name}. Press I for Equipment.`;
     }
     if (saved.event) world.events.close(saved.event);
     refreshBuild();

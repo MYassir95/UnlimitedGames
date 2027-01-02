@@ -48,10 +48,15 @@ to a counterattack.
 Both modes share permanent unlocks.
 Previous winners can already select either mode. An unfinished descent keeps its original length.
 
-**Equipment** is in the pause menu. Your first weapon, offhand, helmet, chest
-piece, boots and amulet equip automatically. Later finds for an occupied slot
-stay in your pack. Swap them outside combat. Only equipped gear and slotless
-finds grant bonuses. Checkpoints remember the gear and inventory you had then.
+**Inventory** opens with **I**, the bag on the HUD or Inventory in the pause
+menu. Select any carried item to inspect it. The character sheet shows combat
+stats, active synergies, temporary effects and the upgrades behind your build.
+
+Your first weapon, offhand, helmet, chest piece, boots and amulet equip
+automatically. For occupied slots, compare the effects and choose **Equip**
+or **Keep in backpack**. Both choices cost the same at a shop. Backpack gear
+is inactive until equipped. Swap outside combat. Slotless finds are always
+active. Checkpoints remember your gear and inventory.
 Descents started before equipment was introduced keep every item active.
 
 **Settings**, on the title screen and in the menu, offers two control layouts, saved

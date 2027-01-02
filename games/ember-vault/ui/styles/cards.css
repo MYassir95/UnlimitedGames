@@ -76,3 +76,8 @@ body[data-device="pad"] .number { display: none; }
   .card-foot { height: 2.7rem; }
   .synergies { padding-top: .6rem; }
 }
+
+.gear-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin-top: .35rem; }
+.gear-choice small { flex-basis: 100%; text-align: center; }
+
+.offer-screen:has(.gear-choice) > .actions { position: static; }

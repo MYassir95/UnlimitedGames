@@ -82,7 +82,8 @@ export const ITEMS = [
       { on: "kill", against: "held", do: "status", status: mark(1.3, 4), radius: 4 }] },
   { id: "lodestone", name: "Drowned Lodestone", rarity: "uncommon", family: "snare", classes: ["arcanist"], skill: "skill1", variant: { pull: 3 },
     triggers: [{ on: "lit", do: "status", status: slow(3), radius: 3 }],
-    synergies: [{ with: "kiln", triggers: [{ on: "lit", do: "status", status: root(1), radius: 3 }] }] },
+    synergies: [{ with: "kiln", triggers: [{ on: "lit", do: "status", status: root(1), radius: 3 }] },
+      { with: "arcanist-riftweaver", triggers: [{ on: "lit", do: "shards", around: true, count: 6, share: 0.3, range: 5 }] }] },
 
   // Riposte: dodge through the blow and answer it.
   { id: "dagger", name: "Parrying Dagger", rarity: "common", family: "riposte",
@@ -93,7 +94,8 @@ export const ITEMS = [
     synergies: [{ with: "boots", triggers: [{ on: "kill", do: "empower", damage: 0.4, duration: 3 }] }] },
   { id: "ward", name: "Guardian Ward", rarity: "rare", family: "riposte", unlock: "item:ward",
     triggers: [{ on: "evade", cooldown: 4, do: "ward", share: 0.08, duration: 4 }],
-    synergies: [{ with: "warden", triggers: [{ on: "evade", cooldown: 3, do: "area", kind: "shockwave", radius: 3, share: 0.6 }] }] },
+    synergies: [{ with: "warden", triggers: [{ on: "evade", cooldown: 3, do: "area", kind: "shockwave", radius: 3, share: 0.6 }] },
+      { with: "warden-bastion", triggers: [{ on: "counter", cooldown: 1, do: "area", kind: "shockwave", radius: 2.4, share: 0.45 }] }] },
   { id: "mirror", name: "Tarnished Mirror", rarity: "rare", family: "riposte",
     triggers: [{ on: "evade", do: "area", kind: "shade", radius: 3, share: 1.4, delay: 0.5 }] },
   { id: "gauntlet", name: "Spiked Gauntlet", rarity: "uncommon", family: "riposte", classes: ["warden"], effects: { counterArea: 2 },
@@ -113,9 +115,11 @@ export const ITEMS = [
     bonuses: [{ when: "wounded", below: 0.35, damage: 0.3 }] },
   { id: "ram", name: "Siege Boss", rarity: "uncommon", family: "breaker", classes: ["warden"], skill: "skill1", variant: { length: 5.5 },
     triggers: [{ on: "charge", do: "area", kind: "shockwave", radius: 2.6, share: 0.6 }],
-    synergies: [{ with: "hammer", triggers: [{ on: "charge", do: "status", status: stagger(8), radius: 2.6 }] }] },
+    synergies: [{ with: "hammer", triggers: [{ on: "charge", do: "status", status: stagger(8), radius: 2.6 }] },
+      { with: "warden-vanguard", triggers: [{ on: "charge", do: "status", status: slow(2), radius: 2.6 }] }] },
   { id: "piton", name: "Iron Piton", rarity: "rare", family: "breaker", classes: ["ranger"],
-    triggers: [{ on: "pinned", do: "area", kind: "shockwave", radius: 3, share: 0.8, statuses: [stagger(15)] }] },
+    triggers: [{ on: "pinned", do: "area", kind: "shockwave", radius: 3, share: 0.8, statuses: [stagger(15)] }],
+    synergies: [{ with: "ranger-trapper", triggers: [{ on: "pinned", do: "status", status: slow(3), radius: 3 }] }] },
 
   // Gold: what you do not spend works for you.
   { id: "tollknife", name: "Toll-Taker's Knife", rarity: "common", family: "gold",
