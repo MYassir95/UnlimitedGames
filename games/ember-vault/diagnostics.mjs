@@ -4,6 +4,7 @@ const round = value => Math.round(value * 10) / 10;
  * Subtimers overlap their parent. Renderer timings measure CPU calls, not GPU completion. */
 export function createRecorder(now = () => performance.now()) {
   const stalls = [], attacks = [];
+  let previous;
   let frame, count = 0, frames = 0, worst = 0;
 
   function begin(active) {
@@ -27,9 +28,18 @@ export function createRecorder(now = () => performance.now()) {
     begin,
     get count() { return count; },
     end() { if (frame) frame.callback = round(now() - frame.start); },
-    resetInterval() { frame = null; },
+    resetInterval() { frame = previous = null; },
     add(key, start) {
       if (frame) frame[key] = round((frame[key] ?? 0) + now() - start);
+    },
+    resources(info, post) {
+      const programs = info.programs.length, { geometries, textures } = info.memory;
+      if (frame) {
+        frame.resources = { post, programs, geometries, textures };
+        if (previous) frame.resourceChange = { programs: programs - previous.programs,
+          geometries: geometries - previous.geometries, textures: textures - previous.textures };
+      }
+      previous = frame?.resources;
     },
     attack(phase, { attackerId, attack, windup }) {
       if (!frame || attackerId === "hero") return;
@@ -53,7 +63,7 @@ export function installDiagnostics(recorder, session, version, playing) {
   button.addEventListener("pointerdown", event => event.stopPropagation());
   button.onclick = () => {
     const report = { version, units: "ms unless specified; timestamps relative to page load",
-      timing: "update includes save and attackStart. render includes overlays and draw. draw measures CPU submission only.",
+      timing: "update includes save and attackStart. render includes overlays and draw. draw includes scene, glow and composite CPU submission. Resource changes are net counts since the previous active frame.",
       ...recorder.report() };
     recorder.resetInterval();
     const link = document.createElement("a");

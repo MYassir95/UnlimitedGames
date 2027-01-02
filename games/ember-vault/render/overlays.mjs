@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three/three.module.js";
+import { AFTERBURN, ENEMY_ATTACKS } from "../attacks.mjs";
 import { TILE_IDS } from "../../../template/src/procgen/index.js";
 import { overheadHeight, windupState } from "../visuals.mjs";
 import { TILE_SIZE } from "../zone.mjs";
@@ -359,6 +360,28 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
   }
   return {
     object,
+    /** Exercise the real warning materials and pooled meshes on the offscreen target.
+     * Force submission even when the camera is looking away from the origin. */
+    warm(draw) {
+      const samples = [...ENEMY_ATTACKS.elite.attacks, AFTERBURN].map(attack => ({
+        attack, windup: 0.1, area: { x: 0, z: 0, dx: 0, dz: 1, shape: attack.shape },
+      }));
+      drawGround(samples, 0);
+      const entry = entries[0] ?? make();
+      entry.root.visible = entry.board.visible = entry.warning.visible = true;
+      const meshes = [];
+      object.traverseVisible(node => {
+        if (node.isMesh && node.frustumCulled) {
+          meshes.push(node);
+          node.frustumCulled = false;
+        }
+      });
+      try { draw(); } finally {
+        for (const mesh of meshes) mesh.frustumCulled = true;
+        for (const { root } of entries) root.visible = false;
+        for (const { root } of grounds) root.visible = false;
+      }
+    },
     /** Takes the paving texture the floor is drawn with. `loose` when the floor scatters it to hide its repeats. */
     setPaving(texture, loose) {
       ground.uPaving.value = texture;
@@ -400,6 +423,7 @@ export function createOverlays({ uArena = { value: new THREE.Vector4() }, uHall 
       for (let i = used; i < entries.length; i++) entries[i].root.visible = false;
     },
     dispose() {
+      ground.uFloor.value.dispose();
       const areas = grounds.flatMap(({ area, edge }) => [area.material, edge.material]), geometries = [...shapes.values()].flatMap(Object.values);
       for (const item of [bar, mark, ...areas, ...geometries, ...Object.values(paints)]) item.dispose();
     },

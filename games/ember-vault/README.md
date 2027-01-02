@@ -243,3 +243,10 @@ attack announcements) and render (including overlays and draw submission).
 Do not add nested times together. Time outside the callback can include browser
 scheduling, other scripts or GPU waits. Draw time does not measure GPU completion.
 Attack markers indicate proximity, not causation.
+
+Within `draw`, `scene` covers the world and combat, `glow` covers bloom, and
+`composite` combines them for display. Low quality draws the scene directly.
+`resources` counts renderer programs, geometries and textures at the end of
+the draw. `resourceChange` gives net changes since the previous active frame.
+A program increase can suggest first use, but these counts cannot establish
+whether the graphics driver compiled a shader or waited for earlier work.

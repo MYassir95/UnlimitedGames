@@ -52,12 +52,18 @@ export function createPost(renderer, { width, height }) {
   });
   const quad = new FullScreenQuad(material);
   return {
-    render(scene, camera) {
+    render(scene, camera, diagnostics) {
+      let start = diagnostics && performance.now();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      diagnostics?.add("scene", start);
+      start = diagnostics && performance.now();
       material.uniforms.uGlow.value = glow.render(renderer, target.texture);
+      diagnostics?.add("glow", start);
+      start = diagnostics && performance.now();
       renderer.setRenderTarget(null);
       quad.render(renderer);
+      diagnostics?.add("composite", start);
     },
     dispose() {
       target.dispose();

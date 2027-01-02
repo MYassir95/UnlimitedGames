@@ -54,3 +54,29 @@ test("pause, loss of focus and normal frames do not count as stalls", () => {
   assert.equal(report.recentAttacks.length, 24);
   assert.equal(report.worst, 100);
 });
+
+test("slow frames retain render pass times and net resource changes from the preceding draw", () => {
+  let time = 0;
+  const recorder = createRecorder(() => time);
+  const info = { programs: [{}], memory: { geometries: 4, textures: 3 } };
+  recorder.begin(true);
+  recorder.resources(info, true);
+  recorder.end();
+  time = 16;
+  recorder.begin(true);
+  time += 300;
+  recorder.add("scene", 16);
+  time += 4;
+  recorder.add("glow", 316);
+  time += 2;
+  recorder.add("composite", 320);
+  info.programs.push({});
+  info.memory.textures--;
+  recorder.resources(info, true);
+  recorder.end();
+  recorder.begin(true);
+  const [stall] = recorder.report().stalls;
+  assert.deepEqual([stall.scene, stall.glow, stall.composite], [300, 4, 2]);
+  assert.deepEqual(stall.resourceChange, { programs: 1, geometries: 0, textures: -1 });
+  assert.equal(stall.resources.post, true);
+});
