@@ -18,6 +18,10 @@ documents link here. [`AGENTS.md`](../AGENTS.md) has the rules they all follow.
 
 ## Delegation and usage
 
+For Ember Vault, the lead maintains the [current handoff](EMBER_VAULT_HANDOFF.md)
+across provider changes and milestones. Count Copilot and Codex specialists
+together when applying the active specialist limit.
+
 Name each specialist thread with its role and area, for example
 `World — Zones and encounters` or `UI — Menus and HUD`. Reuse that specialist
 across related milestones when available. Start a fresh thread with a short
