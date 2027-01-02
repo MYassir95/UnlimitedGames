@@ -143,13 +143,16 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
     renderer.shadowMap.autoUpdate = false;
     environment.group.visible = false;
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    keepPrograms();
-    renderer.setRenderTarget(null);
-    target.dispose();
-    environment.group.visible = true;
-    renderer.shadowMap.autoUpdate = shadows;
-    for (const view of hidden) view.object.visible = false;
+    try {
+      overlays.warm(() => renderer.render(scene, camera));
+      keepPrograms();
+    } finally {
+      renderer.setRenderTarget(null);
+      target.dispose();
+      environment.group.visible = true;
+      renderer.shadowMap.autoUpdate = shadows;
+      for (const view of hidden) view.object.visible = false;
+    }
     current.warm = false;
   }
 
@@ -332,9 +335,13 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
       batch.clear();
       drawEffects?.(batch);
       const drawStart = diagnostics && performance.now();
-      if (post) post.render(scene, camera);
-      else renderer.render(scene, camera);
+      if (post) post.render(scene, camera, diagnostics);
+      else {
+        renderer.render(scene, camera);
+        diagnostics?.add("scene", drawStart);
+      }
       diagnostics?.add("draw", drawStart);
+      diagnostics?.resources(renderer.info, Boolean(post));
       keepPrograms();
     },
     dispose() {

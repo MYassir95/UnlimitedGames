@@ -507,3 +507,31 @@ test("a blow throws the body away from whoever struck it, over planted feet", ()
   assert.ok(thrown({ x: 1, z: 0 }) > 0.05);
   assert.ok(thrown({ x: -1, z: 0 }) > 0.05);
 });
+
+test("offscreen warning warm-up reuses the real meshes and never leaves a visible cue", () => {
+  const overlays = createOverlays(), camera = new PerspectiveCamera();
+  const visible = () => {
+    const meshes = [];
+    overlays.object.traverseVisible(node => { if (node.isMesh) meshes.push(node); });
+    return meshes;
+  };
+  let warmed;
+  overlays.warm(() => {
+    warmed = visible();
+    assert.equal(warmed.length, 10);
+    assert.ok(warmed.every(mesh => !mesh.frustumCulled));
+  });
+  assert.equal(visible().length, 0);
+  assert.ok(warmed.every(mesh => mesh.frustumCulled));
+  const geometry = new Set(warmed.map(mesh => mesh.geometry));
+  for (const attack of [...ENEMY_ATTACKS.elite.attacks, AFTERBURN]) {
+    const state = { attack, windup: 0.1, area: { x: 1, z: 1, dx: 0, dz: 1, shape: attack.shape } };
+    overlays.update([], camera, [state]);
+    assert.equal(visible().length, 2);
+    assert.ok(visible().every(mesh => warmed.includes(mesh) && geometry.has(mesh.geometry)));
+  }
+  assert.throws(() => overlays.warm(() => { throw Error("failed draw"); }), /failed draw/);
+  assert.equal(visible().length, 0);
+  assert.ok(warmed.every(mesh => mesh.frustumCulled));
+  overlays.dispose();
+});
