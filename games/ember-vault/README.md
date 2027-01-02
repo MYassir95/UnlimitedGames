@@ -154,9 +154,18 @@ progress, claimed rewards and guardian state; ordinary enemies respawn.
 Existing continuous-zone runs keep their original layout when resumed.
 
 Clear floor 1 with a class to unlock both of its subclasses. Before your next run,
-choose one for a starting bonus and a unique keystone in the passive tree, or leave
+choose one for a starting bonus, an innate trait and an optional keystone, or leave
 both off. Resetting passive points keeps your subclass until the run ends.
 Earlier saves keep their original subclass and unlock both choices for future runs.
+
+Innate traits work immediately, including when you resume with a subclass.
+Check the preparation screen or pause during a fight for a reminder.
+
+| Class | First subclass | Alternate subclass |
+|---|---|---|
+| Warden | Bastion gains a ward on a shield counter. | Vanguard gains speed by connecting with Shield Bash. |
+| Arcanist | Pyre burns enemies near an orb you ignite. | Riftweaver gains extra Focus by dodging through attacks. |
+| Ranger | Stalker marks the first enemy hit within two seconds of an evade. | Trapper shortens skill cooldowns by pinning enemies against terrain. |
 
 Each class has a shared branching passive tree plus a class branch. Point at a node, or move to
 it, to read what it does; a locked one shows the way there and what it costs in all.

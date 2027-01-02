@@ -1,3 +1,4 @@
+import { subclassTrait } from "../subclasses.mjs";
 import { expeditionDepth } from "../expeditions.mjs";
 import { activeItems } from "../equipment.mjs";
 import { CLASSES, ITEMS, OATHS, RELICS, RUN_TREE } from "../data.mjs";
@@ -38,7 +39,7 @@ export function buildFor(data, meta) {
     passives,
     meta: metaEntries(meta),
     items: [...items, ...activeSynergies([...items, ...passives, ...relic], owned)],
-    subclass: subclassEffects ? [{ id: "subclass", effects: subclassEffects }] : [],
+    subclass: subclassEffects ? [{ id: "subclass", effects: subclassEffects, triggers: subclassTrait(data.classId, data.subclass).triggers }] : [],
     relic,
     // Swearing one takes both halves.
     oaths: OATHS.filter(({ id }) => data.player.oaths?.includes(id)).flatMap(({ id, boon, price }) => [{ id, ...boon }, { id: `${id}:price`, ...price }]),
