@@ -16,6 +16,7 @@ const LID = { time: 0.7, open: 1.9, near: 3.6 };
 function createSeal(color, shared) {
   const strength = { value: 1 };
   const seal = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    name: "site_seal",
     ...GLOW, side: THREE.FrontSide, uniforms: { ...shared, uStrength: strength, uColor: { value: new THREE.Color(color) } },
     vertexShader: `varying vec2 vUv; varying vec3 vWorld;
       void main() {
@@ -163,7 +164,7 @@ function createChest({ kind, stone, iron, wood, color, rng }) {
   };
   if (sealed) chains.add(solid(mergeGeometries([...chainGeometry(over(-0.52, 0.52), "#6e645c"), ...chainGeometry(over(0.52, -0.52), "#5c534d")]), iron));
   // The seal itself: a stone of light where the chains cross, over the lock.
-  const shine = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.1, flatShading: true });
+  const shine = new THREE.MeshStandardMaterial({ name: "chest_gem", color, emissive: color, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.1, flatShading: true });
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.1).scale(1, 1, 0.6), shine), escaping = new THREE.Mesh(new THREE.BoxGeometry(wide - 0.08, 0.035, deep - 0.06), shine);
   gem.position.set(0, base + tall - 0.12, -deep / 2 - 0.06);
   escaping.position.y = base + tall;
@@ -178,7 +179,7 @@ function createChest({ kind, stone, iron, wood, color, rng }) {
     hoard.push(painted(place(new THREE.OctahedronGeometry(0.045 + rng.next() * 0.02), x, heap(x, z) + 0.03, z, i, i * 2, 0), rng.pick(["#b8322c", "#2f8f6b", "#3b62b5"])));
   }
   hoard.push(painted(place(new THREE.PlaneGeometry(wide - 0.12, deep - 0.12), 0, base + tall - 0.22, 0, -Math.PI / 2), "#5c3b12"));
-  const gold = new THREE.Mesh(mergeGeometries(hoard), new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ff9c2e", emissiveIntensity: 0.16, roughness: 0.32, metalness: 0.75 }));
+  const gold = new THREE.Mesh(mergeGeometries(hoard), new THREE.MeshStandardMaterial({ name: "chest_gold", vertexColors: true, emissive: "#ff9c2e", emissiveIntensity: 0.16, roughness: 0.32, metalness: 0.75 }));
   group.add(solid(mergeGeometries(body), wood), solid(mergeGeometries(straps), iron), top, chains, gem, escaping, gold);
   if (!sealed) group.add(solid(mergeGeometries(coinsAround(rng, 16, 0.75, 0.6)), iron));
   let opened = null, begun = false;
@@ -379,6 +380,7 @@ export function createSpoils({ shared, iron, cloth, ring }) {
   const metal = [box(0.05, 0.06, 0.02, "#a5843f", -0.1, 0.18, -0.235), box(0.05, 0.06, 0.02, "#a5843f", 0.1, 0.18, -0.235),
     box(0.05, 0.014, 0.6, "#99979a", 0.45, 0.03, 0.05, 0, 0.7), box(0.2, 0.025, 0.035, "#7d6238", 0.64, 0.035, 0.27, 0, 0.7), box(0.032, 0.03, 0.15, dark, 0.7, 0.035, 0.34, 0, 0.7)];
   const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.4, 1, 1).translate(0, 1.7, 0), new THREE.ShaderMaterial({
+    name: "spoils",
     ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: glow } },
     vertexShader: `varying vec2 vUv;
       void main() {

@@ -8,17 +8,16 @@ private reports and credentials out of Git.
 
 ## Current state
 
-- Last verified gameplay merge is #50 at `91426f9` on main. Milestone 12.2
-  targets v0.27.0. Confirm the version inside the next report before comparing.
-- Project lead owns integration, PRs and browser coordination. No Copilot
-  task has been assigned at this checkpoint. Check current assignments with
-  the lead before editing. See [roles](ROLES.md) and [agent guide](../AGENTS.md).
-- Current priority is recurring Brave freezes during combat on a resumed
-  Floor 1 run. The owner will supply a follow-up export. Keep the game closed
-  during owner testing. The lead can assign the read-only review below now.
-- #50 passed 806 automated tests and five browser smoke checks. Chrome
-  correctly attributed a synthetic 250 ms WebGL delay on High and Low.
-  Real-world improvement on the affected PC remains unknown.
+- Base: #51 at `84328d2` on main. Copilot completed the #50 rendering review
+  and Milestone 12.3 shader changes. The project lead coordinates integration
+  and browser testing. See [roles](ROLES.md) and [agent guide](../AGENTS.md).
+- Next: after deployment, the owner repeats Floor 1 in Brave on High with
+  diagnostics. Keep the game closed during owner testing. Verify the version
+  and whether the run was resumed before comparing.
+- 807 automated tests and five Chrome smoke checks passed. Short Chrome
+  probes confirmed named warm-up programs on both qualities. In a six-second
+  sample Low had a 101.1 ms entry gap including 85.8 ms of warm-up; High had
+  no gaps over 100 ms. This is not a full playthrough or a Brave result.
 
 ## Evidence and next decision
 
@@ -27,8 +26,17 @@ frame intervals. The worst gap was 7,310 ms with 7,288.5 ms in draw and
 0.7 ms in saving. Afterburn was charging. Other stalls lacked nearby
 attack markers. These timings do not establish a shader or driver cause.
 
-#49 added local JSON export. #50 warmed pooled warnings, health bars and
-attack cues offscreen, then split draw timings into scene, glow and composite.
+#50 warmed combat cues and split draw timings. On v0.27.0 the High report had
+4 stalls in 28,061 intervals (1.43 per 10,000), worst 1,300.8 ms with 1,297.1 ms
+in scene. All four had one extra program and no nearby enemy attack markers.
+Three had one extra geometry. No net texture changes on those frames.
+
+12.3 precompiles the floor including hidden objects. Inspect `newPrograms`
+on stalls and `recentPrograms` for additions after `warmup`. High may add
+shadow depth programs on its first scene draw. Program IDs are session-local.
+Chrome exposed KHR_parallel_shader_compile; the synchronous first frame
+submits programs without awaiting completion. If entry stalls dominate,
+investigate awaiting compileAsync behind the veil before advancing play.
 See [diagnostic instructions](../games/ember-vault/README.md#diagnosing-combat-stalls).
 Compare a resumed Floor 1 run in Brave at the same quality. Report worst gap,
 stalls per 10,000 active intervals, draw pass times, resource count changes
@@ -36,20 +44,6 @@ and attack markers. Check sample length and distinguish warm-up from recurring
 stalls. CPU submission time can include waits. Avoid adding nested timings.
 If stalls persist, target the slowest measured pass with a reproducible test.
 Preserve graphics quality, combat timing and save compatibility.
-
-## First Copilot assignment
-
-Copy this brief into a Copilot session with this repository open.
-
-> Testing — Rendering review. Read AGENTS.md, docs/ROLES.md and the Ember Vault
-> handoff. Review the merged #50 diff at d7a842f against its parent. Inspect
-> games/ember-vault/render/{view,overlays,post}.mjs and diagnostics.mjs.
-> Identify any first-use work still occurring during ordinary enemy attacks,
-> especially thrust and Afterburn. Check whether the counters can distinguish
-> it from driver waits. Read only. No browser, edits, installs, PRs or other
-> agents. Return at most three findings with file and line evidence, confidence
-> and one test that could disprove each. Keep the reply under 250 words.
-> If nothing actionable is found, say so.
 
 ## Working across providers
 

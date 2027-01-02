@@ -5,7 +5,7 @@ import { overheadHeight, windupState } from "../visuals.mjs";
 import { TILE_SIZE } from "../zone.mjs";
 import { NOISE, SLABS } from "./materials.mjs";
 
-const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
+const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ name: "overhead", color, transparent: true, depthWrite: false, depthTest: false, fog: false, ...extra });
 
 const EDGE = 0.42, ROUND = 72;
 
@@ -190,7 +190,7 @@ export const GROUND = { transparent: true, depthWrite: false, side: THREE.Double
  * warning that lands after another one, until its own cue. Below 1, `uQuiet` lets only patches of a large area burn, and
  * those less hotly, while the rest glows dull red.
  */
-const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
+const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND, name: "warning_area",
   uniforms: { ...ground, uFill: { value: 0 }, uNear: { value: 0 }, uCued: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 }, uWait: { value: 0 }, uQuiet: { value: 1 } },
   vertexShader: "attribute float share; varying float vShare; varying vec2 vGround; void main() { vShare = share; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   fragmentShader: `uniform float uFill, uNear, uCued, uFlash, uTime, uCalm, uWait, uQuiet; varying float vShare; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${PAVING} ${FLOOR} void main() {
@@ -223,7 +223,7 @@ const areaMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
  * still a third open when the whole crack bursts wide and bright. `uCrowd` keeps ordinary enemies' borders thinner
  * and darker, as several often overlap.
  */
-const edgeMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND,
+const edgeMaterial = (ground) => new THREE.ShaderMaterial({ ...GROUND, name: "warning_edge",
   uniforms: { uFloor: ground.uFloor, uTiles: ground.uTiles, uGap: { value: 1 }, uCued: { value: 0 }, uFlash: { value: 0 }, uCrowd: { value: 0 }, uWait: { value: 0 } },
   vertexShader: "attribute vec2 strip; varying vec2 vStrip; varying vec2 vGround; void main() { vStrip = strip; vGround = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   fragmentShader: `uniform float uGap, uCued, uFlash, uCrowd, uWait; varying vec2 vStrip; varying vec2 vGround; ${NOISE} ${HEAT} ${DIM} ${FLOOR} void main() {

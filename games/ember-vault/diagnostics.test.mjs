@@ -55,6 +55,24 @@ test("pause, loss of focus and normal frames do not count as stalls", () => {
   assert.equal(report.worst, 100);
 });
 
+test("stalls identify only programs first seen on that frame, independent of bounded history", () => {
+  let time = 0;
+  const recorder = createRecorder(() => time);
+  recorder.program({ id: 1, name: "portal", type: "ShaderMaterial" }, "warmup");
+  recorder.begin(true);
+  time = 210;
+  recorder.program({ id: 2, name: "bolt", type: "ShaderMaterial", cacheKey: "not exported" }, "draw");
+  recorder.end();
+  recorder.begin(true);
+  assert.deepEqual(recorder.report().recentPrograms.map(p => p.phase), ["warmup", "draw"]);
+  recorder.resetInterval();
+  for (let id = 3; id <= 140; id++) recorder.program({ id, name: "", type: "MeshDepthMaterial" }, "draw");
+  const { stalls, recentPrograms } = recorder.report();
+  assert.deepEqual(stalls[0].newPrograms, [{ id: 2, name: "bolt", type: "ShaderMaterial", phase: "draw", time: 210 }]);
+  assert.equal(recentPrograms.length, 128);
+  assert.equal(recentPrograms.at(-1).name, "MeshDepthMaterial");
+});
+
 test("slow frames retain render pass times and net resource changes from the preceding draw", () => {
   let time = 0;
   const recorder = createRecorder(() => time);

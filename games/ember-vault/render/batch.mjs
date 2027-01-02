@@ -23,6 +23,7 @@ export function createSoftBatch({ maxQuads = 512, shared = {} } = {}) {
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.setDrawRange(0, 0);
   const material = new THREE.ShaderMaterial({
+    name: "effects",
     lights: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), uBake: { value: null }, uBakeRect: { value: new THREE.Vector4() },
       uTorch: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, ...shared,

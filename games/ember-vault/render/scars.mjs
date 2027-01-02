@@ -123,7 +123,7 @@ export function createScars({ shared, createArrow, createFlames, random = Math.r
     values[name] = new THREE.InstancedBufferAttribute(new Float32Array(SCAR_LIMIT * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, values[name]);
   }
-  const marks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...GROUND, uniforms: { uTime: shared.uTime }, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
+  const marks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...GROUND, name: "scars", uniforms: { uTime: shared.uTime }, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
   marks.frustumCulled = false;
   // On the floor, under every warning and effect.
   marks.renderOrder = 1;

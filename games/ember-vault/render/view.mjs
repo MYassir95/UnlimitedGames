@@ -67,7 +67,9 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
   scene.add(moon, moon.target, hero, feature);
   const batch = createSoftBatch({ maxQuads: EFFECT_LIMITS.quads, shared }), overlays = createOverlays(shared), scars = createScars({ shared, createArrow, createFlames }), sky = createSky(shared);
   scene.add(scars.object, batch.object, overlays.object, sky.object);
-  const arrows = [], bolts = [], actors = new Map(), size = { width: 1, height: 1 };
+  const arrows = [createArrow()], bolts = [createBolt(shared)], actors = new Map(), size = { width: 1, height: 1 };
+  arrows[0].visible = bolts[0].visible = false;
+  scene.add(arrows[0], bolts[0]);
   const eye = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3(), lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
   const moonOffset = new THREE.Vector3(17, 21, 20), sphere = new THREE.Sphere(new THREE.Vector3(), 3), frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
   let high = true, density = 1, assets = null, materials = null, environment = null, post = null, current = null, disposed = false, pacer = createPacer(), drawnAt = 0;
@@ -121,14 +123,18 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
    * that uses it, so without this every new zone would compile the same shaders again, with the game standing still.
    */
   let kept = 0;
-  function keepPrograms() {
+  function keepPrograms(phase) {
     const { programs } = renderer.info;
-    for (; kept < programs.length; kept += 1) programs[kept].usedTimes += 1;
+    for (; kept < programs.length; kept += 1) {
+      programs[kept].usedTimes += 1;
+      diagnostics?.program(programs[kept], phase);
+    }
   }
 
   /** Upload geometry and maps under the veil. One of each kind suffices, including later waves.
    * Draw into a tiny target with the real lights, so even the first enemy uses an existing shader. */
-  function warmFigures(zone) {
+  function warmFloor(zone, classId) {
+    actorFor("hero", null, classId, false);
     const enemies = [zone.boss, ...zone.enemies];
     const needed = new Set(floorModels(current.floor.floor, enemies));
     const hidden = [];
@@ -142,10 +148,16 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     environment.group.visible = false;
-    renderer.setRenderTarget(target);
     try {
-      overlays.warm(() => renderer.render(scene, camera));
-      keepPrograms();
+      overlays.warm(() => {
+        // compile traverses even hidden scenery, projectiles and scars. Low draws to
+        // the canvas, so its tone mapping and output colour space differ from High.
+        renderer.setRenderTarget(high ? target : null);
+        renderer.compile(scene, camera);
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      });
+      keepPrograms("warmup");
     } finally {
       renderer.setRenderTarget(null);
       target.dispose();
@@ -292,7 +304,12 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
       if (blast) blast.write(shared);
       else shared.uBlast.value.w = 0;
       const zone = data?.zone, seen = [], blockers = shared.uActors.value;
-      if (current.warm && zone && zone.boss.id !== "nobody") warmFigures(zone);
+      hero.visible = Boolean(zone);
+      if (current.warm && zone && zone.boss.id !== "nobody") {
+        const start = diagnostics && performance.now();
+        warmFloor(zone, data.classId);
+        diagnostics?.add("warmup", start);
+      }
       let blocked = 0, heroPose = null;
       const block = (pose, actor) => {
         if (blocked < SHADOW_ACTORS) blockers[blocked++].set(pose.x, pose.z, actorSize(actor), 1 - Math.min(1, pose.death * 1.4));
@@ -320,7 +337,6 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
         }
         near.sort((a, b) => a.distance - b.distance).forEach((entry) => block(entry.pose, entry.enemy));
       }
-      hero.visible = Boolean(zone);
       for (let i = blocked; i < SHADOW_ACTORS; i++) blockers[i].w = 0;
       drawProjectiles(projectiles);
       scars.update(time);
@@ -342,11 +358,15 @@ export function createVaultView(canvas, { diagnostics, onProgress } = {}) {
       }
       diagnostics?.add("draw", drawStart);
       diagnostics?.resources(renderer.info, Boolean(post));
-      keepPrograms();
+      keepPrograms("draw");
     },
     dispose() {
       disposed = true;
       clearActors();
+      for (const mesh of [...arrows, ...bolts]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
       environment?.dispose();
       materials?.dispose();
       post?.dispose();

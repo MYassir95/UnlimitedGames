@@ -7,6 +7,7 @@ import { NOISE } from "./materials.mjs";
  */
 export function createSky(shared) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
+    name: "sky",
     side: THREE.BackSide, depthWrite: false, uniforms: { ...shared },
     vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: /* glsl */`varying vec3 vDirection; uniform vec3 uFog, uSunlit, uSun; uniform float uTime; ${NOISE}
