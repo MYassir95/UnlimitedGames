@@ -16,6 +16,7 @@ export function createDrift(shared, random = Math.random) {
   geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 4));
   const pixels = { value: 1 };
   const material = new THREE.ShaderMaterial({
+    name: "drift",
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { ...shared, uPixels: pixels },
     vertexShader: /* glsl */`attribute vec4 seed; uniform vec3 uFocus, uTorch, uSunlit; uniform float uTime, uPixels; uniform sampler2D uBake; uniform vec4 uBakeRect;

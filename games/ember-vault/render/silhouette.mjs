@@ -24,6 +24,7 @@ export function addSilhouette(view, strength = 1) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTurn, vEye;")
       .replace("#include <color_fragment>", "float edge = 1.0 - abs(dot(normalize(vTurn), normalize(vEye)));\ndiffuseColor.rgb *= 0.1 + 0.9 * edge * edge;");
   };
+  material.name = "silhouette";
   material.customProgramCacheKey = () => "silhouette";
   for (const mesh of view.meshes) {
     const shape = new THREE.SkinnedMesh(mesh.geometry, material);

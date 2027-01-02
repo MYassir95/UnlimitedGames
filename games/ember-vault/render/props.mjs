@@ -94,6 +94,7 @@ export function createFlames(points, shared, { high, size = 1, power = 1, cold =
   flame.setAttribute("scale", new THREE.InstancedBufferAttribute(new Float32Array(points.map(({ scale = 1 }) => scale)), 1));
   flame.instanceCount = points.length;
   const flames = new THREE.Mesh(flame, new THREE.ShaderMaterial({
+    name: "flames",
     ...GLOW, uniforms: { uTime: shared.uTime, uFocus: shared.uFocus, uPower: { value: power }, uHeight: { value: 1 } },
     vertexShader: /* glsl */`attribute vec4 place; attribute float scale; uniform float uHeight; varying vec2 vUv; varying float vSeed; varying float vFar; uniform vec3 uFocus;
       void main() {
@@ -138,6 +139,7 @@ export function createFlames(points, shared, { high, size = 1, power = 1, cold =
     sparks.setAttribute("position", new THREE.Float32BufferAttribute(origin, 3));
     sparks.setAttribute("seed", new THREE.Float32BufferAttribute(seed, 1));
     const embers = new THREE.Points(sparks, new THREE.ShaderMaterial({
+      name: "embers",
       ...GLOW, uniforms: { uTime: shared.uTime, uScale: { value: 1 } },
       vertexShader: /* glsl */`attribute float seed; uniform float uTime, uScale; varying float vLife;
         void main() {
@@ -265,6 +267,7 @@ export function createHazard(hazard, textures, shared, materials) {
 /** A slow veil of ground mist that catches the torchlight. */
 export function createMist(shared) {
   const mist = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    name: "mist",
     ...GLOW, uniforms: { ...shared },
     vertexShader: "varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }",
     fragmentShader: /* glsl */`varying vec3 vWorld; uniform sampler2D uBake; uniform vec4 uBakeRect; uniform vec3 uTorch, uFocus; uniform float uTime; ${NOISE}
@@ -291,6 +294,7 @@ export function createAbyss(shared, { high }) {
   const uniforms = { ...shared }, group = new THREE.Group();
   const layer = (y, opaque) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      name: "abyss",
       uniforms, transparent: !opaque, depthWrite: opaque, defines: high ? { RICH_MIST: "" } : {},
       vertexShader: "varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }",
       fragmentShader: /* glsl */`varying vec3 vWorld; ${MIST_UNIFORMS} ${NOISE} ${MIST}
@@ -324,6 +328,7 @@ export function createShafts(shafts, shared) {
   geometry.setAttribute("foot", new THREE.InstancedBufferAttribute(new Float32Array(shafts.flatMap(({ x, z, width, strength }) => [x, z, width, strength])), 4));
   geometry.instanceCount = shafts.length;
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    name: "light_shafts",
     ...GLOW, uniforms,
     vertexShader: `attribute vec4 foot; uniform vec3 uSun; varying vec2 vPlace; varying vec2 vFoot; varying float vStrength; varying vec3 vWorld; void main() {
       vPlace = position.xy; vFoot = foot.xy; vStrength = foot.w;
@@ -350,6 +355,7 @@ export function createShafts(shafts, shared) {
 /** A small ring cut into the paving, flush with it because actors walk over it. */
 export function createRing(color, shared) {
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    name: "ring",
     ...GLOW, uniforms: { uTime: shared.uTime, uColor: { value: new THREE.Color(color) } },
     vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: /* glsl */`varying vec2 vUv; uniform float uTime; uniform vec3 uColor; ${NOISE}
@@ -372,6 +378,7 @@ export function createRing(color, shared) {
 export function createPortal(shared) {
   const group = new THREE.Group(), uHero = { value: new THREE.Vector3() };
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 4.8).translate(0, 2.05, 0), new THREE.ShaderMaterial({
+    name: "portal",
     ...GLOW, uniforms: { uTime: shared.uTime, uHero },
     vertexShader: "varying vec2 vUv; varying vec3 vAt; void main() { vUv = uv * 2.0 - 1.0; vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: /* glsl */`varying vec2 vUv; varying vec3 vAt; uniform float uTime; uniform vec3 uHero; ${NOISE}
@@ -414,12 +421,13 @@ export function createArrow() {
   const head = painted(place(new THREE.ConeGeometry(0.05, 0.16, 4), 0, 0, 0.46, Math.PI / 2), "#c9d0d6");
   const vane = (turn) => painted(place(new THREE.BoxGeometry(0.004, 0.11, 0.2), 0, 0, -0.32, 0, 0, turn), "#d8cdb4");
   return new THREE.Mesh(mergeGeometries([wood, head, vane(0), vane(Math.PI / 2)]),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, emissive: "#6a5a3c", emissiveIntensity: 0.7 }));
+    new THREE.MeshStandardMaterial({ name: "arrow", vertexColors: true, roughness: 0.55, metalness: 0.2, emissive: "#6a5a3c", emissiveIntensity: 0.7 }));
 }
 
 /** A small pale core inside a churning, smoky shell, soft-edged so it reads as energy rather than a pebble. */
 export function createBolt(shared) {
   return new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14).scale(0.85, 0.85, 1.5), new THREE.ShaderMaterial({
+    name: "bolt",
     ...GLOW, side: THREE.FrontSide, uniforms: { uTime: shared.uTime },
     vertexShader: `varying float vFace; varying vec3 vSpot;
       void main() {

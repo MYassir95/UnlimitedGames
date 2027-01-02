@@ -3,7 +3,7 @@ const round = value => Math.round(value * 10) / 10;
 /** One interval runs from the beginning of a callback to the beginning of the next.
  * Subtimers overlap their parent. Renderer timings measure CPU calls, not GPU completion. */
 export function createRecorder(now = () => performance.now()) {
-  const stalls = [], attacks = [];
+  const stalls = [], attacks = [], programs = [];
   let previous;
   let frame, count = 0, frames = 0, worst = 0;
 
@@ -32,6 +32,12 @@ export function createRecorder(now = () => performance.now()) {
     add(key, start) {
       if (frame) frame[key] = round((frame[key] ?? 0) + now() - start);
     },
+    program({ id, name, type }, phase) {
+      const entry = { id, name: name || type, type, phase, time: round(now()) };
+      programs.push(entry);
+      if (programs.length > 128) programs.shift();
+      if (frame) (frame.newPrograms ??= []).push(entry);
+    },
     resources(info, post) {
       const programs = info.programs.length, { geometries, textures } = info.memory;
       if (frame) {
@@ -46,7 +52,7 @@ export function createRecorder(now = () => performance.now()) {
       attacks.push({ time: round(now()), phase, attack, windupSeconds: windup });
       if (attacks.length > 24) attacks.shift();
     },
-    report() { return { frames, count, worst: round(worst), stalls: stalls.slice(), recentAttacks: attacks.slice() }; },
+    report() { return { frames, count, worst: round(worst), stalls: stalls.slice(), recentAttacks: attacks.slice(), recentPrograms: programs.slice() }; },
   };
 }
 
@@ -63,7 +69,7 @@ export function installDiagnostics(recorder, session, version, playing) {
   button.addEventListener("pointerdown", event => event.stopPropagation());
   button.onclick = () => {
     const report = { version, units: "ms unless specified; timestamps relative to page load",
-      timing: "update includes save and attackStart. render includes overlays and draw. draw includes scene, glow and composite CPU submission. Resource changes are net counts since the previous active frame.",
+      timing: "update includes save and attackStart. render includes warmup, overlays and draw. draw includes scene, glow and composite CPU submission. Resource changes are net counts since the previous active frame.",
       ...recorder.report() };
     recorder.resetInterval();
     const link = document.createElement("a");

@@ -244,6 +244,7 @@ function patch(material, shared, { key, vertexHead = "", vertex = "", sample = "
     for (const [from, to] of Object.entries(replace)) fragment = fragment.replace(from, to);
     shader.fragmentShader = fragment;
   };
+  material.name = key.replaceAll("-", "_");
   material.customProgramCacheKey = () => key;
   return material;
 }
@@ -458,6 +459,7 @@ export function createMaterials(shared, textures, { high }) {
         .replace("#include <common>", `#include <common>\n${CUT}\n${kind === "wall" ? "attribute float rise;" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>\ntransformed.y = ${kind === "wall" ? "rise * " : ""}cutHeight();`);
     };
+    depth.name = `depth_${kind}`;
     depth.customProgramCacheKey = () => `depth-${kind}`;
     return depth;
   };
@@ -537,6 +539,7 @@ export function createMaterials(shared, textures, { high }) {
             diffuseColor.rgb = uGlow * heat * (0.9 + 0.1 * sin(uTime * 4.0));
             ${molten ? MOLTEN : ""}`);
       };
+      material.name = molten ? "molten_glow" : "figure_glow";
       material.customProgramCacheKey = () => `figure-glow-${molten}`;
       material.userData.uniforms = uniforms;
       return material;

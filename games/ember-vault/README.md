@@ -248,5 +248,12 @@ Within `draw`, `scene` covers the world and combat, `glow` covers bloom, and
 `composite` combines them for display. Low quality draws the scene directly.
 `resources` counts renderer programs, geometries and textures at the end of
 the draw. `resourceChange` gives net changes since the previous active frame.
+`recentPrograms` lists the last 128 shader programs first observed during
+floor precompilation (`warmup`) or after rendering (`draw`). A stall's
+`newPrograms` lists just that frame's additions, if any. IDs are local to a
+session; names describe the first material using a program or its type.
+Timestamps mark observation, not GPU completion. The `warmup` duration, when
+present, is part of `render` but outside `draw`. Compare floor-entry stalls
+separately from stalls during play.
 A program increase can suggest first use, but these counts cannot establish
 whether the graphics driver compiled a shader or waited for earlier work.

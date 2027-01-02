@@ -36,6 +36,7 @@ export function createPost(renderer, { width, height }) {
   const target = new THREE.WebGLRenderTarget(width, height, { ...colour, samples: 4, stencilBuffer: true, resolveDepthBuffer: false });
   const glow = new Glow(new THREE.Vector2(width, height), 0.32, 0.55, 1.1);
   const material = new THREE.ShaderMaterial({
+    name: "composite",
     uniforms: { uScene: { value: target.texture }, uGlow: { value: null } }, depthTest: false, depthWrite: false,
     vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: `uniform sampler2D uScene, uGlow; varying vec2 vUv; void main() {
