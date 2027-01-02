@@ -1,3 +1,4 @@
+import { synergyChanges } from "./comparison.mjs";
 import { SLOTS, slotOf } from "../equipment.mjs";
 import { button, el, openScreen, resume, worded } from "./elements.mjs";
 import { buildWith, termsIn, wordsFor } from "./entries.mjs";
@@ -34,20 +35,21 @@ export function choiceState({ price, affordable, taken }, gold, selected, swear 
 }
 
 /**
- * The cards of one offer. The first press lifts a card and the second takes it, the same for mouse, keyboard and
- * controller, so choosing is two quick presses and one stray press costs nothing.
+ * The first press lifts a card. The next press confirms it or selects a destination for gear in an occupied slot.
  */
 export function createOffers({ session, taken, play = () => {}, now = () => performance.now() }) {
   let selected = null, armed = 0, lifted = 0;
 
-  function press(offerId, choice) {
+  const occupied = (id) => Boolean(session.world.hero.equipment?.[slotOf(id)]);
+
+  function press(offerId, choice, equipNow) {
     if (now() < armed) return;
     if (choice.taken || !choice.affordable) { play("refuse"); return; }
     if (selected !== choice.id) { selected = choice.id; lifted = now(); play("lift"); draw(offerId); return; }
     // The second half of a double click counts, but not a press that bounced.
-    if (now() - lifted < 90) return;
+    if (now() - lifted < 90 || (occupied(choice.id) && equipNow === undefined)) return;
     selected = null;
-    if (!session.takeOffer(offerId, choice.id)) { draw(offerId); return; }
+    if (!session.takeOffer(offerId, choice.id, { equipNow })) { draw(offerId); return; }
     if (choice.price) play("buy");
     taken?.(choice);
     const offer = session.offers().find(({ id }) => id === offerId);
@@ -63,17 +65,23 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
     const { world } = session, after = buildWith(session, { item: choice.id });
     const { name, kind, rarity = swear ? "oath" : "common", lines, price, synergies: named } = wordsFor(choice.entry, after);
     const slot = world.hero.equipment && slotOf(choice.id);
+    const swap = occupied(choice.id);
     if (slot && !choice.taken) {
       const current = world.build.items.find(({ id }) => id === world.hero.equipment[slot]);
-      lines.unshift(current ? `${SLOTS[slot]} · Stored until equipped in place of ${current.name}.` : `${SLOTS[slot]} · Equips automatically.`);
+      lines.unshift(current ? `${SLOTS[slot]} · Equip to replace ${current.name}, or keep in backpack.` : `${SLOTS[slot]} · Equips automatically.`);
     }
     const changes = swear || choice.taken ? [] : statChanges(world.build, after), pairs = named.filter(({ active }) => active).map(({ text }) => text).join(" ");
-    const bonds = swear || choice.taken ? [] : bondsOf(choice.entry, world.build, world.data, pairs).slice(0, MOST_BONDS), works = [...named, ...bonds].some(({ active }) => active);
+    const bonds = swear || choice.taken ? [] : bondsOf(choice.entry, after, world.data, pairs).slice(0, MOST_BONDS), works = [...named, ...bonds].some(({ active }) => active);
     // What works now is said first, and a pairing for later only where there is room for it.
     const working = [...named.filter(({ active }) => active), ...bonds.filter(({ active }) => active)], later = [...named, ...bonds].filter(({ active }) => !active);
-    const synergies = [...working, ...later.slice(0, Math.max(named.length - working.length, working.length ? 0 : 1))];
+    const synergies = [...(swap ? working.filter((entry) => !named.includes(entry)) : working), ...later.slice(0, Math.max(named.length - working.length, working.length ? 0 : 1))];
     const { state, text } = choiceState(choice, gold, selected === choice.id, swear), steps = RARITIES[rarity] ?? 1;
-    const label = [`${name}, ${rarity}`, ...lines, ...price.map((line) => `Its price: ${line}`), ...changes.map(({ label: measure, from, to }) => `${measure} from ${from} to ${to}`), ...synergies.map((synergy) => `${synergy.active ? "Works with what you have" : "Would work later"}: ${synergy.text}`), text].map((part) => part.replace(/\.$/, "")).join(". ");
+    const comparing = swap && !choice.taken;
+    const { gained, lost } = comparing ? synergyChanges(world.build, after) : { gained: [], lost: [] };
+    const differences = [...gained.map((line) => `Gain: ${line}`), ...lost.map((line) => `Lose: ${line}`)];
+    const chooseGear = comparing && state === "selected";
+    const foot = chooseGear ? (choice.price ? `Either choice costs ${choice.price} gold` : "Choose where it goes") : text;
+    const label = [`${name}, ${rarity}`, ...lines, ...price.map((line) => `Its price: ${line}`), ...changes.map(({ label: measure, from, to }) => `${measure} from ${from} to ${to}`), ...differences, ...synergies.map((synergy) => `${synergy.active ? (swap ? "Works when equipped" : "Works with what you have") : "Would work later"}: ${synergy.text}`), foot].map((part) => part.replace(/\.$/, "")).join(". ");
     return el("li", { style: { "--index": index } }, button(name, () => press(offerId, choice),
       { "aria-label": label, "aria-describedby": "terms", class: `card slab ${state} ${rarity} ${works && state !== "taken" ? "works" : ""}`, on: { focus: () => explain(lines), pointerenter: () => explain(lines) }, key: choice.id, "aria-pressed": state === "selected" ? "true" : "false", "aria-disabled": ["taken", "short"].includes(state) ? "true" : null,
         data: { index: index + 1, ...(index === 0 && { start: "" }) } },
@@ -84,10 +92,16 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
       el("span", { class: "rule" }),
       el("span", { class: "card-change" }, worded(lines[0])),
       lines.slice(1).map((line) => el("span", { class: "card-more" }, worded(line))),
+      comparing && (changes.length || differences.length) ? el("span", { class: "card-more" }, "On equip") : null,
       changes.length ? el("ul", { class: "changes" }, changes.map(statChange)) : null,
+      differences.map((line) => el("span", { class: "card-more" }, worded(line))),
       price.length ? el("span", { class: "card-price" }, el("b", {}, "Its price"), price.map((line) => el("span", {}, worded(line)))) : null,
       el("span", { class: "synergies" }, synergies.map(({ text: words, active }) => el("span", { class: `synergy ${active ? "active" : ""}` }, icon(active ? "check" : "chain"), el("span", {}, worded(words))))),
-      el("span", { class: "card-foot" }, state === "selected" ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, text), el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1))));
+      el("span", { class: "card-foot" }, state === "selected" && !chooseGear ? prompt("confirm") : choice.price && state !== "taken" ? icon("coin") : null, foot), el("kbd", { class: "prompt number", "aria-hidden": "true" }, String(index + 1))),
+      chooseGear ? el("div", { class: "gear-choice" },
+        button("Equip", () => press(offerId, choice, true), { class: "option", disabled: !session.canEquip }),
+        button("Keep in backpack", () => press(offerId, choice, false), { class: "option" }),
+        session.canEquip ? null : el("small", {}, "Equipment can be changed outside combat.")) : null);
   }
 
   function draw(offerId) {
@@ -100,7 +114,7 @@ export function createOffers({ session, taken, play = () => {}, now = () => perf
         offer.mode === "buy" ? el("p", { class: "purse" }, icon("coin"), el("b", {}, hero.gold), " gold") : null),
       el("ul", { class: "cards", "aria-label": "What is on offer", style: { "--count": offer.choices.length } }, offer.choices.map((choice, index) => card(offerId, choice, index, hero.gold, swear))),
       terms,
-      el("p", { class: "visually-hidden", "aria-live": "polite" }, selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to ${swear ? "swear" : "take"} it.` : ""),
+      el("p", { class: "visually-hidden", "aria-live": "polite" }, selected && occupied(selected) ? "Choose Equip or Keep in backpack." : selected ? `${offer.choices.find(({ id }) => id === selected)?.entry.name} lifted. Press again to ${swear ? "swear" : "take"} it.` : ""),
       el("footer", { class: "actions" }, button(swear ? "Swear nothing" : "Leave it here", resume, { class: "option" }, prompt("back"), swear ? "Swear nothing" : "Leave it here")));
     // The number row picks a card, as the skills it sits above would.
     root.addEventListener("keydown", ({ key, repeat }) => {

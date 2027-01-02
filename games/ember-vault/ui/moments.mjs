@@ -69,7 +69,7 @@ export function bondsOf(entry, build, data, paired = "") {
       const sources = having([...others, ...skills], gives);
       if (sources.length) bonds.push({ active: true, text: `Fed by ${listed(sources)}` });
       // Every blow staggers a little, so that one is never missing.
-      else if (word !== "staggered" && !paired) bonds.push({ active: false, text: `Nothing you have leaves enemies ${word} yet` });
+      else if (word !== "staggered" && !paired && !(word === "slowed or rooted" && gives.test(own))) bonds.push({ active: false, text: `Nothing you have leaves enemies ${word} yet` });
     }
     if (gives.test(own)) {
       const users = having(others, needs);

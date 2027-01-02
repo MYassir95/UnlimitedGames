@@ -8,15 +8,15 @@ private reports and credentials out of Git.
 
 ## Current state
 
-- M13 builds on #52 at `e0f06b7`. All six subclasses gain innate combat
-  triggers from `games/ember-vault/subclasses.mjs`, separate from optional
-  keystones. Existing subclass saves gain the trait when resumed.
-- Lead owns integration and browser verification. UI handled preparation and
-  pause. Testing reviewed the triggers and save path. The browser check
-  covered all six selections and the Trapper pause reminder.
-- After merge, check feel and balance in normal play before tuning values.
-  The four scripted dodge patterns per specialization and guardian showed
-  unchanged win counts. They do not measure how players use each trait.
+- M14 builds on #53 at `cb5f068`. Inventory and Character sheet share the
+  live build. Inspect with I, the HUD or pause. Occupied slots offer Equip
+  and Keep in backpack. Legacy runs still activate every carried item.
+- UI owns inventory and Progression owns pickups. Testing reviewed both.
+  Lead verified a Warden swap, checkpoint state, treasure storage and shop
+  purchase in Chrome. Check usability with a full late-game pack next.
+- Guardian Ward, Siege Boss, Drowned Lodestone and Iron Piton now pair with
+  the Bastion, Vanguard, Riftweaver and Trapper keystones respectively.
+  Review combat balance in normal play before tuning them.
 
 ## Performance checkpoint
 
@@ -36,9 +36,9 @@ checkouts for simultaneous edits. Never duplicate a live assignment.
 Return concise results to the lead and share a reachable commit for changes.
 Manual sessions need a copied handback if the lead cannot read their thread.
 
-## Direction after M13
+## Direction after M14
 
-The campaign unlocks replayable expeditions. Next is M14 itemization, expedition variety, enemy behavior, world
+The campaign unlocks replayable expeditions. Next is M15 expedition variety, enemy behavior, world
 polish, endgame progression and validation. Story is deferred to the owner.
 Campaign gear retention and expedition losses remain undecided. Do not
 encode a retention rule or class lore without an owner decision.

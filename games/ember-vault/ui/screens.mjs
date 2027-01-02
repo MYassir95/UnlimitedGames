@@ -2,6 +2,7 @@ import { CLASSES } from "../data.mjs";
 import { button, currentScreen, el, hud, openScreen, overlay, resume } from "./elements.mjs";
 import { createCinema } from "./cinema.mjs";
 import { underThreat } from "./director.mjs";
+import { showInventory } from "./inventory.mjs";
 import { createHud } from "./hud.mjs";
 import { createLessons } from "./lessons.mjs";
 import { createOffers } from "./offers.mjs";
@@ -26,8 +27,11 @@ export function createScreens({ session, controls, presentation, title, version,
   const trees = createTreeScreens({ session, play: audio.play });
   const { unspent } = trees;
   const showMenu = () => { if (session.active && !currentScreen().root) showPause(); };
-  const showPause = createPause({ session, showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle, giveUp });
-  const display = createHud({ session, camera: presentation.camera, lessons, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
+  function inventory() {
+    if (session.active && !currentScreen().root && !cinema.passing) showInventory(session, resume);
+  }
+  const showPause = createPause({ session, inventory: () => showInventory(session, showPause), showTree: () => trees.showRunTree(showPause), showSettings: settings.show, showTitle, giveUp });
+  const display = createHud({ session, inventory, camera: presentation.camera, lessons, showTree: () => trees.showRunTree(), showMenu, onReady: () => audio.play("ready") });
   const offers = createOffers({ session, taken: display.refresh, play: audio.play });
   const preparation = createPreparation({ session, presentation, through, showSanctuary: showHome, showTree: () => trees.showMetaTree(preparation.show), unspent });
   const sanctuary = createSanctuary({ session, presentation, showTitle,
@@ -117,7 +121,8 @@ export function createScreens({ session, controls, presentation, title, version,
     },
     update(dt) {
       display.update(dt);
-      if (controls.pressed("tree")) trees.showRunTree();
+      if (controls.pressed("inventory")) inventory();
+      else if (controls.pressed("tree")) trees.showRunTree();
       else if (controls.pressed("interact")) { display.refresh(); interact(display.near); }
     },
   };

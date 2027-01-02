@@ -37,7 +37,7 @@ function createSlot(slot) {
  * Everything drawn over the fight. `update` runs every step and writes only what changed; positions never depend on a
  * value, so a changing number moves nothing. `onReady` is told when Focus first pays for the ultimate.
  */
-export function createHud({ session, camera, lessons, showTree, showMenu, onReady = () => {} }) {
+export function createHud({ session, inventory, camera, lessons, showTree, showMenu, onReady = () => {} }) {
   const { bus } = session;
   const health = createBar("health", "Health"), focus = createBar("focus", "Focus");
   const slots = Object.fromEntries(SLOTS.map((slot) => [slot, createSlot(slot)]));
@@ -55,6 +55,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
   const items = el("ul", { class: "items", "aria-label": "Carried" });
   const level = el("b", {}), xp = el("div", { class: "xp", role: "img" }, el("i", {})), gold = el("b", {});
   const points = el("span", { class: "count" }), treeButton = button("Passives", showTree, { class: "hud-button", key: "passives" }, icon("tree"), points, prompt("tree"));
+  const bag = button("Inventory", inventory, { class: "hud-button", title: "Inventory", "aria-label": "Inventory", key: "inventory" }, icon("pack"), prompt("inventory"));
   const menuButton = button("Menu", showMenu, { class: "hud-button", key: "menu", id: "menu", "aria-label": "Menu" }, icon("menu"), prompt("menu"));
   const map = el("canvas", { class: "minimap", role: "img", "aria-label": "Floor minimap" });
   const place = el("p", { class: "place" }), title = el("div", { class: "arrival", "aria-live": "polite" });
@@ -75,7 +76,7 @@ export function createHud({ session, camera, lessons, showTree, showMenu, onRead
     el("div", { class: "hud-left" }, ascent, items, el("div", { class: "progress" }, el("p", {}, "Level ", level, el("span", { class: "gold" }, icon("coin"), gold, el("span", { class: "visually-hidden" }, " gold"))), xp)),
     whisper, offer,
     el("div", { class: "rail" }, el("div", { class: "vital" }, standing.root, health.root), el("div", { class: "slots" }, dodge.root, block.root, ...SLOTS.map((slot) => slots[slot].root)), focus.root),
-    el("div", { class: "hud-right" }, treeButton, menuButton));
+    el("div", { class: "hud-right" }, bag, treeButton, menuButton));
 
   const set = {
     level: textOf(level), gold: textOf(gold), xp: variableOf(xp, "--fill"), xpName: attributeOf(xp, "aria-label"), low: attributeOf(document.body, "data-low"),

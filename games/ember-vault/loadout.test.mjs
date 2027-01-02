@@ -84,3 +84,35 @@ test("legacy saves without equipment keep all existing items active and can stil
   assert.equal(Object.hasOwn(session.world.hero, "equipment"), false);
   session.dispose();
 });
+
+test("merchant equip is atomic, respects threat, charges once and survives reload", () => {
+  const { session, store } = setup();
+  offerItem(session, "cinder", "first");
+  const { world } = session;
+  const { hero } = world;
+  hero.gold = 10;
+  world.zone.offers.push({ id: "gear-shop", kind: "shop", x: hero.x, z: hero.z,
+    closed: false, choices: [{ id: "hammer", price: 4, taken: false }, { id: "hook", price: 3, taken: false }] });
+  const enemy = world.enemies.find(({ boss }) => !boss);
+  const position = { x: enemy.x, z: enemy.z };
+  Object.assign(enemy, { x: hero.x + 1, z: hero.z });
+  world.update(1 / 60, {});
+  assert.equal(session.takeOffer("gear-shop", "hammer", { equipNow: true }), false);
+  assert.equal(hero.gold, 10);
+  assert.deepEqual(hero.items, ["cinder"]);
+
+  Object.assign(enemy, position);
+  world.update(1 / 60, {});
+  assert.equal(session.takeOffer("gear-shop", "hammer", { equipNow: true }), true);
+  assert.equal(session.takeOffer("gear-shop", "hammer", { equipNow: true }), false);
+  assert.equal(session.takeOffer("gear-shop", "hook", { equipNow: false }), true);
+  assert.equal(hero.gold, 3);
+  assert.deepEqual(activeItems(hero), ["hammer"]);
+  assert.match(session.message, /In backpack: .*Press I/);
+  const restored = createSession({ store });
+  restored.restore();
+  assert.deepEqual(activeItems(restored.world.hero), ["hammer"]);
+  assert.equal(restored.world.hero.gold, 3);
+  restored.dispose();
+  session.dispose();
+});

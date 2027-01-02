@@ -1,0 +1,35 @@
+.inventory-screen { overflow: auto; padding: clamp(1rem, 3vw, 3rem); color: var(--bone); background: #0c0b09f5; }
+.inventory-header, .inventory-tabs { display: flex; align-items: center; gap: .75rem; }
+.inventory-header { justify-content: space-between; border-bottom: 1px solid #806b50; }
+.inventory-header h2 { font: 400 clamp(2.4rem, 4vw, 4rem) var(--display); }
+.inventory-tabs { margin: 1rem 0; }
+.inventory-screen button { color: #eadcc4; background: #211a13; border: 1px solid #806b50; padding: .65rem; cursor: pointer; }
+.inventory-screen button:hover, .inventory-screen button[aria-pressed="true"] { border-color: #e4b475; background: #49301e; }
+.inventory-screen button:focus-visible { outline: 2px solid #ffd99c; outline-offset: 3px; }
+.inventory-screen button:disabled { opacity: .5; cursor: default; }
+.inventory-layout { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(18rem, 1.5fr) minmax(16rem, 1fr); gap: 1.5rem; align-items: start; }
+.inventory-layout section { min-width: 0; }
+.inventory-layout h3 { font: 400 1.7rem var(--display); margin-bottom: .8rem; }
+.inventory-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.inventory-slot, .inventory-item { display: grid; gap: .35rem; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.inventory-slot.empty { padding: .65rem; border: 1px solid #54483a; color: #aa9d89; }
+.inventory-slot small, .inventory-item small, .inventory-label { color: #c5aa83; }
+.inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
+.inventory-detail { padding: 1.2rem; border: 1px solid #806b50; background: #191510; line-height: 1.5; }
+.inventory-detail p { margin: .5rem 0; }
+.inventory-detail h4 { margin-top: 1rem; }
+@media (max-width: 900px) { .inventory-layout { grid-template-columns: 1fr; } }
+.inventory-screen { background: radial-gradient(ellipse at 30% 0, #332415aa, transparent 70%), #0c0b09fa; }
+.inventory-layout .icon { font-size: 1.65rem; color: var(--metal, #d0c3ac); }
+.inventory-layout .rare { --metal: #edbe75; }
+.inventory-layout .uncommon { --metal: #93c9b2; }
+.inventory-layout button:is(.inventory-item, .inventory-slot) {
+  border-top: 2px solid var(--metal, #988671);
+  background-image: linear-gradient(130deg, #ffffff08, #0003);
+}
+.inventory-layout .pair-on { color: #a4d5b3; }
+.inventory-layout .pair-off { color: #ffac94; }
+.inventory-detail button { margin-top: .6rem; width: 100%; }
+@media (min-width: 901px) {
+  .inventory-detail { position: sticky; top: 0; max-height: 75vh; overflow: auto; }
+}

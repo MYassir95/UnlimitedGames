@@ -1,8 +1,8 @@
 /** The two control layouts. `bindings` are named input actions, so a key is changed here and nowhere else. */
 export const SKILL_KEYS = { skill1: "q", skill2: "e", ultimate: "r" };
-const SHARED = { interact: ["g"], tree: ["t"], attack: ["v"], dodge: [" "], block: ["f"], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
+const SHARED = { interact: ["g"], tree: ["t"], inventory: ["i"], attack: ["v"], dodge: [" "], block: ["f"], ...Object.fromEntries(Object.entries(SKILL_KEYS).map(([slot, key]) => [slot, [key]])) };
 const ABILITY = ["Right click or F", "Warden: hold the shield up; raised just before a blow, it opens the enemy to a counter. Arcanist: Rift Step. Ranger: Fan of Arrows."];
-const OTHERS = [["Scroll", "Zoom"], ["C", "Reset the zoom"], ["G", "Interact"], ["T", "Passive tree"], ["Esc", "Menu"]];
+const OTHERS = [["Scroll", "Zoom"], ["C", "Reset the zoom"], ["G", "Interact"], ["T", "Passive tree"], ["I", "Inventory"], ["Esc", "Menu"]];
 const SKILLS = [["Q / E", "Use a skill toward the cursor"], ["R", "Use your ultimate at full Focus"]];
 const HINT = [["Q / E", "skills"], ["R", "ultimate"], ["Space", "dodge"], ["C", "reset zoom"]];
 

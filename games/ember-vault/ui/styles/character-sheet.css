@@ -1,0 +1,7 @@
+.character-sheet { display: grid; gap: .9rem; line-height: 1.45; }
+.character-sheet h3 { font: 400 1.45rem var(--display); color: #f4d396; }
+.sheet-stats, .sheet-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .8rem; }
+.character-sheet section { padding: 1rem; border-top: 1px solid #816441; background: linear-gradient(120deg,#302619aa,#141210aa); }
+.character-sheet dl div { display: flex; justify-content: space-between; gap: .8rem; border-bottom: 1px solid #ffffff12; padding: .38rem 0; }
+.character-sheet dd { font-variant-numeric: tabular-nums; color: #ffdda6; }
+.character-sheet li, .character-sheet .aside { margin-top: .55rem; }

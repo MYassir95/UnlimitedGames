@@ -77,6 +77,11 @@ function moveTab(step) {
 export function watchMenuKeys(target) {
   target.addEventListener("keydown", (event) => {
     if (!currentScreen().root || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key.toLowerCase() === "i" && currentScreen().root.parentElement?.dataset.screen === "inventory") {
+      event.stopImmediatePropagation();
+      if (!event.repeat) currentScreen().back?.();
+      return;
+    }
     const way = ARROWS[event.key];
     if (way || event.key === " ") event.stopImmediatePropagation();
     // In a text field these two move through what was typed.
